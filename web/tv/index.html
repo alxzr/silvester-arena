@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Silvester-Arena</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="tv.css">
+  <script src="../vendor/qrcode.js"></script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="bg-fireworks" width="1920" height="1080"></canvas>
+    <header id="topbar">
+      <div class="brand"><span class="spark">✦</span> <span id="brand-name">Silvester-Arena</span></div>
+      <div id="clock"><span id="clock-time">--:--</span><span id="clock-left"></span></div>
+    </header>
+    <main id="screen"></main>
+    <div id="pause" hidden></div>
+    <div id="toast"></div>
+    <div id="midnight" hidden>
+      <canvas id="midnight-fireworks" width="1920" height="1080"></canvas>
+      <div id="midnight-text"></div>
+    </div>
+    <div id="offline" hidden>Verbindung zum Server unterbrochen …</div>
+  </div>
+  <script>
+    // Zu alte WebView (vor Chrome 80) kann die Module nicht ausführen → verständlicher Hinweis statt schwarzem Bild
+    (function () {
+      var m = navigator.userAgent.match(/Chrome\/(\d+)/);
+      var v = m ? parseInt(m[1], 10) : 999;
+      if (v < 80 || !('noModule' in document.createElement('script'))) {
+        document.body.innerHTML = '<div style="color:#fff;font:32px sans-serif;padding:80px;line-height:1.5">' +
+          '<h1>WebView zu alt (Chrome ' + v + ')</h1><p>Bitte im Play Store „Android System WebView“ bzw. „Chrome“ aktualisieren und die App neu starten.</p></div>';
+      }
+    })();
+  </script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

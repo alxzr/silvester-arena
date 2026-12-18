@@ -1,0 +1,622 @@
+// Handy-Controller: zeigt, was der TV vorgibt (Nachrichten {type:'view', view, …}).
+import { PlayerConnection } from '../shared/net.js';
+import { PHONE_VIEWS } from '../games/phone-registry.js';
+import { COLORS, SIZES } from '../games/draw/shared.js';
+import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown } from './ui.js';
+import { Sketch } from './sketch.js';
+import { keepAwake } from './awake.js';
+
+keepAwake();
+
+const deviceId = store.get('deviceId') || (() => {
+  const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  store.set('deviceId', id);
+  return id;
+})();
+
+const root = document.getElementById('view');
+const meEl = document.getElementById('me');
+const barRight = document.getElementById('bar-right');
+let me = null;
+let ctl = null;
+let current = null; // { name, inst }
+
+// Verbindungsbanner: erst „wird wiederhergestellt“, nach 15 s konkrete Hilfe
+const connEl = document.getElementById('conn');
+let connTimer = null;
+const net = new PlayerConnection(deviceId, onMessage, (online, code) => {
+  if (code === 4000) {
+    // Dasselbe Handy hat die Arena in einem anderen Tab geöffnet – dieser Tab ist abgemeldet
+    clearTimeout(connTimer);
+    connEl.hidden = false;
+    connEl.innerHTML = `<b>Die Arena ist in einem anderen Tab geöffnet.</b>
+      <button class="small secondary" id="reconnect" style="margin-top:8px;width:100%">Hier weiterspielen</button>`;
+    connEl.querySelector('#reconnect').onclick = () => location.reload();
+    return;
+  }
+  const down = !online;
+  if (!down) {
+    clearTimeout(connTimer);
+    connEl.hidden = true;
+    return;
+  }
+  if (!connEl.hidden) return;
+  connEl.hidden = false;
+  connEl.textContent = 'Verbindung wird wiederhergestellt …';
+  connTimer = setTimeout(() => {
+    connEl.innerHTML = `<b>Keine Verbindung zum Fernseher.</b><br>Läuft die Arena-App am TV noch? Ist dein Handy im selben WLAN?
+      <button class="small secondary" id="reconnect" style="margin-top:8px;width:100%">🔄 Neu verbinden</button>`;
+    connEl.querySelector('#reconnect').onclick = () => location.reload();
+  }, 15_000);
+}, { beforeFlush: join });
+
+/** Kurze Meldung oben auf dem Handy (z. B. „Noch 10 Minuten bis Mitternacht“). */
+function phoneToast(text) {
+  const t = h(`<div class="phone-toast">${esc(text)}</div>`);
+  document.body.append(t);
+  vibrate([60, 40, 60]);
+  setTimeout(() => t.remove(), 4500);
+}
+
+const api = {
+  send: (data) => net.send(data),
+  /** Spielaktion, wird bei kurzer Trennung nachgeschickt */
+  game: (data) => net.send({ type: 'game', ...data }),
+  /** flüchtige Spielaktion (z. B. Ziel-Vorschau) */
+  gameVolatile: (data) => net.sendVolatile({ type: 'game', ...data }),
+  me: () => me,
+  attention,
+};
+
+function join() {
+  const name = store.get('name');
+  if (name) net.sendRaw({ type: 'join', name });
+  else show({ view: 'join', claimable: [] });
+}
+
+function onMessage(msg) {
+  if (msg.type === 'hb') return;
+  if (msg.me !== undefined) setMe(msg.me, msg.ctl);
+  if (msg.paused !== undefined) setPaused(msg.paused);
+  if (msg.type === 'rejoin') return join();
+  if (msg.type === 'view') return show(msg);
+  if (msg.type === 'event' && msg.event === 'toast') return phoneToast(String(msg.text ?? ''));
+  if (msg.type === 'event') current?.inst?.event?.(msg);
+}
+
+function setMe(m, c) {
+  me = m;
+  ctl = c ?? null;
+  // Den Namen merken, den der TV vergeben hat (z. B. „Anna 2“) – sonst landet ein Wiedereinstieg per Name am falschen Platz
+  if (m?.name && store.get('name') !== m.name) store.set('name', m.name);
+  if (!m) {
+    meEl.innerHTML = '<span class="dot"></span><span class="name">Silvester-Arena</span>';
+    barRight.innerHTML = '';
+    return;
+  }
+  document.documentElement.style.setProperty('--me', m.color);
+  meEl.innerHTML = `<span class="dot"></span><span class="name">${esc(m.name)}</span>${m.leader ? '<span class="badge">★ Spielleitung</span>' : ''}`;
+  renderBar();
+}
+
+function setPaused(text) {
+  let bar = document.getElementById('pausebar');
+  // Während der Pause verwirft der TV Eingaben – also gar nicht erst annehmen
+  const was = document.body.classList.contains('is-paused');
+  document.body.classList.toggle('is-paused', !!text);
+  // Fokussierte Eingabe schließen – Enter würde sonst trotz Pause abschicken (der TV verwirft es)
+  if (text && document.activeElement?.matches?.('input, textarea')) document.activeElement.blur();
+  if (was !== !!text) current?.inst?.paused?.(!!text);
+  if (!text) return bar?.remove();
+  if (!bar) {
+    bar = h('<div id="pausebar"></div>');
+    document.body.append(bar);
+  }
+  bar.innerHTML = `<span>⏸️ ${esc(text)}</span>`;
+  if (ctl?.paused) {
+    const go = h('<button class="small">▶️ Weiter</button>');
+    go.onclick = () => net.send({ type: 'pause' });
+    bar.append(go);
+  }
+}
+
+function show(data) {
+  const name = data.view;
+  // Gleiche Ansicht erneut → aktualisieren statt neu aufbauen (Eingaben bleiben erhalten).
+  // update() darf false liefern, wenn doch neu aufgebaut werden soll.
+  if (current?.name === name && current.inst?.update && current.inst.update(data) !== false) return;
+  current?.inst?.destroy?.();
+  root.innerHTML = '';
+  const factory = CORE_VIEWS[name] || PHONE_VIEWS[name];
+  let inst = {};
+  try {
+    inst = factory ? factory(root, data, api) || {} : {};
+  } catch (err) {
+    root.innerHTML = `<div class="center"><h2>Hoppla</h2><p class="muted">${esc(err.message)}</p></div>`;
+  }
+  current = { name, inst };
+  if (document.body.classList.contains('is-paused')) inst.paused?.(true);
+  renderBar();
+}
+
+/** Spielleitung: Menü mit Pause, Überspringen, Beenden, Ton. */
+function renderBar() {
+  barRight.innerHTML = '';
+  if (!me?.leader || !ctl) return;
+  const btn = h('<button class="small secondary" aria-label="Menü">☰ Menü</button>');
+  btn.onclick = openLeaderMenu;
+  barRight.append(btn);
+}
+
+async function openLeaderMenu() {
+  const inGame = current?.name?.includes('.') || current?.name === 'spectate' || current?.name === 'rules';
+  const buttons = [];
+  if (inGame) {
+    buttons.push({ label: ctl.paused ? '▶️ Weiter' : '⏸️ Pause', value: 'pause' });
+    if (ctl.canSkip) buttons.push({ label: current?.name === 'rules' ? '⏭️ Regeln überspringen' : '⏭️ Zug überspringen', value: 'skip' });
+  }
+  buttons.push({ label: ctl.muted ? '🔊 Ton am TV an' : '🔇 Ton am TV aus', value: 'mute' });
+  if (inGame) buttons.push({ label: '⏹️ Spiel beenden', value: 'abort', kind: 'danger' });
+  buttons.push({ label: 'Schließen', value: null, kind: 'secondary' });
+  const choice = await menuModal('Spielleitung', buttons);
+  if (!choice) return;
+  if (choice === 'abort') {
+    if (await confirmModal('Spiel beenden?', 'Für dieses Spiel gibt es dann keine Abendpunkte.', 'Beenden')) net.send({ type: 'abortGame' });
+    return;
+  }
+  net.send({ type: choice });
+}
+
+function menuModal(title, buttons) {
+  return new Promise((resolve) => {
+    const back = h(`<div class="modal-back"><div class="modal card"><h2>${esc(title)}</h2><div class="sheet"></div></div></div>`);
+    const done = (v) => { back.remove(); resolve(v); };
+    for (const b of buttons) {
+      const el = h(`<button class="${b.kind ?? ''}">${esc(b.label)}</button>`);
+      el.onclick = () => done(b.value);
+      back.querySelector('.sheet').append(el);
+    }
+    back.addEventListener('click', (e) => { if (e.target === back) done(null); });
+    document.body.append(back);
+  });
+}
+
+// ---- Allgemeine Ansichten ----------------------------------------------------------
+function claimButtons(list) {
+  if (!list?.length) return null;
+  const box = h(`<div class="claim-list"><p class="muted">Oder einen freien Platz übernehmen (z. B. nach Handywechsel):</p></div>`);
+  for (const c of list) {
+    const b = h(`<button class="secondary"><span style="color:${c.color}">●</span> Ich bin ${esc(c.name)}</button>`);
+    b.onclick = () => {
+      unlockAudio();
+      store.set('name', c.name);
+      net.send({ type: 'claim', seat: c.id });
+    };
+    box.append(b);
+  }
+  return box;
+}
+
+const CORE_VIEWS = {
+  join(el, d) {
+    const wrap = h(`
+      <div class="center">
+        <div class="big-emoji">🎆</div>
+        <h1>Willkommen!</h1>
+        <p class="muted">Wie heißt du?</p>
+        <input type="text" id="name" maxlength="12" placeholder="Dein Name" autocomplete="off" enterkeyhint="go">
+        <button id="go" style="width:100%">Mitspielen</button>
+      </div>`);
+    el.append(wrap);
+    const claim = claimButtons(d.claimable);
+    if (claim) wrap.append(claim);
+    const input = el.querySelector('#name');
+    input.value = store.get('name') || '';
+    const go = () => {
+      const name = input.value.trim();
+      if (!name) return input.focus();
+      unlockAudio();
+      store.set('name', name);
+      net.send({ type: 'join', name });
+    };
+    el.querySelector('#go').onclick = go;
+    input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  },
+
+  full(el, d) {
+    const wrap = h(`<div class="center"><div class="big-emoji">🙈</div><h1>Alle Plätze belegt</h1>
+      <p class="muted">Es können maximal 4 Leute mitspielen.</p></div>`);
+    el.append(wrap);
+    const claim = claimButtons(d.claimable);
+    if (claim) wrap.append(claim);
+    const retry = h('<button>Nochmal versuchen</button>');
+    retry.onclick = join;
+    wrap.append(retry);
+    const other = h('<button class="secondary small">Anderer Name</button>');
+    other.onclick = () => { store.set('name', ''); show({ view: 'join', claimable: d.claimable }); };
+    wrap.append(other);
+  },
+
+  nameTaken(el, d) {
+    const s = d.seat;
+    const wrap = h(`<div class="center"><div class="big-emoji">🤔</div><h1>${esc(s.name)} spielt schon mit</h1>
+      <p class="muted">Bist du das – mit neuem Handy? Dann übernimm deinen Platz samt Punkten.</p></div>`);
+    const take = h(`<button style="width:100%"><span style="color:${s.color}">●</span> Ja, Platz übernehmen</button>`);
+    take.onclick = () => { unlockAudio(); net.send({ type: 'claim', seat: s.id, force: true }); };
+    const fresh = h('<button class="secondary" style="width:100%">Nein, ich bin jemand anderes</button>');
+    fresh.onclick = () => { unlockAudio(); net.send({ type: 'join', name: store.get('name') || s.name, asNew: true }); };
+    wrap.append(take, fresh);
+    el.append(wrap);
+  },
+
+  replaced(el) {
+    // anderes Handy hat den Platz übernommen → nicht automatisch neu beitreten
+    store.set('name', '');
+    const wrap = h(`<div class="center"><div class="big-emoji">📱➡️📱</div><h1>Platz übernommen</h1>
+      <p class="muted">Dein Platz wird jetzt von einem anderen Handy gespielt.</p></div>`);
+    const again = h('<button class="secondary">Neu mitspielen</button>');
+    again.onclick = () => show({ view: 'join', claimable: [] });
+    wrap.append(again);
+    el.append(wrap);
+  },
+
+  lobby: lobbyView,
+
+  spectate(el, d) {
+    el.append(h(`<div class="center"><div class="big-emoji">🍿</div><h1>${esc(d.game)} läuft</h1>
+      <p class="muted">Beim nächsten Spiel bist du dabei!</p></div>`));
+  },
+
+  rules(el, d) {
+    el.append(h(`<div class="center rules-phone">
+      <div class="big-emoji">${esc(d.icon)}</div>
+      <h1>${esc(d.game)}</h1>
+      <div class="opt-label">So geht’s</div>
+      <ol>${(d.rules ?? []).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
+      ${me?.leader ? '<button id="go" style="width:100%">Los geht’s!</button>' : '<p class="muted">Gleich geht’s los …</p>'}
+    </div>`));
+    el.querySelector('#go')?.addEventListener('click', () => net.send({ type: 'skip' }));
+  },
+
+  results(el, d) {
+    const medal = ['🥇', '🥈', '🥉', '🎗️'][d.place - 1] ?? '🎉';
+    el.append(h(`<div class="center">
+      <div class="big-emoji pulse">${medal}</div>
+      <h1>${d.place ? `Platz ${d.place}` : 'Spiel beendet'}</h1>
+      <p class="muted">${esc(d.scoreLabel)}</p>
+      <p style="font-size:22px"><b class="gold">+${d.award}</b> Abendpunkte · gesamt <b>${d.total}</b></p>
+      ${(d.highlights ?? []).map((x) => `<p class="award-pill">🏅 ${esc(x)}</p>`).join('')}
+      ${d.mix ? `<p class="muted">🎉 Party-Mix · Spiel ${d.mix.index}/${d.mix.total}<br>${d.mix.next ? `Als Nächstes: <b>${esc(d.mix.next)}</b>` : 'Gleich: 🏆 Siegerehrung'}<br><span id="mixcount"></span></p>` : ''}
+      ${me?.leader ? `<button id="next" style="width:100%">${d.mix ? (d.mix.next ? 'Nächstes Spiel' : 'Zur Siegerehrung') : 'Weiter'}</button>` : '<p class="muted">Gleich geht’s weiter …</p>'}
+      ${me?.leader && d.mix ? `<button id="hold" class="secondary small">${d.mix.hold ? '▶️ Automatisch weiter' : '⏸️ Kurz anhalten'}</button>` : ''}
+    </div>`));
+    el.querySelector('#next')?.addEventListener('click', () => net.send({ type: 'continue' }));
+    el.querySelector('#hold')?.addEventListener('click', () => net.send({ type: 'pause' }));
+    if (me?.leader && d.away?.length) {
+      const box = h(`<div class="card" style="margin-top:16px;text-align:left"><div class="opt-label">Nicht mehr da?</div></div>`);
+      for (const p of d.away) {
+        const row = h(`<div class="row"><span style="flex:1">${esc(p.name)}</span><button class="small danger">Platz freigeben</button></div>`);
+        row.querySelector('button').onclick = async () => {
+          if (await confirmModal(`${p.name} entfernen?`, 'Die Abendpunkte dieses Platzes gehen verloren.', 'Entfernen')) net.send({ type: 'kick', seat: p.id });
+        };
+        box.append(row);
+      }
+      el.querySelector('.center').append(box);
+    }
+    const mc = el.querySelector('#mixcount');
+    let stop = () => {};
+    if (mc && d.mix) {
+      if (d.mix.hold) mc.textContent = 'angehalten ⏸️';
+      else if (d.mix.blocked === 'midnight') mc.textContent = 'nach Mitternacht geht’s weiter 🎆';
+      else if (d.mix.waiting?.length) mc.textContent = `warte auf ${d.mix.waiting.join(', ')} …`;
+      else if (d.mix.remaining) stop = countdown(d.mix.remaining, 0, (left) => { mc.textContent = left ? `weiter in ${Math.ceil(left / 1000)} s` : ''; });
+    }
+    if (d.place === 1 && celebrateOnce(`results-${d.game ?? ''}-${d.total}`)) vibrate([80, 60, 80]);
+    return { destroy: () => stop() };
+  },
+
+  finale(el, d) {
+    const medal = ['🥇', '🥈', '🥉', '🎗️'][d.place - 1] ?? '🎉';
+    const text = d.place === 1 ? 'Du gewinnst den Abend!' : d.place ? `Platz ${d.place} von ${d.count}` : 'Siegerehrung';
+    el.append(h(`<div class="center">
+      <div class="big-emoji pulse" style="font-size:110px">${medal}</div>
+      <h1>${esc(text)}</h1>
+      <p style="font-size:22px"><b class="gold">${d.total}</b> Abendpunkte</p>
+      ${(d.awards ?? []).map((x) => `<p class="award-pill">🏅 ${esc(x)}</p>`).join('')}
+      <p class="muted">Schau auf den Fernseher! 🎆</p>
+      ${me?.leader ? '<button id="next" style="width:100%">Zurück zur Lobby</button>' : ''}
+    </div>`));
+    el.querySelector('#next')?.addEventListener('click', () => net.send({ type: 'continue' }));
+    if (d.place === 1 && celebrateOnce(`finale-${d.total}`)) { vibrate([100, 60, 100, 60, 400]); attention(); }
+  },
+
+  midnight(el, d) {
+    const render = (x) => {
+      el.innerHTML = '';
+      if (x.happy) {
+        el.append(h(`<div class="center"><div class="big-emoji pulse">🎆🥂🎆</div><h1>Frohes neues Jahr!</h1>
+          <p style="font-size:64px;font-weight:900" class="gold">${x.happy}</p></div>`));
+        if (celebrateOnce(`happy-${x.happy}`)) {
+          vibrate([200, 100, 200, 100, 600]);
+          attention();
+        }
+      } else {
+        el.append(h(`<div class="center"><div class="big-emoji pulse">⏳</div><h1>Gleich ist Mitternacht!</h1>
+          <div class="big-count gold" id="count"></div>
+          <p class="muted">Schau auf den Fernseher und zählt gemeinsam runter.</p></div>`));
+      }
+    };
+    render(d);
+    return {
+      update: render,
+      event(msg) {
+        if (msg.event !== 'countdown') return;
+        const c = el.querySelector('#count');
+        if (c) c.textContent = msg.s;
+        vibrate(msg.s <= 3 ? 120 : 40);
+      },
+    };
+  },
+};
+
+/** Jubel (Vibration, Ton) nur einmal je Anlass – nicht bei jeder Neusynchronisation wieder. */
+const celebrated = new Set();
+function celebrateOnce(key) {
+  if (celebrated.has(key)) return false;
+  celebrated.add(key);
+  return true;
+}
+
+// ---- Lobby ----------------------------------------------------------------------------
+let sub = null; // 'words' | 'avatar' | null
+
+/** Party-Mix: mehrere Spiele am Stück, danach Siegerehrung. */
+function mixCard(d) {
+  let count = Number(store.get('mixCount')) || 5;
+  const card = h(`<div class="card game-card mix-card">
+    <div class="head"><span class="icon">🎉</span><div><h2>Party-Mix</h2>
+    <div class="blurb">Kurze Runden quer durch die Sammlung – ganz ohne Menü-Gefummel. Am Ende: große Siegerehrung.</div></div></div>
+    <div><div class="opt-label">Anzahl Spiele</div><div class="seg"></div></div>
+    <div class="muted" style="font-size:14px">Dabei: ${esc(d.mixGames || '–')}</div>
+  </div>`);
+  const seg = card.querySelector('.seg');
+  for (const n of [3, 5, 7]) {
+    const b = h(`<button class="${n === count ? 'on' : ''}">${n}</button>`);
+    b.onclick = () => {
+      count = n;
+      store.set('mixCount', String(n));
+      seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    };
+    seg.append(b);
+  }
+  const start = h(`<button ${d.mixGames ? '' : 'disabled'}>Party starten! 🎉</button>`);
+  start.onclick = () => net.send({ type: 'startMix', count });
+  card.append(start);
+  if (d.hasPoints) {
+    const fin = h('<button class="secondary">🏆 Siegerehrung jetzt zeigen</button>');
+    fin.onclick = () => net.send({ type: 'finale' });
+    card.append(fin);
+  }
+  return card;
+}
+
+function lobbyView(el, data) {
+  const optState = JSON.parse(store.get('options') || '{}');
+  let d = data;
+  let sketch = null;
+
+  function render() {
+    sketch?.destroy();
+    sketch = null;
+    el.innerHTML = '';
+    if (sub === 'words') return renderWords();
+    if (sub === 'avatar') return renderAvatar();
+    const players = d.players.map((p) => `<span class="pchip ${p.connected ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</span>`).join('');
+    const wrap = h(`<div class="scroll"></div>`);
+    wrap.append(h(`<div class="card"><div class="opt-label">Dabei</div><div class="players">${players}</div>
+      <div class="muted" style="font-size:14px">Deine Abendpunkte: <b class="gold">${d.total}</b></div></div>`));
+
+    if (!me?.hasAvatar) {
+      const nudge = h(`<button class="secondary">🎨 Mal dir einen Avatar!</button>`);
+      nudge.onclick = () => { sub = 'avatar'; render(); };
+      wrap.append(nudge);
+    }
+
+    if (me?.leader) {
+      wrap.append(mixCard(d));
+      wrap.append(h(`<h2>Oder ein einzelnes Spiel</h2>`));
+      for (const g of d.games) {
+        const opts = optState[g.id] || (optState[g.id] = {});
+        const card = h(`<div class="card game-card">
+          <div class="head"><span class="icon">${g.icon}</span><div><h2>${esc(g.title)}</h2><div class="blurb">${esc(g.blurb)}</div></div></div>
+        </div>`);
+        for (const o of g.options) {
+          if (!o.choices.some((c) => c.value === opts[o.key])) opts[o.key] = o.default;
+          const seg = h(`<div><div class="opt-label">${esc(o.label)}</div><div class="seg"></div></div>`);
+          for (const c of o.choices) {
+            const b = h(`<button class="${opts[o.key] === c.value ? 'on' : ''}">${esc(c.label)}</button>`);
+            b.onclick = () => {
+              opts[o.key] = c.value;
+              store.set('options', JSON.stringify(optState));
+              seg.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+              b.classList.add('on');
+            };
+            seg.lastElementChild.append(b);
+          }
+          card.append(seg);
+        }
+        const start = h(`<button ${g.playable ? '' : 'disabled'}>${g.playable ? 'Los geht’s!' : `Spielbar ${esc(g.reason)}`}</button>`);
+        start.onclick = () => net.send({ type: 'startGame', game: g.id, options: opts });
+        card.append(start);
+        wrap.append(card);
+      }
+      const away = d.players.filter((p) => !p.connected);
+      if (away.length) {
+        const card = h(`<div class="card"><div class="opt-label">Getrennte Plätze</div></div>`);
+        for (const p of away) {
+          const row = h(`<div class="row"><span style="flex:1">${esc(p.name)}</span><button class="small danger">Platz freigeben</button></div>`);
+          row.querySelector('button').onclick = async () => {
+            if (await confirmModal(`${p.name} entfernen?`, 'Die Abendpunkte dieses Platzes gehen verloren.', 'Entfernen')) net.send({ type: 'kick', seat: p.id });
+          };
+          card.append(row);
+        }
+        wrap.append(card);
+      }
+    } else {
+      wrap.append(h(`<div class="card" style="text-align:center"><div class="big-emoji pulse">🎮</div>
+        <h2>${esc(d.leaderName)} wählt gleich ein Spiel aus</h2><p class="muted">Schau auf den Fernseher!</p></div>`));
+    }
+
+    const wordsBtn = h(`<button class="secondary">✍️ Eigene Begriffe für Malen &amp; Raten (${d.myWords.length})</button>`);
+    wordsBtn.onclick = () => { sub = 'words'; render(); };
+    wrap.append(wordsBtn);
+    if (me?.hasAvatar) {
+      const av = h(`<button class="secondary">🎨 Avatar neu malen</button>`);
+      av.onclick = () => { sub = 'avatar'; render(); };
+      wrap.append(av);
+    }
+
+    const row = h(`<div class="row" style="justify-content:center;flex-wrap:wrap"></div>`);
+    const rename = h(`<button class="small secondary">Namen ändern</button>`);
+    rename.onclick = async () => {
+      const n = await modal({ title: 'Neuer Name', input: { value: store.get('name') || '', maxLength: 12 }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Speichern', value: 'ok' }] });
+      if (n) { store.set('name', n.slice(0, 12)); net.send({ type: 'rename', name: n }); }
+    };
+    row.append(rename);
+    if (me?.leader) {
+      const wifi = h(`<button class="small secondary">📶 ${d.wifiSsid ? 'WLAN-Code ändern' : 'WLAN-Code für Gäste'}</button>`);
+      wifi.onclick = async () => {
+        const ssid = await modal({ title: 'WLAN für Gäste', text: 'Name des WLANs – der Fernseher zeigt dazu einen QR-Code, mit dem Gäste direkt ins WLAN kommen. Leer lassen zum Ausblenden.', input: { value: d.wifiSsid, maxLength: 32, placeholder: 'z. B. FritzBox 7590' }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Weiter', value: 'ok' }] });
+        if (ssid === null) return;
+        if (!ssid) return net.send({ type: 'setWifi', ssid: '' });
+        const pass = await modal({ title: 'WLAN-Passwort', text: 'Steht dann im QR-Code auf dem Fernseher. Leer lassen bei offenem WLAN.', input: { maxLength: 63 }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Anzeigen', value: 'ok' }] });
+        if (pass === null) return;
+        net.send({ type: 'setWifi', ssid, pass });
+      };
+      row.append(wifi);
+    }
+    const others = d.players.filter((p) => p.connected && p.id !== d.myId);
+    if (me?.leader && others.length) {
+      const hand = h(`<button class="small secondary">👑 Spielleitung abgeben</button>`);
+      hand.onclick = async () => {
+        const to = await menuModal('Spielleitung abgeben an …', [...others.map((p) => ({ label: p.name, value: p.id })), { label: 'Abbrechen', value: null, kind: 'secondary' }]);
+        if (to) net.send({ type: 'setLeader', seat: to });
+      };
+      row.append(hand);
+    }
+    if (me?.leader) {
+      const reset = h(`<button class="small secondary">Abendwertung zurücksetzen</button>`);
+      reset.onclick = async () => { if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte werden auf 0 gesetzt.', 'Zurücksetzen')) net.send({ type: 'resetTotals' }); };
+      row.append(reset);
+    }
+    wrap.append(row);
+    el.append(wrap);
+  }
+
+  function renderWords() {
+    const wrap = h(`<div class="scroll">
+      <div class="card">
+        <h2>Eigene Begriffe</h2>
+        <p class="muted" style="font-size:15px">Werden im Fernseher gespeichert. Deine eigenen Begriffe bekommst du nur zum Malen, nie zum Raten. Mehrere mit Komma trennen.</p>
+        <div class="row"><input type="text" id="w" maxlength="200" placeholder="z. B. Onkel Herberts Toupet" autocomplete="off" enterkeyhint="send"><button id="add">+</button></div>
+      </div>
+      <div class="card"><div class="opt-label">Deine Begriffe (${d.myWords.length})</div><div class="wordlist" id="list"></div></div>
+      <p class="muted" style="text-align:center;font-size:14px">Insgesamt ${d.customCount} eigene Begriffe von allen</p>
+      <button class="secondary" id="back">Fertig</button>
+    </div>`);
+    const list = wrap.querySelector('#list');
+    if (!d.myWords.length) list.innerHTML = '<span class="muted">Noch keine.</span>';
+    for (const w of d.myWords) {
+      const item = h(`<span class="w">${esc(w)}<button aria-label="löschen">✕</button></span>`);
+      item.querySelector('button').onclick = () => net.send({ type: 'removeWord', word: w });
+      list.append(item);
+    }
+    const input = wrap.querySelector('#w');
+    const add = () => {
+      const v = input.value.trim();
+      if (!v) return;
+      net.send({ type: 'addWords', words: [v] });
+      input.value = '';
+      input.focus();
+    };
+    wrap.querySelector('#add').onclick = add;
+    input.onkeydown = (e) => { if (e.key === 'Enter') add(); };
+    wrap.querySelector('#back').onclick = () => { sub = null; render(); };
+    el.append(wrap);
+  }
+
+  function renderAvatar() {
+    let color = COLORS[0];
+    let size = SIZES[1];
+    const wrap = h(`<div class="scroll">
+      <h2 style="text-align:center">Mal dich selbst!</h2>
+      <p class="muted" style="text-align:center;font-size:15px">Erscheint auf dem Fernseher neben deinem Namen.</p>
+      <div class="avatar-board"><canvas></canvas></div>
+      <div class="palette"></div>
+      <div class="tools">
+        ${SIZES.map((s, i) => `<button class="secondary" data-size="${i}"><span class="size" style="width:${6 + i * 7}px;height:${6 + i * 7}px"></span></button>`).join('')}
+        <button class="secondary" id="undo">↶</button>
+        <button class="secondary" id="clear">🗑</button>
+      </div>
+      <div class="row"><button class="secondary" id="cancel" style="flex:1">Abbrechen</button><button id="save" style="flex:2">Speichern</button></div>
+    </div>`);
+    el.append(wrap);
+    sketch = new Sketch(wrap.querySelector('canvas'), { color: () => color, size: () => size * 1.6 });
+    const pal = wrap.querySelector('.palette');
+    for (const c of COLORS) {
+      const b = h(`<button class="c ${c === color ? 'on' : ''}" style="background:${c}" aria-label="Farbe"></button>`);
+      b.onclick = () => {
+        color = c;
+        pal.querySelectorAll('.c').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+      };
+      pal.append(b);
+    }
+    const sizeBtns = wrap.querySelectorAll('[data-size]');
+    const mark = () => sizeBtns.forEach((b) => { b.style.borderColor = SIZES[b.dataset.size] === size ? 'var(--gold)' : ''; });
+    sizeBtns.forEach((b) => { b.onclick = () => { size = SIZES[b.dataset.size]; mark(); }; });
+    mark();
+    wrap.querySelector('#undo').onclick = () => sketch.undo();
+    wrap.querySelector('#clear').onclick = () => sketch.clear();
+    wrap.querySelector('#cancel').onclick = () => { sub = null; render(); };
+    wrap.querySelector('#save').onclick = () => {
+      if (sketch.strokes.length) net.send({ type: 'avatar', strokes: sketch.strokes });
+      sub = null;
+      render();
+    };
+  }
+
+  render();
+  return {
+    update(nd) {
+      const prev = d;
+      d = nd;
+      if (sub === 'avatar') return; // nicht beim Malen stören
+      if (sub === 'words') {
+        // Nur neu aufbauen, wenn sich an den Begriffen etwas geändert hat (sonst schließt iOS die Tastatur)
+        if (JSON.stringify(prev.myWords) === JSON.stringify(nd.myWords) && prev.customCount === nd.customCount) return;
+        const input = el.querySelector('#w');
+        const value = input?.value ?? '';
+        const focused = document.activeElement === input;
+        render();
+        const ni = el.querySelector('#w');
+        if (ni) { ni.value = value; if (focused) ni.focus(); }
+      } else {
+        // Scrollposition halten, wenn z. B. Gäste dazukommen, während die Spielleitung die Liste durchsieht
+        const top = el.querySelector('.scroll')?.scrollTop ?? 0;
+        render();
+        const sc = el.querySelector('.scroll');
+        if (sc) sc.scrollTop = top;
+      }
+    },
+    destroy() {
+      sketch?.destroy();
+      sub = null; // nach dem Spiel wieder in der normalen Lobby landen
+    },
+  };
+}
+
+// Erstes Tippen entsperrt Ton (für „Du bist dran“-Signal auf dem iPhone)
+// iOS legt den Ton beim Sperren schlafen → bei jedem Tippen und beim Zurückkehren wieder wecken
+addEventListener('pointerdown', unlockAudio);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') unlockAudio(); });

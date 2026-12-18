@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Bahnen-Vorschau</title>
+  <link rel="stylesheet" href="../tv/tv.css">
+  <style>
+    html, body { overflow: auto; cursor: auto; }
+    body { padding: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 24px; }
+    figure { background: #0a0f26; border-radius: 16px; padding: 12px; }
+    figcaption { font-size: 18px; margin-bottom: 8px; }
+    canvas { width: 100%; height: auto; display: block; }
+  </style>
+</head>
+<body>
+  <!-- Entwickler-Ansicht: alle Minigolf-Bahnen auf einen Blick (für Level-Design). -->
+  <script type="module">
+    import golf from '../games/golf/tv.js';
+    import { COURSES } from '../games/golf/courses.js';
+    for (let i = 0; i < COURSES.length; i++) {
+      const fig = document.createElement('figure');
+      const stage = document.createElement('div');
+      fig.innerHTML = `<figcaption>${i + 1}. ${COURSES[i].name} · Par ${COURSES[i].par}</figcaption>`;
+      fig.append(stage);
+      document.body.append(fig);
+      const g = golf.create({ players: [{ id: 'a', name: 'Test', color: '#ffcc33' }], options: { holes: 12 }, stage, send() {}, toast() {}, sound: {}, isConnected: () => true, finish() {} });
+      g.logic.courses = COURSES; // Originalreihenfolge
+      g.buildDom();
+      g.logic.holeIndex = i - 1;
+      g.logic.nextHole();
+      g.stage = 'play';
+      g.renderStatic();
+      g.draw(0);
+      const c = stage.querySelector('canvas.course');
+      stage.replaceChildren(c);
+      c.style.position = 'static';
+    }
+  </script>
+</body>
+</html>

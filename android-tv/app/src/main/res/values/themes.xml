@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.SilvesterArena" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+    <color name="night">#0A0F26</color>
+</resources>

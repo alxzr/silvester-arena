@@ -1,0 +1,135 @@
+# 🎆 Silvester-Arena
+
+Party-Spielesammlung für **Android TV**, gesteuert per **Handy-Browser** im selben WLAN – keine App auf den Handys nötig.
+1–4 Spieler.
+
+| Spiel | Spieler | Steuerung |
+|---|---|---|
+| ⛳ **Neujahrs-Minigolf** – 12 winterliche Bahnen mit Eis, Schneewehen, Eislöchern, Booster-Pfeilen, Korken-Propeller und Kamin-Portalen | 1–4, abwechselnd | Auf dem Handy wie eine Steinschleuder zurückziehen und loslassen |
+| 🎨 **Malen & Raten** – einer malt auf dem Handy, die Zeichnung erscheint live auf dem TV | 2–4 | Malen mit dem Finger bzw. Begriff eintippen |
+| 🎯 **Schätzeisen** – wie hoch, wie weit, wie viele? Wer am nächsten dran ist, räumt ab (75 Fragen) | 1–4 | Zahl eintippen |
+| 🔮 **Emoji-Orakel** – Filme, Songs, Sprichwörter & Silvester in Emojis (200+ Rätsel), wer zuerst löst, kriegt am meisten | 1–4 | Lösung eintippen, beliebig viele Versuche |
+| 🤚 **Hand aufs Herz** – geheim beichten und tippen, wie viele Ja sagen; der TV verrät nur die Summe | 3–4 | Ja/Nein + Tipp |
+| 👉 **Wer von uns …?** – alle zeigen geheim auf die Person, die am ehesten …; wer mit der Mehrheit stimmt, punktet | 3–4 | Antippen |
+| ⏱️ **Zeitgefühl** – Stoppuhr starten, sie verschwindet, genau bei der Zielzeit stoppen (auch als Countdown „bei 0“) | 1–4 | Start/Stopp-Knopf |
+| 🥄 **Bleigießen** – jede:r bekommt eine frisch gegossene Figur (jedes Mal anders), alle deuten sie fürs neue Jahr, das Orakel schummelt eine eigene Deutung dazu; dann anonym abstimmen – die Stimme der Figur-Besitzerin zählt 3 | 2–4 | Deutung eintippen, antippen |
+| 🎉 **Party-Mix** – 3/5/7 kurze Spiele am Stück, danach die große **Siegerehrung** mit Podest und Feuerwerk | 1–4 | – |
+
+Dazu: Lobby mit QR-Code, **Abendwertung** über alle Spiele (zu viert Platz 1–4 → 10/6/3/1 Punkte, zu dritt 8/4/1, zu zweit 6/2, allein 3),
+**eigene Begriffe** für Malen & Raten und der **Mitternachts-Countdown**: Um 23:59:00 unterbricht das Spiel,
+der TV zählt runter, um 0:00 gibt es Feuerwerk (Android-Handys vibrieren). Um 23:50 und 23:57 kommt eine
+Vorwarnung, ab 23:55 startet der Party-Mix kein neues Spiel mehr. Nach dem Feuerwerk bleibt das Spiel angehalten
+(„Frohes Neues!“), bis die Spielleitung – oder OK auf der Fernbedienung – es fortsetzt.
+
+## So wird gespielt
+
+1. App auf dem Fernseher starten.
+2. Handys ins **gleiche WLAN** (kein Gäste-WLAN mit „Client-Isolation“!) und den QR-Code scannen.
+3. Wer zuerst beitritt, hat die **Spielleitung** (★) und wählt auf dem Handy Spiel und Optionen – oder startet
+   einen **Party-Mix**. Über „☰ Menü“ kann sie pausieren, einen Zug überspringen, den Ton am TV stummschalten
+   oder das Spiel beenden. In der Lobby kann sie die Spielleitung an jemand anderen **abgeben** und einen
+   **WLAN-Code für Gäste** einblenden (der TV zeigt dann ① WLAN-QR und ② Mitspielen-QR).
+4. Handy-Akku leer oder Seite neu geladen? Einfach wieder öffnen – man landet am alten Platz.
+   Neues Handy? Mit demselben Namen beitreten und „Platz übernehmen“ – Punkte und Avatar bleiben.
+5. Fällt jemand im Spiel weg, wird kurz gewartet und dann übersprungen (Minigolf: 15 s mit „Handy entsperren!“
+   auf dem TV); sind alle weg, pausiert das Spiel. Auch ein Neustart des Fernsehers/der App verliert den Raum
+   nicht. In der Lobby bleibt ein getrennter Platz 5 Minuten stehen. Ist der gespeicherte Raum älter als 8 Stunden
+   (Testlauf vom Vortag), beginnt automatisch ein neuer Abend.
+6. **Fernbedienung:** OK = weiter (Ergebnis, Siegerehrung) bzw. Pause im Spiel, Play/Pause = Pause,
+   Menü-Taste = Ton an/aus. Ein kleiner QR-Code auf Ergebnis und Siegerehrung lässt Nachzügler jederzeit einsteigen.
+7. Beim ersten Mal pro Spiel und Abend zeigt der TV eine **Regelkarte** („So geht’s“, 12 s, auch auf den Handys);
+   die Spielleitung oder OK auf der Fernbedienung überspringt sie.
+8. Über den Abend wiederholt sich nichts: Fragen, Rätsel, Aussagen, Sätze, Malbegriffe und Minigolf-Bahnen werden
+   gemerkt; erst wenn alles durch ist, kommt das am längsten Zurückliegende wieder.
+
+Extras: In der Lobby kann sich jeder einen **Avatar malen**; Debug-Anzeige am TV mit 5× Pfeil-hoch auf der Fernbedienung.
+
+Eigene Begriffe: In der Lobby „✍️ Eigene Begriffe“. Sie werden auf dem Fernseher gespeichert und bleiben erhalten.
+Wer einen Begriff eingetragen hat, bekommt ihn nur zum **Malen**, nie zum Raten.
+
+## Projektaufbau
+
+```
+web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schritt)
+  tv/                TV-Seite: Lobby, Abendwertung, Mitternacht, Sound, Feuerwerk
+  phone/             Handy-Controller
+  core/room.js       Sitzplätze, Farben, Spielleitung, Abendwertung, Platz-Übernahme
+  core/shell.js      GameShell: pausierbare Spieluhr, Timer, Fehlerkapselung, Pause bei fehlenden Spielern
+  core/mix.js        Party-Mix (Spielfolge)
+  core/highlights.js Auszeichnungen („Innere Uhr“, „Meisterdeuter:in“ …) für Ergebnis und Siegerehrung
+  core/used-store.js Wiederholungsschutz (Fragen, Rätsel, Begriffe, Bahnen) über Partien und Abende
+  shared/            net.js (WebSocket mit Wiederverbinden, Herzschlag), util.js (Zufall, Vergleich, Mischen)
+  games/kit/rounds.js   Gerüst für Rundenspiele (Frage → Antworten → Auflösung); Handy-Gegenstück phone/kit.js
+  games/<spiel>/     logic.js (reine Regeln, getestet) · tv.js (Anzeige) · phone.js (Handy-Ansichten)
+  games/tv-registry.js, phone-registry.js   ← neue Spiele hier eintragen
+  dev/courses.html   Vorschau aller Minigolf-Bahnen (fürs Level-Design)
+server/dev-server.mjs  Entwicklungs-Server (gleiches Protokoll wie die App)
+android-tv/          Kotlin-App: eingebauter Ktor-Server + Vollbild-WebView
+test/                node:test – Spiellogik, Physik, Bahnen-Lösbarkeit, Countdown, Inhalte
+e2e/                 Browser-Tests (Playwright + Chromium): TV und mehrere Handys, inkl. Chaos-Szenarien
+PROTOCOL.md          Netzwerkprotokoll TV ⇄ Server ⇄ Handy
+```
+
+## Entwickeln (ohne Fernseher)
+
+Voraussetzung: Node.js ≥ 20.
+
+```bash
+npm install
+npm run dev     # TV: http://localhost:8080/tv/   Handy: http://<LAN-IP>:8080/
+npm test
+npm run e2e     # Browser-Tests; Chromium-Pfad per CHROMIUM=… (Standard /usr/bin/chromium), Screenshots in e2e/shots/
+```
+
+- Mehrere „Handys“ simulieren: Handy-URL in verschiedenen Browserprofilen / Inkognito-Fenstern öffnen.
+- Mitternacht testen: `http://localhost:8080/tv/?silvester=75` → Jahreswechsel in 75 Sekunden
+  (zusätzlich `&final=5&celebrate=3` verkürzen Countdown-Overlay und Feuerwerk auf Sekunden).
+- Bahnen ansehen: `http://localhost:8080/dev/courses.html`
+
+## Android-TV-App bauen
+
+Die App kopiert beim Build automatisch `web/` in ihre Assets und startet beim Öffnen einen Server auf Port 8080
+(ist der belegt: 8081, 8090, 8888 oder 9080 – der QR-Code zeigt immer die richtige Adresse).
+
+**Mit Android Studio:** Ordner `android-tv/` öffnen → *Build › Build APK(s)*.
+
+**Kommandozeile** (JDK 17+ und Android SDK mit Platform 35):
+
+```bash
+cd android-tv
+./gradlew assembleRelease     # → app/build/outputs/apk/release/app-release.apk
+```
+
+Das Release-APK ist mit dem Debug-Schlüssel signiert – zum privaten Installieren reicht das.
+
+**Aufs TV bringen**, eine der Möglichkeiten:
+
+- `adb`: Am TV *Entwickleroptionen › USB-/Netzwerk-Debugging* aktivieren, dann
+  `adb connect <TV-IP>:5555 && adb install -r app-release.apk`
+- APK auf einen USB-Stick kopieren und mit einem Dateimanager am TV installieren
+  (Installation aus unbekannten Quellen für den Dateimanager erlauben).
+
+## Ein neues Spiel hinzufügen
+
+**Rundenspiel** (Frage → alle antworten → Auflösung): von `RoundGame` in `web/games/kit/rounds.js` erben und
+die Handy-Ansichten aus `web/phone/kit.js` nutzen – Vorbild ist `web/games/estimate/` (ca. 100 Zeilen).
+Optional in `web/core/mix.js` kurze Party-Mix-Einstellungen eintragen.
+
+**Eigenes Spiel:**
+
+1. `web/games/<id>/logic.js` – Regeln als reine Klasse (ohne DOM), Tests in `test/`.
+2. `web/games/<id>/tv.js` – exportiert `{ id, title, icon, blurb, minPlayers, maxPlayers, options, create(ctx) }`;
+   die Instanz bekommt Handy-Nachrichten über `onMessage(id, msg)` und schickt Handy-Ansichten mit
+   `ctx.send(id, { type: 'view', view: '<id>.<ansicht>', … })`. Am Ende `ctx.finish([{ id, place, scoreLabel }])`.
+   Details: Kommentar in `web/games/tv-registry.js`.
+3. `web/games/<id>/phone.js` – `views` je Ansicht: `(el, data, api) → { update?, event?, destroy? }`.
+4. In `tv-registry.js` und `phone-registry.js` eintragen.
+
+## Bekannte Grenzen
+
+- Handys und TV müssen sich im WLAN direkt erreichen können (Gäste-WLANs blockieren das oft).
+- Über `http://` gibt es keine Wake-Lock-API. Die Handy-Seite spielt deshalb nach dem ersten Tippen ein winziges stummes Video in Schleife (Trick von NoSleep.js), das das Display wach halten soll – auf echten Handys noch zu prüfen. Geht ein Handy trotzdem aus, wartet Minigolf 15 s mit „Handy entsperren!“ auf dem TV.
+- Vibration gibt es nur auf Android-Handys.
+- Die App hält sich per Vordergrund-Dienst am Leben, wenn am TV kurz „Home“ gedrückt wird. Wird sie trotzdem
+  beendet, bleiben Plätze und Abendpunkte erhalten, das laufende Spiel aber nicht.
+- Mehr als 4 Plätze gibt es nicht; ein fünfter Gast kann nur einen getrennten Platz übernehmen.

@@ -1,0 +1,8 @@
+node_modules/
+android-tv/.gradle/
+android-tv/build/
+android-tv/app/build/
+android-tv/app/src/main/assets/web/
+android-tv/local.properties
+*.apk
+e2e/shots/

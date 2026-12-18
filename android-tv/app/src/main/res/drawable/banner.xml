@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android-TV-Banner (320×180 dp) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#0A0F26" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#1C1146" android:pathData="M0,120h320v60h-320z" />
+    <!-- Feuerwerk -->
+    <path android:strokeColor="#FFCC33" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M80,70 L80,40 M80,70 L101,49 M80,70 L110,70 M80,70 L101,91 M80,70 L80,100 M80,70 L59,91 M80,70 L50,70 M80,70 L59,49" />
+    <path android:strokeColor="#FF5FA2" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M240,60 L240,38 M240,60 L256,44 M240,60 L262,60 M240,60 L256,76 M240,60 L240,82 M240,60 L224,76 M240,60 L218,60 M240,60 L224,44" />
+    <path android:strokeColor="#33D6E0" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M160,40 L160,26 M160,40 L170,30 M160,40 L174,40 M160,40 L170,50 M160,40 L150,50 M160,40 L146,40 M160,40 L150,30" />
+    <!-- Golfloch mit Fahne -->
+    <path android:fillColor="#1E7A4F" android:pathData="M60,150 a100,22 0 1,0 200,0 a100,22 0 1,0 -200,0" />
+    <path android:fillColor="#000000" android:pathData="M180,150 a12,5 0 1,0 24,0 a12,5 0 1,0 -24,0" />
+    <path android:strokeColor="#DDDDDD" android:strokeWidth="3" android:pathData="M192,150 L192,100" />
+    <path android:fillColor="#FF5FA2" android:pathData="M192,100 L222,110 L192,120 Z" />
+    <path android:fillColor="#FFCC33" android:pathData="M120,146 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+</vector>

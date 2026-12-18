@@ -1,0 +1,83 @@
+// Kleine synthetische Soundeffekte (WebAudio) – keine Audiodateien nötig.
+let ctx = null;
+let muted = (() => {
+  try { return localStorage.getItem('silvester-arena.muted') === '1'; } catch { return false; }
+})();
+
+function ac() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+
+function tone(o) {
+  if (!muted) playTone(o);
+}
+
+function playTone({ freq = 440, to = null, dur = 0.15, type = 'sine', vol = 0.2, delay = 0 }) {
+  const a = ac();
+  if (!a) return;
+  const t = a.currentTime + delay;
+  const o = a.createOscillator();
+  const g = a.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+const noiseCache = new Map();
+
+/** Rauschen (Knall, Platschen) – Puffer werden einmal erzeugt und wiederverwendet. */
+function noise({ dur = 0.4, vol = 0.3, delay = 0, lowpass = 1200 }) {
+  if (muted) return;
+  const a = ac();
+  if (!a) return;
+  const t = a.currentTime + delay;
+  let buf = noiseCache.get(dur);
+  if (!buf) {
+    buf = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+    noiseCache.set(dur, buf);
+  }
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  const f = a.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = lowpass;
+  const g = a.createGain();
+  g.gain.value = vol;
+  src.connect(f).connect(g).connect(a.destination);
+  src.start(t);
+}
+
+export const sound = {
+  get muted() { return muted; },
+  setMuted(v) {
+    muted = !!v;
+    try { localStorage.setItem('silvester-arena.muted', muted ? '1' : '0'); } catch { /* egal */ }
+  },
+  join: () => { tone({ freq: 660, dur: 0.1 }); tone({ freq: 990, dur: 0.15, delay: 0.08 }); },
+  tick: () => tone({ freq: 1200, dur: 0.05, type: 'square', vol: 0.05 }),
+  bigTick: () => tone({ freq: 880, dur: 0.25, type: 'triangle', vol: 0.25 }),
+  ding: () => { tone({ freq: 1046, dur: 0.3 }); tone({ freq: 1568, dur: 0.4, delay: 0.1 }); },
+  wrong: () => tone({ freq: 220, dur: 0.12, type: 'sawtooth', vol: 0.05 }),
+  hit: (strength = 0.5) => tone({ freq: 300 + 300 * strength, to: 120, dur: 0.08, type: 'triangle', vol: 0.1 + 0.2 * strength }),
+  wall: () => tone({ freq: 180, to: 90, dur: 0.06, type: 'square', vol: 0.05 }),
+  bump: () => tone({ freq: 520, to: 780, dur: 0.12, type: 'sine', vol: 0.15 }),
+  splash: () => noise({ dur: 0.6, vol: 0.25, lowpass: 900 }),
+  sunk: () => [523, 659, 784, 1046].forEach((f, i) => tone({ freq: f, dur: 0.2, delay: i * 0.09, type: 'triangle' })),
+  fanfare: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone({ freq: f, dur: 0.28, delay: i * 0.14, type: 'square', vol: 0.08 })),
+  boom: () => { noise({ dur: 1.2, vol: 0.45, lowpass: 500 }); noise({ dur: 0.4, vol: 0.2, lowpass: 4000, delay: 0.05 }); },
+  whistle: () => tone({ freq: 1800, to: 600, dur: 0.6, type: 'sine', vol: 0.08 }),
+  unlock: () => ac(),
+};
