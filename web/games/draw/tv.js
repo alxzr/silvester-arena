@@ -1,4 +1,5 @@
 // Malen & Raten – TV-Seite.
+import { rememberDrawing } from '../../tv/gallery.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { DrawGame, DEFAULTS } from './logic.js';
 import { DEFAULT_WORDS, PARTY_WORDS, ADULT } from './words.js';
@@ -158,6 +159,7 @@ class DrawTv {
     const l = this.logic;
     if (this.revealedTurn === l.turnIndex) return;
     this.revealedTurn = l.turnIndex;
+    if (l.word && this.strokes.length) rememberDrawing(this.canvas,l.word,this.names[l.drawer]);
     if (l.word) {
       this.ctx.sound[l.correct.length ? 'ding' : 'wrong']();
     }

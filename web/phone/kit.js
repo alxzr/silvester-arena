@@ -1,4 +1,5 @@
 // Allgemeine Handy-Ansichten für Rundenspiele (siehe web/games/kit/rounds.js).
+import { puzzleArt } from '../games/emoji/art.js';
 //   kit.wait    { emoji, title, text, score }
 //   kit.choice  { prompt, choices: [{value,label,color?}], remaining, total }
 //   kit.number  { prompt, unit, remaining, total }
@@ -157,7 +158,7 @@ export const views = {
 
   'kit.text'(el, d, api) {
     const wrap = h(`<div class="kit">${header(d)}<div class="timerbar"><div></div></div>
-      <h2 class="kit-prompt">${esc(d.prompt ?? '')}</h2>
+      <h2 class="kit-prompt">${d.puzzle ? puzzleArt(d.puzzle) + ' · ' : ''}${esc(d.prompt ?? '')}</h2>
       <div class="row kit-input"><input type="text" id="t" maxlength="${d.maxLength ?? 40}" placeholder="${esc(d.placeholder ?? 'Deine Antwort')}" autocomplete="off" autocorrect="off" enterkeyhint="send"><button id="s" aria-label="Abschicken">➤</button></div>
       <div class="feedback" id="fb"></div></div>`);
     const input = wrap.querySelector('#t');

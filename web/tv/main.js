@@ -1,10 +1,12 @@
+import { gallery, showGallery } from './gallery.js';
+import { badge } from '../shared/art.js';
 // TV-Seite: Sitzplätze, Lobby, Spielablauf, Abendwertung, Mitternacht.
 import { HostConnection } from '../shared/net.js';
 import { Room, LOBBY_KEEP_MS, STALE_ROOM_MS } from '../core/room.js';
 import { GameShell } from '../core/shell.js';
 import { GAMES, gameById } from '../games/tv-registry.js';
 import { WordStore } from './words-store.js';
-import { MidnightClock, formatLeft, clockCorrection, isSilvesterSeason } from './midnight.js';
+import { CELEBRATE_MS, MidnightClock, formatLeft, clockCorrection, isSilvesterSeason } from './midnight.js';
 import { Fireworks } from './fireworks.js';
 import { sound } from './sound.js';
 import { esc } from './dom.js';
@@ -46,8 +48,29 @@ const room = loadRoom();
 room.canEvict = () => state.mode === 'lobby';
 room.isBusy = (id) => state.mode === 'game' && !!state.shell?.hasPlayer(id);
 const words = new WordStore();
+const display = { eco: false, oled: false };
+try {
+  const saved = JSON.parse(localStorage.getItem('arena.display'));
+  display.eco = !!saved?.eco;
+  display.oled = !!saved?.oled;
+} catch { /* Standardwerte */ }
+let dimTimer;
+function wakeDisplay() {
+  clearTimeout(dimTimer);
+  document.body.classList.remove('dim');
+  if (display.oled) dimTimer = setTimeout(() => {
+    if (['lobby','results','finale'].includes(state.mode) && !state.midnight) document.body.classList.add('dim');
+  }, 120000);
+}
+function saveDisplay() {
+  document.body.classList.toggle('eco', display.eco);
+  wakeDisplay();
+  try { localStorage.setItem('arena.display', JSON.stringify(display)); } catch { /* nur Sitzung */ }
+}
+saveDisplay();
+window.addEventListener('keydown', wakeDisplay);
 const bgFireworks = new Fireworks(document.getElementById('bg-fireworks'), { intensity: 0.35 });
-bgFireworks.start();
+if (!display.eco) bgFireworks.start();
 
 const state = {
   mode: 'lobby', // 'lobby' | 'game' | 'results' | 'finale'
@@ -178,6 +201,7 @@ function onMessage(device, msg) {
     net.send(device, { type: 'hb' });
     return;
   }
+  wakeDisplay();
   if (msg.type === 'join') return onJoin(device, msg.name, !!msg.asNew);
   if (msg.type === 'claim') return onClaim(device, msg.seat, !!msg.force);
 
@@ -187,6 +211,14 @@ function onMessage(device, msg) {
   const isLeader = room.leader?.id === seat;
 
   switch (msg.type) {
+    case 'rocket': {
+      if (state.midnight !== 'celebrate') return;
+      const now = performance.now();
+      if (now - (lastRocket.get(seat) ?? -Infinity) < 1200) return;
+      lastRocket.set(seat,now);
+      midnightFw.launch(240 + room.players.indexOf(player)*480, player.color, 'chrysanthemum');
+      return;
+    }
     case 'addWords': {
       const added = words.add(msg.words, player.name);
       if (added) toast(`${esc(player.name)} hat ${added} eigene${added === 1 ? 'n' : ''} Begriff${added === 1 ? '' : 'e'} hinzugefügt`);
@@ -220,6 +252,29 @@ function onMessage(device, msg) {
 
   if (!isLeader) return;
   switch (msg.type) {
+    case 'gallery':
+      if (state.mode === 'lobby') {
+        state.page = Number.isInteger(msg.page) && msg.page >= 0 && msg.page*6 < gallery.length ? msg.page : null;
+        render();
+        syncAll();
+      }
+      return;
+    case 'previewGame':
+      if (state.mode === 'lobby') {
+        state.page = null;
+        state.selection = gameById(msg.game)?.id;
+        render();
+      }
+      return;
+    case 'display':
+      if (state.mode === 'lobby' && ['oled','eco'].includes(msg.option) && typeof msg.on === 'boolean') {
+        display[msg.option] = msg.on;
+        if (display.eco) bgFireworks.stop();
+        else bgFireworks.start();
+        saveDisplay();
+        syncAll();
+      }
+      return;
     case 'startGame':
       if (state.mode === 'lobby') startGame(msg.game, msg.options || {});
       return;
@@ -253,6 +308,8 @@ function onMessage(device, msg) {
       return;
     case 'resetTotals':
       if (state.mode === 'lobby') {
+        gallery.length = 0;
+        state.page = null;
         room.resetTotals();
         state.awards = [];
         saveAwards();
@@ -387,7 +444,7 @@ function syncPlayer(seat) {
   const count = room.connected().length;
   send(seat, {
     type: 'view',
-    view: 'lobby',
+    view: 'lobby', pages: Math.ceil(gallery.length/6), page: state.page, display, selection: state.selection,
     leaderName: room.leader?.name ?? '',
     leaderId: room.leader?.id ?? null,
     myId: seat,
@@ -490,14 +547,14 @@ function rulesIntro(def) {
       try { localStorage.setItem(RULES_KEY, JSON.stringify({ at: Date.now(), ids: [...seen, def.id] })); } catch { /* egal */ }
     },
     html: `<div class="rules-inner">
-      <div class="rules-icon">${esc(def.icon)}</div>
+      <div class="rules-icon">${badge(def.id)}</div>
       <h1>${esc(def.title)}</h1>
       <div class="rules-label">So geht’s</div>
       <ol>${def.rules.map((r, i) => `<li style="animation-delay:${0.3 + i * 0.5}s">${esc(r)}</li>`).join('')}</ol>
       <div class="rules-bar"><div style="animation-duration:${RULES_MS}ms"></div></div>
       <div class="rules-hint">Los geht’s gleich von selbst – oder Spielleitung am Handy / OK auf der Fernbedienung</div>
     </div>`,
-    view: { type: 'view', view: 'rules', game: def.title, icon: def.icon, rules: def.rules },
+    view: { type: 'view', view: 'rules', gameId: def.id, game: def.title, icon: def.icon, rules: def.rules },
   };
 }
 
@@ -601,6 +658,7 @@ function showFinale() {
   state.mix = null;
   try { localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
   state.mode = 'finale';
+  wakeDisplay();
   state.results = null;
   // Erst ruhig (Podest baut sich auf), dann zum Sieg die große Salve
   bgFireworks.intensity = 0.5;
@@ -637,6 +695,7 @@ function endGame(ranking, message, highlights = []) {
   state.awards = collect(state.awards, state.highlights);
   saveAwards();
   state.mode = 'results';
+  wakeDisplay();
   state.mixHold = false;
   state.mixWaitSince = 0;
   if (state.mix) armMixTimer(MIX_NEXT_MS);
@@ -652,7 +711,10 @@ function toLobby() {
   state.mix = null;
   state.mixHold = false;
   try { localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
+  state.page = null;
+  state.selection = null;
   state.mode = 'lobby';
+  wakeDisplay();
   state.results = null;
   bgFireworks.intensity = 0.35;
   room.removeDisconnected(LOBBY_KEEP_MS);
@@ -665,7 +727,8 @@ let popSeat = null;
 
 function render() {
   try {
-    if (state.mode === 'lobby') renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, season: state.season, newYear: state.newYearsDay, wifi: state.wifi });
+    if (state.mode === 'lobby' && state.page != null && gallery.length) return showGallery(screen, state.page);
+    if (state.mode === 'lobby') renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi });
     else if (state.mode === 'results') renderResults(screen, { room, gameDef: state.gameDef, results: state.results, mix: mixInfo(), highlights: state.highlights, phoneUrl: state.phoneUrl });
     else if (state.mode === 'finale') renderFinale(screen, { room, awards: state.awards, phoneUrl: state.phoneUrl });
   } catch (err) {
@@ -725,7 +788,16 @@ function sanitizeAvatar(strokes, bg, hat) {
 const midnightEl = document.getElementById('midnight');
 const midnightText = document.getElementById('midnight-text');
 const midnightFw = new Fireworks(document.getElementById('midnight-fireworks'), { intensity: 0, withSound: true, maxSparks: 1100 });
-midnightEl.insertBefore(skyline(), midnightText);
+const lastRocket = new Map();
+const city = skyline();
+midnightEl.insertBefore(city, midnightText);
+midnightFw.onBurst = (x,y,color) => {
+  if (display.eco || !state.midnight) return;
+  const glow = document.createElement('i');
+  glow.style.cssText = `left:${x}px;top:${y}px;--burst-y:${y}px;--light:${color}`;
+  glow.onanimationend = () => glow.remove();
+  city.append(glow);
+};
 
 /** Dunkle Stadtsilhouette am unteren Rand – die Raketen steigen dahinter auf. */
 function skyline() {
@@ -740,22 +812,27 @@ function skyline() {
     d += `M${x.toFixed(0)} 1080V${(1080 - h).toFixed(0)}H${(x + w).toFixed(0)}V1080Z`;
     if (r() < 0.25) d += `M${(x + w / 2 - 3).toFixed(0)} ${(1080 - h).toFixed(0)}v-${(20 + r() * 40).toFixed(0)}h6V${(1080 - h).toFixed(0)}Z`; // Antenne
     for (let wy = 1080 - h + 16; wy < 1060; wy += 26) {
-      for (let wx = x + 12; wx < x + w - 16; wx += 22) if (r() < 0.12) lights += `<rect x="${wx.toFixed(0)}" y="${wy.toFixed(0)}" width="9" height="12"/>`;
+      for (let wx = x + 12; wx < x + w - 16; wx += 22) if (r() < 0.32) lights += `<rect x="${wx.toFixed(0)}" y="${wy.toFixed(0)}" width="9" height="12"/>`;
     }
     x += w + (r() < 0.3 ? r() * 20 : 0);
   }
   const box = document.createElement('div');
   box.className = 'skyline';
-  box.innerHTML = `<svg viewBox="0 0 1920 1080" preserveAspectRatio="none"><path d="${d}" fill="#04050c"/><g fill="#ffd68a" opacity="0.55">${lights}</g></svg>`;
+  box.innerHTML = `<svg viewBox="0 0 1920 1080" preserveAspectRatio="none"><defs><g id="riverfront"><path d="${d}" fill="#070a1c"/><g fill="#ffd68a" opacity=".8">${lights}</g></g></defs>
+    <use href="#riverfront" y="-120"/>
+    <rect y="960" width="1920" height="120" fill="#12172f"/>
+    <use href="#riverfront" transform="translate(0 1500) scale(1 -.5)" opacity=".42"/>
+    ${Array.from({length:220},()=>`<rect x="${r()*1920}" y="${960+r()*120}" width="${12+r()*68}" height="2" fill="#a5d6ff" opacity=".15"/>`).join('')}</svg>`;
   return box;
 }
 let lastSecond = null;
 const warned = new Set();
 
 const clock = new MidnightClock({
-  onPhase(phase, { year }) {
+  onPhase(phase, { year, left }) {
     state.year = year;
     if (phase === 'final' || phase === 'celebrate') {
+      wakeDisplay();
       state.midnight = phase;
       state.shell?.pause('midnight');
       midnightEl.hidden = false;
@@ -766,7 +843,13 @@ const clock = new MidnightClock({
         midnightEl.classList.add('celebrate');
         midnightText.innerHTML = `<div class="flash"></div><div class="happy">Frohes neues Jahr!</div><div class="year">${digits}</div>
           ${names.length ? `<div class="names">🥂 ${names.join(' · ')}</div>` : ''}`;
-        midnightFw.intensity = 4.5;
+        midnightFw.intensity = display.eco ? 1.5 : 4.5;
+        const remaining = CELEBRATE_MS + left;
+        if (remaining > 6500) setTimeout(() => {
+          if (state.midnight !== 'celebrate') return;
+          midnightFw.intensity = 0;
+          for (let i=0;i<7;i++) midnightFw.launch(180+260*i, i%2 ? '#ffca55' : '#ffebbe', i%2 ? 'ring' : 'willow');
+        }, remaining-5000);
         // Eröffnungssalve: Fächer über die ganze Breite, danach Zufall
         for (let i = 0; i < 9; i++) setTimeout(() => midnightFw.launch(1920 * (0.08 + (i / 8) * 0.84), null, ['peony', 'chrysanthemum', 'ring', 'willow', 'crossette', 'willow', 'ring', 'chrysanthemum', 'peony'][i]), i * 110);
         setTimeout(() => { for (let i = 0; i < 4; i++) setTimeout(() => midnightFw.launch(null, '#ffc46b', 'palm'), i * 200); }, 1800);
@@ -777,6 +860,8 @@ const clock = new MidnightClock({
       midnightEl.hidden = true;
       midnightEl.classList.remove('celebrate');
       midnightFw.stop();
+      lastRocket.clear();
+      city.querySelectorAll('i').forEach(el => el.remove());
       midnightFw.intensity = 0;
       if (state.shell) {
         // Nicht von selbst weiterspielen – alle sind noch draußen beim Anstoßen

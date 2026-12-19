@@ -497,7 +497,7 @@ export function scaleHtml(marks, [left, right], at = 0) {
     .map((m, i) => {
       const row = i % 2;
       const k = marks.length - 1 - i;
-      return `<div class="est-mark ${row ? 'down' : ''} ${m.best ? 'best' : ''}" style="left:${m.at.toFixed(2)}%;--row:${row};--k:${k};--dx:${(((50 - m.at) / 100) * W).toFixed(0)}px">${avatarHtml(m.p, 50)}</div>`;
+      return `<div class="est-mark ${row ? 'down' : ''} ${m.best ? 'best' : ''}" style="left:${m.at.toFixed(2)}%;--needle:${m.p.color};--row:${row};--k:${k};--dx:${(((50 - m.at) / 100) * W).toFixed(0)}px">${avatarHtml(m.p, 50)}</div>`;
     })
     .join('');
   return `<div class="est-scale" style="--sd:${at}s"><div class="line"></div><div class="target"></div>${html}

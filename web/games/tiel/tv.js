@@ -371,6 +371,39 @@ class TielTv {
     const g = this.fg;
     g.clearRect(0, 0, W, H);
     this.windowFw?.draw(g, dt);
+    if (!document.body.classList.contains('eco')) {
+      for (const x of [720,1200]) {
+        const sway = 6*Math.sin(t*1.6+x);
+        g.fillStyle='#c6466a66';
+        g.beginPath();g.moveTo(x-12,30);
+        g.quadraticCurveTo(x+20,215,x+sway-12,348);
+        g.lineTo(x+sway+12,348);g.quadraticCurveTo(x+32,215,x+12,30);g.fill();
+      }
+      // Neugieriger Gast im Hintergrund. Alle Spielfiguren bleiben davor.
+      const rise = Math.max(0, Math.sin(t*.53)-.64)/.36;
+      g.save();
+      g.translate(530,756);
+      g.fillStyle='#42233b';
+      g.fillRect(-168,-58,336,92);
+      if (rise > 0) {
+        g.save();
+        g.beginPath(); g.rect(-160,-190,320,139); g.clip();
+        g.translate(0,-6-rise*120);
+        g.fillStyle='#b57345';
+        g.beginPath(); g.moveTo(-44,-56); g.lineTo(-14,-32);
+        g.lineTo(14,-32); g.lineTo(44,-56); g.lineTo(40,0);
+        g.quadraticCurveTo(0,65,-40,0); g.fill();
+        for (const dir of [-1,1]) {
+          g.fillStyle='#f6d886';g.beginPath();g.ellipse(17*dir,-9,10,7,0,0,Math.PI*2);g.fill();
+          g.fillStyle='#18122c';g.beginPath();g.ellipse(17*dir+Math.sin(t*3)*4,-10,3,6,0,0,Math.PI*2);g.fill();
+        }
+        g.fillStyle='#553239';g.beginPath();g.moveTo(-7,1);g.lineTo(7,1);g.lineTo(0,8);g.fill();
+        g.restore();
+      }
+      g.fillStyle='#663753';g.fillRect(-168,-59,336,15);
+      for(const x of [-176,138]) g.fillRect(x,-62,38,96);
+      g.restore();
+    }
     for (const it of this.logic.items) drawItem(g, it, t);
     const lead = this.logic.ranking()[0];
     const leadId = lead && lead.score > 0 && this.logic.birds.filter((b) => b.score === lead.score).length === 1 ? lead.id : null;
@@ -378,7 +411,7 @@ class TielTv {
       const p = this.byId[b.id];
       const away = b.away;
       g.globalAlpha = away ? 0.4 : 1;
-      drawBird(g, b, p.color, t, { hat: this.season, scale: BIRD_SCALE });
+      drawBird(g, b, p.color, t, { variant: this.ctx.players.indexOf(p), hat: this.season, scale: BIRD_SCALE });
       g.globalAlpha = 1;
       // Name + Krone für die Führung
       g.font = '800 28px "Segoe UI", Roboto, sans-serif';
@@ -399,7 +432,18 @@ class TielTv {
     g.clearRect(0, 0, 420, 420);
     this.singing = Math.max(0, (this.singing ?? 0) - 1 / 60);
     const b = { x: 236, y: 404, facing: 1, vx: 0, vy: 0, ground: true, stun: 0, happy: this.singing > 0 ? 1 : 0.4, eat: 0, walk: 0, flap: 0, whistle: this.singing > 0 };
-    drawBird(g, b, this.byId[this.singer].color, t, { scale: 2.35, hat: this.season });
+    drawBird(g, b, this.byId[this.singer].color, t, { variant: this.ctx.players.findIndex(p => p.id === this.singer), scale: 2.35, hat: this.season });
+    g.fillStyle='#9894ac';
+    g.fillRect(351,215,8,189);
+    g.fillRect(322,398,66,8);
+    g.beginPath(); g.ellipse(355,202,18,26,-.45,0,Math.PI*2); g.fill();
+    g.fillStyle='#302847';
+    for (let i=0;i<5;i++) g.fillRect(341,192+i*5,27,2);
+    if (b.whistle) {
+      g.font='bold 54px sans-serif';
+      g.fillStyle=NOTE_COLORS[Math.floor(t*4)%4];
+      g.fillText('♫',333,106+Math.sin(t*12)*12);
+    }
   }
 
   renderPads(active) {

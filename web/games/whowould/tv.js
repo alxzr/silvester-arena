@@ -57,7 +57,7 @@ class WhoWouldTv extends RoundGame {
   }
 
   promptHtml(r) {
-    return `<div class="ww-lead">Wer von uns würde am ehesten</div><div class="q">${esc(r.t)}</div>
+    return `<div class="cast">${this.players.map(p => `<div>${avatarHtml(p,108)}<span>${esc(p.name)}</span></div>`).join('')}</div><div class="ww-lead">Wer von uns würde am ehesten</div><div class="q">${esc(r.t)}</div>
       <div class="hint">Geheim am Handy abstimmen – auch für sich selbst</div>`;
   }
 

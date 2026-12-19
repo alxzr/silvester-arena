@@ -97,7 +97,7 @@ class BleiTv extends RoundGame {
 
   introHtml(r) {
     if (r.kind === 'vote') return '<div class="sub">Welche Deutung trifft es am besten?</div>';
-    return `<div class="blei-pour">${shapeSvg(r.fig.seed, { size: 420 })}</div><div class="sub">Das Metall zischt ins kalte Wasser … 💦</div>`;
+    return `<div class="foundry"><div class="basin"></div><div class="ladle"></div><div class="molten"></div><div class="steam"></div><div class="blei-pour">${shapeSvg(r.fig.seed, { size: 420 })}</div></div><div class="sub">Das Metall zischt ins kalte Wasser … 💦</div>`;
   }
 
   promptHtml(r) {

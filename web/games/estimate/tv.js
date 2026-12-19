@@ -65,12 +65,12 @@ class EstimateTv extends RoundGame {
     for (const o of order) if (o.closest) this.closest[o.id] = (this.closest[o.id] ?? 0) + 1;
     const unit = q.year ? '' : ` ${esc(q.u ?? '')}`;
     const rows = order
-      .map((o) => this.resultRow(o.id, `${fmt(o.guess, q.year)}${unit}${o.closest ? ' <span class="gold">· am nächsten!</span>' : ''}`, o.points))
+      .map((o) => this.resultRow(o.id, `${fmt(o.guess, q.year)}${unit} · ${o.guess === q.a ? '<b class="gold">Volltreffer!</b>' : 'Δ ' + fmt(Math.abs(o.guess-q.a))}${o.closest && o.guess !== q.a ? ' <span class="gold">· am nächsten!</span>' : ''}`, o.points))
       .join('');
     const silent = this.players.filter((p) => !(p.id in guesses)).map((p) => this.name(p.id));
     const lines = {};
     for (const o of order) {
-      lines[o.id] = `Du: ${fmt(o.guess, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · richtig: ${fmt(q.a, q.year)}${q.year ? '' : ` ${q.u ?? ''}`}${o.closest ? ' · am nächsten!' : ''}`;
+      lines[o.id] = `Du: ${fmt(o.guess, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · richtig: ${fmt(q.a, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · Abstand: ${fmt(Math.abs(o.guess-q.a))}${o.closest ? ' · am nächsten!' : ''}`;
     }
     // Ablauf: Zahl rollt hoch → Strahl → Markierungen schießen von der Lösung zu den Tipps → Zeilen → Punkte
     const n = order.length;

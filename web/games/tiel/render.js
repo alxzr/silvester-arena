@@ -163,6 +163,27 @@ export function paintRoom(g, { season = false } = {}) {
     g.fill();
     g.restore();
   }
+  // Zimmerpalme und Schaukel hinter den Sitzstangen
+  g.save();
+  g.translate(1650, GROUND);
+  for (let i=-3;i<=3;i++) {
+    g.save();
+    g.rotate(i*.35);
+    g.fillStyle = i%2 ? '#326252' : '#427464';
+    g.beginPath();
+    g.ellipse(0,-95,17,92,0,0,Math.PI*2);
+    g.fill();
+    g.restore();
+  }
+  g.fillStyle='#aa654d';
+  g.fillRect(-42,-64,84,64);
+  g.fillStyle='#df9569';
+  g.fillRect(-48,-68,96,12);
+  g.restore();
+  rope(g, 440, 0, 204);
+  rope(g, 590, 0, 204);
+  g.fillStyle='#85604b';
+  g.fillRect(426,204,178,15);
   // Napf & Leiter
   bowl(g, 1780, floorY + 16);
   ladder(g, 120, GROUND, PERCHES[0].y);
@@ -385,7 +406,12 @@ const CHEEK = '#f2892a';
  * @param {object} b Vogelzustand (x, y, facing, vx, vy, ground, stun, happy, eat, walk, flap)
  * @param {string} color Spielerfarbe (Halstuch)
  */
-export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false } = {}) {
+export function drawBird(g, b, color, t, { scale = 1, hat = false, variant = 0, glow = false } = {}) {
+  const [light, dark, wing] = [
+    ['#b4bac2',GREY_D,'#5f6670'], ['#fff8df','#dfba5a','#ffe983'],
+    ['#adb6c9','#3b4158','#525a6c'], ['#ffecac','#817663','#817976'],
+  ][variant % 4];
+  const white = variant === 2;
   const stunned = b.stun > 0;
   const air = !b.ground;
   const bob = !air && Math.abs(b.vx) > 20 ? Math.abs(Math.sin(b.walk * 3.2)) * 5 : Math.sin(t * 2.4 + b.x * 0.01) * 1.2;
@@ -425,14 +451,18 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false 
   g.stroke();
 
   // Schwanz
-  g.fillStyle = GREY_D;
+  g.save();
+  g.translate(-16,-35);
+  g.rotate(Math.sin(t*5-.7)*.07 + (air ? Math.sin(t*12)*.15 : 0));
+  g.translate(16,35);
+  g.fillStyle = dark;
   g.beginPath();
   g.moveTo(-20, -40);
   g.quadraticCurveTo(-52, -18, air ? -78 : -70, air ? -8 : 10);
   g.lineTo(air ? -66 : -60, air ? -2 : 14);
   g.quadraticCurveTo(-34, -14, -8, -28);
   g.fill();
-  g.fillStyle = '#7f858f';
+  g.fillStyle = wing;
   g.beginPath();
   g.moveTo(-16, -36);
   g.quadraticCurveTo(-44, -16, -62, 8);
@@ -440,10 +470,11 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false 
   g.quadraticCurveTo(-32, -12, -8, -30);
   g.fill();
 
+  g.restore();
   // Körper
   const body = g.createLinearGradient(-30, -90, 26, -10);
-  body.addColorStop(0, '#b4bac2');
-  body.addColorStop(1, GREY_D);
+  body.addColorStop(0, light);
+  body.addColorStop(1, dark);
   g.fillStyle = body;
   g.beginPath();
   g.ellipse(-4, -48, 27, 40, 0.28, 0, Math.PI * 2);
@@ -458,13 +489,14 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false 
   g.save();
   g.translate(-6, -72);
   g.rotate(flapA);
-  g.fillStyle = '#5f6670';
+  g.fillStyle = wing;
   g.beginPath();
   g.ellipse(-8, 24, 15, 33, 0.38, 0, Math.PI * 2);
   g.fill();
   g.fillStyle = '#f4f4f2';
   g.beginPath();
   g.ellipse(-3, 22, 6, 17, 0.38, 0, Math.PI * 2);
+  if (variant === 3) g.ellipse(-14,15,7,13,.4,0,Math.PI*2);
   g.fill();
   g.strokeStyle = 'rgba(0,0,0,0.18)';
   g.lineWidth = 1.5;
@@ -490,6 +522,9 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false 
   g.closePath();
   g.fill();
 
+  g.translate(4,-85);
+  g.rotate(b.whistle ? .13*Math.sin(t*17) : b.eat > 0 ? .25 : !air && !stunned ? Math.max(0, Math.sin(t*1.6+variant)-.72) : 0);
+  g.translate(-4,85);
   // Haube (3 Federn)
   const base = -2.75 + crest * 1.05; // flach nach hinten … steil nach oben
   for (let i = 2; i >= 0; i--) {
@@ -501,7 +536,7 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false 
     const ey = sy + Math.sin(a) * len;
     const cx = sx + Math.cos(a + 0.5) * len * 0.55;
     const cy = sy + Math.sin(a + 0.5) * len * 0.55;
-    g.strokeStyle = i ? '#d9be3e' : YELLOW;
+    g.strokeStyle = white ? '#eee' : i ? '#d9be3e' : YELLOW;
     g.lineWidth = 7 - i;
     g.beginPath();
     g.moveTo(sx, sy);
@@ -517,14 +552,14 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false 
 
   // Kopf
   const head = g.createRadialGradient(14, -98, 4, 6, -92, 26);
-  head.addColorStop(0, '#fff2a0');
-  head.addColorStop(0.6, YELLOW);
-  head.addColorStop(1, '#d6b23a');
+  head.addColorStop(0, white ? '#fff' : '#fff2a0');
+  head.addColorStop(0.6, white ? '#eef2fa' : YELLOW);
+  head.addColorStop(1, white ? '#a4afbd' : '#d6b23a');
   g.fillStyle = head;
   g.beginPath();
   g.arc(6, -92, 23, 0, Math.PI * 2);
   g.fill();
-  g.fillStyle = GREY;
+  g.fillStyle = wing;
   g.beginPath();
   g.arc(6, -92, 23, Math.PI * 0.62, Math.PI * 1.25);
   g.quadraticCurveTo(-4, -92, -6, -73);
@@ -534,7 +569,7 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false 
   ck.addColorStop(0, CHEEK);
   ck.addColorStop(0.7, CHEEK);
   ck.addColorStop(1, 'rgba(242,137,42,0)');
-  g.fillStyle = ck;
+  g.fillStyle = white ? '#dfe5f1' : ck;
   g.beginPath();
   g.arc(15, -84, 10, 0, Math.PI * 2);
   g.fill();
@@ -551,6 +586,10 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false 
       if (k) g.lineTo(px, py); else g.moveTo(px, py);
     }
     g.stroke();
+  } else if ((t+variant*.87)%3.8 < .13) {
+    g.strokeStyle='#16161a';
+    g.lineWidth=2;
+    g.beginPath(); g.moveTo(11,-97); g.lineTo(19,-97); g.stroke();
   } else {
     g.fillStyle = '#16161a';
     g.beginPath();
@@ -562,7 +601,7 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, glow = false 
     g.fill();
   }
   // Schnabel
-  const open = b.eat > 0 ? 5 : b.whistle ? 4 + Math.sin(t * 30) * 2 : 0;
+  const open = b.eat > 0 ? 4 + Math.sin(t*48)*3 : b.whistle ? 4 + Math.sin(t * 30) * 2 : 0;
   g.fillStyle = '#c9b2a6';
   g.beginPath();
   g.moveTo(25, -98);

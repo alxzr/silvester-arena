@@ -146,6 +146,17 @@ Nymphensittiche im Futterrausch – danach das Pfeif-Finale: Melodie hören und 
 
 </details>
 
+## Spielauswahl und Anzeige
+
+Die Spielleitung öffnet am Handy eine der neun illustrierten Kacheln. Der Fernseher hebt das Spiel hervor. Erst „Los geht’s!“ startet die Runde. Unter der Spielauswahl gibt es zwei Einstellungen, die sich der Fernseher merkt.
+
+- **Effekte reduzieren** schaltet unter anderem das Hintergrundfeuerwerk, den Schneefall beim Minigolf und einige Daueranimationen ab.
+- **TV bei Inaktivität dimmen** dunkelt Lobby, Spielergebnis und Siegerehrung nach zwei Minuten ohne Eingabe ab. Eine Taste der Fernbedienung oder eine Aktion am Handy weckt die Anzeige. Spiel und Mitternacht bleiben hell.
+
+In der Lobby öffnet die Spielleitung die **Galerie des Abends** mit den letzten 24 aufgelösten Zeichnungen. Sie bleiben im Arbeitsspeicher des Fernsehers, bis die Abendwertung zurückgesetzt oder die TV-Seite neu geladen wird. Beim Bleigießen lässt sich die Figur auf dem Handy durch seitliches Wischen drehen. Während des Neujahrsfeuerwerks kann jeder mit dem eigenen Handy eine Rakete in seiner Farbe starten.
+
+Das Emoji-Orakel verwendet einen lokalen Auszug aus [Twemoji](https://github.com/jdecked/twemoji) von Twitter und Mitwirkenden, bereitgestellt unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) über `@twemoji/svg` 15.0.0. Die SVGs sind als JavaScript-Tabelle gebündelt.
+
 ## So wird gespielt
 
 1. App auf dem Fernseher starten.

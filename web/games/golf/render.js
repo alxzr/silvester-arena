@@ -91,6 +91,8 @@ export function paintCourse(g, c, holeNo) {
 
   paintSurroundings(g, rnd);
 
+  const world = Math.floor((holeNo-1)/3);
+  paintLandscape(g, world, holeNo);
   // Schlagschatten der ganzen Anlage
   g.save();
   g.shadowColor = 'rgba(0, 0, 10, 0.6)';
@@ -169,13 +171,91 @@ export function paintCourse(g, c, holeNo) {
   }
   items.sort((a, b) => a.y - b.y);
   const lanterns = [];
+  const chimneys = [];
   for (const it of items) {
-    if (it.kind === 'tree') paintTree(g, it.x, it.y, it.s, rnd);
+    if (it.kind === 'tree' && (world === 1 || world === 3 || (world === 0 && it === items.find(o => o.kind === 'tree')))) {
+      winterHouse(g, it, world);
+      if (world===1) chimneys.push([it.x+20*it.s,it.y-96*it.s]);
+    } else if (it.kind === 'tree') paintTree(g, it.x, it.y, it.s, rnd);
     else if (it.kind === 'bush') paintBush(g, it.x, it.y, it.s, rnd);
     else lanterns.push(paintLantern(g, it.x, it.y));
   }
 
-  return { lights: lightChain(c, rnd), lanterns };
+  return { lights: lightChain(c, rnd), lanterns, world, chimneys };
+}
+
+export function winterSky(g, deco, time) {
+  g.save();
+  for (const [x,y] of deco.chimneys) {
+    for(let i=0;i<4;i++) {
+      const t=(time*.48+i/4+x)%1;
+      g.fillStyle='#d5efff';
+      g.globalAlpha=(1-t)*.26;
+      g.beginPath();
+      g.ellipse(x+Math.sin(7*t)*5+16*t,y-t*55,5+8*t,6+7*t,0,0,TAU);
+      g.fill();
+    }
+  }
+  g.restore();
+}
+
+function paintLandscape(g, world, hole) {
+  const {w,h} = FIELD;
+  g.save();
+  const sky = g.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,['#192f55','#652546','#264975','#381e5c'][world]);
+  sky.addColorStop(.65,'#09162a00');
+  g.fillStyle=sky;
+  g.fillRect(0,0,w,h);
+  const rnd=seeded(hole*71);
+  if (world===2) {
+    for(let i=0;i<13;i++) {
+      const x=i*w/12, y=8+rnd()*90;
+      g.fillStyle='#192847';
+      path(g,[[x-200,170],[x,y],[x+200,170]],true); g.fill();
+      g.fillStyle='#b8d5ee';
+      path(g,[[x-55,y+(170-y)*.275],[x,y],[x+55,y+(170-y)*.275],[x,y+18]],true); g.fill();
+    }
+    g.fillStyle='#548dbc55'; g.fillRect(0,170,w,h-170);
+    for(let i=0;i<180;i++) g.fillRect(rnd()*w,170+rnd()*(h-170),rnd()*90,2);
+  } else if (world===3) {
+    for(let x=0;x<w;x+=66) {
+      const y=12+rnd()*110;
+      g.fillStyle='#11132a'; g.fillRect(x,y,64,200-y);
+      g.fillStyle='#fab772';
+      for(let j=0;j<20;j++) if(rnd()<.42) g.fillRect(x+8+j%4*14,y+10+Math.floor(j/4)*18,6,9);
+    }
+  } else {
+    for(let i=0;i<26;i++) {
+      g.fillStyle='#d5efff44';g.beginPath();
+      g.ellipse(45+i*29,h-45+Math.sin(i*.25)*16+i%2*13,9,5,.2,0,TAU);g.fill();
+    }
+  }
+  g.restore();
+}
+
+function winterHouse(g, it, world) {
+  g.save(); g.translate(it.x,it.y); g.scale(it.s,it.s);
+  if (world===0) {
+    for (const [y,r] of [[-25,25],[-61,17]]) {
+      g.fillStyle='#e7f2ff';g.beginPath();g.arc(0,y,r,0,TAU);g.fill();
+    }
+    g.fillStyle='#13243b';g.fillRect(-21,-76,42,6);g.fillRect(-13,-93,26,18);
+    g.fillRect(-8,-66,4,4);g.fillRect(5,-66,4,4);
+    g.fillStyle='#f77a33';g.fillRect(-2,-59,18,4);
+    g.fillStyle='#bd294f';g.fillRect(-18,-49,36,9);
+  } else {
+    if (world===1) {
+      g.fillStyle='#704052';g.fillRect(14,-96,12,30);
+      g.fillStyle='#fff';g.fillRect(12,-100,16,5);
+    }
+    g.fillStyle=world===1?'#864237':'#3e456c';g.fillRect(-34,-65,68,65);
+    g.fillStyle='#ffcb73';g.fillRect(-27,-50,54,30);
+    g.fillStyle='#542936';g.fillRect(-3,-51,6,33);
+    g.fillStyle='#e1ecff';path(g,[[-41,-59],[0,-97],[41,-59]],true);g.fill();
+    for(let i=0;i<8;i++){g.fillStyle=i%2?'#f7dd9c':'#b5354c';g.fillRect(-36+9*i,-62,9,10);}
+  }
+  g.restore();
 }
 
 function paintSurroundings(g, rnd) {
@@ -1124,6 +1204,13 @@ export function drawRipples(g, fx, t) {
     if (k < 0 || k > 1) continue;
     g.save();
     g.globalAlpha = 1 - k;
+    g.fillStyle = f.color;
+    for (let i=0;i<14;i++) {
+      const a=i*TAU/14;
+      g.beginPath();
+      g.arc(f.x+Math.cos(a)*k*82,f.y+Math.sin(a)*k*34-240*k*(1-k),3+i%3,0,TAU);
+      g.fill();
+    }
     g.strokeStyle = f.color;
     g.lineWidth = 5 * (1 - k) + 1;
     for (const d of [0, 0.25]) {

@@ -20,6 +20,20 @@ export const views = {
       <textarea id="t" rows="3" maxlength="${d.maxLength ?? 90}" placeholder="z. B. ${esc(idea)}"></textarea>
       <div class="blei-count muted"><span id="n">0</span>/${d.maxLength ?? 90}</div>
       <button id="s" class="kit-send">Deutung abgeben 🔮</button></div>`);
+    const figure = wrap.querySelector('.blei-phone-fig');
+    const metal = figure.querySelector('svg');
+    let angle = 0;
+    let start;
+    figure.style.touchAction = 'pan-y';
+    figure.onpointerdown = e => {
+      start = e.clientX - angle;
+      figure.setPointerCapture(e.pointerId);
+    };
+    figure.onpointermove = e => {
+      if (!figure.hasPointerCapture(e.pointerId)) return;
+      angle = e.clientX - start;
+      metal.style.transform = `rotate(${angle}deg)`;
+    };
     const input = wrap.querySelector('#t');
     const n = wrap.querySelector('#n');
     const btn = wrap.querySelector('#s');

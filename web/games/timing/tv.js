@@ -86,7 +86,7 @@ class TimingTv extends RoundGame {
       ? `<div class="tm-goal">Countdown ab <b class="gold">${r.target}</b></div><div class="tm-sub">Tippe genau bei <b>0</b> – Mitternacht!</div>`
       : `<div class="tm-goal">Stoppe bei <b class="gold">${fmtSec(r.target)} s</b></div>`;
     const hide = r.visible ? `🙈 Die Uhr verschwindet nach ${r.visible} s` : '🙈 Die Uhr ist unsichtbar – nur zählen!';
-    return `<div class="tm-stage">${stopwatchSvg(r)}<div class="tm-text">${goal}<div class="tm-hide">${hide}</div></div></div><div class="hint">Am Handy START tippen, wenn du bereit bist</div>`;
+    return `<div class="clockwork" aria-hidden="true"><i>⚙︎</i><i>⚙︎</i></div><div class="tm-stage">${stopwatchSvg(r)}<div class="tm-text">${goal}<div class="tm-hide">${hide}</div></div></div><div class="hint">Am Handy START tippen, wenn du bereit bist</div>`;
   }
 
   inputView(r) {
@@ -114,13 +114,13 @@ class TimingTv extends RoundGame {
       ? (o.err < 0.005 ? 'genau bei 0' : `${fmtSec(o.err)} s ${late(o) ? 'nach' : 'vor'} 0`)
       : `${fmtSec(o.time)} s <span class="muted">(${late(o) ? '+' : '−'}${fmtSec(o.err)})</span>`);
     const rows = order
-      .map((o) => this.resultRow(o.id, `${shown(o)}${o.best ? ' <span class="gold">· am genauesten!</span>' : ''}`, o.points))
+      .map((o) => this.resultRow(o.id, `${shown(o)}${o.err < .1 ? ` · ${Math.round(o.err*1000)} ms` : ''}${o.best ? ' <span class="gold">· am genauesten!</span>' : ''}`, o.points))
       .join('');
-    const span = Math.max(1, ...order.map((o) => o.err));
+    const span = Math.max(.025, ...order.map((o) => o.err));
     const pos = (o) => 50 + Math.max(-1, Math.min(1, (o.time - r.target) / span)) * 38;
     const n = order.length;
     const rowsAt = 0.55 + n * 0.14 + 0.5;
-    const scale = n ? scaleHtml(order.map((o) => ({ p: this.byId[o.id], at: pos(o), best: o.best })), ['zu früh', 'zu spät'], 0.1) : '';
+    const scale = n ? scaleHtml(order.map((o) => ({ p: this.byId[o.id], at: pos(o), best: o.best })), span < .5 ? [`−${Math.round(span*1000)} ms`,`+${Math.round(span*1000)} ms`] : ['zu früh', 'zu spät'], 0.1) : '';
     const lines = {};
     for (const o of order) {
       const label = precisionLabel(o.err);
@@ -179,6 +179,7 @@ export function stopwatchSvg(r) {
   const [hx, hy] = pt(target, R - 34);
   return `<svg class="tm-watch" viewBox="0 0 400 440" aria-hidden="true">
     <defs>
+      <linearGradient id="glass" x2=".6" y2="1"><stop stop-color="#fff" stop-opacity=".85"/><stop offset=".48" stop-color="#fff" stop-opacity=".1"/><stop offset=".49" stop-color="#fff" stop-opacity="0"/></linearGradient>
       <pattern id="tm-hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
         <rect width="12" height="12" fill="#cfd3e6"/><rect width="5" height="12" fill="#9aa1c0"/>
       </pattern>
@@ -198,6 +199,7 @@ export function stopwatchSvg(r) {
       <circle cx="${pt(target, R - 12)[0].toFixed(1)}" cy="${pt(target, R - 12)[1].toFixed(1)}" r="17" fill="#ffcc33" stroke="#fff" stroke-width="5"/>
       <text x="${C}" y="${C + 62}" text-anchor="middle" font-size="40">${visible < target ? '🙈' : ''}</text>
       <circle cx="${C}" cy="${C}" r="13" fill="#3a3350"/>
+      <circle cx="${C}" cy="${C}" r="${R+8}" fill="url(#glass)" stroke="#654124" stroke-width="4"/>
     </g>
   </svg>`;
 }

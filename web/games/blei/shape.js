@@ -75,9 +75,11 @@ export function shapeSvg(seed, { size = 400, cls = '' } = {}) {
   <defs><filter id="${id}" x="-12%" y="-12%" width="124%" height="134%" color-interpolation-filters="sRGB">
     <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b"/>
     <feColorMatrix in="b" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 26 -11" result="goo"/>
-    <feGaussianBlur in="goo" stdDeviation="4.5" result="soft"/>
+    <feGaussianBlur in="goo" stdDeviation="4.5" result="smooth"/>
+    <feTurbulence baseFrequency=".054" numOctaves="2" seed="3" result="grain"/>
+    <feDisplacementMap in="smooth" in2="grain" scale="6" xChannelSelector="R" yChannelSelector="G" result="soft"/>
     <feDiffuseLighting in="soft" surfaceScale="6" diffuseConstant="1" lighting-color="${metal.body}" result="diff"><feDistantLight azimuth="235" elevation="48"/></feDiffuseLighting>
-    <feSpecularLighting in="soft" surfaceScale="6" specularConstant="1.1" specularExponent="24" lighting-color="${metal.shine}" result="spec"><feDistantLight azimuth="235" elevation="38"/></feSpecularLighting>
+    <feSpecularLighting in="soft" surfaceScale="9" specularConstant="1.35" specularExponent="24" lighting-color="${metal.shine}" result="spec"><feDistantLight azimuth="235" elevation="38"/></feSpecularLighting>
     <feComposite in="diff" in2="goo" operator="in" result="body"/>
     <feComposite in="spec" in2="goo" operator="in" result="shine"/>
     <feComposite in="body" in2="shine" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="metal"/>

@@ -1,4 +1,5 @@
 // Emoji-Orakel – Emojis auf dem TV, alle raten am Handy. Wer zuerst richtig liegt, kriegt am meisten.
+import { puzzleArt } from './art.js';
 import { freshPool, topUp } from '../../core/used-store.js';
 import { RoundGame, ROW_STEP } from '../kit/rounds.js';
 import { PUZZLES, CATEGORIES } from './puzzles.js';
@@ -105,14 +106,14 @@ class EmojiTv extends RoundGame {
   promptHtml(p) {
     return `<div class="emo-q" data-solution="${esc(p.a)}">
       ${this.category(p)}
-      <div class="emo-big">${p.e}</div>
+      <div class="emo-big">${puzzleArt(p.e)}</div>
       ${this.hintHtml(p)}
     </div>`;
   }
 
   inputView(p) {
     const c = CATEGORIES[p.c];
-    return { view: 'kit.text', prompt: `${p.e}  ·  ${c?.label ?? p.c}`, placeholder: 'Deine Lösung', multi: true, maxLength: 80 };
+    return { view: 'kit.text', puzzle: p.e, prompt: `${c?.label ?? p.c}`, placeholder: 'Deine Lösung', multi: true, maxLength: 80 };
   }
 
   highlights() {
@@ -159,7 +160,7 @@ class EmojiTv extends RoundGame {
     const words = p.a.split(' ').length;
     const rowsAt = 0.5 + words * 0.12 + 0.3;
     const html = `
-      <div class="emo-reveal-top">${this.category(p)}<span class="emo-small">${p.e}</span></div>
+      <div class="emo-reveal-top">${this.category(p)}<span class="emo-small">${puzzleArt(p.e)}</span></div>
       <div class="answer words">${this.words(p.a, 0.35)}</div>
       <div class="rr-list" style="--rr-base:${rowsAt.toFixed(2)}s">${rows.join('')}</div>
       ${order.length ? '' : '<div class="note">Keiner hat’s erraten – das Orakel bleibt geheimnisvoll. 🔮</div>'}`;

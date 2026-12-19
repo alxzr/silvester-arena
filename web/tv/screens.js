@@ -1,3 +1,4 @@
+import { badge, lights, partyWindow } from '../shared/art.js';
 // TV-Bildschirme außerhalb der Spiele: Lobby, Ergebnis und Siegerehrung.
 import { MAX_PLAYERS } from '../core/room.js';
 import { GAMES } from '../games/tv-registry.js';
@@ -53,15 +54,16 @@ function countUps(root, animate) {
   if (!animate) return;
   for (const el of root.querySelectorAll('.count-up')) {
     const to = Number(el.dataset.to) || 0;
+    const from = Number(el.dataset.from) || 0;
     const at = Number(el.dataset.at) || 0;
-    const dur = Math.min(1400, 500 + to * 60);
-    el.textContent = '0';
+    const dur = Math.min(1400, 500 + Math.abs(to-from) * 60);
+    el.textContent = String(from);
     later(at, () => {
       const t0 = performance.now();
       const step = (t) => {
         if (!el.isConnected) return;
         const k = Math.min(1, (t - t0) / dur);
-        el.textContent = String(Math.round(to * (1 - (1 - k) ** 3)));
+        el.textContent = String(Math.round(from + (to - from) * (1 - (1 - k) ** 3)));
         if (k < 1) requestAnimationFrame(step);
         else el.closest('.pod')?.classList.add('counted');
       };
@@ -81,7 +83,7 @@ function celebrate(colors) {
 }
 
 // ---- Lobby --------------------------------------------------------------------------
-export function renderLobby(screen, { room, phoneUrl, popSeat, season, newYear = false, wifi = null }) {
+export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season, newYear = false, wifi = null }) {
   resetFx();
   confetti?.stop();
   lastCeremony = null;
@@ -110,7 +112,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, season, newYear =
 
   screen.innerHTML = `
     <div class="lobby ${calm ? 'calm' : ''}">
-      <div class="join-card panel">
+      ${lights(season)}<div class="join-card panel">${partyWindow()}
         <div class="join-kicker">Mitspielen</div>
         ${offlineTv(phoneUrl)
           ? `<div class="qr no-net">📡<div>Der Fernseher ist nicht im WLAN.</div><div class="small">In den TV-Einstellungen mit dem WLAN verbinden – die Adresse erscheint dann hier.</div></div>`
@@ -135,7 +137,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, season, newYear =
           ? '<div class="sub-hint">Getrennt? Einfach mit gleichem Namen wieder beitreten.</div>' : ''}</div>
         <div class="game-pills">${GAMES.map((g, i) => {
           const off = count > 0 && (count < g.minPlayers || count > g.maxPlayers);
-          return `<div class="gp ${off ? 'off' : ''}" style="animation-delay:${0.05 * i}s"><span class="gi">${g.icon}</span><span class="gt">${esc(g.title)}</span>${off ? `<span class="gn">ab ${g.minPlayers}</span>` : ''}</div>`;
+          return `<div class="gp ${selection === g.id ? 'chosen' : ''} ${off ? 'off' : ''}" style="animation-delay:${0.05 * i}s">${badge(g.id)}<span class="gt">${esc(g.title)}</span>${off ? `<span class="gn">ab ${g.minPlayers}</span>` : ''}</div>`;
         }).join('')}</div>
         <div class="standings panel">
           <h2>🏆 Abendwertung</h2>
@@ -203,7 +205,7 @@ function podium(entries, { start, gap, big }) {
     return `<div class="pod p${e.place} ${win ? 'winner' : ''}" style="${cvars(e.color)};--d:${d}ms">
       ${win ? '<div class="rays"></div>' : ''}
       <div class="pod-who">
-        <div class="pod-av">${win ? '<span class="crown">👑</span>' : ''}${avatarHtml(e, win ? big : Math.round(big * 0.72))}<span class="medal">${MEDALS[e.place - 1] ?? ''}</span></div>
+        <div class="pod-av">${win ? '<span class="crown">🏆</span>' : ''}${avatarHtml(e, win ? big : Math.round(big * 0.72))}<span class="medal">${MEDALS[e.place - 1] ?? ''}</span></div>
         <div class="name">${esc(e.name)}</div>
         ${e.score ? `<div class="score">${esc(e.score)}</div>` : ''}
       </div>
@@ -214,6 +216,19 @@ function podium(entries, { start, gap, big }) {
     </div>`;
   }).join('')}</div>`;
   return { html, winnerAt };
+}
+
+// Die Gesamtwertung rückt von der alten zur neuen Reihenfolge.
+function mixStandings(room, results, at) {
+  const rows = room.standings().map(p => ({
+    ...p, before: p.total - (results.find(r => r.id === p.id)?.award || 0),
+  }));
+  const old = [...rows].sort((a,b) => b.before - a.before);
+  return `<div class="mix-race" style="--at:${at}ms">${rows.map((p,i) =>
+    `<div style="${cvars(p.color)};--shift:${(old.indexOf(p)-i)*100}%">
+      ${avatarHtml(p,44)}<span>${esc(p.name)}</span>
+      <b class="count-up" data-from="${p.before}" data-to="${p.total}" data-at="${at}">${p.total}</b>
+    </div>`).join('')}</div>`;
 }
 
 export function renderResults(screen, { room, gameDef, results, mix = null, highlights = [], phoneUrl = '' }) {
@@ -227,12 +242,13 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
   });
   const { html, winnerAt } = podium(entries, { start: 350, gap: 450, big: 112 });
   screen.innerHTML = `
-    <div class="results ceremony ${fresh ? '' : 'replay'}">
+    <div class="results ${mix ? 'mix-show' : ''} ceremony ${fresh ? '' : 'replay'}">
       <div class="res-head">
         <div class="kicker">Ergebnis</div>
         <h1 class="big">${esc(gameDef.icon)} ${esc(gameDef.title)}</h1>
       </div>
       ${html}
+      ${mix ? mixStandings(room, results, winnerAt + 650) : ''}
       ${awardCards(room, highlights, winnerAt / 1000 + 0.6)}
       ${mix
         ? `<div class="mix-line"><span class="mix-badge">🎉 Party-Mix · Spiel ${mix.index} von ${mix.total}</span>

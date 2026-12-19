@@ -3,8 +3,8 @@ import { GolfGame } from './logic.js';
 import { COURSES, pickHoles } from './courses.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { topOf } from '../../core/highlights.js';
-import { FIELD, BALL_R, HOLE_R, PORTAL_R } from './physics.js';
-import { paintCourse, drawLights, drawBoost, drawPortal, drawSpinner, drawRipples, drawBall, drawTrail, drawFlag, drawSnow, PORTAL_COLORS } from './render.js';
+import { zoneAt, FIELD, BALL_R, HOLE_R, PORTAL_R } from './physics.js';
+import { winterSky, paintCourse, drawLights, drawBoost, drawPortal, drawSpinner, drawRipples, drawBall, drawTrail, drawFlag, drawSnow, PORTAL_COLORS } from './render.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 
@@ -186,6 +186,7 @@ class GolfTv {
         this.banner('Platsch! 💦 +1');
       }
       if (e === 'sunk') {
+        this.zoomAt = this.clock;
         this.ctx.sound.sunk();
         const id = this.sunkPlayer;
         this.ripple(l.course.hole[0], l.course.hole[1], '#ffd34d');
@@ -396,6 +397,7 @@ class GolfTv {
   /** Statische Ebene der Bahn (Umgebung, Rasen, Zonen, Banden, Hindernisse) einmal vorzeichnen. */
   renderStatic() {
     const g = this.staticLayer.getContext('2d');
+    this.zoomAt = null;
     this.deco = paintCourse(g, this.logic.course, this.logic.holeIndex + 1);
     this.trails = {};
     this.fx = [];
@@ -414,7 +416,17 @@ class GolfTv {
     const c = l.course;
     g.clearRect(0, 0, FIELD.w, FIELD.h);
     if (!c) return;
+    g.save();
+    const eco = document.body.classList.contains('eco');
+    const age = t-this.zoomAt;
+    if (!eco && this.zoomAt != null && age >= 0 && age < .9) {
+      const zoom = 1+.17*Math.sin(Math.PI*age/.9);
+      g.translate(...c.hole);
+      g.scale(zoom,zoom);
+      g.translate(-c.hole[0],-c.hole[1]);
+    }
     g.drawImage(this.staticLayer, 0, 0);
+    if (!eco) winterSky(g, this.deco, t);
     drawLights(g, this.deco, t);
 
     for (const z of c.zones ?? []) if (z.type === 'boost') drawBoost(g, z, t);
@@ -456,6 +468,13 @@ class GolfTv {
       // nahe am Loch rollt der Ball „über die Kante“ – kleiner zeichnen
       const dh = Math.hypot(b.x - c.hole[0], b.y - c.hole[1]);
       const scale = dh < HOLE_R ? 0.8 + 0.2 * (dh / HOLE_R) : 1;
+      if (!eco && b.moving && zoneAt(c,b.x,b.y)?.type==='snow') {
+        g.fillStyle='#ffffffaa';
+        for (let j=0;j<9;j++) {
+          const a=t*12+j*4;
+          g.beginPath();g.arc(b.x+Math.cos(a)*18,b.y+Math.sin(a)*14,2+j%3,0,Math.PI*2);g.fill();
+        }
+      }
       drawBall(g, b.x, b.y, this.colors[id], cur || this.stage !== 'play' ? 1 : 0.6, scale);
       if (cur) {
         g.font = 'bold 26px Segoe UI, Roboto, sans-serif';
@@ -513,7 +532,8 @@ class GolfTv {
       g.fillText(`${Math.round(power * 100)} %`, px, py + 8);
     }
 
-    drawSnow(g, t);
+    g.restore();
+    if (!eco) drawSnow(g, t);
   }
 }
 

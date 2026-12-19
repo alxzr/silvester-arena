@@ -62,6 +62,7 @@ export async function shot(page, name) {
 
 export async function startGame(leader, title, optionLabels = []) {
   const card = leader.locator('.game-card', { hasText: title });
+  if (await card.locator('.head').getAttribute('aria-expanded') !== 'true') await card.locator('.head').click();
   for (const label of optionLabels) await card.locator('button', { hasText: label }).first().click();
   await card.locator('button', { hasText: 'Los geht' }).click();
   await skipRules(leader);

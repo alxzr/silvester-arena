@@ -1,3 +1,4 @@
+import { badge } from '../shared/art.js';
 // Handy-Controller: zeigt, was der TV vorgibt (Nachrichten {type:'view', view, …}).
 import { PlayerConnection } from '../shared/net.js';
 import { PHONE_VIEWS } from '../games/phone-registry.js';
@@ -86,7 +87,9 @@ function onMessage(msg) {
   if (msg.type === 'event') current?.inst?.event?.(msg);
 }
 
+let portrait = '';
 function setMe(m, c) {
+  if (!m || m.color !== me?.color) portrait = '';
   me = m;
   ctl = c ?? null;
   // Den Namen merken, den der TV vergeben hat (z. B. „Anna 2“) – sonst landet ein Wiedereinstieg per Name am falschen Platz
@@ -97,7 +100,7 @@ function setMe(m, c) {
     return;
   }
   document.documentElement.style.setProperty('--me', m.color);
-  meEl.innerHTML = `<span class="dot"></span><span class="name">${esc(m.name)}</span>${m.leader ? '<span class="badge">★ Spielleitung</span>' : ''}`;
+  meEl.innerHTML = `${portrait ? `<img class="portrait" src="${esc(portrait)}" alt="">` : '<span class="dot"></span>'}<span class="name">${esc(m.name)}</span>${m.leader ? '<span class="badge">★ Spielleitung</span>' : ''}`;
   renderBar();
 }
 
@@ -275,7 +278,7 @@ const CORE_VIEWS = {
 
   rules(el, d) {
     el.append(h(`<div class="center rules-phone">
-      <div class="big-emoji">${esc(d.icon)}</div>
+      ${badge(d.gameId)}
       <h1>${esc(d.game)}</h1>
       <div class="opt-label">So geht’s</div>
       <ol>${(d.rules ?? []).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
@@ -341,7 +344,14 @@ const CORE_VIEWS = {
       el.innerHTML = '';
       if (x.happy) {
         el.append(h(`<div class="center midnight-phone happy"><div class="big-emoji pulse">🥂</div><h1>Frohes neues Jahr!</h1>
-          <p class="ny-year">${x.happy}</p></div>`));
+          <p class="ny-year">${x.happy}</p><button id="rocket">🚀 Meine Rakete starten</button></div>`));
+        const launch = el.querySelector('#rocket');
+        launch.onclick = () => {
+          net.send({ type:'rocket' });
+          launch.disabled = true;
+          vibrate(60);
+          setTimeout(() => { launch.disabled = false; }, 1250);
+        };
         if (celebrateOnce(`happy-${x.happy}`)) {
           vibrate([200, 100, 200, 100, 600]);
           attention();
@@ -414,12 +424,16 @@ function mixCard(d) {
 function lobbyView(el, data) {
   const optState = JSON.parse(store.get('options') || '{}');
   let d = data;
+  let selected = data.selection;
   let sketch = null;
 
   function render() {
     sketch?.destroy();
     sketch = null;
     el.innerHTML = '';
+    const thumb = d.players.find(p => p.id === d.myId)?.thumb;
+    portrait = thumb?.startsWith('data:image/') ? thumb : '';
+    setMe(me, ctl);
     if (sub === 'words') return renderWords();
     if (sub === 'avatar') return renderAvatar();
     const players = d.players.map((p) => `<span class="pchip ${p.connected ? '' : 'off'} ${p.id === d.myId ? 'me' : ''}" style="--pc:${p.color}">${p.thumb?.startsWith('data:image/') ? `<img class="ini" src="${esc(p.thumb)}" alt="">` : `<span class="ini">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</span>`}${esc(p.name)}</span>`).join('');
@@ -434,12 +448,30 @@ function lobbyView(el, data) {
     }
 
     if (me?.leader) {
+      if (d.pages) {
+        const controls = h('<div class="row"></div>');
+        const galleryButton = (label,page) => {
+          const btn = h(`<button class="small secondary">${label}</button>`);
+          btn.onclick = () => net.send({type:'gallery',page});
+          controls.append(btn);
+        };
+        if (d.page == null) galleryButton('🖼 Galerie des Abends',0);
+        else {
+          if (d.page > 0) galleryButton('←',d.page-1);
+          galleryButton('Galerie schließen',null);
+          if (d.page+1 < d.pages) galleryButton('→',d.page+1);
+        }
+        wrap.append(controls);
+      }
       wrap.append(mixCard(d));
       wrap.append(h(`<h2 class="sec-title">Oder ein einzelnes Spiel</h2>`));
+      const grid = h('<div class="catalog"></div>');
+      wrap.append(grid);
       for (const g of d.games) {
         const opts = optState[g.id] || (optState[g.id] = {});
         const card = h(`<div class="card game-card ${g.playable ? '' : 'locked'}">
-          <div class="head"><span class="icon">${g.icon}</span><div><h2>${esc(g.title)}</h2><div class="blurb">${esc(g.blurb)}</div></div></div>
+          <button class="head secondary" aria-expanded="${selected === g.id}">${badge(g.id)}<span>${esc(g.title)}</span></button>
+          <div class="blurb">${esc(g.blurb)}</div>
         </div>`);
         for (const o of g.options) {
           if (!o.choices.some((c) => c.value === opts[o.key])) opts[o.key] = o.default;
@@ -459,7 +491,19 @@ function lobbyView(el, data) {
         const start = h(`<button ${g.playable ? '' : 'disabled'}>${g.playable ? 'Los geht’s!' : `Spielbar ${esc(g.reason)}`}</button>`);
         start.onclick = () => net.send({ type: 'startGame', game: g.id, options: opts });
         card.append(start);
-        wrap.append(card);
+        card.classList.toggle('open', selected === g.id);
+        card.querySelector('.head').onclick = () => {
+          selected = selected === g.id ? null : g.id;
+          net.send({ type: 'previewGame', game: selected });
+          if (d.page != null) net.send({ type:'gallery',page:null });
+          for (const item of grid.children) {
+            const active = item === card && !!selected;
+            item.classList.toggle('open', active);
+            item.querySelector('.head').setAttribute('aria-expanded', String(active));
+          }
+          card.scrollIntoView({ block: 'nearest' });
+        };
+        grid.append(card);
       }
       const away = d.players.filter((p) => !p.connected);
       if (away.length) {
@@ -516,8 +560,14 @@ function lobbyView(el, data) {
       row.append(hand);
     }
     if (me?.leader) {
+      for (const [option, label] of [['eco','Effekte reduzieren'], ['oled','TV bei Inaktivität dimmen']]) {
+        const on = !!d.display?.[option];
+        const control = h(`<button class="small secondary" aria-pressed="${on}">${label} · ${on ? 'An' : 'Aus'}</button>`);
+        control.onclick = () => net.send({ type: 'display', option, on: !on });
+        row.append(control);
+      }
       const reset = h(`<button class="small secondary">Abendwertung zurücksetzen</button>`);
-      reset.onclick = async () => { if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte werden auf 0 gesetzt.', 'Zurücksetzen')) net.send({ type: 'resetTotals' }); };
+      reset.onclick = async () => { if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte werden auf 0 gesetzt und die Galerie wird geleert.', 'Zurücksetzen')) net.send({ type: 'resetTotals' }); };
       row.append(reset);
     }
     wrap.append(row);

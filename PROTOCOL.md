@@ -49,6 +49,10 @@ Handy → TV (alle): `hb {t}` (Herzschlag alle 3 s, `t` = Handy-Uhr), `join {nam
 (Platz übernehmen), `rename {name}` (nur in der Lobby), `avatar {strokes, bg?, hat?}` (Striche `{c, w, p}`, optional Hintergrundfarbe, `hat: true` = trägt schon einen gemalten Partyhut; leere `strokes` = zurück zur Standard-Figur), `addWords {words[]}`, `removeWord {word}`,
 `game {action, …}` (an das laufende Spiel).
 
+Während des Neujahrsfeuerwerks startet `rocket` eine Rakete in der eigenen Spielerfarbe (höchstens eine je Platz in 1,2 Sekunden).
+
+In der Lobby darf die Spielleitung `previewGame {game}` (Spiel-ID oder null), `display {option, on}` (eco oder oled, boolescher Wert) und `gallery {page}` (ab 0, null zum Schließen) senden. Die Lobby überträgt `selection`, `display`, `page` und `pages`. Die Zeichnungen bleiben auf dem TV.
+
 Handy → TV (nur Spielleitung): `startGame {game, options}`, `startMix {count}`, `finale`, `abortGame`,
 `pause` (umschalten), `skip` (Zug bzw. Regelkarte überspringen), `continue`, `resetTotals`, `kick {seat}` (Lobby oder Ergebnis, nur getrennte Plätze),
 `mute`, `setLeader {seat}` (Spielleitung abgeben – nur die feste Leitung, oder die Vertretung, wenn die feste weg ist; nicht im Spiel), `setWifi {ssid, pass}` (WLAN-QR für Gäste; leere `ssid` blendet aus).

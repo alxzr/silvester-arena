@@ -84,13 +84,14 @@ export class Fireworks {
       this.adapt(raw);
       this.frame(Math.min(0.05, raw));
       this.last = t;
-      requestAnimationFrame(loop);
+      this.raf = requestAnimationFrame(loop);
     };
-    requestAnimationFrame(loop);
+    this.raf = requestAnimationFrame(loop);
   }
 
   stop() {
     this.running = false;
+    cancelAnimationFrame(this.raf);
     this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.rockets = [];
     this.sparks = [];
@@ -105,6 +106,7 @@ export class Fireworks {
   }
 
   launch(x = null, color = null, type = null) {
+    if (!this.running) return;
     const { width: W, height: H } = this.canvas;
     const x0 = x ?? W * rnd(0.12, 0.88);
     // Zielhöhe 12–45 % von oben; Steiggeschwindigkeit passend zur Rakete mit Schwerkraft 380
@@ -131,6 +133,7 @@ export class Fireworks {
   }
 
   burst(x, y, color = pick(PALETTE), type = randomShell()) {
+    this.onBurst?.(x,y,color);
     const second = pick(PALETTE.filter((c) => c !== color));
     // kurzer Lichtblitz im Zentrum
     this.add(x, y, 0, 0, { life: 0.22, size: 70, flash: true, grav: 0, color });
