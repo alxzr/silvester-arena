@@ -100,5 +100,44 @@ export const sound = {
   fanfare: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone({ freq: f, dur: 0.28, delay: i * 0.14, type: 'square', vol: 0.08 })),
   boom: () => { noise({ dur: 1.2, vol: 0.45, lowpass: 500 }); noise({ dur: 0.4, vol: 0.2, lowpass: 4000, delay: 0.05 }); },
   whistle: () => tone({ freq: 1800, to: 600, dur: 0.6, type: 'sine', vol: 0.08 }),
+  // Haubenalarm: Zwitschern, Knabbern, Gold-Glitzer, Kopfsprung, Pfeiftöne
+  chirp: () => {
+    const f = 2200 + Math.random() * 500;
+    tone({ freq: f, to: f * 1.35, dur: 0.06, vol: 0.05 });
+    tone({ freq: f * 1.1, to: f * 0.8, dur: 0.07, vol: 0.05, delay: 0.07 });
+  },
+  crunch: () => {
+    noise({ dur: 0.05, vol: 0.16, band: 3000, q: 2 });
+    noise({ dur: 0.05, vol: 0.1, band: 2200, q: 2, delay: 0.06 });
+  },
+  golden: () => [1568, 2093, 2637].forEach((f, i) => tone({ freq: f, dur: 0.18, vol: 0.08, delay: i * 0.06, type: 'triangle' })),
+  boing: () => tone({ freq: 220, to: 660, dur: 0.18, type: 'triangle', vol: 0.14 }),
+  flap: () => noise({ dur: 0.05, vol: 0.08, band: 700, q: 0.8 }),
+  /** Pfeifton 0..3 (wie ein Nymphensittich: kurzer Aufwärtsschleifer mit Vibrato). */
+  note: (i, dur = 0.38) => {
+    if (muted) return;
+    const a = ac();
+    if (!a) return;
+    const f = [988, 1175, 1397, 1661][i] ?? 1175;
+    const t = a.currentTime;
+    const o = a.createOscillator();
+    const lfo = a.createOscillator();
+    const depth = a.createGain();
+    const g = a.createGain();
+    o.frequency.setValueAtTime(f * 0.86, t);
+    o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+    lfo.frequency.value = 7;
+    depth.gain.value = f * 0.012;
+    lfo.connect(depth).connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
+    g.gain.setValueAtTime(0.16, t + dur - 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(a.destination);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + dur + 0.02);
+    lfo.stop(t + dur + 0.02);
+  },
   unlock: () => ac(),
 };

@@ -105,6 +105,30 @@ try {
   await wait(1500);
   await abort(anna);
 
+  // ---- Haubenalarm ----
+  await startGame(anna, 'Haubenalarm', ['60 s']);
+  for (const p of phones) await p.waitForSelector('.tp-j', { timeout: 10000 });
+  await wait(3500);
+  const moves = [['ArrowRight', ' '], ['ArrowLeft'], [' ', 'ArrowRight'], ['ArrowLeft', ' ']];
+  for (let k = 0; k < 6; k++) {
+    for (const [i, p] of phones.entries()) {
+      const keys = moves[(i + k) % moves.length];
+      for (const key of keys) await p.keyboard.down(key);
+    }
+    await wait(700);
+    for (const [i, p] of phones.entries()) for (const key of moves[(i + k) % moves.length]) await p.keyboard.up(key);
+  }
+  await snap(tv, 'tv-tiel');
+  await snap(phones[1], 'phone-tiel');
+  await leaderMenu(anna, 'Zug überspringen');
+  await phones[0].waitForSelector('.tw-pad:not([disabled])', { timeout: 20000 });
+  const notes = (await phones[0].locator('.tiel-wh').getAttribute('data-melody')).split(',').map(Number);
+  await phones[0].locator(`.tw-pad[data-n="${notes[0]}"]`).dispatchEvent('pointerdown');
+  await wait(400);
+  await snap(tv, 'tv-tiel-finale');
+  await snap(phones[0], 'phone-tiel-finale');
+  await abort(anna);
+
   // ---- Malen & Raten ----
   await startGame(anna, 'Malen');
   await anna.waitForSelector('.choice');

@@ -6,6 +6,7 @@ Party-Spielesammlung für **Android TV**, gesteuert per **Handy-Browser** im sel
 | Spiel | Spieler | Steuerung |
 |---|---|---|
 | ⛳ **Neujahrs-Minigolf** – 12 winterliche Bahnen mit Eis, Schneewehen, Eislöchern, Booster-Pfeilen, Korken-Propeller und Kamin-Portalen | 1–4, abwechselnd | Auf dem Handy wie eine Steinschleuder zurückziehen und loslassen |
+| 🐦 **Haubenalarm** – Nymphensittiche hüpfen über Stangen und fangen Körner, Kolbenhirse und Goldhirse; Böller betäuben, wer auf einem Kopf landet, klaut ein Korn. Danach das **Pfeif-Finale**: Melodien nachtippen, die immer länger werden | 1–4, gleichzeitig | ◀ ▶ laufen, HÜPF springen/flattern; im Finale vier Pfeif-Tasten |
 | 🎨 **Malen & Raten** – einer malt auf dem Handy, die Zeichnung erscheint live auf dem TV | 2–4 | Malen mit dem Finger bzw. Begriff eintippen |
 | 🎯 **Schätzeisen** – wie hoch, wie weit, wie viele? Wer am nächsten dran ist, räumt ab (75 Fragen) | 1–4 | Zahl eintippen |
 | 🔮 **Emoji-Orakel** – Filme, Songs, Sprichwörter & Silvester in Emojis (fast 200 Rätsel, alle mit kurzen Lösungen), wer zuerst löst, kriegt am meisten | 1–4 | Lösung eintippen, beliebig viele Versuche |
@@ -43,6 +44,19 @@ Zurückziehen wie eine Steinschleuder – der TV zeigt Richtung und Stärke live
 <img src="docs/screenshots/tv-golf.jpg" alt="Minigolf-Bahn mit Zielvorschau" width="100%">
 
 <p><img src="docs/screenshots/phone-golf.jpg" alt="Handy als Steinschleuder" width="200"></p>
+
+</details>
+<details>
+<summary><b>🐦 Haubenalarm</b></summary>
+<br>
+
+Nymphensittiche im Futterrausch – danach das Pfeif-Finale: Melodie hören und am Handy nachtippen.
+
+<img src="docs/screenshots/tv-tiel.jpg" alt="Sittiche fangen Hirse im Wohnzimmer" width="100%">
+
+<img src="docs/screenshots/tv-tiel-finale.jpg" alt="Pfeif-Finale" width="100%">
+
+<p><img src="docs/screenshots/phone-tiel.jpg" alt="Handy-Steuerung mit Pfeilen und HÜPF" width="200"> <img src="docs/screenshots/phone-tiel-finale.jpg" alt="Pfeif-Tasten" width="200"></p>
 
 </details>
 <details>

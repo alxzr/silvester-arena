@@ -19,7 +19,8 @@ import confess from './confess/tv.js';
 import whowould from './whowould/tv.js';
 import timing from './timing/tv.js';
 import blei from './blei/tv.js';
+import tiel from './tiel/tv.js';
 
-export const GAMES = [golf, draw, estimate, emoji, confess, whowould, timing, blei];
+export const GAMES = [golf, tiel, draw, estimate, emoji, confess, whowould, timing, blei];
 
 export const gameById = (id) => GAMES.find((g) => g.id === id);

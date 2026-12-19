@@ -1,6 +1,6 @@
 {
   "name": "silvester-arena",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "private": true,
   "type": "module",
   "description": "Party-Spielesammlung für Android TV, gesteuert per Handy",

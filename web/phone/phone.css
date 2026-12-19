@@ -587,3 +587,38 @@ body.is-paused #view { pointer-events: none; opacity: .55; filter: grayscale(.4)
 .blei-count { text-align: right; font-size: 13px; margin-top: -8px; }
 
 html { overscroll-behavior: none; }
+
+/* ---------- Haubenalarm ---------- */
+.tiel-ph { display: flex; flex-direction: column; gap: 10px; height: 100%; user-select: none; -webkit-user-select: none; touch-action: none; }
+.tp-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 18px; }
+.tp-score b { font-size: 34px; color: var(--gold); margin-right: 4px; }
+.tp-time { font-weight: 800; font-variant-numeric: tabular-nums; }
+.tp-status { text-align: center; font-weight: 700; color: var(--muted); min-height: 26px; transition: color 0.15s; }
+.tp-status.flash { color: var(--gold); font-size: 20px; }
+.tp-ctrl { flex: 1; display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; min-height: 260px; }
+.tp-dirs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; touch-action: none; }
+.tp-btn {
+  display: grid; place-items: center; align-content: center; border-radius: 26px; font-size: 54px; font-weight: 900; color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)); border: 2px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35); touch-action: none; transition: transform 0.05s, background 0.05s;
+}
+.tp-btn.on { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); background: rgba(255, 255, 255, 0.28); }
+.tp-j { font-size: 34px; background: linear-gradient(180deg, #ffd34d, #e0a000); color: #2a1a00; border-color: #fff1b0; }
+.tp-j small { display: block; font-size: 12px; font-weight: 700; opacity: 0.75; margin-top: 4px; }
+.tp-j.on { background: linear-gradient(180deg, #ffe58a, #f0b400); }
+.tiel-wh { gap: 12px; }
+.tw-head { display: flex; justify-content: space-between; font-weight: 800; color: var(--muted); }
+.tw-msg { text-align: center; min-height: 34px; }
+.tiel-wh.ok .tw-msg { color: var(--good); }
+.tiel-wh.bad .tw-msg, .tiel-wh.out .tw-msg { color: var(--bad); }
+.tw-dots { display: flex; justify-content: center; gap: 10px; }
+.tw-dots i { width: 16px; height: 16px; border-radius: 50%; background: rgba(255, 255, 255, 0.15); }
+.tw-dots i.on { background: var(--gold); }
+.tw-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; flex: 1; min-height: 300px; }
+.tw-pad {
+  border-radius: 28px; font-size: 64px; color: rgba(255, 255, 255, 0.9); border: 0; min-height: 130px;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, white), var(--c) 55%, color-mix(in srgb, var(--c) 60%, black));
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35); transition: transform 0.06s, filter 0.06s; touch-action: manipulation;
+}
+.tw-pad:disabled { filter: saturate(0.5) brightness(0.65); }
+.tw-pad.lit { filter: brightness(1.35) saturate(1.2); transform: scale(1.04); box-shadow: 0 0 0 5px #fff, 0 0 40px var(--c); }

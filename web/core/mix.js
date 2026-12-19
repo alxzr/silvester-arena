@@ -11,6 +11,7 @@ export const MIX_OPTIONS = {
   whowould: { rounds: 6, spice: 'spicy' },
   timing: { rounds: 5 },
   blei: { per: 1 },
+  tiel: { time: 60 },
 };
 
 /**

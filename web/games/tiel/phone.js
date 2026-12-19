@@ -1,0 +1,294 @@
+// Haubenalarm – Handy: Steuerkreuz (◀ ▶ + HÜPF) und Pfeif-Tasten fürs Finale.
+import { esc, h, countdown, vibrate, beep } from '../../phone/ui.js';
+
+const NOTE_COLORS = ['#ff5f6d', '#ffd34d', '#5fd88a', '#5fb6ff'];
+const NOTE_ICONS = ['♪', '♫', '♩', '♬'];
+const NOTE_FREQ = [988, 1175, 1397, 1661];
+const LISTEN_LEAD = 600; // TV pfeift den ersten Ton 600 ms nach Beginn der Hörphase
+
+const FLASH = {
+  gold: ['Goldhirse! 🌟', [30, 40, 30]],
+  stomp: ['Kopfsprung! 🦶', [25]],
+  stunned: ['Autsch – jemand sitzt auf dir! 💫', [140]],
+  boom: ['BUMM! Betäubt 💥', [220]],
+};
+
+export const views = {
+  'tiel.pad': padView,
+  'tiel.wait'(el, d) {
+    const render = (x) => {
+      el.innerHTML = '';
+      el.append(h(`<div class="center tiel-wait"><div class="big-emoji">🐦</div>
+        <h2>${esc(x.text ?? '')}</h2>
+        <p class="muted">${x.score} Körner${x.bonus ? ` · +${x.bonus} Pfeif-Bonus` : ''}</p></div>`));
+    };
+    render(d);
+    return { update: render };
+  },
+  'tiel.whistle': whistleView,
+};
+
+/** Finger festhalten, auch wenn er die Taste verlässt (wirft, wenn der Zeiger schon weg ist). */
+function capture(el, id) {
+  try {
+    el.setPointerCapture(id);
+  } catch { /* egal */ }
+}
+
+function padView(el, d, api) {
+  const wrap = h(`<div class="tiel-ph">
+    <div class="tp-top"><span class="tp-score"><b>${d.score}</b> Körner</span><span class="tp-time"></span></div>
+    <div class="timerbar"><div></div></div>
+    <div class="tp-status">${d.ready ? 'Gleich geht’s los …' : 'Lauf mit ◀ ▶ · HÜPF springt'}</div>
+    <div class="tp-ctrl">
+      <div class="tp-dirs"><div class="tp-btn tp-l">◀</div><div class="tp-btn tp-r">▶</div></div>
+      <div class="tp-btn tp-j">HÜPF<small>in der Luft: flattern</small></div>
+    </div>
+  </div>`);
+  el.append(wrap);
+  const $ = (s) => wrap.querySelector(s);
+  const state = { l: false, r: false, j: false };
+  const keys = new Set(); // Tastatur (zum Testen am Rechner)
+  const dirPointers = new Map(); // pointerId → 'l' | 'r' | null
+  const jumpPointers = new Set();
+
+  const send = (force = false) => {
+    const next = {
+      l: [...dirPointers.values()].includes('l') || keys.has('l'),
+      r: [...dirPointers.values()].includes('r') || keys.has('r'),
+      j: jumpPointers.size > 0 || keys.has('j'),
+    };
+    if (!force && next.l === state.l && next.r === state.r && next.j === state.j) return;
+    if (next.j && !state.j) vibrate(8);
+    Object.assign(state, next);
+    $('.tp-l').classList.toggle('on', state.l);
+    $('.tp-r').classList.toggle('on', state.r);
+    $('.tp-j').classList.toggle('on', state.j);
+    api.game({ action: 'in', ...state });
+  };
+
+  // Richtungsfeld: Finger darf zwischen ◀ und ▶ rutschen
+  const dirs = $('.tp-dirs');
+  const side = (e) => {
+    const r = dirs.getBoundingClientRect();
+    if (e.clientY < r.top - 40 || e.clientY > r.bottom + 40) return null;
+    return e.clientX < r.left + r.width / 2 ? 'l' : 'r';
+  };
+  dirs.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    capture(dirs, e.pointerId);
+    dirPointers.set(e.pointerId, side(e));
+    send();
+  });
+  dirs.addEventListener('pointermove', (e) => {
+    if (!dirPointers.has(e.pointerId)) return;
+    dirPointers.set(e.pointerId, side(e));
+    send();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    dirs.addEventListener(ev, (e) => {
+      dirPointers.delete(e.pointerId);
+      send();
+    });
+  }
+  const jump = $('.tp-j');
+  jump.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    capture(jump, e.pointerId);
+    jumpPointers.add(e.pointerId);
+    send();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    jump.addEventListener(ev, (e) => {
+      jumpPointers.delete(e.pointerId);
+      send();
+    });
+  }
+  const keyMap = { ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', ' ': 'j', ArrowUp: 'j', w: 'j' };
+  const onKey = (down) => (e) => {
+    const k = keyMap[e.key];
+    if (!k) return;
+    e.preventDefault();
+    if (down) keys.add(k); else keys.delete(k);
+    send();
+  };
+  const kd = onKey(true);
+  const ku = onKey(false);
+  addEventListener('keydown', kd);
+  addEventListener('keyup', ku);
+  // App im Hintergrund → nichts „klemmt“
+  const releaseAll = () => {
+    dirPointers.clear();
+    jumpPointers.clear();
+    keys.clear();
+    send();
+  };
+  addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', releaseAll);
+  wrap.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  let stopTimer = () => {};
+  const timer = (x) => {
+    stopTimer();
+    const bar = $('.timerbar');
+    const secs = $('.tp-time');
+    stopTimer = countdown(x.ready ? x.total : x.left, x.total, (left, frac) => {
+      bar.firstElementChild.style.width = `${frac * 100}%`;
+      bar.classList.toggle('low', left < 10000);
+      secs.textContent = `${Math.ceil(left / 1000)} s`;
+    });
+  };
+  timer(d);
+  api.attention([40]);
+
+  let flashTimer = 0;
+  const status = $('.tp-status');
+  const baseText = () => 'Lauf mit ◀ ▶ · HÜPF springt';
+  return {
+    update(x) {
+      $('.tp-score b').textContent = x.score;
+      status.textContent = x.ready ? 'Gleich geht’s los …' : baseText();
+      timer(x);
+      send(true); // TV hat Eingaben evtl. verworfen (Pause, kurz weg) → aktuellen Stand neu melden
+    },
+    event(msg) {
+      if (msg.event !== 'tiel') return;
+      if (Number.isFinite(msg.score)) $('.tp-score b').textContent = msg.score;
+      const f = FLASH[msg.what];
+      if (msg.what === 'eat') vibrate(12);
+      if (!f) return;
+      vibrate(f[1]);
+      status.textContent = f[0];
+      status.classList.add('flash');
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => {
+        status.textContent = baseText();
+        status.classList.remove('flash');
+      }, 1300);
+    },
+    paused(on) {
+      if (on) releaseAll();
+      else send(true);
+    },
+    destroy() {
+      stopTimer();
+      clearTimeout(flashTimer);
+      removeEventListener('keydown', kd);
+      removeEventListener('keyup', ku);
+      removeEventListener('blur', releaseAll);
+      document.removeEventListener('visibilitychange', releaseAll);
+    },
+  };
+}
+
+function whistleView(el, d, api) {
+  let cur = null;
+  let key = '';
+  let entered = [];
+  let sent = false;
+  let stopTimer = () => {};
+  let timers = [];
+  const clearTimers = () => {
+    timers.forEach(clearTimeout);
+    timers = [];
+  };
+
+  function render(x) {
+    cur = x;
+    const k = `${x.round}|${x.phase}|${x.status}`;
+    if (k === key) {
+      // Antwort ging verloren (z. B. Pause genau beim letzten Ton) → nochmal schicken, der TV zählt sie nur einmal
+      if (sent && x.phase === 'repeat' && x.status === 'in') api.game({ action: 'whistle', round: x.round, notes: entered });
+      if (x.phase === 'listen') scheduleLights(x);
+      return startTimer(x);
+    }
+    key = k;
+    clearTimers();
+    if (x.phase !== 'repeat' || x.status !== 'in') {
+      entered = [];
+      sent = false;
+    }
+    el.innerHTML = '';
+    const canPlay = x.phase === 'repeat' && x.status === 'in' && !sent;
+    const msg = {
+      out: 'Du bist raus – schau, wer am längsten durchhält 🙊',
+      ok: 'Richtig gepfiffen! ✓',
+      bad: 'Verpfiffen! 🙊',
+    }[x.status] ?? (x.phase === 'listen' ? '👂 Hör gut zu …' : x.phase === 'repeat' ? 'Jetzt nachtippen!' : '');
+    const wrap = h(`<div class="kit tiel-wh ${x.status}" data-melody="${Array.isArray(x.melody) ? x.melody.join(',') : ''}">
+      <div class="tw-head"><span>🎵 Melodie ${x.round + 1}/${x.rounds}</span><span>${x.score + x.bonus} Körner</span></div>
+      <div class="timerbar" ${x.phase === 'repeat' ? '' : 'style="visibility:hidden"'}><div></div></div>
+      <h2 class="tw-msg">${msg}</h2>
+      <div class="tw-dots">${Array.from({ length: x.len }, (_, i) => `<i class="${i < entered.length || x.status === 'ok' ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="tw-pads">${NOTE_COLORS.map((c, i) => `<button class="tw-pad" data-n="${i}" style="--c:${c}" ${canPlay ? '' : 'disabled'}>${NOTE_ICONS[i]}</button>`).join('')}</div>
+    </div>`);
+    el.append(wrap);
+    pads = [...wrap.querySelectorAll('.tw-pad')];
+    if (x.phase === 'listen') scheduleLights(x);
+    if (x.phase === 'repeat' && x.status === 'in') api.attention([40]);
+    for (const p of pads) {
+      p.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (p.disabled || sent || cur.phase !== 'repeat') return;
+        const n = Number(p.dataset.n);
+        beep(NOTE_FREQ[n], 0.2, 0.18);
+        vibrate(10);
+        light(n, 180);
+        entered.push(n);
+        const dots = wrap.querySelectorAll('.tw-dots i');
+        dots[entered.length - 1]?.classList.add('on');
+        const melody = cur.melody ?? [];
+        const wrong = melody.length && melody[entered.length - 1] !== n;
+        if (wrong || entered.length >= cur.len) {
+          sent = true;
+          pads.forEach((b) => { b.disabled = true; });
+          wrap.querySelector('.tw-msg').textContent = wrong ? 'Verpfiffen! 🙊' : 'Geschafft – mal sehen … ✓';
+          if (wrong) vibrate([120]);
+          api.game({ action: 'whistle', round: cur.round, notes: entered });
+        }
+      });
+    }
+    startTimer(x);
+  }
+
+  let pads = [];
+  function light(n, ms = 300) {
+    const p = pads[n];
+    if (!p) return;
+    p.classList.add('lit');
+    timers.push(setTimeout(() => p.classList.remove('lit'), ms));
+  }
+
+  /** Hörphase: Tasten leuchten im Takt des Fernsehers mit (nach Pause/Resync neu ab x.since). */
+  function scheduleLights(x) {
+    clearTimers();
+    pads.forEach((p) => p.classList.remove('lit'));
+    if (!Array.isArray(x.melody)) return;
+    x.melody.forEach((n, i) => {
+      const at = LISTEN_LEAD + i * x.step - (x.since ?? 0);
+      if (at >= 0) timers.push(setTimeout(() => light(n, 360), at));
+    });
+  }
+
+  function startTimer(x) {
+    stopTimer();
+    const bar = el.querySelector('.timerbar');
+    if (!bar || x.phase !== 'repeat') return;
+    stopTimer = countdown(x.remaining ?? 0, x.total ?? 8000, (left, frac) => {
+      bar.firstElementChild.style.width = `${frac * 100}%`;
+      bar.classList.toggle('low', frac < 0.3);
+    });
+  }
+
+  render(d);
+  return {
+    update: render,
+    paused(on) {
+      if (on) clearTimers(); // nach „Weiter“ schickt der TV die Ansicht mit neuem Stand
+    },
+    destroy() {
+      stopTimer();
+      clearTimers();
+    },
+  };
+}

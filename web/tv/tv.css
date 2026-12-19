@@ -985,3 +985,46 @@ h2 { font-size: 44px; font-weight: 800; }
 .blei-res .gain { flex: none; width: 70px; text-align: right; color: var(--gold); font-weight: 900; font-size: 38px; }
 .blei-head { font-size: 50px; font-weight: 900; margin-bottom: 18px; }
 .blei .rounds-reveal { display: flex; flex-direction: column; align-items: center; }
+
+/* ---------- Haubenalarm ---------- */
+.tiel { position: relative; height: 100%; }
+.tiel canvas.tiel-bg, .tiel canvas.tiel-fg { position: absolute; left: 0; top: 84px; width: 1920px; height: 900px; }
+.tiel .game-head { position: relative; z-index: 3; background: linear-gradient(180deg, rgba(10, 8, 24, 0.85), rgba(10, 8, 24, 0.55)); }
+.tiel-chip { display: inline-flex; align-items: center; gap: 10px; padding: 4px 16px 4px 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); border: 2px solid var(--pc); font-size: 30px; font-variant-numeric: tabular-nums; }
+.tiel-chip.away { opacity: 0.45; }
+.tiel-timer { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; min-width: 120px; padding: 2px 26px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); border: 3px solid rgba(255, 255, 255, 0.25); font-size: 48px; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; }
+.tiel-timer.rush { color: var(--gold); border-color: var(--gold); animation: tiel-rush 0.5s infinite alternate; }
+@keyframes tiel-rush { to { transform: translateX(-50%) scale(1.12); } }
+.tiel-banners .banner {
+  position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 4;
+  font-size: 110px; font-weight: 900; white-space: nowrap; pointer-events: none;
+  text-shadow: 0 8px 40px rgba(0, 0, 0, 0.8); animation: banner 1.8s both;
+}
+.tiel-finale {
+  position: absolute; inset: 84px 0 0; z-index: 5; display: grid; grid-template-columns: 440px 1fr 420px; gap: 40px; align-items: center; padding: 40px 60px;
+  background: radial-gradient(ellipse 70% 80% at 50% 40%, rgba(60, 40, 110, 0.92), rgba(10, 8, 24, 0.96));
+  animation: tiel-fade 0.5s both;
+}
+@keyframes tiel-fade { from { opacity: 0; } }
+.tiel-finale .tf-singer { width: 420px; height: 420px; }
+.tiel-finale h2 { font-size: 64px; font-weight: 900; text-align: center; }
+.tiel-finale p { margin: 18px 0 34px; font-size: 34px; text-align: center; color: #e4e2f5; line-height: 1.35; min-height: 92px; }
+.tf-pads { display: flex; gap: 30px; justify-content: center; }
+.tf-pad {
+  width: 170px; height: 170px; border-radius: 50%; display: grid; place-items: center; font-size: 84px; color: rgba(255, 255, 255, 0.85);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, white), var(--c) 55%, color-mix(in srgb, var(--c) 60%, black));
+  opacity: 0.38; transform: scale(0.92); transition: transform 0.12s, opacity 0.12s, box-shadow 0.12s;
+}
+.tf-pad.on { opacity: 1; transform: scale(1.12); box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.85), 0 0 80px var(--c); }
+.tf-bar { margin: 40px auto 0; width: 70%; height: 14px; border-radius: 7px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.tf-bar > div { height: 100%; width: 100%; background: var(--gold); transform-origin: left; transform: scaleX(0); }
+.tf-bar.run > div { animation: tiel-bar var(--ms, 8s) linear both; }
+@keyframes tiel-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.tf-status { display: flex; flex-direction: column; gap: 18px; }
+.tf-row { display: flex; align-items: center; gap: 16px; font-size: 32px; padding: 10px 16px; border-radius: 20px; background: rgba(255, 255, 255, 0.06); }
+.tf-row .n { font-weight: 800; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-row .ok { color: var(--good); font-weight: 900; }
+.tf-row .bad { color: var(--bad); font-weight: 800; }
+.tf-row .out { color: var(--muted); text-decoration: line-through; }
+.tf-row .busy { color: var(--gold); animation: tiel-blink 0.8s infinite alternate; }
+@keyframes tiel-blink { to { opacity: 0.4; } }
