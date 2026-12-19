@@ -35,8 +35,8 @@ test('Alternative Antworten und Satzzeichen', () => {
   const et = PUZZLES.find((p) => p.a.startsWith('E.T.'));
   assert.equal(matchGuess(et, 'ET'), 'right');
   assert.equal(matchGuess(et, 'e.t.'), 'right');
-  const reden = PUZZLES.find((p) => p.a.startsWith('Reden'));
-  assert.equal(matchGuess(reden, 'reden ist silber schweigen ist gold'), 'right');
+  const ende = PUZZLES.find((p) => p.a.startsWith('Ende gut'));
+  assert.equal(matchGuess(ende, 'ende gut alles gut'), 'right');
 });
 
 test('Feedback: nah dran, teilweise, falsch – ohne falsche Treffer', () => {
@@ -108,6 +108,9 @@ test('Rätselsammlung ist sauber', () => {
   assert.ok(sil.length >= 15);
   assert.ok(sil.every((p) => p.c === 'Silvester'));
   for (const c of ['Film', 'Song', 'Sprichwort']) assert.ok(PUZZLES.filter((p) => p.c === c).length >= 15, c);
+  // Lösungen kurz halten: höchstens 4 Wörter (führender Artikel zählt nicht) – lange Sprichwörter dauern zu lange
+  const words = (s) => s.replace(/[–,.!?()]/g, ' ').trim().replace(/^(der|die|das|ein|eine|the)\s+/i, '').split(/\s+/).length;
+  for (const p of PUZZLES) assert.ok(words(p.a) <= 4, `zu lang: ${p.a}`);
 });
 
 test('Nur Emojis bis Emoji 11 (Android 9 auf älteren TVs)', async () => {
@@ -120,11 +123,11 @@ test('Nur Emojis bis Emoji 11 (Android 9 auf älteren TVs)', async () => {
 
 test('Sprichwörter: Schlüsselwörter reichen, Varianten gehen durch', () => {
   const find = (a) => PUZZLES.find((p) => p.a.startsWith(a));
-  assert.equal(matchGuess(find('Lieber den Spatz'), 'Der Spatz in der Hand ist besser als die Taube auf dem Dach'), 'right');
-  assert.equal(matchGuess(find('Rom wurde'), 'Rom wurde auch nicht an einem Tag erbaut'), 'right');
-  assert.equal(matchGuess(find('Einem geschenkten Gaul'), 'Einem geschenkten Gaul sieht man nicht ins Maul'), 'right');
-  assert.equal(matchGuess(find('Wer zuletzt lacht'), 'wer zuletzt lacht lacht am längsten'), 'right');
-  assert.notEqual(matchGuess(find('Einem geschenkten Gaul'), 'Gaul'), 'right');
+  assert.equal(matchGuess(find('Nur Bahnhof'), 'ich versteh nur bahnhof'), 'right');
+  assert.equal(matchGuess(find('Tomaten auf'), 'Tomaten vor den Augen'), 'right');
+  assert.equal(matchGuess(find('Kalte Füße'), 'kalte Füße haben'), 'right');
+  assert.equal(matchGuess(find('Eulen nach'), 'Eulen nach Athen bringen'), 'right');
+  assert.notEqual(matchGuess(find('Unter einer Decke'), 'Decke'), 'right');
 });
 
 test('Auswahl: Anzahl, Themenfilter, Silvester in der Saison', async () => {

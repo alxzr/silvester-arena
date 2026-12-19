@@ -8,7 +8,7 @@ Party-Spielesammlung für **Android TV**, gesteuert per **Handy-Browser** im sel
 | ⛳ **Neujahrs-Minigolf** – 12 winterliche Bahnen mit Eis, Schneewehen, Eislöchern, Booster-Pfeilen, Korken-Propeller und Kamin-Portalen | 1–4, abwechselnd | Auf dem Handy wie eine Steinschleuder zurückziehen und loslassen |
 | 🎨 **Malen & Raten** – einer malt auf dem Handy, die Zeichnung erscheint live auf dem TV | 2–4 | Malen mit dem Finger bzw. Begriff eintippen |
 | 🎯 **Schätzeisen** – wie hoch, wie weit, wie viele? Wer am nächsten dran ist, räumt ab (75 Fragen) | 1–4 | Zahl eintippen |
-| 🔮 **Emoji-Orakel** – Filme, Songs, Sprichwörter & Silvester in Emojis (200+ Rätsel), wer zuerst löst, kriegt am meisten | 1–4 | Lösung eintippen, beliebig viele Versuche |
+| 🔮 **Emoji-Orakel** – Filme, Songs, Sprichwörter & Silvester in Emojis (fast 200 Rätsel, alle mit kurzen Lösungen), wer zuerst löst, kriegt am meisten | 1–4 | Lösung eintippen, beliebig viele Versuche |
 | 🤚 **Hand aufs Herz** – geheim beichten und tippen, wie viele Ja sagen; der TV verrät nur die Summe | 3–4 | Ja/Nein + Tipp |
 | 👉 **Wer von uns …?** – alle zeigen geheim auf die Person, die am ehesten …; wer mit der Mehrheit stimmt, punktet | 3–4 | Antippen |
 | ⏱️ **Zeitgefühl** – Stoppuhr starten, sie verschwindet, genau bei der Zielzeit stoppen (auch als Countdown „bei 0“) | 1–4 | Start/Stopp-Knopf |
