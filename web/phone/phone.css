@@ -136,6 +136,7 @@ input[type=text]:focus { border-color: var(--gold); }
 .my-pts b { font-size: 17px; margin-left: 4px; }
 .pchip { padding: 4px 12px 4px 4px; gap: 8px; font-weight: 700; }
 .pchip .ini { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--pc); color: #10132a; font-size: 14px; font-weight: 900; }
+img.ini { box-shadow: 0 0 0 2px var(--pc); object-fit: cover; }
 .pchip.me { border-color: var(--pc); background: rgba(255, 255, 255, 0.1); }
 
 .avatar-nudge { display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 16px; border: 1px dashed rgba(255, 204, 51, 0.6); background: linear-gradient(135deg, rgba(255, 204, 51, 0.12), rgba(255, 95, 162, 0.08)); }

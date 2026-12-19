@@ -63,3 +63,14 @@ test('Sticker werden zu gültigen, kleinen Strichen (altes Datenformat)', () => 
   assert.ok(stickerStrokes('hat', 0.99, 0.01).every((s) => s.p.every((v) => v >= 0 && v <= 1)));
   assert.deepEqual(stickerStrokes('gibtsnicht', 0.5, 0.5), []);
 });
+
+test('Silvester-Partyhut: kein zweiter Hut, wenn der Avatar schon einen Hut-Sticker trägt', async () => {
+  const { avatarHtml } = await import('../web/tv/avatar.js');
+  const strokes = [{ c: '#ff0000', w: 0.02, p: [0.1, 0.1, 0.5, 0.5] }];
+  const plain = { name: 'Anna', color: '#ffcc33', avatar: { strokes } };
+  const hatted = { name: 'Anna', color: '#ffcc33', avatar: { strokes, hat: true } };
+  assert.match(avatarHtml(plain, 84, { festive: true }), /av-hat/);
+  assert.doesNotMatch(avatarHtml(hatted, 84, { festive: true }), /av-hat/);
+  // Standard-Figur ohne gemaltes Bild bekommt den Hut immer
+  assert.match(avatarHtml({ name: 'Ben', color: '#2d8cf0', avatar: null }, 84, { festive: true }), /av-hat/);
+});

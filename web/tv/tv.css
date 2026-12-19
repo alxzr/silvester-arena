@@ -25,9 +25,10 @@ html, body {
 }
 
 #app {
-  position: absolute;
-  left: 50%;
-  top: 50%;
+  /* fixed: das 1920×1080-Feld darf die Seite nie breiter machen (sonst zoomt/scrollt die TV-WebView) */
+  position: fixed;
+  left: 0;
+  top: 0;
   width: 1920px;
   height: 1080px;
   transform-origin: 0 0;

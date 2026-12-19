@@ -153,7 +153,9 @@ Zurückziehen wie eine Steinschleuder – der TV zeigt Richtung und Stärke live
 8. Über den Abend wiederholt sich nichts: Fragen, Rätsel, Aussagen, Sätze, Malbegriffe und Minigolf-Bahnen werden
    gemerkt; erst wenn alles durch ist, kommt das am längsten Zurückliegende wieder.
 
-Extras: In der Lobby kann sich jeder einen **Avatar malen**; Debug-Anzeige am TV mit 5× Pfeil-hoch auf der Fernbedienung.
+Extras: In der Lobby kann sich jeder einen **Avatar malen** – mit Pinseln, Radierer, Rückgängig, 9 Stickern (Partyhut,
+Brille, Krone, Schnurrbart …) und Hintergrundfarbe. Wer nicht malt, bekommt eine gezeichnete Standard-Figur, im Silvester-Modus
+mit Partyhut. Wer dran ist, dessen Avatar hüpft. Debug-Anzeige am TV mit 5× Pfeil-hoch auf der Fernbedienung.
 
 Eigene Begriffe: In der Lobby „✍️ Eigene Begriffe“. Sie werden auf dem Fernseher gespeichert und bleiben erhalten.
 Wer einen Begriff eingetragen hat, bekommt ihn nur zum **Malen**, nie zum Raten.

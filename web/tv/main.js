@@ -12,7 +12,7 @@ import { renderLobby, renderResults, renderFinale, stopScreenFx } from './screen
 import { Mix, planMix } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
 import { initDebug, logError } from './debug.js';
-import { setAvatarFestive } from './avatar.js';
+import { setAvatarFestive, avatarThumb } from './avatar.js';
 
 const ROOM_KEY = 'silvester-arena.room';
 const AWARDS_KEY = 'silvester-arena.awards';
@@ -27,11 +27,16 @@ const MIX_WAIT_MAX_MS = 45000; // so lange wartet der Mix höchstens auf Fehlend
 
 // ---- Bildschirm auf 1920×1080 skalieren ----------------------------------------
 const app = document.getElementById('app');
+// Android-TV-WebViews melden je nach Gerät 960×540, 1280×720, 1920×1080 … CSS-Pixel – immer ganz einpassen.
 function fit() {
-  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
-  app.style.transform = `translate(-50%, -50%) scale(${s})`;
+  const w = document.documentElement.clientWidth || innerWidth;
+  const h = document.documentElement.clientHeight || innerHeight;
+  if (!w || !h) return;
+  const s = Math.min(w / 1920, h / 1080);
+  app.style.transform = `translate(${(w - 1920 * s) / 2}px, ${(h - 1080 * s) / 2}px) scale(${s})`;
 }
 addEventListener('resize', fit);
+addEventListener('load', fit);
 fit();
 
 const screen = document.getElementById('screen');
@@ -191,7 +196,7 @@ function onMessage(device, msg) {
       words.remove(msg.word, player.name);
       return syncPlayer(seat);
     case 'avatar':
-      player.avatar = sanitizeAvatar(msg.strokes, msg.bg);
+      player.avatar = sanitizeAvatar(msg.strokes, msg.bg, msg.hat);
       persist();
       render();
       return syncPlayer(seat);
@@ -386,7 +391,7 @@ function syncPlayer(seat) {
     leaderName: room.leader?.name ?? '',
     leaderId: room.leader?.id ?? null,
     myId: seat,
-    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected })),
+    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected, thumb: avatarThumb(x) })),
     games: GAMES.map((g) => ({
       id: g.id,
       title: g.title,
@@ -699,7 +704,7 @@ function toast(html) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 3600);
 }
 
-function sanitizeAvatar(strokes, bg) {
+function sanitizeAvatar(strokes, bg, hat) {
   if (!Array.isArray(strokes) || !strokes.length) return null;
   const out = [];
   let points = 0;
@@ -711,7 +716,9 @@ function sanitizeAvatar(strokes, bg) {
     out.push({ c: /^#[0-9a-f]{6}$/i.test(s.c) ? s.c : '#1d1d24', w: Math.min(0.08, Math.max(0.004, Number(s.w) || 0.02)), p });
   }
   if (!out.length) return null;
-  return /^#[0-9a-f]{6}$/i.test(bg) ? { strokes: out, bg: bg.toLowerCase() } : { strokes: out };
+  const av = /^#[0-9a-f]{6}$/i.test(bg) ? { strokes: out, bg: bg.toLowerCase() } : { strokes: out };
+  if (hat === true) av.hat = true;
+  return av;
 }
 
 // ---- Uhr & Mitternacht ----------------------------------------------------------------

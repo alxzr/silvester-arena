@@ -419,7 +419,7 @@ function lobbyView(el, data) {
     el.innerHTML = '';
     if (sub === 'words') return renderWords();
     if (sub === 'avatar') return renderAvatar();
-    const players = d.players.map((p) => `<span class="pchip ${p.connected ? '' : 'off'} ${p.id === d.myId ? 'me' : ''}" style="--pc:${p.color}"><span class="ini">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</span>${esc(p.name)}</span>`).join('');
+    const players = d.players.map((p) => `<span class="pchip ${p.connected ? '' : 'off'} ${p.id === d.myId ? 'me' : ''}" style="--pc:${p.color}">${p.thumb?.startsWith('data:image/') ? `<img class="ini" src="${esc(p.thumb)}" alt="">` : `<span class="ini">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</span>`}${esc(p.name)}</span>`).join('');
     const wrap = h(`<div class="scroll"></div>`);
     wrap.append(h(`<div class="card lobby-card"><div class="lobby-top"><div class="opt-label">Dabei · ${d.players.filter((p) => p.connected).length} von 4</div>
       <div class="my-pts">Deine Abendpunkte <b class="gold">${d.total}</b></div></div><div class="players">${players}</div></div>`));
@@ -623,7 +623,9 @@ function avatarEditor(el, { done }) {
   let previewTimer = 0;
   const data = () => {
     const strokes = sketch.strokes.map((x) => ({ c: x.e ? resolveBg(bg, pc) : x.c, w: x.w, p: x.p }));
-    return bg === DEFAULT_BG ? { strokes } : { strokes, bg: resolveBg(bg, pc) };
+    const av = bg === DEFAULT_BG ? { strokes } : { strokes, bg: resolveBg(bg, pc) };
+    if (sketch.strokes.some((x) => x.h)) av.hat = true;
+    return av;
   };
   const updatePreview = () => {
     clearTimeout(previewTimer);
@@ -649,6 +651,7 @@ function avatarEditor(el, { done }) {
         phoneToast('Kein Platz mehr für diesen Sticker');
         return [];
       }
+      if (sticker === 'hat' && list.length) list[0].h = 1; // eigener Partyhut → TV setzt keinen zweiten auf
       pickSticker(null);
       return list;
     },
@@ -718,7 +721,7 @@ function avatarEditor(el, { done }) {
     const av = data();
     if (av.strokes.length) {
       net.send({ type: 'avatar', ...av });
-      store.set('avatar', JSON.stringify({ strokes: sketch.strokes.map(({ c, w, p, e }) => (e ? { c, w, p, e } : { c, w, p })), bg }));
+      store.set('avatar', JSON.stringify({ strokes: sketch.strokes.map(({ c, w, p, e, h: hat }) => ({ c, w, p, ...(e ? { e } : {}), ...(hat ? { h: 1 } : {}) })), bg }));
     } else if (me?.hasAvatar) {
       net.send({ type: 'avatar', strokes: [] }); // zurück zur gezeichneten Standard-Figur
     }

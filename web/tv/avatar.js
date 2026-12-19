@@ -26,7 +26,8 @@ export function avatarHtml(p, size, o = {}) {
   const style = `width:${size}px;height:${size}px;font-size:${Math.round(size / 2)}px;--pc:${p.color};--pc-d:${darken(p.color, 0.35)};--pc-l:${lighten(p.color, 0.5)};--ring:${ring}px`;
   const drawn = !!p.avatar?.strokes?.length;
   const cls = `avatar ${drawn ? 'av-drawn' : 'av-face'}${o.turn ? ' av-turn' : ''}`;
-  const hat = (o.festive ?? festive) && size >= 48 ? hatSvg(p) : '';
+  // Wer sich selbst schon einen Partyhut gemalt hat (Sticker), bekommt keinen zweiten.
+  const hat = (o.festive ?? festive) && size >= 48 && !(drawn && p.avatar.hat) ? hatSvg(p) : '';
   const url = avatarUrl(p);
   if (!url) return `<span class="${cls}" style="${style}"><i class="av-letter">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</i>${hat}</span>`;
   // Gemalte Avatare als <img> (darauf warten Tests), Standard-Figuren als Hintergrundbild
@@ -34,12 +35,16 @@ export function avatarHtml(p, size, o = {}) {
   return `<span class="${cls}" style="${style}">${art}${hat}</span>`;
 }
 
-function avatarUrl(p) {
+/** Kleines Vorschaubild (Data-URL) – z. B. für die Spielerchips in der Handy-Lobby. */
+export function avatarThumb(p, size = 64) {
+  return p ? avatarUrl(p, size) : null;
+}
+
+function avatarUrl(p, size = 256) {
   if (typeof document === 'undefined') return null;
-  const key = avatarKey(p);
+  const key = size === 256 ? avatarKey(p) : `${size}|${avatarKey(p)}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const size = 256;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;

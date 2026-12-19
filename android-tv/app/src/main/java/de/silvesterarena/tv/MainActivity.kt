@@ -58,6 +58,11 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true // Raum, eigene Begriffe & Einstellungen im localStorage
             settings.mediaPlaybackRequiresUserGesture = false // Soundeffekte ohne Klick
+            settings.textZoom = 100 // System-Schriftgröße des TV nicht übernehmen – die Seite skaliert selbst
+            settings.setSupportZoom(false)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
             setBackgroundColor(0xFF0A0F26.toInt())
             isFocusable = true
             webViewClient = object : WebViewClient() {
