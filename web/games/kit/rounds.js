@@ -259,7 +259,7 @@ export class RoundGame {
   }
 
   syncPlayer(id) {
-    const base = { type: 'view', round: this.index, rounds: this.rounds.length, label: this.roundLabel(), score: this.scores[id] };
+    const base = { type: 'view', round: this.index, rounds: this.rounds.length, label: this.roundLabel(), score: this.scores[id], theme: this.cfg.className ?? null };
     const left = Math.max(0, (this.deadline ?? 0) - this.ctx.now());
     if (this.phase === 'intro') {
       return this.ctx.send(id, { ...base, view: 'kit.wait', kind: 'intro', emoji: this.cfg.icon, title: this.roundLabel(), text: 'Schau auf den Fernseher!' });

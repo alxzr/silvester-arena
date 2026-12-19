@@ -124,6 +124,9 @@ function setPaused(text) {
 
 function show(data) {
   const name = data.view;
+  // Spielthema (Farben/Motive passend zur TV-Kulisse) – Lobby & Co. ohne Thema
+  if (data.theme && /^[a-z]+$/.test(data.theme)) document.body.dataset.theme = data.theme;
+  else delete document.body.dataset.theme;
   // Gleiche Ansicht erneut → aktualisieren statt neu aufbauen (Eingaben bleiben erhalten).
   // update() darf false liefern, wenn doch neu aufgebaut werden soll.
   if (current?.name === name && current.inst?.update && current.inst.update(data) !== false) return;
