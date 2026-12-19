@@ -379,7 +379,8 @@ export class RoundGame {
       el.classList.toggle('off', !this.ctx.isConnected(p.id));
       el.classList.toggle('done', done);
       el.classList.toggle('waiting', showTicks && !a?.final);
-      const mark = !showTicks ? '' : a?.final ? '<span class="tick">fertig</span>' : a ? `<span class="tries">${a.tries}×</span>` : '<span class="dots"><i></i><i></i><i></i></span>';
+      const custom = showTicks && !a?.final ? this.statusMark?.(p.id) : null; // Spiele dürfen eigene Zwischenstände zeigen
+      const mark = !showTicks ? '' : a?.final ? '<span class="tick">fertig</span>' : custom ?? (a ? `<span class="tries">${a.tries}×</span>` : '<span class="dots"><i></i><i></i><i></i></span>');
       const m = el.lastElementChild;
       if (m.dataset.v !== mark) {
         m.dataset.v = mark;
