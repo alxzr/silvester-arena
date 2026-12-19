@@ -1,0 +1,368 @@
+// Stadt, Land, Knall – Stadt-Land-Fluss als Party-Variante (TV-Seite).
+//
+// Je Runde vier Kit-Schritte: „write“ (Buchstabe würfeln, alle tippen drei Antworten; wer zuerst alles hat,
+// zündet den Knall → die anderen haben nur noch 10 s) und dreimal „judge“ (eine Kategorie: alle Antworten
+// nebeneinander, die Handys stimmen 👍/👎 ab und vergeben 😂, dann knallen die Stempel GILT / GILT NICHT).
+import { RoundGame } from '../kit/rounds.js';
+import { CLASSIC, FUNNY } from './categories.js';
+import { buildBallot, choicesFor, cleanTexts, cleanVote, allFilled, judge, pickLetters, pickCategories, drumStrip, POINTS, MAX_LEN, KNALL_MS, SLOTS } from './logic.js';
+import { freshPool, markUsed } from '../../core/used-store.js';
+import { esc } from '../../tv/dom.js';
+import { avatarHtml } from '../../tv/avatar.js';
+import { topOf } from '../../core/highlights.js';
+
+const ROUNDS = [3, 4, 5];
+const TIMES = [45, 60];
+const DRUM_MS = 2600; // so lange rollt die Trommel
+const STAMP_STEP = 0.6; // s zwischen zwei Stempeln
+const REASON = { empty: 'leer', letter: 'falscher Buchstabe' };
+const KEY = (s) => s;
+
+export default {
+  id: 'slk',
+  title: 'Stadt, Land, Knall',
+  icon: '🧨',
+  blurb: 'Stadt-Land-Fluss als Partyknaller: Buchstabe, drei schräge Kategorien – wer zuerst fertig ist, zündet den Knall. Dann wird gnadenlos abgestimmt.',
+  rules: [
+    'Der TV würfelt einen Buchstaben und drei Kategorien – am Handy alle drei Antworten tippen.',
+    'Wer zuerst alles ausgefüllt hat, drückt 🧨 KNALL! – dann haben die anderen nur noch 10 Sekunden.',
+    `Dann stimmt ihr 👍/👎 ab. Einzigartig ${POINTS.unique}, doppelt ${POINTS.double}, als Einzige:r gültig ${POINTS.solo}. 😂 für die witzigste: +${POINTS.lol}.`,
+  ],
+  minPlayers: 2,
+  maxPlayers: 4,
+  options: [
+    { key: 'rounds', label: 'Runden', choices: ROUNDS.map((n) => ({ value: n, label: String(n) })), default: 3 },
+    { key: 'time', label: 'Zeit', choices: TIMES.map((n) => ({ value: n, label: `${n} s` })), default: 60 },
+  ],
+  create: (ctx) => new SlkTv(ctx),
+};
+
+class SlkTv extends RoundGame {
+  constructor(ctx) {
+    const seconds = TIMES.includes(ctx.options.time) ? ctx.options.time : 60;
+    super(ctx, { title: 'Stadt, Land, Knall', icon: '🧨', answerMs: seconds * 1000, revealMs: 6000, introMs: DRUM_MS + 1900, className: 'slk' });
+    const n = Number(ctx.options.rounds);
+    this.count = Number.isInteger(n) && n >= 1 && n <= 8 ? n : 3; // Party-Mix spielt kürzer
+    this.stats = { knall: {}, lol: {}, unique: {} };
+    this.drafts = {}; // id → [drei Texte] (laufender Zwischenstand vom Handy)
+    this.voteDrafts = {}; // id → {votes, lol}
+    this.seed = Math.floor(Math.random() * 2 ** 31); // trennt Handy-Entwürfe verschiedener Partien
+  }
+
+  // ---- Aufbau ----
+  buildRounds() {
+    const classic = freshPool('slk', CLASSIC, KEY, this.count);
+    const funny = freshPool('slk', FUNNY, KEY, this.count * 2);
+    const letters = pickLetters(this.count);
+    const cats = pickCategories(this.count, classic, funny);
+    this.games = letters.map((letter, n) => ({ n, letter, cats: cats[n], strip: drumStrip(letter), texts: {}, knaller: null }));
+    return this.games.flatMap((g) => [{ kind: 'write', g }, ...g.cats.map((cat, k) => ({ kind: 'judge', g, k, cat, ballot: null }))]);
+  }
+
+  get step() {
+    return this.rounds[Math.max(0, Math.min(this.index, this.rounds.length - 1))];
+  }
+
+  roundLabel() {
+    return `Runde ${this.step.g.n + 1} / ${this.games.length}`;
+  }
+
+  introTitle() {
+    const r = this.round;
+    return r.kind === 'write' ? `Runde ${r.g.n + 1}` : `Kategorie ${r.k + 1} / ${SLOTS}`;
+  }
+
+  introIcon() {
+    return '';
+  }
+
+  introPips() {
+    if (this.round.kind !== 'write' || this.games.length < 2) return '';
+    const n = this.round.g.n;
+    return `<div class="ri-pips">${this.games.map((_, i) => `<i class="${i < n ? 'past' : i === n ? 'now' : ''}"></i>`).join('')}</div>`;
+  }
+
+  introHtml(r) {
+    if (r.kind === 'write') {
+      const cells = r.g.strip.map((l) => `<b>${l}</b>`).join('');
+      return `<div class="slk-drum" style="--n:${r.g.strip.length};--drum:${DRUM_MS}ms">
+          <div class="slk-barrel l"></div>
+          <div class="slk-window"><div class="slk-strip">${cells}</div></div>
+          <div class="slk-barrel r"></div>
+        </div>
+        <div class="sub slk-drum-sub">Der Buchstabe ist …</div>`;
+    }
+    const first = r.k === 0 ? `<div class="slk-pens">${r.g.knaller ? `💥 Knall von ${this.name(r.g.knaller)}!` : '✋ Stifte weg!'}</div>` : '';
+    return `${first}<div class="slk-icat ${r.cat.funny ? 'funny' : ''}"><span class="slk-l">${r.g.letter}</span>${esc(r.cat.label)}</div>
+      <div class="sub">Gilt das? Am Handy abstimmen 👍 👎${r.cat.funny ? ' · 😂 für die witzigste' : ''}</div>`;
+  }
+
+  next() {
+    super.next();
+    if (this.phase !== 'intro') return;
+    const r = this.round;
+    if (r.kind === 'judge') {
+      // Kategorie-Wechsel: kurze Einblendung statt der langen Trommel
+      this.clearTimers();
+      this.later(2000, () => this.openAnswers());
+      return;
+    }
+    markUsed('slk', r.g.cats.map((c) => c.label));
+    // Trommelwirbel: erst schnell, dann immer langsamer, zum Schluss der Schlag
+    const ticks = [0, 120, 240, 360, 480, 620, 780, 960, 1180, 1440, 1740, 2080];
+    for (const t of ticks) this.later(t, () => this.ctx.sound.tick());
+    this.later(DRUM_MS, () => this.ctx.sound.hit?.());
+  }
+
+  openAnswers() {
+    const r = this.round;
+    this.drafts = {};
+    this.voteDrafts = {};
+    if (r.kind === 'write') {
+      r.g.knaller = null;
+      this.refs.root.classList.remove('knalled');
+      return super.openAnswers();
+    }
+    const texts = Object.fromEntries(this.players.map((p) => [p.id, r.g.texts[p.id]?.[r.k] ?? '']));
+    r.ballot = buildBallot(texts, r.g.letter);
+    // Wer über nichts abstimmen kann (nur die eigene oder gar keine gültige Antwort), ist sofort fertig
+    for (const p of this.players) {
+      if (!choicesFor(r.ballot.items, p.id).length) this.answers[p.id] = { value: null, at: 0, ok: true, final: true, tries: 0, auto: true };
+    }
+    super.openAnswers();
+    if (Object.keys(this.answers).length) this.checkAllIn();
+  }
+
+  answerMs(r) {
+    if (r.kind === 'write') return this.cfg.answerMs;
+    const n = r.ballot?.items.length ?? 3;
+    return Math.min(40000, Math.max(20000, 14000 + n * 6000));
+  }
+
+  // ---- Eingaben ----
+  onMessage(id, msg) {
+    const r = this.round;
+    if (!r || !this.hasPlayer(id)) return;
+    if (msg.action === 'draft') {
+      if (this.phase !== 'answer' || msg.round !== this.index || this.answers[id]?.final) return;
+      if (r.kind === 'write') {
+        const texts = cleanTexts(msg.value);
+        if (texts) {
+          this.drafts[id] = texts;
+          this.renderStatus();
+        }
+      } else {
+        const v = cleanVote(msg.value, r.ballot.items, id, r.cat.funny);
+        if (v) this.voteDrafts[id] = v;
+      }
+      return;
+    }
+    const before = this.answers[id];
+    const phase = this.phase;
+    super.onMessage(id, msg);
+    const a = this.answers[id];
+    if (r.kind !== 'write' || a === before || !a?.final) return;
+    this.drafts[id] = cleanTexts(a.value?.texts) ?? this.drafts[id];
+    if (a.value?.knall && !r.g.knaller && allFilled(this.drafts[id])) this.knall(id, phase);
+  }
+
+  checkAnswer(r, id, value) {
+    if (r.kind === 'write') return value && typeof value === 'object' && cleanTexts(value.texts) ? { ok: true, final: true } : null;
+    return cleanVote(value, r.ballot.items, id, r.cat.funny) ? { ok: true, final: true } : null;
+  }
+
+  /** Jemand zündet: die anderen haben nur noch 10 Sekunden. */
+  knall(id, phase) {
+    const g = this.round.g;
+    g.knaller = id;
+    this.stats.knall[id] = (this.stats.knall[id] ?? 0) + 1;
+    this.ctx.sound.boom?.();
+    if (phase !== 'answer' || this.phase !== 'answer') return; // war ohnehin der/die Letzte
+    this.deadline = Math.min(this.deadline, this.ctx.now() + KNALL_MS);
+    if (!this.tense) {
+      this.tense = true;
+      this.ctx.sound.tension?.(true);
+    }
+    const root = this.refs.root;
+    root.classList.add('knalled');
+    const fuse = this.refs.main.querySelector('.slk-fuse');
+    if (fuse) fuse.querySelector('.slk-fuse-who').innerHTML = `${avatarHtml(this.byId[id], 48)}<span>${this.name(id)} hat gezündet!</span>`;
+    const boom = document.createElement('div');
+    boom.className = 'slk-boom';
+    boom.innerHTML = `<span class="slk-boom-burst"></span><span class="slk-boom-word">KNALL!</span><span class="slk-boom-who">${avatarHtml(this.byId[id], 72)}${this.name(id)}</span>`;
+    this.refs.main.append(boom);
+    this.ctx.after(1900, () => boom.remove());
+    this.renderFuse();
+    this.syncEveryone();
+  }
+
+  tick() {
+    super.tick();
+    if (this.phase === 'answer' && this.round?.kind === 'write' && this.round.g.knaller) this.renderFuse();
+  }
+
+  renderFuse() {
+    const fuse = this.refs.main.querySelector('.slk-fuse');
+    if (!fuse) return;
+    const frac = Math.max(0, Math.min(1, (this.deadline - this.ctx.now()) / KNALL_MS));
+    fuse.style.setProperty('--burn', frac.toFixed(3));
+  }
+
+  /** Schreibrunde: keine Auflösung – Antworten (auch nicht abgeschickte Entwürfe) einsammeln und abstimmen. */
+  reveal() {
+    const r = this.round;
+    if (r?.kind !== 'write' || this.phase === 'reveal' || this.phase === 'done') return super.reveal();
+    this.clearTimers();
+    if (this.tense) this.ctx.sound.tension?.(false);
+    this.tense = false;
+    for (const p of this.players) {
+      const a = this.answers[p.id];
+      r.g.texts[p.id] = (a?.final ? cleanTexts(a.value?.texts) : null) ?? this.drafts[p.id] ?? Array(SLOTS).fill('');
+    }
+    this.next();
+  }
+
+  statusMark(id) {
+    if (this.round?.kind !== 'write') return null;
+    const n = (this.drafts[id] ?? []).filter(Boolean).length;
+    return n ? `<span class="tries">${n}/${SLOTS}</span>` : null;
+  }
+
+  // ---- Handys ----
+  inputView(r, id) {
+    const g = r.g;
+    if (r.kind === 'write') {
+      return {
+        view: 'slk.write',
+        seed: this.seed,
+        letter: g.letter,
+        cats: g.cats.map((c) => ({ label: c.label, funny: c.funny })),
+        values: this.drafts[id] ?? null,
+        knaller: g.knaller ? this.byId[g.knaller].name : null,
+        maxLength: MAX_LEN,
+      };
+    }
+    const b = r.ballot;
+    const own = b.itemOf[id];
+    return {
+      view: 'slk.judge',
+      letter: g.letter,
+      cat: r.cat.label,
+      funny: r.cat.funny,
+      items: choicesFor(b.items, id).map((it) => ({ key: it.key, text: it.text, n: it.authors.length })),
+      mine: own != null ? b.items[own].text : g.texts[id]?.[r.k] || '',
+      mineBad: b.invalid[id] ? REASON[b.invalid[id]] : null,
+      draft: this.voteDrafts[id] ?? null,
+    };
+  }
+
+  syncPlayer(id) {
+    const r = this.round;
+    if (r?.kind === 'judge' && (this.phase === 'answer' || this.phase === 'closing') && this.answers[id]?.auto) {
+      return this.ctx.send(id, {
+        type: 'view', view: 'kit.wait', kind: 'idle', round: this.index, rounds: this.rounds.length, label: this.roundLabel(), score: this.scores[id], theme: 'slk',
+        emoji: '🍿', title: 'Nichts abzustimmen', text: 'Die anderen entscheiden über deine Antwort.',
+      });
+    }
+    return super.syncPlayer(id);
+  }
+
+  // ---- TV ----
+  promptHtml(r) {
+    const g = r.g;
+    if (r.kind === 'write') {
+      const cards = g.cats.map((c, i) => `<div class="slk-cat ${c.funny ? 'funny' : ''}" style="--k:${i}"><span class="slk-tag">${c.funny ? '🎉 Party' : '📚 Klassiker'}</span><span class="slk-ct">${esc(c.label)}</span></div>`).join('');
+      const who = g.knaller ? `${avatarHtml(this.byId[g.knaller], 48)}<span>${this.name(g.knaller)} hat gezündet!</span>` : '<span>Wer zuerst alle drei hat, zündet den Knall!</span>';
+      return `<div class="slk-board">
+          <div class="slk-letter"><small>Buchstabe</small><b>${g.letter}</b></div>
+          <div class="slk-cats">${cards}</div>
+        </div>
+        <div class="slk-fuse" style="--burn:1"><span class="slk-cracker">🧨</span><span class="slk-rope"><i></i><span class="slk-spark"></span></span><span class="slk-fuse-who">${who}</span></div>`;
+    }
+    return `${this.judgeHead(r)}<div class="slk-cards n${this.players.length}">${this.players.map((p, i) => this.card(r, p.id, i)).join('')}</div>
+      <div class="hint">Am Handy: 👍 gilt · 👎 gilt nicht${r.cat.funny ? ' · 😂 witzigste' : ''}</div>`;
+  }
+
+  judgeHead(r) {
+    return `<div class="slk-jhead"><span class="slk-l">${r.g.letter}</span><span class="slk-jcat">${esc(r.cat.label)}</span><span class="slk-tag">${r.cat.funny ? '🎉 Party' : '📚 Klassiker'}</span></div>`;
+  }
+
+  /** Antwortkarte in Spielerfarbe; res = ausgewertetes Item, reveal = Auflösung (Stempel knallen ab `at` s). */
+  card(r, id, i, { reveal = false, res = null, at = 0 } = {}) {
+    const p = this.byId[id];
+    const b = r.ballot;
+    const text = r.g.texts[id]?.[r.k] ?? '';
+    const bad = b.invalid[id];
+    const shown = text ? `<span class="slk-ans">${esc(text)}</span>` : '<span class="slk-ans none">— nichts —</span>';
+    let stamp = '';
+    let foot = '';
+    let gain = '';
+    if (bad) {
+      stamp = `<span class="slk-stamp no ${reveal ? 'hit' : 'pre'}" style="--at:${at}s"><b>GILT NICHT</b><small>${REASON[bad]}</small></span>`;
+    } else if (res) {
+      const kind = res.kind === 'solo' ? '⭐ als Einzige:r!' : res.kind === 'unique' ? 'einzigartig' : res.kind === 'double' ? 'doppelt' : '';
+      stamp = `<span class="slk-stamp ${res.valid ? 'ok' : 'no'} hit" style="--at:${at}s"><b>${res.valid ? 'GILT' : 'GILT NICHT'}</b>${kind ? `<small>${kind}</small>` : ''}</span>`;
+      const tally = [res.ups.length ? `<span>👍 ${res.ups.length}</span>` : '', res.downs.length ? `<span>👎 ${res.downs.length}</span>` : ''].join('');
+      const lols = res.lols.length ? `<span class="slk-lol">😂${res.lols.length > 1 ? `×${res.lols.length}` : ''} +${res.lolPts}</span>` : '';
+      foot = `<span class="slk-tally" style="--at:${(at + 0.3).toFixed(2)}s">${tally}${lols}</span>`;
+      const pts = res.pts + res.lolPts;
+      if (pts) gain = `<span class="slk-gain" style="--at:${(at + 0.35).toFixed(2)}s" data-gain-for="${esc(id)}" data-gain-pts="${pts}">+${pts}</span>`;
+    }
+    return `<div class="slk-card ${reveal ? 'res' : ''} ${bad ? 'bad' : ''}" style="--pc:${p.color};--i:${i}">
+        <div class="slk-who">${avatarHtml(p, 56)}<span class="nm">${esc(p.name)}</span></div>
+        ${shown}<span class="slk-mid">${stamp}</span><span class="slk-foot">${foot}${gain}</span>
+      </div>`;
+  }
+
+  score(r, answers) {
+    const b = r.ballot;
+    const votes = {};
+    for (const p of this.players) {
+      const a = answers[p.id];
+      if (a?.auto) continue;
+      const v = a?.final ? cleanVote(a.value, b.items, p.id, r.cat.funny) : this.voteDrafts[p.id];
+      if (v) votes[p.id] = v;
+    }
+    const res = judge(b, votes, r.cat.funny);
+    const byItem = Object.fromEntries(res.items.map((it) => [it.key, it]));
+    for (const it of res.items) {
+      for (const a of it.authors) {
+        if (it.kind === 'unique' || it.kind === 'solo') this.stats.unique[a] = (this.stats.unique[a] ?? 0) + 1;
+        if (it.lols.length) this.stats.lol[a] = (this.stats.lol[a] ?? 0) + it.lols.length;
+      }
+    }
+    const order = this.players.map((p) => p.id);
+    const stampAt = (i) => 0.5 + i * STAMP_STEP;
+    const cards = order.map((id, i) => this.card(r, id, i, { reveal: true, res: byItem[b.itemOf[id]] ?? null, at: stampAt(i) })).join('');
+    // Stempel-Knall genau beim Aufschlag
+    order.forEach((_, i) => this.later(stampAt(i) * 1000 + 180, () => this.ctx.sound.hit?.()));
+    const lines = {};
+    for (const id of order) {
+      const text = r.g.texts[id]?.[r.k] ?? '';
+      if (b.invalid[id]) {
+        lines[id] = text ? `„${text}“ gilt nicht – ${REASON[b.invalid[id]]}.` : 'Keine Antwort – keine Punkte.';
+        continue;
+      }
+      const it = byItem[b.itemOf[id]];
+      const parts = [it.valid ? `„${text}“ gilt${it.kind === 'solo' ? ' – als Einzige:r!' : it.kind === 'double' ? ' – aber doppelt.' : ' – einzigartig!'}` : `„${text}“ wurde abgelehnt (👎 ${it.downs.length} : 👍 ${it.ups.length}).`];
+      if (it.lols.length) parts.push(`😂 ×${it.lols.length}`);
+      lines[id] = parts.join(' ');
+    }
+    const revealDelayMs = Math.round((stampAt(order.length) + 0.4) * 1000);
+    const nobody = !res.items.some((it) => it.valid);
+    const html = `${this.judgeHead(r)}<div class="slk-cards n${order.length}">${cards}</div>
+      ${nobody ? `<div class="note slk-late" style="--at:${(revealDelayMs / 1000).toFixed(2)}s">Niemand punktet hier 🙈</div>` : ''}`;
+    this.cfg.revealMs = r.k === SLOTS - 1 ? 7000 : 5500;
+    return { gains: res.gains, html, lines, revealDelayMs };
+  }
+
+  highlights() {
+    const { knall, lol, unique } = this.stats;
+    const n = (id) => this.byId[id].name;
+    return [
+      ...topOf(knall, { min: 2 }).map((id) => ({ id, icon: '🧨', title: 'Schnellzünder', text: `${n(id)} hat ${knall[id]}× den Knall gezündet` })),
+      ...topOf(lol, { min: 2 }).map((id) => ({ id, icon: '😂', title: 'Spaßvogel', text: `${n(id)} bekam ${lol[id]}× 😂 für die witzigste Antwort` })),
+      ...topOf(unique, { min: 3 }).map((id) => ({ id, icon: '🦄', title: 'Einzelgänger', text: `${n(id)} hatte ${unique[id]} Antworten, auf die sonst niemand kam` })),
+    ];
+  }
+}

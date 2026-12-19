@@ -1,33 +1,41 @@
 // Neujahrs-Minigolf – TV-Seite (Darstellung, Ablauf, Handy-Steuerung).
 import { GolfGame } from './logic.js';
-import { COURSES, pickHoles } from './courses.js';
+import { COURSES, WORLDS, HOLE_COUNTS, pickHoles } from './courses.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { topOf } from '../../core/highlights.js';
 import { zoneAt, FIELD, BALL_R, HOLE_R, PORTAL_R } from './physics.js';
-import { winterSky, paintCourse, drawLights, drawBoost, drawPortal, drawSpinner, drawRipples, drawBall, drawTrail, drawFlag, drawSnow, PORTAL_COLORS } from './render.js';
+import { winterSky, paintCourse, drawLights, drawBoost, drawBelt, drawWind, drawMover, drawPortal, drawSpinner, drawRipples, drawBall, drawTrail, drawFlag, drawSnow, PORTAL_COLORS } from './render.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
+import { perf, sizeCanvas } from '../../tv/perf.js';
 
-const HOLE_COUNTS = [3, 6, 9, 12];
 const INTRO_MS = 2200;
 const CARD_MS = 6000;
 const TURN_MS = 60_000;
 const UNLOCK_GRACE_MS = 15_000; // so lange wartet ein Zug auf ein gesperrtes Handy, bevor übersprungen wird
+const LAST_WAIT_MS = 60_000; // sind alle anderen fertig, wird so lange gewartet (Überspringen hieße: Bahn vorbei)
 
 export default {
   id: 'golf',
   title: 'Neujahrs-Minigolf',
   icon: '⛳',
+  mood: 'groove', // Musik: dezenter Groove
   blurb: 'Zurückziehen, zielen, loslassen – wer braucht die wenigsten Schläge?',
-  rules: ["Wer dran ist, zieht am Handy zurück wie eine Steinschleuder – loslassen schlägt.", "Je weiter zurück, desto fester. Eis rutscht, Schnee bremst, Portale beamen.", "Wer die wenigsten Schläge braucht, gewinnt."],
+  rules: ["Wer dran ist, zieht am Handy zurück wie eine Steinschleuder – loslassen schlägt.", "Je weiter zurück, desto fester. Eis rutscht, Schnee bremst, Kamine beamen, Bänder und Wind schieben.", "Wer die wenigsten Schläge braucht, gewinnt."],
   minPlayers: 1,
   maxPlayers: 4,
   options: [
     {
       key: 'holes',
       label: 'Bahnen',
-      choices: [{ value: 3, label: '3 (kurz)' }, { value: 6, label: '6' }, { value: 9, label: '9' }, { value: 12, label: '12 (alle)' }],
+      choices: [{ value: 3, label: '3 (kurz)' }, { value: 6, label: '6' }, { value: 9, label: '9' }, { value: 12, label: '12' }, { value: 18, label: '18 (lang)' }],
       default: 6,
+    },
+    {
+      key: 'level',
+      label: 'Schwierigkeit',
+      choices: [{ value: 'mixed', label: 'Gemischt' }, { value: 'easy', label: 'Leicht' }, { value: 'hard', label: 'Knifflig' }],
+      default: 'mixed',
     },
   ],
   create: (ctx) => new GolfTv(ctx),
@@ -41,7 +49,7 @@ class GolfTv {
     const set = pickHoles(n, Math.random, (group, need) => {
       const fresh = freshPool('golf', group.map(name), (x) => x, need);
       return group.filter((i) => fresh.includes(name(i)));
-    });
+    }, ctx.options.level);
     markUsed('golf', set.map(name));
     this.logic = new GolfGame({ players: ctx.players, courses: set.map((i) => COURSES[i]) });
     this.colors = Object.fromEntries(ctx.players.map((p) => [p.id, p.color]));
@@ -79,7 +87,7 @@ class GolfTv {
   onSkip() {
     if (this.stage === 'intro') return this.beginPlay();
     if (this.stage === 'card') return this.nextHole();
-    if (this.waitingFor) return this.giveUpWaiting();
+    if (this.waitingFor) return this.giveUpWaiting(true);
     if (this.logic.phase === 'aim') this.timeoutTurn('wurde übersprungen');
   }
 
@@ -114,19 +122,22 @@ class GolfTv {
   nextHole() {
     this.refs.card.hidden = true;
     if (!this.logic.nextHole()) {
-      const ranking = this.logic.ranking().map((r) => ({ id: r.id, place: r.place, scoreLabel: `${r.score} Schläge` }));
+      // score: Gesamtschläge (weniger ist besser) – für Rekorde in der Ruhmeshalle
+      const ranking = this.logic.ranking().map((r) => ({ id: r.id, place: r.place, scoreLabel: `${r.score} Schläge`, score: r.score }));
       return this.ctx.finish(ranking, this.highlights());
     }
     this.renderStatic();
     this.stage = 'intro';
     const c = this.logic.course;
-    this.banner(`Bahn ${this.logic.holeIndex + 1} · Par ${c.par}`);
+    this.banner(`Bahn ${this.logic.holeIndex + 1} · ${worldName(c) ? `${worldName(c)} · ` : ''}Par ${c.par}`);
     this.renderHead();
     this.syncEveryone();
     this.later(INTRO_MS, () => this.beginPlay());
   }
 
   beginPlay() {
+    this.cancelStage?.(); // Intro übersprungen → dessen Timer darf nicht noch einmal beginPlay() auslösen
+    this.cancelStage = null;
     this.stage = 'play';
     this.rolling = false; // vom letzten Schlag der vorigen Bahn übrig → sonst doppelter Zugwechsel
     this.lastCurrent = null;
@@ -141,15 +152,26 @@ class GolfTv {
     this.cancelTurn?.();
     this.cancelGrace?.();
     this.waitingFor = id;
+    this.waitSince = this.ctx.now();
     this.showWait(`📱 ${this.names[id]}, du bist dran – Handy entsperren!`);
     this.cancelGrace = this.ctx.after(UNLOCK_GRACE_MS, () => this.giveUpWaiting());
   }
 
-  giveUpWaiting() {
+  /** @param {boolean} [force] Spielleitung hat übersprungen → nicht weiter warten */
+  giveUpWaiting(force = false) {
     const id = this.waitingFor;
+    if (!id) return this.stopWaiting();
+    const last = this.logic.isLastOpen(id);
+    const waited = this.ctx.now() - (this.waitSince ?? 0);
+    if (last && !force && waited < LAST_WAIT_MS) {
+      // Alle anderen sind fertig: Überspringen hieße Bahnende mit Maximum → weiter warten (begrenzt)
+      this.cancelGrace = this.ctx.after(Math.min(UNLOCK_GRACE_MS, LAST_WAIT_MS - waited), () => this.giveUpWaiting());
+      return;
+    }
     this.stopWaiting();
-    if (!id) return;
-    this.ctx.toast(`${esc(this.names[id])} wird übersprungen, bis das Handy wieder da ist`);
+    this.ctx.toast(last
+      ? `${esc(this.names[id])} ist nicht zurückgekommen – Bahn endet mit dem Maximum`
+      : `${esc(this.names[id])} wird übersprungen, bis das Handy wieder da ist`);
     this.logic.dropPlayer(id);
     this.onTurnChange();
   }
@@ -176,8 +198,13 @@ class GolfTv {
     const events = l.update(dt);
     for (const e of events) {
       if (e === 'wall') this.ctx.sound.wall();
-      if (e === 'bump') this.ctx.sound.bump();
+      if (e === 'bump' || e === 'mover') this.ctx.sound.bump();
+      if (e === 'kick') this.ctx.sound.boing();
       if (e === 'portal') this.ctx.sound.whistle();
+      if (e === 'stopped' && l.balls?.[this.sunkPlayer]?.moved) {
+        l.balls[this.sunkPlayer].moved = false;
+        this.ctx.toast('Ball lag im Weg – an die nächste freie Stelle gelegt');
+      }
       if (e === 'water') {
         this.ctx.sound.splash();
         const tr = this.trails?.[this.sunkPlayer];
@@ -206,11 +233,12 @@ class GolfTv {
 
   onTurnChange() {
     const l = this.logic;
-    if (l.phase === 'holeDone') return this.showCard();
+    // vor dem Bahnende melden – sonst käme der Hinweis erst auf der nächsten Bahn (mit deren Maximum)
     if (l.lastPickup) {
       this.ctx.toast(`${esc(this.names[l.lastPickup])} hebt den Ball auf (max. ${l.maxStrokes} Schläge)`);
       l.lastPickup = null;
     }
+    if (l.phase === 'holeDone') return this.showCard();
     this.lastCurrent = l.current;
     this.sunkPlayer = l.current;
     this.aim = null;
@@ -311,7 +339,7 @@ class GolfTv {
       return this.ctx.send(id, { ...base, view: 'golf.aim', turn: this.turnSeq, remaining: this.turnDeadline - this.ctx.now(), turnMs: TURN_MS });
     }
     let text;
-    if (this.stage === 'intro') text = `Bahn ${base.hole}: ${l.course.name}`;
+    if (this.stage === 'intro') text = `Bahn ${base.hole}: ${l.course.name}${worldName(l.course) ? ` · ${worldName(l.course)}` : ''}`;
     else if (this.stage === 'card') text = 'Zwischenstand auf dem Fernseher';
     else if (l.current === id) text = 'Der Ball rollt …';
     else if (l.pickedUp?.has(id)) text = 'Ball aufgehoben – warte auf die anderen …';
@@ -396,11 +424,17 @@ class GolfTv {
 
   /** Statische Ebene der Bahn (Umgebung, Rasen, Zonen, Banden, Hindernisse) einmal vorzeichnen. */
   renderStatic() {
-    const g = this.staticLayer.getContext('2d');
     this.zoomAt = null;
-    this.deco = paintCourse(g, this.logic.course, this.logic.holeIndex + 1);
+    this.paintStatic();
     this.trails = {};
     this.fx = [];
+  }
+
+  /** Statische Ebene in der aktuellen internen Auflösung (Grafik-Stufe/Anzeige, web/tv/perf.js) malen. */
+  paintStatic() {
+    this.staticK = perf.resolution();
+    const g = sizeCanvas(this.staticLayer, FIELD.w, FIELD.h, this.staticK);
+    this.deco = paintCourse(g, this.logic.course, this.logic.holeIndex + 1);
   }
 
   /** Kurzer Ring-Effekt (Einlochen, Platsch) an einer Stelle. */
@@ -411,11 +445,13 @@ class GolfTv {
 
   draw(t) {
     this.clock = t;
-    const g = this.g;
     const l = this.logic;
     const c = l.course;
+    const k = perf.resolution();
+    const g = sizeCanvas(this.canvas, FIELD.w, FIELD.h, k, this.g);
     g.clearRect(0, 0, FIELD.w, FIELD.h);
     if (!c) return;
+    if (k !== this.staticK) this.paintStatic(); // Grafik-Stufe gewechselt → Kulisse passend neu malen
     g.save();
     const eco = document.body.classList.contains('eco');
     const age = t-this.zoomAt;
@@ -425,16 +461,21 @@ class GolfTv {
       g.scale(zoom,zoom);
       g.translate(-c.hole[0],-c.hole[1]);
     }
-    g.drawImage(this.staticLayer, 0, 0);
+    g.drawImage(this.staticLayer, 0, 0, FIELD.w, FIELD.h);
     if (!eco) winterSky(g, this.deco, t);
     drawLights(g, this.deco, t);
 
-    for (const z of c.zones ?? []) if (z.type === 'boost') drawBoost(g, z, t);
+    for (const z of c.zones ?? []) {
+      if (z.type === 'boost' && z.look !== 'slope') drawBoost(g, z, t);
+      else if (z.type === 'belt') drawBelt(g, z, l.time);
+      else if (z.type === 'wind') drawWind(g, z, l.time);
+    }
     for (const [i, p] of (c.portals ?? []).entries()) {
       const hue = PORTAL_COLORS[i % PORTAL_COLORS.length];
       for (const [x, y] of [p.a, p.b]) drawPortal(g, x, y, p.r ?? PORTAL_R, hue, t);
     }
     for (const s of c.spinners ?? []) drawSpinner(g, s, l.time);
+    for (const m of c.movers ?? []) drawMover(g, m, l.time);
     drawRipples(g, this.fx ?? [], t);
 
     // Bälle (aktueller zuletzt, damit er oben liegt)
@@ -533,8 +574,12 @@ class GolfTv {
     }
 
     g.restore();
-    if (!eco) drawSnow(g, t);
+    if (!eco && !this.deco?.indoor) drawSnow(g, t);
   }
+}
+
+function worldName(c) {
+  return WORLDS[c?.world] ?? '';
 }
 
 function sunkLabel(strokes, par) {

@@ -78,3 +78,33 @@ test('Haubenalarm: laufen, hüpfen, Pfeif-Finale, Wertung', async () => {
   assert.deepEqual(errors, []);
   for (const p of [tv, anna, ben]) await p.context().close();
 });
+
+test('Haubenalarm solo: Arena wählbar, Computer-Sittiche spielen mit, zählen aber nicht', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '', errors);
+  const solo = await openPhone(browser, server.base, 'Solo', errors);
+  await tv.waitForSelector('.slot.filled');
+  await startGame(solo, 'Haubenalarm', ['60 s', 'Küche', 'Zwei 🤖']);
+  await tv.waitForSelector('.tiel[data-arena="kitchen"]', { timeout: 10000 });
+  assert.match(await tv.locator('.tiel .game-head .title').textContent(), /Küche/);
+  assert.equal(await tv.locator('.tiel-chip.tiel-bot').count(), 2, 'zwei Computer-Sittiche in der Punkteleiste');
+  await solo.waitForSelector('.tp-j', { timeout: 10000 });
+  assert.match(await solo.locator('.tp-arena').textContent(), /Küche/);
+  await tv.waitForTimeout(3500 + 9000);
+  const botScores = await tv.locator('.tiel-chip.tiel-bot b').allTextContents();
+  assert.ok(botScores.some((s) => Number(s) > 0), `Computer-Sittiche fressen mit: ${botScores}`);
+  await shot(tv, 'tiel-5-solo-kitchen');
+  await leaderMenu(solo, 'Zug überspringen');
+  await tv.waitForSelector('.tiel-finale:not([hidden])', { timeout: 8000 });
+  for (let i = 0; i < 20; i++) {
+    if (await tv.locator('.results').count()) break;
+    await leaderMenu(solo, 'Zug überspringen').catch(() => {});
+    await tv.waitForTimeout(400);
+  }
+  await tv.waitForSelector('.results', { timeout: 15000 });
+  const text = await tv.locator('.results').textContent();
+  assert.match(text, /Solo/);
+  assert.doesNotMatch(text, /Pieps|Krümel/, 'Computer-Sittiche nicht in der Abendwertung');
+  assert.deepEqual(errors, []);
+  for (const p of [tv, solo]) await p.context().close();
+});

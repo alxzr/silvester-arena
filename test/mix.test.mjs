@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planMix, Mix, MIX_OPTIONS } from '../web/core/mix.js';
+import { planMix, Mix, MIX_OPTIONS, MIX_LABELS, MIX_MIN_PICK, cleanMixOff } from '../web/core/mix.js';
 import { makeRng } from '../web/shared/util.js';
 
 const GAMES = [
@@ -48,4 +48,41 @@ test('Mix: Ablauf mit peek/done', () => {
   assert.equal(m.next().game, 'b');
   assert.equal(m.done, true);
   assert.equal(m.next(), null);
+});
+
+test('Plan mit Auswahl: abgewählte Spiele kommen nie vor, Wiederholung erst nach allen anderen', () => {
+  for (let seed = 1; seed < 40; seed++) {
+    const plan = planMix(GAMES, 4, 7, makeRng(seed), ['golf', 'confess', 'nope']).map((e) => e.game);
+    assert.equal(plan.length, 7);
+    assert.ok(plan.every((g) => g === 'golf' || g === 'confess'), plan.join());
+    for (let i = 1; i < plan.length; i++) assert.notEqual(plan[i], plan[i - 1]);
+    // drei Spiele ausgewählt, fünf gespielt: die ersten drei sind alle verschieden
+    const three = planMix(GAMES, 4, 5, makeRng(seed), new Set(['golf', 'draw', 'estimate'])).map((e) => e.game);
+    assert.equal(new Set(three.slice(0, 3)).size, 3);
+    assert.ok(!three.includes('confess'));
+  }
+});
+
+test('Plan mit Auswahl: unpassende ausgewählte Spiele fallen weg, leere Auswahl = leer', () => {
+  const plan = planMix(GAMES, 2, 3, makeRng(2), ['confess', 'draw']).map((e) => e.game);
+  assert.deepEqual(plan, ['draw', 'draw', 'draw']); // confess braucht 3 Spieler
+  assert.deepEqual(planMix(GAMES, 2, 3, makeRng(2), ['confess']), []);
+  assert.deepEqual(planMix(GAMES, 2, 3, makeRng(2), []), []);
+  assert.equal(planMix(GAMES, 2, 3, makeRng(2), null).length, 3); // null = alle
+});
+
+test('Mix mit Auswahl: Ersatzspiele nur aus der Auswahl', () => {
+  const m = new Mix([{ game: 'golf' }, { game: 'confess' }, { game: 'confess' }], ['golf', 'confess', 'estimate']);
+  m.next();
+  assert.equal(m.adapt(GAMES, 2, makeRng(4)), true);
+  assert.ok(m.plan.slice(1).every((e) => ['golf', 'estimate'].includes(e.game)), JSON.stringify(m.plan));
+});
+
+test('Abwahl-Liste wird bereinigt: mindestens zwei Spiele bleiben', () => {
+  assert.deepEqual(cleanMixOff(GAMES, ['golf', 'golf', 'xx']), ['golf']);
+  assert.deepEqual(cleanMixOff(GAMES, ['golf', 'draw']), ['golf', 'draw']);
+  assert.deepEqual(cleanMixOff(GAMES, ['golf', 'draw', 'confess']), []); // nur eins übrig → ungültig
+  assert.deepEqual(cleanMixOff(GAMES, 'golf'), []);
+  assert.equal(MIX_MIN_PICK, 2);
+  assert.ok(GAMES.every((g) => typeof (MIX_LABELS[g.id] ?? g.id) === 'string'));
 });

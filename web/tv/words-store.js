@@ -8,7 +8,10 @@ const MAX_TOTAL = 500;
 export class WordStore {
   constructor() {
     try {
-      this.list = JSON.parse(localStorage.getItem(KEY) || '[]').filter((w) => w && typeof w.word === 'string');
+      // beschädigter Speicher: nur Einträge mit Text, Autor nur als Text (sonst stürzt byAuthor ab)
+      this.list = JSON.parse(localStorage.getItem(KEY) || '[]')
+        .filter((w) => w && typeof w.word === 'string')
+        .map((w) => (typeof w.author === 'string' ? { word: w.word, author: w.author } : { word: w.word }));
     } catch {
       this.list = [];
     }

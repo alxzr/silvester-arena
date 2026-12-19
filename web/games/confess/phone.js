@@ -1,6 +1,6 @@
 // Hand aufs Herz – Handy-Ansicht: geheime Ja/Nein-Antwort + Tipp, wie viele Ja sagen.
 import { esc, h } from '../../phone/ui.js';
-import { liveInput, header } from '../../phone/kit.js';
+import { liveInput, header, remember } from '../../phone/kit.js';
 
 export const views = {
   'confess.answer'(el, d, api) {
@@ -41,6 +41,7 @@ export const views = {
       wrap.dataset.sent = '1'; // geht die Antwort verloren, baut liveInput die Ansicht neu auf
       wrap.querySelectorAll('button').forEach((x) => { x.disabled = true; });
       send.textContent = 'Abgeschickt ✓';
+      remember(d, `Tipp: ${guess}× Ja`); // die eigene Ja/Nein-Antwort bleibt geheim, auch auf dem Warte-Bildschirm
       api.game({ action: 'answer', round: d.round, value: { self, guess } });
     };
     el.append(wrap);

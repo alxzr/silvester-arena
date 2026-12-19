@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newYearTarget, phaseAt, formatLeft, FINAL_MS, CELEBRATE_MS, clockCorrection, isSilvesterSeason } from '../web/tv/midnight.js';
+import { newYearTarget, phaseAt, formatLeft, FINAL_MS, CELEBRATE_MS, clockCorrection, isSilvesterSeason, setSeasonMode, MidnightClock } from '../web/tv/midnight.js';
 
 const at = (y, m, d, h = 0, min = 0, s = 0) => new Date(y, m - 1, d, h, min, s).getTime();
 
@@ -39,6 +39,21 @@ test('Uhrabgleich: nur bei mind. zwei übereinstimmenden Handys und > 2 s Abweic
   assert.equal(clockCorrection([45_000, -3_600_000]), 0, 'keine Einigkeit');
 });
 
+test('Uhrkorrektur: uneinige oder fehlende Handys behalten die bisherige Korrektur, Hysterese gegen Flattern', () => {
+  // TV geht 40 s nach; ein Herzschlag kommt 5 s verspätet → keine Einigkeit, aber kein Sprung auf 0
+  assert.equal(clockCorrection([40_000, 35_000], 40_000), 40_000, 'uneinig → bleibt');
+  assert.equal(clockCorrection([40_000], 40_000), 40_000, 'nur ein Handy → bleibt');
+  assert.equal(clockCorrection([], 40_000), 40_000);
+  assert.equal(clockCorrection([40_300, 39_900], 40_000), 40_000, 'kleine Schwankung ändert nichts');
+  assert.equal(clockCorrection([41_000, 41_200], 40_000), 41_100, 'echte Änderung wird übernommen');
+  // TV geht knapp 2 s falsch: Werte um die Schwelle lassen die Korrektur nicht hin- und herspringen
+  let c = 0;
+  const seen = [];
+  for (const o of [2100, 1900, 2050, 1950, 2100, 1800]) seen.push((c = clockCorrection([o, o + 50], c)));
+  assert.deepEqual(new Set(seen.slice(1)).size, 1, `kein Flattern (${seen})`);
+  assert.equal(clockCorrection([300, -200], 2100), 0, 'TV wieder genau → zurück auf 0');
+});
+
 test('Silvester-Modus vom 26.12. bis 1.1., per URL übersteuerbar', () => {
   assert.equal(isSilvesterSeason(at(2026, 12, 18), ''), false);
   assert.equal(isSilvesterSeason(at(2026, 12, 26), ''), true);
@@ -48,4 +63,45 @@ test('Silvester-Modus vom 26.12. bis 1.1., per URL übersteuerbar', () => {
   assert.equal(isSilvesterSeason(at(2026, 7, 1), '?season=on'), true);
   assert.equal(isSilvesterSeason(at(2026, 12, 31), '?season=off'), false);
   assert.equal(isSilvesterSeason(at(2026, 7, 1), '?silvester=60'), true);
+});
+
+test('Silvester-Modus lässt sich fest ein- und ausschalten', () => {
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+  assert.equal(isSilvesterSeason(at(2026, 7, 4), '', 'on'), true);
+  assert.equal(isSilvesterSeason(at(2026, 12, 31, 23), '', 'off'), false);
+  assert.equal(isSilvesterSeason(at(2026, 12, 31, 23), '', 'auto'), true);
+  assert.equal(isSilvesterSeason(at(2026, 7, 4), '', 'auto'), false);
+  // URL-Parameter (Testmodus) gewinnen gegen die Einstellung
+  assert.equal(isSilvesterSeason(at(2026, 7, 4), '?season=on', 'off'), true);
+});
+
+test('Einstellung der Spielleitung gilt auch für Spiele, die nur isSilvesterSeason(now) fragen', () => {
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+  try {
+    setSeasonMode('off');
+    assert.equal(isSilvesterSeason(at(2026, 12, 28), ''), false, 'Aus: keine Silvester-Inhalte im Dezember');
+    setSeasonMode('on');
+    assert.equal(isSilvesterSeason(at(2026, 7, 4), ''), true, 'An: Silvester-Inhalte im Juli');
+    setSeasonMode('quatsch');
+    assert.equal(isSilvesterSeason(at(2026, 7, 4), ''), false, 'Unsinn → Automatisch');
+  } finally {
+    setSeasonMode('auto');
+  }
+});
+
+test('Uhr mit Silvester-Modus aus meldet schon beim ersten Takt keinen Countdown', () => {
+  globalThis.location ??= { search: '' };
+  const realNow = Date.now;
+  const phases = [];
+  // eine Sekunde vor 23:59:30 → mitten im Countdown-Fenster
+  Date.now = () => new Date(new Date(realNow()).getFullYear() + 1, 0, 1).getTime() - 30_000;
+  try {
+    const off = new MidnightClock({ enabled: false, onPhase: (p) => phases.push(`aus:${p}`), onTick() {} });
+    clearInterval(off.timer);
+    const on = new MidnightClock({ onPhase: (p) => phases.push(`an:${p}`), onTick() {} });
+    clearInterval(on.timer);
+  } finally {
+    Date.now = realNow;
+  }
+  assert.deepEqual(phases, ['aus:normal', 'an:final']);
 });

@@ -91,7 +91,17 @@ test('Wertung: schneller = mehr Punkte, Gleichstand teilt den Platz', () => {
 });
 
 test('Rätselsammlung ist sauber', () => {
-  assert.ok(PUZZLES.length >= 120, `nur ${PUZZLES.length}`);
+  assert.ok(PUZZLES.length >= 260, `nur ${PUZZLES.length}`);
+  // Emoji-Folge ist der Schlüssel für „heute schon gespielt“ – muss eindeutig sein
+  assert.equal(new Set(PUZZLES.map((p) => p.e)).size, PUZZLES.length, 'doppelte Emoji-Folge');
+  const seg = new Intl.Segmenter('de', { granularity: 'grapheme' });
+  for (const p of PUZZLES) {
+    const n = [...seg.segment(p.e)].length;
+    // TV-Bühne und 360-px-Handy: höchstens sechs Symbole, Lösung passt in eine Zeile
+    assert.ok(n >= 2 && n <= 6, `${n} Symbole: ${p.e} (${p.a})`);
+    assert.ok(p.a.length <= 34, `Lösung zu lang: ${p.a}`);
+    assert.ok(!/\s{2}|\u00c3/.test(p.a + (p.alt ?? []).join('')), p.a);
+  }
   const seen = new Set();
   for (const p of PUZZLES) {
     assert.ok(p.e && p.a && p.c, JSON.stringify(p));
@@ -105,9 +115,10 @@ test('Rätselsammlung ist sauber', () => {
     assert.ok(!/[A-Za-zÄÖÜäöüß]/.test(p.e), `Text in Emojis: ${p.e}`);
   }
   const sil = PUZZLES.filter((p) => p.s);
-  assert.ok(sil.length >= 15);
+  assert.ok(sil.length >= 30);
   assert.ok(sil.every((p) => p.c === 'Silvester'));
-  for (const c of ['Film', 'Song', 'Sprichwort']) assert.ok(PUZZLES.filter((p) => p.c === c).length >= 15, c);
+  for (const c of ['Film', 'Song', 'Sprichwort']) assert.ok(PUZZLES.filter((p) => p.c === c).length >= 40, c);
+  for (const c of Object.keys(CATEGORIES)) if (c !== 'Filmfigur') assert.ok(PUZZLES.filter((p) => p.c === c).length >= 20, c);
   // Lösungen kurz halten: höchstens 4 Wörter (führender Artikel zählt nicht) – lange Sprichwörter dauern zu lange
   const words = (s) => s.replace(/[–,.!?()]/g, ' ').trim().replace(/^(der|die|das|ein|eine|the)\s+/i, '').split(/\s+/).length;
   for (const p of PUZZLES) assert.ok(words(p.a) <= 4, `zu lang: ${p.a}`);

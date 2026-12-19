@@ -1,7 +1,7 @@
 // Neujahrs-Minigolf – Grafik. Statisches wird einmal pro Bahn vorgezeichnet (paintCourse),
 // pro Frame kommen nur Lichterketten, Fahne, Bälle, Spuren und Schneefall dazu.
 // Bewusst ohne shadowBlur im Frame-Loop: der TV ist ein schwaches Android-WebView.
-import { FIELD, BALL_R, HOLE_R, PORTAL_R, spinnerSegment } from './physics.js';
+import { FIELD, BALL_R, HOLE_R, PORTAL_R, spinnerSegment, moverState, windAccel } from './physics.js';
 
 const TAU = Math.PI * 2;
 
@@ -88,10 +88,11 @@ export function paintCourse(g, c, holeNo) {
   const areas = courseAreas(c);
   const segs = wallSegments(c);
   g.clearRect(0, 0, FIELD.w, FIELD.h);
+  // Kulisse kommt von der Bahn selbst (Themenwelt); alte Daten ohne world: nach Bahnnummer
+  const world = c.world ?? Math.floor((holeNo - 1) / 3) % 4;
+  const indoor = world === 4;
 
-  paintSurroundings(g, rnd);
-
-  const world = Math.floor((holeNo-1)/3);
+  paintSurroundings(g, rnd, world);
   paintLandscape(g, world, holeNo);
   // Schlagschatten der ganzen Anlage
   g.save();
@@ -109,6 +110,7 @@ export function paintCourse(g, c, holeNo) {
   g.clip();
   paintLawn(g, rnd);
   for (const z of c.zones ?? []) paintZone(g, z, rnd);
+  for (const d of c.decks ?? []) paintDeck(g, d);
   // dunkle Kante an den Banden (Rasen liegt etwas tiefer)
   g.save();
   g.strokeStyle = 'rgba(0, 20, 8, 0.28)';
@@ -131,9 +133,10 @@ export function paintCourse(g, c, holeNo) {
   paintCup(g, c.hole);
 
   // Innere Blöcke (Hecken mit Schneehaube)
-  for (const w of c.rooms ? [] : c.walls.slice(1)) if (w.closed) paintBlock(g, w.points, rnd);
+  for (const w of c.rooms ? [] : c.walls.slice(1)) if (w.closed) paintBlock(g, w.points, rnd, world);
 
-  paintWalls(g, c);
+  for (const m of c.movers ?? []) paintMoverTrack(g, m);
+  paintWalls(g, c, world);
   for (const b of c.bumpers ?? []) paintBumper(g, b);
 
   // Schatten des Fahnenmasts
@@ -173,7 +176,11 @@ export function paintCourse(g, c, holeNo) {
   const lanterns = [];
   const chimneys = [];
   for (const it of items) {
-    if (it.kind === 'tree' && (world === 1 || world === 3 || (world === 0 && it === items.find(o => o.kind === 'tree')))) {
+    if (world >= 4) {
+      if (it.kind === 'lantern') lanterns.push(world === 4 ? paintCandle(g, it.x, it.y) : paintLantern(g, it.x, it.y));
+      else if (world === 4) (it.kind === 'tree' ? paintRack : paintBarrelDeco)(g, it.x, it.y, it.s, rnd);
+      else (it.kind === 'tree' ? paintRocketDeco : paintCrateDeco)(g, it.x, it.y, it.s, rnd);
+    } else if (it.kind === 'tree' && (world === 1 || world === 3 || (world === 0 && it === items.find(o => o.kind === 'tree')))) {
       winterHouse(g, it, world);
       if (world===1) chimneys.push([it.x+20*it.s,it.y-96*it.s]);
     } else if (it.kind === 'tree') paintTree(g, it.x, it.y, it.s, rnd);
@@ -181,7 +188,7 @@ export function paintCourse(g, c, holeNo) {
     else lanterns.push(paintLantern(g, it.x, it.y));
   }
 
-  return { lights: lightChain(c, rnd), lanterns, world, chimneys };
+  return { lights: lightChain(c, rnd), lanterns, world, chimneys, indoor };
 }
 
 export function winterSky(g, deco, time) {
@@ -203,7 +210,7 @@ function paintLandscape(g, world, hole) {
   const {w,h} = FIELD;
   g.save();
   const sky = g.createLinearGradient(0,0,0,h);
-  sky.addColorStop(0,['#192f55','#652546','#264975','#381e5c'][world]);
+  sky.addColorStop(0,['#192f55','#652546','#264975','#381e5c','#3a2116','#4a1d14'][world]);
   sky.addColorStop(.65,'#09162a00');
   g.fillStyle=sky;
   g.fillRect(0,0,w,h);
@@ -225,6 +232,38 @@ function paintLandscape(g, world, hole) {
       g.fillStyle='#fab772';
       for(let j=0;j<20;j++) if(rnd()<.42) g.fillRect(x+8+j%4*14,y+10+Math.floor(j/4)*18,6,9);
     }
+  } else if (world===4) {
+    // Sektkeller: Ziegelgewölbe mit Flaschenregalen
+    for (let row=0; row<7; row++) {
+      for (let x=-(row%2)*36; x<w; x+=72) {
+        g.fillStyle = rnd()<.5 ? '#5a3324' : '#4b2a1e';
+        g.fillRect(x+2, row*26+2, 68, 22);
+      }
+    }
+    for (let i=0;i<6;i++) {
+      const cx = 140 + i*265;
+      g.fillStyle='#1a0e09';
+      g.beginPath(); g.moveTo(cx-95,186); g.lineTo(cx-95,90); g.arc(cx,90,95,Math.PI,0); g.lineTo(cx+95,186); g.fill();
+      for (let r=0;r<4;r++) for (let k=0;k<7;k++) {
+        const bx=cx-72+k*24, by=74+r*28;
+        if (Math.hypot(bx-cx,by-90)>88 && by<90) continue;
+        g.fillStyle=['#2f6b3a','#1f4f2a','#6b5a1f'][(r+k+i)%3];
+        g.beginPath(); g.arc(bx,by,9,0,TAU); g.fill();
+        g.fillStyle='#d8c48a'; g.beginPath(); g.arc(bx,by,3,0,TAU); g.fill();
+      }
+    }
+    g.fillStyle='#2a1a12'; g.fillRect(0,186,w,6);
+  } else if (world===5) {
+    // Feuerwerksfabrik: Hallen, Schlote, Warnstreifen
+    for (let x=0;x<w;x+=200) {
+      const top = 40+rnd()*60;
+      g.fillStyle='#24181c'; g.fillRect(x+6,top,188,190-top);
+      g.fillStyle='#33232a'; path(g,[[x+6,top],[x+60,top-30],[x+60,top],[x+120,top-30],[x+120,top],[x+194,top-30],[x+194,top]],true); g.fill();
+      g.fillStyle='#ffb347';
+      for (let k=0;k<5;k++) if (rnd()<.6) g.fillRect(x+22+k*34,top+30,20,26);
+      if (rnd()<.5) { g.fillStyle='#1a1114'; g.fillRect(x+150,top-90,22,90); g.fillStyle='#c7202e'; g.fillRect(x+150,top-90,22,8); }
+    }
+    for (let x=0;x<w;x+=40) { g.fillStyle=(x/40)%2?'#f2c230':'#1b1b1b'; path(g,[[x,190],[x+20,190],[x+40,206],[x+20,206]],true); g.fill(); }
   } else {
     for(let i=0;i<26;i++) {
       g.fillStyle='#d5efff44';g.beginPath();
@@ -258,15 +297,21 @@ function winterHouse(g, it, world) {
   g.restore();
 }
 
-function paintSurroundings(g, rnd) {
-  // verschneiter Garten bei Nacht, zu den Rändern hin ausgeblendet
+const GROUND = {
+  4: ['#2b1c17', '#3a2820', 'rgba(120, 80, 60, 0.18)', 'rgba(255, 210, 170, '], // Kellerboden
+  5: ['#24252c', '#33343d', 'rgba(150, 150, 170, 0.14)', 'rgba(255, 200, 120, '], // Fabrikhof
+};
+
+function paintSurroundings(g, rnd, world = 0) {
+  // verschneiter Garten bei Nacht (bzw. Keller-/Hallenboden), zu den Rändern hin ausgeblendet
+  const [c0, c1, drift, glit] = GROUND[world] ?? ['#26304f', '#353f63', 'rgba(190, 205, 240, 0.16)', 'rgba(230, 240, 255, '];
   const tmp = document.createElement('canvas');
   tmp.width = FIELD.w;
   tmp.height = FIELD.h;
   const s = tmp.getContext('2d');
   const base = s.createLinearGradient(0, 0, 0, FIELD.h);
-  base.addColorStop(0, '#26304f');
-  base.addColorStop(1, '#353f63');
+  base.addColorStop(0, c0);
+  base.addColorStop(1, c1);
   s.fillStyle = base;
   s.fillRect(0, 0, FIELD.w, FIELD.h);
   // Schneeverwehungen
@@ -275,14 +320,14 @@ function paintSurroundings(g, rnd) {
     const y = rnd() * FIELD.h;
     const r = 80 + rnd() * 180;
     const d = s.createRadialGradient(x, y, 0, x, y, r);
-    d.addColorStop(0, 'rgba(190, 205, 240, 0.16)');
-    d.addColorStop(1, 'rgba(190, 205, 240, 0)');
+    d.addColorStop(0, drift);
+    d.addColorStop(1, 'rgba(0, 0, 0, 0)');
     s.fillStyle = d;
     s.fillRect(x - r, y - r, r * 2, r * 2);
   }
   // Glitzern
   for (let i = 0; i < 700; i++) {
-    s.fillStyle = `rgba(230, 240, 255, ${0.15 + rnd() * 0.45})`;
+    s.fillStyle = `${glit}${0.15 + rnd() * 0.45})`;
     const z = rnd() < 0.85 ? 1.5 : 2.5;
     s.fillRect(rnd() * FIELD.w, rnd() * FIELD.h, z, z);
   }
@@ -341,6 +386,7 @@ function paintLawn(g, rnd) {
 }
 
 function paintZone(g, z, rnd) {
+  const zoneBase = g.getTransform(); // Grundtransformation (interne Auflösung, siehe web/tv/perf.js)
   const b = bounds(z.poly);
   const cx = (b.x0 + b.x1) / 2;
   const cy = (b.y0 + b.y1) / 2;
@@ -394,7 +440,7 @@ function paintZone(g, z, rnd) {
     g.fillRect(-w, -h * 0.18, w * 2, 16);
     g.fillStyle = 'rgba(255,255,255,0.14)';
     g.fillRect(-w, -h * 0.18 + 30, w * 2, 7);
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.setTransform(zoneBase);
     // Frostkante
     path(g, z.poly, true);
     g.strokeStyle = 'rgba(255,255,255,0.8)';
@@ -456,6 +502,94 @@ function paintZone(g, z, rnd) {
     g.beginPath();
     g.ellipse(cx - w * 0.15, cy - h * 0.2, w * 0.35, h * 0.14, -0.3, 0, TAU);
     g.fill();
+  } else if (z.type === 'boost' && z.look === 'slope') {
+    // Gefälle: Schattierung von hell (oben) nach dunkel (unten) in Gefällerichtung, Höhenlinien
+    path(g, z.poly, true);
+    g.clip();
+    const [dx, dy] = z.dir;
+    const half = Math.max(w, h) / 2;
+    const sl = g.createLinearGradient(cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half);
+    sl.addColorStop(0, 'rgba(235, 245, 255, 0.20)');
+    sl.addColorStop(1, 'rgba(0, 20, 40, 0.28)');
+    g.fillStyle = sl;
+    g.fillRect(b.x0, b.y0, w, h);
+    g.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    g.lineWidth = 2;
+    for (let k = -half; k < half; k += 34) {
+      g.beginPath();
+      g.moveTo(cx + dx * k - dy * 900, cy + dy * k + dx * 900);
+      g.lineTo(cx + dx * k + dy * 900, cy + dy * k - dx * 900);
+      g.stroke();
+    }
+    // Gefällepfeile
+    g.translate(cx, cy);
+    g.rotate(Math.atan2(dy, dx));
+    g.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    g.lineWidth = 7;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const [ox, oy] of [[-70, -110], [70, 0], [-70, 110], [70, 220], [-70, -330], [70, -220]]) {
+      g.beginPath();
+      g.moveTo(ox - 18, oy - 22);
+      g.lineTo(ox + 8, oy);
+      g.lineTo(ox - 18, oy + 22);
+      g.stroke();
+    }
+    g.setTransform(zoneBase);
+  } else if (z.type === 'belt') {
+    // Förderband: dunkler Gummi zwischen Stahlkanten, Rollen quer zur Laufrichtung
+    path(g, z.poly, true);
+    g.fillStyle = '#2a2d36';
+    g.fill();
+    g.clip();
+    const [dx, dy] = z.dir;
+    const across = Math.abs(dx) > Math.abs(dy);
+    g.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let k = 0; k < (across ? w : h); k += 18) {
+      if (across) g.fillRect(b.x0 + k, b.y0, 8, h);
+      else g.fillRect(b.x0, b.y0 + k, w, 8);
+    }
+    g.restore();
+    g.save();
+    path(g, z.poly, true);
+    g.strokeStyle = '#9aa3b5';
+    g.lineWidth = 6;
+    g.stroke();
+    g.strokeStyle = '#f2c230';
+    g.lineWidth = 2;
+    g.setLineDash([14, 10]);
+    g.stroke();
+    g.setLineDash([]);
+  } else if (z.type === 'wind') {
+    // Windzone: kühler Schleier, Ventilatoren an der Luvseite
+    path(g, z.poly, true);
+    g.fillStyle = 'rgba(190, 230, 255, 0.10)';
+    g.fill();
+    g.strokeStyle = 'rgba(200, 235, 255, 0.45)';
+    g.lineWidth = 3;
+    g.setLineDash([4, 12]);
+    g.stroke();
+    g.setLineDash([]);
+    // Gebläse an der Luvseite (dort, wo der Wind herkommt)
+    const [dx, dy] = z.dir;
+    const horiz = Math.abs(dy) > Math.abs(dx); // Wind von oben/unten → Gebläse in einer Reihe quer
+    const n = Math.max(2, Math.round((horiz ? w : h) / 150));
+    for (let i = 0; i < n; i++) {
+      const f = (i + 0.5) / n;
+      const fx = horiz ? b.x0 + w * f : dx > 0 ? b.x0 + 22 : b.x1 - 22;
+      const fy = horiz ? (dy > 0 ? b.y0 + 22 : b.y1 - 22) : b.y0 + h * f;
+      g.fillStyle = 'rgba(30, 40, 60, 0.75)';
+      g.beginPath();
+      g.arc(fx, fy, 18, 0, TAU);
+      g.fill();
+      g.fillStyle = 'rgba(220, 240, 255, 0.8)';
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * TAU + i;
+        g.beginPath();
+        g.ellipse(fx + Math.cos(a) * 8, fy + Math.sin(a) * 8, 8, 4, a, 0, TAU);
+        g.fill();
+      }
+    }
   } else if (z.type === 'boost') {
     path(g, z.poly, true);
     const bo = g.createLinearGradient(b.x0, b.y0, b.x1, b.y1);
@@ -556,7 +690,8 @@ function paintCup(g, [hx, hy]) {
   g.stroke();
 }
 
-function paintBlock(g, pts, rnd) {
+function paintBlock(g, pts, rnd, world = 0) {
+  if (world >= 4) return paintIndoorBlock(g, pts, world);
   g.save();
   g.shadowColor = 'rgba(0,0,0,0.5)';
   g.shadowBlur = 18;
@@ -590,7 +725,14 @@ function paintBlock(g, pts, rnd) {
   g.restore();
 }
 
-function paintWalls(g, c) {
+// Banden je Welt: [Kante, Körper, Maserung, Lichtkante, Schneehaube?]
+const WALL_STYLE = {
+  4: ['#2c1a10', '#6b4428', 'rgba(30, 15, 5, 0.5)', 'rgba(255, 200, 140, 0.35)', false],
+  5: ['#2b2f38', '#7d8696', 'rgba(242, 194, 48, 0.9)', 'rgba(255, 255, 255, 0.4)', false],
+};
+
+function paintWalls(g, c, world = 0) {
+  const [edge, body, grain, lit, snowCap] = WALL_STYLE[world] ?? ['#4a2b17', '#8a5a33', 'rgba(60, 30, 10, 0.45)', 'rgba(255, 214, 160, 0.45)', true];
   const all = c.walls.map((w) => [w.points ?? w, w.closed ?? false]);
   const strokeAll = (dx = 0, dy = 0) => {
     for (const [pts, closed] of all) {
@@ -612,20 +754,33 @@ function paintWalls(g, c) {
   strokeAll(5, 8);
   g.shadowColor = 'transparent';
   // Holzbalken: dunkle Kante, Holz, Maserung, Lichtkante
-  g.strokeStyle = '#4a2b17';
+  g.strokeStyle = edge;
   g.lineWidth = 18;
   strokeAll();
-  g.strokeStyle = '#8a5a33';
+  g.strokeStyle = body;
   g.lineWidth = 13;
   strokeAll();
-  g.strokeStyle = 'rgba(60, 30, 10, 0.45)';
-  g.lineWidth = 1.5;
-  g.setLineDash([40, 14, 8, 22]);
-  strokeAll(0, 2.5);
+  g.strokeStyle = grain;
+  if (world === 5) {
+    // Stahlträger mit Warnmarkierung
+    g.lineWidth = 5;
+    g.lineCap = 'butt';
+    g.setLineDash([16, 16]);
+    strokeAll();
+    g.lineCap = 'round';
+  } else {
+    g.lineWidth = 1.5;
+    g.setLineDash([40, 14, 8, 22]);
+    strokeAll(0, 2.5);
+  }
   g.setLineDash([]);
-  g.strokeStyle = 'rgba(255, 214, 160, 0.45)';
+  g.strokeStyle = lit;
   g.lineWidth = 3;
   strokeAll(0, -3);
+  if (!snowCap) {
+    g.restore();
+    return;
+  }
   // Schneehaube (unregelmäßig)
   g.strokeStyle = 'rgba(248, 251, 255, 0.92)';
   g.lineWidth = 6;
@@ -720,6 +875,92 @@ function paintBumper(g, b) {
       g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
     }
     g.stroke();
+  } else if (b.look === 'barrel') {
+    // Fass von oben: Dauben, Eisenreifen, Spundloch
+    const wood = g.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+    wood.addColorStop(0, '#c98b4e');
+    wood.addColorStop(1, '#6a3a18');
+    g.fillStyle = wood;
+    g.beginPath();
+    g.arc(x, y, r, 0, TAU);
+    g.fill();
+    g.strokeStyle = 'rgba(60, 30, 10, 0.55)';
+    g.lineWidth = 1.5;
+    for (let k = -2; k <= 2; k++) {
+      g.beginPath();
+      g.moveTo(x + k * r * 0.33, y - Math.sqrt(1 - (k * 0.33) ** 2) * r * 0.82);
+      g.lineTo(x + k * r * 0.33, y + Math.sqrt(1 - (k * 0.33) ** 2) * r * 0.82);
+      g.stroke();
+    }
+    g.strokeStyle = '#2b2f38';
+    g.lineWidth = 5;
+    for (const rr of [r * 0.94, r * 0.62]) {
+      g.beginPath();
+      g.arc(x, y, rr, 0, TAU);
+      g.stroke();
+    }
+    g.fillStyle = '#2a160a';
+    g.beginPath();
+    g.arc(x + r * 0.25, y - r * 0.1, r * 0.12, 0, TAU);
+    g.fill();
+    specular(g, x - r * 0.4, y - r * 0.45, r * 0.3);
+  } else if (b.look === 'cork') {
+    // riesiger Sektkorken von oben: Pilzkopf mit Agraffe
+    const cork = g.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+    cork.addColorStop(0, '#f0cf98');
+    cork.addColorStop(1, '#9c6b35');
+    g.fillStyle = cork;
+    g.beginPath();
+    g.arc(x, y, r, 0, TAU);
+    g.fill();
+    g.fillStyle = 'rgba(90, 55, 20, 0.35)';
+    for (let k = 0; k < 18; k++) {
+      const a = k * 2.4;
+      const d = Math.sqrt((k + 0.5) / 18) * r * 0.85;
+      g.beginPath();
+      g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.6, 0, TAU);
+      g.fill();
+    }
+    g.fillStyle = '#e0b23a';
+    g.beginPath();
+    g.arc(x, y, r * 0.38, 0, TAU);
+    g.fill();
+    g.strokeStyle = '#d8d8d8';
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * TAU + Math.PI / 4;
+      g.moveTo(x + Math.cos(a) * r * 0.38, y + Math.sin(a) * r * 0.38);
+      g.lineTo(x + Math.cos(a) * r * 0.95, y + Math.sin(a) * r * 0.95);
+    }
+    g.stroke();
+  } else if (b.look === 'cracker') {
+    // Böller: rote Pappröhre mit Lunte
+    const red = g.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+    red.addColorStop(0, '#ff7a6b');
+    red.addColorStop(0.6, '#d42a2a');
+    red.addColorStop(1, '#7a1010');
+    g.fillStyle = red;
+    g.beginPath();
+    g.arc(x, y, r, 0, TAU);
+    g.fill();
+    g.strokeStyle = '#ffd34d';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(x, y, r * 0.72, 0, TAU);
+    g.stroke();
+    g.fillStyle = '#f3ead6';
+    g.beginPath();
+    g.arc(x, y, r * 0.42, 0, TAU);
+    g.fill();
+    g.strokeStyle = '#3b2414';
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + r * 0.3, y - r * 0.5, x + r * 0.1, y - r * 0.8);
+    g.stroke();
+    specular(g, x - r * 0.4, y - r * 0.45, r * 0.3);
   } else if (b.look === 'clock') {
     // Taschenuhr: Messinggehäuse, Zifferblatt, Striche, Zeiger kurz vor zwölf
     const brass = g.createLinearGradient(x - r, y - r, x + r, y + r);
@@ -773,6 +1014,17 @@ function paintBumper(g, b) {
     g.arc(x, y, r, 0, TAU);
     g.fill();
     specular(g, x - r * 0.4, y - r * 0.45, r * 0.3);
+  }
+  if (b.kick) {
+    // Gummiring: federt kräftig zurück
+    g.strokeStyle = '#141418';
+    g.lineWidth = 7;
+    g.beginPath();
+    g.arc(x, y, r - 2, 0, TAU);
+    g.stroke();
+    g.strokeStyle = '#ff4fa0';
+    g.lineWidth = 3;
+    g.stroke();
   }
   g.restore();
 }
@@ -1238,6 +1490,458 @@ export function drawSnow(g, t) {
     g.beginPath();
     g.arc(x, y, f.s, 0, TAU);
     g.fill();
+  }
+  g.restore();
+}
+
+// ---------- Neue Elemente (Bahnen 13–24) ----------
+
+/** Statisch: Schiene bzw. Pendelbogen, damit man den Fahrweg vorab sieht. */
+function paintMoverTrack(g, m) {
+  g.save();
+  g.lineCap = 'round';
+  if (m.kind === 'pendulum') {
+    // Bogen, den das Gewicht überstreicht
+    g.strokeStyle = 'rgba(0, 10, 0, 0.25)';
+    g.lineWidth = m.r * 2 + 6;
+    g.beginPath();
+    g.arc(m.x, m.y, m.len, Math.PI / 2 - m.amp, Math.PI / 2 + m.amp);
+    g.stroke();
+    g.strokeStyle = 'rgba(255, 230, 160, 0.35)';
+    g.lineWidth = 2;
+    g.setLineDash([10, 10]);
+    for (const d of [-m.r, m.r]) {
+      g.beginPath();
+      g.arc(m.x, m.y, m.len + d, Math.PI / 2 - m.amp, Math.PI / 2 + m.amp);
+      g.stroke();
+    }
+    g.setLineDash([]);
+  } else {
+    // zwei Schienen entlang des Fahrwegs
+    const [ax, ay] = m.a;
+    const [bx, by] = m.b;
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const nx = -(by - ay) / len;
+    const ny = (bx - ax) / len;
+    const span = Math.max(m.len / 2, 20);
+    g.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+    g.lineWidth = 10;
+    for (const k of [-0.6, 0.6]) {
+      const ox = Math.cos(m.angle) * span * k;
+      const oy = Math.sin(m.angle) * span * k;
+      if (Math.abs(nx * Math.cos(m.angle) + ny * Math.sin(m.angle)) < 0.3 && m.len < 60) continue;
+      g.beginPath();
+      g.moveTo(ax + ox, ay + oy);
+      g.lineTo(bx + ox, by + oy);
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(200, 210, 225, 0.55)';
+    g.lineWidth = 3;
+    for (const k of [-0.6, 0.6]) {
+      const ox = Math.cos(m.angle) * span * k;
+      const oy = Math.sin(m.angle) * span * k;
+      g.beginPath();
+      g.moveTo(ax + ox, ay + oy);
+      g.lineTo(bx + ox, by + oy);
+      g.stroke();
+    }
+    // Endanschläge
+    g.fillStyle = 'rgba(242, 194, 48, 0.8)';
+    for (const [x, y] of [m.a, m.b]) {
+      g.beginPath();
+      g.arc(x, y, 5, 0, TAU);
+      g.fill();
+    }
+  }
+  g.restore();
+}
+
+function paintRack(g, x, y, s) {
+  // Rüttelpult mit Flaschen (Kellerdeko)
+  g.save();
+  g.translate(x, y);
+  g.scale(s * 1.2, s * 1.2);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.ellipse(10, 4, 46, 10, 0, 0, TAU);
+  g.fill();
+  g.fillStyle = '#5b3a22';
+  path(g, [[-36, 0], [-10, -110], [10, -110], [36, 0], [26, 0], [0, -96], [-26, 0]], true);
+  g.fill();
+  for (let r = 0; r < 4; r++) {
+    for (const side of [-1, 1]) {
+      const yy = -20 - r * 22;
+      const xx = side * (24 - r * 5.5);
+      g.fillStyle = '#1f4f2a';
+      g.beginPath();
+      g.arc(xx, yy, 6, 0, TAU);
+      g.fill();
+      g.fillStyle = '#e0b23a';
+      g.beginPath();
+      g.arc(xx, yy, 2.2, 0, TAU);
+      g.fill();
+    }
+  }
+  g.restore();
+}
+
+function paintBarrelDeco(g, x, y, s) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.ellipse(8, 2, 40, 10, 0, 0, TAU);
+  g.fill();
+  const wood = g.createLinearGradient(-32, 0, 32, 0);
+  wood.addColorStop(0, '#5a3015');
+  wood.addColorStop(0.45, '#b07440');
+  wood.addColorStop(1, '#4a250e');
+  g.fillStyle = wood;
+  g.beginPath();
+  g.ellipse(0, -30, 30, 34, 0, 0, TAU);
+  g.fill();
+  g.strokeStyle = '#2b2f38';
+  g.lineWidth = 4;
+  for (const yy of [-52, -8]) {
+    g.beginPath();
+    g.moveTo(-26, yy);
+    g.quadraticCurveTo(0, yy + 6, 26, yy);
+    g.stroke();
+  }
+  g.restore();
+}
+
+function paintCrateDeco(g, x, y, s) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.fillRect(-30, -4, 70, 10);
+  g.fillStyle = '#8a6236';
+  g.fillRect(-32, -56, 64, 56);
+  g.strokeStyle = '#4f3518';
+  g.lineWidth = 4;
+  g.strokeRect(-32, -56, 64, 56);
+  g.beginPath();
+  g.moveTo(-32, -56);
+  g.lineTo(32, 0);
+  g.stroke();
+  g.fillStyle = '#c7202e';
+  g.font = 'bold 16px Segoe UI, Roboto, sans-serif';
+  g.textAlign = 'center';
+  g.fillText('BUM!', 0, -22);
+  g.restore();
+}
+
+function paintRocketDeco(g, x, y, s) {
+  // Batterie mit drei Raketen
+  g.save();
+  g.translate(x, y);
+  g.scale(s * 1.1, s * 1.1);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.ellipse(8, 2, 40, 9, 0, 0, TAU);
+  g.fill();
+  g.fillStyle = '#3a2a2e';
+  g.fillRect(-34, -26, 68, 26);
+  for (const [dx, col] of [[-20, '#e8433a'], [0, '#3d8bfd'], [20, '#ffd34d']]) {
+    g.fillStyle = '#8a6236';
+    g.fillRect(dx - 1.5, -26, 3, 18);
+    g.fillStyle = col;
+    g.fillRect(dx - 7, -92, 14, 64);
+    g.fillStyle = '#f3ead6';
+    path(g, [[dx - 8, -92], [dx, -112], [dx + 8, -92]], true);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillRect(dx - 5, -88, 3, 56);
+  }
+  g.restore();
+}
+
+function paintCandle(g, x, y) {
+  g.save();
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.ellipse(x + 6, y + 2, 16, 5, 0, 0, TAU);
+  g.fill();
+  // Kerze in einer Flasche
+  g.fillStyle = '#1f4f2a';
+  g.fillRect(x - 9, y - 30, 18, 30);
+  g.fillRect(x - 4, y - 44, 8, 14);
+  g.fillStyle = '#f3ead6';
+  g.fillRect(x - 4, y - 62, 8, 18);
+  g.fillStyle = 'rgba(243, 234, 214, 0.8)';
+  g.fillRect(x - 6, y - 46, 3, 10);
+  g.fillStyle = '#ffd34d';
+  g.beginPath();
+  g.ellipse(x, y - 68, 3.5, 7, 0, 0, TAU);
+  g.fill();
+  g.restore();
+  return { x, y: y - 66 };
+}
+
+/** Förderband: Pfeilmarken wandern mit der Bandgeschwindigkeit. */
+export function drawBelt(g, z, t) {
+  const b = bounds(z.poly);
+  const [dx, dy] = z.dir;
+  const cx = (b.x0 + b.x1) / 2;
+  const cy = (b.y0 + b.y1) / 2;
+  const along = Math.abs(dx) > Math.abs(dy) ? b.x1 - b.x0 : b.y1 - b.y0;
+  const across = Math.abs(dx) > Math.abs(dy) ? b.y1 - b.y0 : b.x1 - b.x0;
+  g.save();
+  path(g, z.poly, true);
+  g.clip();
+  g.translate(cx, cy);
+  g.rotate(Math.atan2(dy, dx));
+  const gap = 56;
+  const off = (t * z.speed * 0.35) % gap;
+  const wing = Math.min(22, across * 0.28);
+  g.strokeStyle = 'rgba(242, 194, 48, 0.75)';
+  g.lineWidth = 6;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  for (let x = -along / 2 - gap + off; x < along / 2 + gap; x += gap) {
+    g.moveTo(x - wing * 0.8, -wing);
+    g.lineTo(x + wing * 0.3, 0);
+    g.lineTo(x - wing * 0.8, wing);
+  }
+  g.stroke();
+  g.restore();
+}
+
+/** Windzone: Luftschlieren, deren Dichte mit den Böen schwankt. */
+export function drawWind(g, z, t) {
+  const b = bounds(z.poly);
+  const [dx, dy] = z.dir;
+  const strength = windAccel(z, t) / z.accel;
+  const w = b.x1 - b.x0;
+  const h = b.y1 - b.y0;
+  const along = Math.abs(dx) > Math.abs(dy) ? w : h;
+  const across = Math.abs(dx) > Math.abs(dy) ? h : w;
+  g.save();
+  path(g, z.poly, true);
+  g.clip();
+  g.translate((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+  g.rotate(Math.atan2(dy, dx));
+  g.strokeStyle = '#e6f6ff';
+  g.lineCap = 'round';
+  const n = Math.max(4, Math.round(across / 34));
+  for (let i = 0; i < n; i++) {
+    const lane = -across / 2 + (i + 0.5) * (across / n);
+    const speed = 160 + (i % 3) * 60;
+    const x = ((t * speed * (0.5 + strength) + i * 97) % (along + 160)) - along / 2 - 80;
+    g.globalAlpha = 0.18 + 0.5 * strength;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(x - 50, lane);
+    g.quadraticCurveTo(x - 20, lane + Math.sin(t * 3 + i) * 6, x + 20, lane);
+    g.stroke();
+  }
+  // Pfeil in der Mitte zeigt die Richtung
+  g.globalAlpha = 0.35 + 0.4 * strength;
+  g.fillStyle = '#e6f6ff';
+  path(g, [[30, 0], [-6, -20], [-6, -8], [-34, -8], [-34, 8], [-6, 8], [-6, 20]], true);
+  g.fill();
+  g.restore();
+}
+
+const MOVER_COLORS = {
+  bell: ['#ffe39a', '#c8952e', '#6e4a10'],
+  rocket: ['#ff8a7a', '#d42a2a', '#701010'],
+  tram: ['#ffe07a', '#e8a520', '#7a4a08'],
+  barrel: ['#d79a5c', '#8a5228', '#4a250e'],
+  crate: ['#d2a36a', '#9a6a36', '#4f3518'],
+};
+
+/** Bewegliches Hindernis zur Zeit t (Pendel: Arm + Gewicht, Schieber: Balken). */
+export function drawMover(g, m, t) {
+  const st = moverState(m, t);
+  const [c0, c1, c2] = MOVER_COLORS[m.look] ?? MOVER_COLORS.crate;
+  g.save();
+  g.lineCap = 'round';
+  if (st.kind === 'pendulum') {
+    // Arm
+    g.strokeStyle = 'rgba(0,0,0,0.35)';
+    g.lineWidth = 9;
+    g.beginPath();
+    g.moveTo(st.px + 5, st.py + 8);
+    g.lineTo(st.x + 5, st.y + 8);
+    g.stroke();
+    g.strokeStyle = '#3b3f4a';
+    g.lineWidth = 8;
+    g.beginPath();
+    g.moveTo(st.px, st.py);
+    g.lineTo(st.x, st.y);
+    g.stroke();
+    g.strokeStyle = '#9aa3b5';
+    g.lineWidth = 3;
+    g.stroke();
+    // Drehpunkt
+    g.fillStyle = '#2b2f38';
+    g.beginPath();
+    g.arc(st.px, st.py, 14, 0, TAU);
+    g.fill();
+    g.fillStyle = '#ffd34d';
+    g.beginPath();
+    g.arc(st.px, st.py, 6, 0, TAU);
+    g.fill();
+    // Gewicht
+    g.fillStyle = 'rgba(0,0,0,0.4)';
+    g.beginPath();
+    g.arc(st.x + 6, st.y + 9, st.r, 0, TAU);
+    g.fill();
+    const body = g.createRadialGradient(st.x - st.r * 0.35, st.y - st.r * 0.4, 2, st.x, st.y, st.r);
+    body.addColorStop(0, c0);
+    body.addColorStop(0.55, c1);
+    body.addColorStop(1, c2);
+    g.fillStyle = body;
+    g.beginPath();
+    g.arc(st.x, st.y, st.r, 0, TAU);
+    g.fill();
+    g.strokeStyle = c2;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(st.x, st.y, st.r * 0.62, 0, TAU);
+    g.stroke();
+    if (m.look === 'rocket') {
+      // Raketenspitze in Schwingrichtung
+      g.fillStyle = '#f3ead6';
+      g.beginPath();
+      g.arc(st.x, st.y, st.r * 0.4, 0, TAU);
+      g.fill();
+    } else {
+      g.fillStyle = c2;
+      g.beginPath();
+      g.arc(st.x, st.y, st.r * 0.22, 0, TAU);
+      g.fill();
+    }
+  } else {
+    const [[ax, ay], [bx, by]] = st.seg;
+    g.strokeStyle = 'rgba(0,0,0,0.4)';
+    g.lineWidth = st.r * 2;
+    g.beginPath();
+    g.moveTo(ax + 6, ay + 9);
+    g.lineTo(bx + 6, by + 9);
+    g.stroke();
+    g.strokeStyle = c2;
+    g.lineWidth = st.r * 2;
+    g.beginPath();
+    g.moveTo(ax, ay);
+    g.lineTo(bx, by);
+    g.stroke();
+    g.strokeStyle = c1;
+    g.lineWidth = st.r * 2 - 6;
+    g.stroke();
+    g.strokeStyle = c0;
+    g.lineWidth = Math.max(3, st.r * 0.35);
+    g.beginPath();
+    g.moveTo(ax - (st.r * 0.3), ay - st.r * 0.35);
+    g.lineTo(bx - (st.r * 0.3), by - st.r * 0.35);
+    g.stroke();
+    if (m.look === 'tram') {
+      // Fenster
+      g.fillStyle = '#20304a';
+      const n = Math.max(2, Math.round(m.len / 40));
+      for (let i = 0; i < n; i++) {
+        const f = (i + 0.5) / n;
+        g.fillRect(ax + (bx - ax) * f - 9, ay + (by - ay) * f - st.r * 0.45, 18, st.r * 0.9);
+      }
+      g.fillStyle = '#ffe9a8';
+      for (let i = 0; i < n; i++) {
+        const f = (i + 0.5) / n;
+        g.fillRect(ax + (bx - ax) * f - 6, ay + (by - ay) * f - st.r * 0.3, 12, st.r * 0.6);
+      }
+    } else if (m.look === 'barrel') {
+      g.strokeStyle = '#2b2f38';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(st.x, st.y, st.r * 0.7, 0, TAU);
+      g.stroke();
+    } else {
+      // Kiste: Warnstreifen
+      g.strokeStyle = '#1b1b1b';
+      g.lineWidth = 4;
+      g.setLineDash([8, 10]);
+      g.beginPath();
+      g.moveTo(ax, ay);
+      g.lineTo(bx, by);
+      g.stroke();
+      g.setLineDash([]);
+    }
+  }
+  g.restore();
+}
+
+/** Holzplanken (nur Optik), z. B. schmale Brücken über Wasser. */
+function paintDeck(g, poly) {
+  const b = bounds(poly);
+  const horiz = b.x1 - b.x0 > b.y1 - b.y0;
+  g.save();
+  g.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  g.fillRect(b.x0 + 4, b.y0 + 6, b.x1 - b.x0, b.y1 - b.y0);
+  path(g, poly, true);
+  g.fillStyle = '#8a5a33';
+  g.fill();
+  g.clip();
+  g.strokeStyle = 'rgba(40, 20, 8, 0.6)';
+  g.lineWidth = 2;
+  for (let k = horiz ? b.x0 : b.y0; k < (horiz ? b.x1 : b.y1); k += 16) {
+    g.beginPath();
+    if (horiz) { g.moveTo(k, b.y0); g.lineTo(k, b.y1); } else { g.moveTo(b.x0, k); g.lineTo(b.x1, k); }
+    g.stroke();
+  }
+  g.restore();
+  // Seile an den Seiten
+  g.save();
+  g.strokeStyle = '#d9c39a';
+  g.lineWidth = 3;
+  g.beginPath();
+  if (horiz) {
+    g.moveTo(b.x0, b.y0); g.lineTo(b.x1, b.y0);
+    g.moveTo(b.x0, b.y1); g.lineTo(b.x1, b.y1);
+  } else {
+    g.moveTo(b.x0, b.y0); g.lineTo(b.x0, b.y1);
+    g.moveTo(b.x1, b.y0); g.lineTo(b.x1, b.y1);
+  }
+  g.stroke();
+  g.restore();
+}
+
+/** Innere Blöcke drinnen: Ziegelmauer (Keller) bzw. Stahlplatte mit Warnstreifen (Fabrik). */
+function paintIndoorBlock(g, pts, world) {
+  const b = bounds(pts);
+  g.save();
+  g.fillStyle = 'rgba(0,0,0,0.4)';
+  path(g, pts.map(([x, y]) => [x + 6, y + 10]), true);
+  g.fill();
+  path(g, pts, true);
+  g.fillStyle = world === 4 ? '#3a2018' : '#3b404c';
+  g.fill();
+  g.clip();
+  if (world === 4) {
+    for (let y = b.y0, row = 0; y < b.y1; y += 26, row++) {
+      for (let x = b.x0 - (row % 2) * 30; x < b.x1; x += 60) {
+        g.fillStyle = (x + y) % 3 ? '#6a3a28' : '#5a3122';
+        g.fillRect(x + 2, y + 2, 56, 22);
+      }
+    }
+  } else {
+    g.fillStyle = '#5b6272';
+    g.fillRect(b.x0 + 14, b.y0 + 14, b.x1 - b.x0 - 28, b.y1 - b.y0 - 28);
+    g.strokeStyle = '#f2c230';
+    g.lineWidth = 12;
+    g.setLineDash([18, 18]);
+    path(g, pts, true);
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#2b2f38';
+    for (const [x, y] of [[b.x0 + 26, b.y0 + 26], [b.x1 - 26, b.y0 + 26], [b.x0 + 26, b.y1 - 26], [b.x1 - 26, b.y1 - 26]]) {
+      g.beginPath();
+      g.arc(x, y, 5, 0, TAU);
+      g.fill();
+    }
   }
   g.restore();
 }

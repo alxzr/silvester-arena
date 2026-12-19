@@ -11,6 +11,12 @@ const FLASH = {
   stomp: ['Kopfsprung! 🦶', [25]],
   stunned: ['Autsch – jemand sitzt auf dir! 💫', [140]],
   boom: ['BUMM! Betäubt 💥', [220]],
+  vac: ['⚠️ Staubsauger! Ab nach oben!', [200, 90, 200, 90, 320], 2800, 'warn'],
+  sucked: ['Eingesaugt! −2 Körner 🌀', [260]],
+  splash: ['Platsch – nass! 💧', [90, 40, 90]],
+  cob: ['Riesenkolben – knabber, knabber! 🌾', [30, 30, 30, 30, 30]],
+  bell: ['Glöckchen: doppelte Körner! 🔔', [40, 60, 40]],
+  feather: ['Feder: dreimal flattern! 🪶', [40, 60, 40]],
 };
 
 export const views = {
@@ -37,7 +43,7 @@ function capture(el, id) {
 
 function padView(el, d, api) {
   const wrap = h(`<div class="tiel-ph">
-    <div class="tp-top"><span class="tp-score"><b>${d.score}</b> Körner</span><span class="tp-time"></span></div>
+    <div class="tp-top"><span class="tp-score"><b>${d.score}</b> Körner</span>${d.arena ? `<span class="tp-arena">${esc(d.arena)}</span>` : ''}<span class="tp-time"></span></div>
     <div class="timerbar"><div></div></div>
     <div class="tp-status">${d.ready ? 'Gleich geht’s los …' : 'Lauf mit ◀ ▶ · HÜPF springt'}</div>
     <div class="tp-ctrl">
@@ -160,11 +166,12 @@ function padView(el, d, api) {
       vibrate(f[1]);
       status.textContent = f[0];
       status.classList.add('flash');
+      status.classList.toggle('warn', f[3] === 'warn');
       clearTimeout(flashTimer);
       flashTimer = setTimeout(() => {
         status.textContent = baseText();
-        status.classList.remove('flash');
-      }, 1300);
+        status.classList.remove('flash', 'warn');
+      }, f[2] ?? 1300);
     },
     paused(on) {
       if (on) releaseAll();

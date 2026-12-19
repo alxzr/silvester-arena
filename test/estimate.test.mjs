@@ -32,14 +32,30 @@ test('Allein spielen: kein Bonus fürs Nächste', () => {
 });
 
 test('Fragenkatalog ist sauber', () => {
-  assert.ok(QUESTIONS.length >= 60);
+  assert.ok(QUESTIONS.length >= 180, `nur ${QUESTIONS.length}`);
+  assert.equal(new Set(QUESTIONS.map((q) => q.q)).size, QUESTIONS.length, 'doppelte Frage');
   for (const q of QUESTIONS) {
     assert.ok(q.q.endsWith('?'), q.q);
-    assert.ok(Number.isFinite(q.a), q.q);
+    assert.ok(Number.isFinite(q.a) && q.a >= 0, `Antwort muss ≥ 0 sein (Handy-Tastatur): ${q.q}`);
     assert.ok(q.year || q.u, `Einheit fehlt: ${q.q}`);
-    if (q.tol) assert.ok(q.tol[0] <= q.tol[1] && q.tol[1] <= q.tol[2], q.q);
+    if (q.year) assert.ok(Number.isInteger(q.a) && q.a <= 2100, q.q);
+    if (q.tol) assert.ok(q.tol.length === 3 && q.tol[0] <= q.tol[1] && q.tol[1] <= q.tol[2], q.q);
+    // Längen, die auf dem TV (70 px; Auflösung mit vier Spielern) und am 360-px-Handy passen –
+    // geprüft in e2e/content-fit.e2e.mjs
+    assert.ok(q.q.length <= 96, `Frage zu lang: ${q.q}`);
+    assert.ok(!q.n || q.n.length <= 70, `Hinweis zu lang: ${q.n}`);
+    assert.ok(!q.u || q.u.length <= 18, `Einheit zu lang: ${q.u}`);
+    assert.ok(!/\u00c3|  /.test(q.q + (q.n ?? '')), `Kodierung/Leerzeichen: ${q.q}`);
   }
-  assert.ok(QUESTIONS.filter((q) => q.s).length >= 5);
+  assert.ok(QUESTIONS.filter((q) => q.s).length >= 20);
+  // genug normale Fragen für viele Abende ohne Wiederholung
+  assert.ok(QUESTIONS.filter((q) => !q.s).length >= 150);
+  // Mischung: nicht nur Jahreszahlen
+  assert.ok(QUESTIONS.filter((q) => q.year).length <= QUESTIONS.length / 3);
+});
+
+test('Kleine Zählfragen haben feste Toleranzen (sonst gibt es nur Volltreffer)', () => {
+  for (const q of QUESTIONS) if (!q.year && Number.isInteger(q.a) && q.a <= 20) assert.ok(q.tol, q.q);
 });
 
 test('Alle tippen 0 bei einer Größenfrage → niemand „am nächsten“', async () => {

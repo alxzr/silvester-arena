@@ -34,6 +34,7 @@ class TimingTv extends RoundGame {
   }
 
   onMessage(id, msg) {
+    if (!this.hasPlayer(id)) return;
     if (msg.action === 'started') {
       if (this.phase !== 'answer' || msg.round !== this.index || this.answers[id]) return;
       this.running.add(id);

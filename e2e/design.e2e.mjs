@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, startGame, openSettings, setting, handOver } from './harness.mjs';
 
 let server, browser;
 before(async () => {
@@ -31,10 +31,13 @@ test('Vorschau, Anzeigeoptionen, Galerie und Lobby auf kleinem TV', async () => 
     const {rememberDrawing} = await import('/tv/gallery.js');
     for(let i=0;i<7;i++) rememberDrawing(document.createElement('canvas'),'<Bild '+i+'>','Anna');
   });
-  await phone.getByText('Effekte reduzieren',{exact:false}).click();
+  const sheet = await openSettings(phone);
+  await sheet.getByText('Effekte reduzieren').click();
   await tv.waitForSelector('body.eco');
-  await phone.getByText('TV bei Inaktivität dimmen',{exact:false}).click();
+  await sheet.getByText('TV dimmen').click();
   await tv.waitForFunction(() => JSON.parse(localStorage.getItem('arena.display')).oled);
+  await phone.click('.set-close');
+  await sheet.waitFor({state:'detached'});
   await phone.getByText('🖼 Galerie des Abends').click();
   await tv.waitForSelector('.exhibition');
   assert.equal(await tv.locator('.exhibition figure').count(),6);
@@ -64,9 +67,10 @@ test('Mitternacht erlaubt eine eigene Rakete mit kurzer Sperrzeit', async () => 
   await tv.waitForFunction(() => window.playerRocket);
   await tv.waitForSelector('.skyline i');
   assert.deepEqual(errors,[]);
+  for (const page of [phone,tv]) await page.context().close();
 });
 
-test('Alle zwölf Bahnen lassen sich mit der jeweiligen Winterwelt zeichnen', async () => {
+test('Alle Minigolf-Bahnen lassen sich mit ihrer Themenwelt zeichnen', async () => {
   const tv = await openTv(browser,server.base,'?season=off');
   const worlds = await tv.evaluate(async () => {
     const { COURSES } = await import('/games/golf/courses.js');
@@ -78,9 +82,112 @@ test('Alle zwölf Bahnen lassen sich mit der jeweiligen Winterwelt zeichnen', as
     return COURSES.map((course,i) => {
       const scene=paintCourse(g,course,i+1);
       winterSky(g,scene,1);
-      return scene.world;
+      return [scene.world, course.world];
     });
   });
-  assert.deepEqual(worlds,[0,0,0,1,1,1,2,2,2,3,3,3]);
+  assert.equal(worlds.length, 24);
+  for (const [painted, world] of worlds) assert.equal(painted, world);
   await tv.context().close();
+});
+
+test('Silvester-Modus: Automatisch, An, Aus', async () => {
+  const errors = [];
+  const tv = await openTv(browser,server.base,'',errors);
+  const phone = await openPhone(browser,server.base,'Anna',errors);
+  const brand = (name) => tv.waitForFunction((n) => document.getElementById('brand-name').textContent === n, name);
+  const seg = (await openSettings(phone)).locator('.seg[aria-label="Silvester-Modus"]');
+  assert.equal(await seg.locator('[aria-pressed="true"]').innerText(), 'Automatisch');
+  await setting(phone, 'Silvester-Modus', 'An');
+  await brand('Silvester-Arena');
+  assert.match(await tv.innerText('#clock-left'), /bis \d{4}|Frohes/);
+  await setting(phone, 'Silvester-Modus', 'Aus');
+  await brand('Party-Arena');
+  assert.equal(await tv.innerText('#clock-left'), '');
+  assert.equal(await tv.evaluate(() => localStorage.getItem('arena.season')), 'off');
+  assert.match(await phone.innerText('.set-note'), /ohne Countdown/);
+  // bleibt nach einem Neustart des TV erhalten – das offene Blatt zeigt weiter „Aus“
+  await tv.reload();
+  await brand('Party-Arena');
+  await phone.waitForTimeout(500);
+  assert.equal(await seg.locator('[aria-pressed="true"]').innerText(), 'Aus');
+  await setting(phone, 'Silvester-Modus', 'Automatisch');
+  await tv.waitForFunction(() => localStorage.getItem('arena.season') === 'auto');
+  await phone.waitForSelector('.seg[aria-label="Silvester-Modus"] button[aria-pressed="true"]:text-is("Automatisch")');
+  assert.deepEqual(errors,[]);
+  for (const page of [phone,tv]) await page.context().close();
+});
+
+test('Spielvorschau überlebt den Wechsel der Spielleitung', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  const ben = await openPhone(browser, server.base, 'Ben', errors);
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await anna.locator('.game-card .head', { hasText: 'Bleigießen' }).click();
+  await tv.waitForSelector('.gp.chosen');
+  await handOver(anna, 'Ben');
+  await ben.waitForSelector('.badge');
+  // Der TV hebt Bleigießen weiter hervor – also muss die Karte auch bei Ben offen sein
+  assert.match(await tv.innerText('.gp.chosen'), /Bleigießen/);
+  await ben.waitForSelector('.game-card.open', { timeout: 3000 });
+  assert.match(await ben.innerText('.game-card.open .head'), /Bleigießen/);
+  // Ben schließt die Vorschau → TV hebt nichts mehr hervor
+  await ben.locator('.game-card.open .head').click();
+  await tv.waitForSelector('.gp.chosen', { state: 'detached' });
+  assert.deepEqual(errors, []);
+  for (const page of [anna, ben, tv]) await page.context().close();
+});
+
+test('Wer von uns: Partyhüte der Besetzung werden nicht abgeschnitten', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=on', errors);
+  const phones = [];
+  for (const n of ['Anna', 'Ben', 'Cleo']) phones.push(await openPhone(browser, server.base, n, errors));
+  await tv.waitForSelector('.slot.filled >> nth=2');
+  await startGame(phones[0], 'Wer von uns');
+  await tv.waitForSelector('.cast .av-hat');
+  const styles = await tv.$$eval('.cast .avatar', (els) => els.map((el) => getComputedStyle(el).overflow));
+  assert.deepEqual(styles, ['visible', 'visible', 'visible']);
+  assert.equal(await tv.$eval('.cast>div>span:last-child', (el) => getComputedStyle(el).textOverflow), 'ellipsis');
+  assert.deepEqual(errors, []);
+  for (const page of [...phones, tv]) await page.context().close();
+});
+
+test('Mitternacht: höchstens sechs Lichtscheine über der Stadt gleichzeitig', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?silvester=2&final=1&celebrate=20', errors);
+  await tv.evaluate(() => {
+    window.maxGlows = 0;
+    new MutationObserver(() => {
+      window.maxGlows = Math.max(window.maxGlows, document.querySelectorAll('.skyline i').length);
+    }).observe(document.getElementById('midnight'), { childList: true, subtree: true });
+  });
+  await tv.waitForSelector('#midnight.celebrate', { timeout: 10000 });
+  await tv.waitForTimeout(3500); // Eröffnungssalve + dichtes Feuerwerk
+  const max = await tv.evaluate(() => window.maxGlows);
+  assert.ok(max > 0 && max <= 6, `gleichzeitig ${max}`);
+  assert.deepEqual(errors, []);
+  await tv.context().close();
+});
+
+test('OLED-Abdunklung greift auch nach einem langen Mitternachtsfeuerwerk', async () => {
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
+  await ctx.addInitScript(() => localStorage.setItem('arena.display', JSON.stringify({ oled: true, eco: true })));
+  const tv = await ctx.newPage();
+  tv.on('pageerror', (e) => errors.push(e.message));
+  await tv.clock.install();
+  // Countdown ab 1 s, Feuerwerk 150 s: Der 2-Minuten-Zeitgeber läuft mitten im Feuerwerk ab
+  await tv.goto(`${server.base}/tv/?silvester=2&final=1&celebrate=150`);
+  await tv.waitForSelector('.lobby');
+  const step = async (secs) => { for (let i = 0; i < secs; i++) await tv.clock.fastForward(1000); };
+  await step(5);
+  assert.ok(await tv.evaluate(() => document.getElementById('midnight').classList.contains('celebrate')));
+  await step(160); // Feuerwerk vorbei, niemand rührt ein Handy an
+  assert.equal(await tv.evaluate(() => document.getElementById('midnight').hidden), true);
+  assert.equal(await tv.evaluate(() => document.body.classList.contains('dim')), false);
+  await step(125);
+  assert.equal(await tv.evaluate(() => document.body.classList.contains('dim')), true);
+  assert.deepEqual(errors, []);
+  await ctx.close();
 });

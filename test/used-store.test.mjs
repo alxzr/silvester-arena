@@ -53,3 +53,22 @@ test('Schätzeisen-Auswahl bleibt auch nach vielen Partien vollständig', async 
     mu('estimate', picked.map((q) => q.q));
   }
 });
+
+test('Beschädigter Speicher (keine Liste je Spiel, kein Objekt) lässt das Spiel nicht abstürzen', () => {
+  const data = new Map();
+  globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
+  try {
+    data.set('silvester-arena.used', JSON.stringify({ g: 'kaputt', h: { a: 1 } }));
+    assert.deepEqual(freshPool('g', pool, id, 2), pool);
+    markUsed('h', ['a']);
+    assert.deepEqual(freshPool('h', pool, id, 2), ['b', 'c', 'd', 'e']);
+    for (const raw of ['[1,2]', '7', 'null']) {
+      data.set('silvester-arena.used', raw);
+      assert.deepEqual(freshPool('g', pool, id, 2), pool, raw);
+      markUsed('g', ['a']);
+    }
+  } finally {
+    delete globalThis.localStorage;
+    resetUsed();
+  }
+});

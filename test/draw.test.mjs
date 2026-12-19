@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DrawGame } from '../web/games/draw/logic.js';
+import { DrawGame, judgeGuess, guessPoints, drawerPoints, hintFor, hintCount } from '../web/games/draw/logic.js';
 import { DEFAULT_WORDS, ADULT, PARTY_WORDS } from '../web/games/draw/words.js';
+import { difficulty } from '../web/games/draw/levels.js';
 import { makeRng } from '../web/shared/util.js';
+import { InkGrid, maskHash, dilate, GRID, RUBBER } from '../web/games/draw/raster.js';
+import { StrokeReducer, replaySchedule, replayPoints, pathLength } from '../web/games/draw/shared.js';
 
 const P = [
   { id: 'a', name: 'Anna' },
@@ -18,8 +21,29 @@ function started(opts = {}) {
 }
 
 test('Standardpool hat genug Begriffe ohne Duplikate', () => {
-  assert.ok(DEFAULT_WORDS.length >= 300, `nur ${DEFAULT_WORDS.length}`);
+  assert.ok(DEFAULT_WORDS.length >= 450, `nur ${DEFAULT_WORDS.length}`);
   assert.equal(new Set(DEFAULT_WORDS).size, DEFAULT_WORDS.length);
+});
+
+/** Kleinschreibung, Umlaute ausgeschrieben, nur Buchstaben – wie beim Raten. */
+const key = (w) => w.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z]/g, '');
+
+test('Keine Fast-Dubletten (Groß/Klein, Umlaut-Schreibung, Plural/Infinitiv)', () => {
+  for (const [name, list] of [['Standard', DEFAULT_WORDS], ['Erwachsene', ADULT], ['Party', PARTY_WORDS]]) {
+    const keys = list.map(key);
+    assert.equal(new Set(keys).size, keys.length, `${name}: gleiche Schreibung doppelt`);
+    const set = new Set(keys);
+    for (const k of keys) {
+      for (const suffix of ['e', 'n', 'en', 's']) assert.ok(!set.has(k + suffix), `${name}: ${k} / ${k + suffix}`);
+    }
+  }
+});
+
+test('Begriffe sind einzelne, gut lesbare Wörter (Mehrwort nur im Erwachsenenpaket)', () => {
+  for (const w of DEFAULT_WORDS) {
+    assert.match(w, /^[A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]+$/, w);
+    assert.ok(w.length <= 20, `zu lang für Tipps auf dem Handy: ${w}`);
+  }
 });
 
 test('Jeder zeichnet pro Runde einmal, in Spielerreihenfolge', () => {
@@ -35,21 +59,22 @@ test('Wortwahl: 3 Optionen, nur der Zeichner darf wählen', () => {
   assert.equal(g.options.length, 3);
   assert.equal(g.choose('b', 0, 0), false);
   assert.equal(g.choose('a', 1, 0), true);
-  assert.equal(g.word, g.options[1]);
+  assert.equal(g.word, g.options[1].word);
+  assert.equal(g.level, g.options[1].level);
   assert.equal(g.phase, 'draw');
 });
 
 test('Ohne gültige Wahl wird zufällig gewählt', () => {
   const g = started();
   g.choose('a', undefined, 0);
-  assert.ok(g.options.includes(g.word));
+  assert.ok(g.options.some((o) => o.word === g.word));
 });
 
 test('Raten: Groß/Klein, Umlaute und Leerzeichen egal; Tippfehler = knapp', () => {
   const g = new DrawGame({ players: P, words: words(['Glücksschwein']), rounds: 1, drawTimeMs: 1000, rng: makeRng(1) });
   g.nextTurn();
   g.choose('a', 0, 0);
-  assert.equal(g.guess('b', 'Glueckschwein', 100), 'close');
+  assert.equal(g.guess('b', 'Glückschwien', 100), 'close');
   assert.equal(g.guess('b', 'Hund', 100), 'wrong');
   assert.equal(g.guess('b', '  glücks schwein ', 100), 'correct');
   assert.equal(g.guess('b', 'glücksschwein', 100), 'ignored', 'nur einmal Punkte');
@@ -59,12 +84,46 @@ test('Raten: Groß/Klein, Umlaute und Leerzeichen egal; Tippfehler = knapp', () 
 test('Punkte: schneller = mehr, Erster bekommt Bonus, Zeichner pro Treffer', () => {
   const g = started();
   g.choose('a', 0, 0);
+  const lvl = g.level;
   g.guess('b', g.word, 0);
   g.guess('c', g.word, 500);
-  assert.equal(g.scores.b, 50 + 250 + 50);
-  assert.equal(g.scores.c, 50 + 125);
-  assert.equal(g.scores.a, 160);
+  assert.equal(g.scores.b, guessPoints(1, 0, lvl));
+  assert.equal(g.scores.c, guessPoints(0.5, 1, lvl));
+  assert.equal(g.scores.a, drawerPoints(1, lvl) + drawerPoints(0.5, lvl));
+  assert.ok(g.scores.b > g.scores.c);
+  assert.deepEqual(g.correct.map((c) => c.ms), [0, 500]);
   assert.equal(g.phase, 'reveal', 'alle haben erraten → aufdecken');
+});
+
+test('Wertung: Formel, Schwierigkeit und Rundung auf 5', () => {
+  assert.equal(guessPoints(1, 0, 1), 350);
+  assert.equal(guessPoints(1, 1, 1), 320);
+  assert.equal(guessPoints(0, 5, 1), 50);
+  assert.equal(guessPoints(0.5, 2, 2), 220); // (50 + 125) × 1,25 = 218,75 → 220
+  assert.equal(guessPoints(1, 0, 3), 525);
+  assert.equal(drawerPoints(1, 1), 100);
+  assert.equal(drawerPoints(0, 3), 40); // 25 × 1,5 = 37,5 → 40
+  for (const lvl of [1, 2, 3]) for (let r = 0; r <= 1; r += 0.05) {
+    assert.equal(guessPoints(r, 0, lvl) % 5, 0);
+    assert.ok(guessPoints(r + 0.05, 0, lvl) >= guessPoints(r, 0, lvl), 'schneller nie weniger');
+  }
+  assert.equal(guessPoints(2, 0, 1), 350, 'Rest wird begrenzt');
+});
+
+test('Zu zweit: ein Rater, Punkte nach Zeit, Zug endet beim Treffer', () => {
+  const g = new DrawGame({ players: P.slice(0, 2), words: words(DEFAULT_WORDS), rounds: 1, drawTimeMs: 10_000, rng: makeRng(5) });
+  assert.ok(g.nextTurn());
+  g.choose('a', 0, 0);
+  assert.equal(g.guess('b', 'quatsch', 1000), 'wrong');
+  assert.equal(g.guess('b', g.word, 7500), 'correct');
+  assert.equal(g.phase, 'reveal');
+  assert.equal(g.scores.b, guessPoints(0.25, 0, g.level));
+  assert.ok(g.nextTurn());
+  assert.equal(g.drawer, 'b');
+  g.choose('b', 2, 0);
+  g.tick(10_000);
+  assert.equal(g.phase, 'reveal');
+  assert.equal(g.nextTurn(), false);
 });
 
 test('Zeit abgelaufen → aufdecken', () => {
@@ -99,8 +158,9 @@ test('Eigene Begriffe eines Mitspielers werden ihm nicht verraten', () => {
   for (let seed = 0; seed < 20; seed++) {
     const g = new DrawGame({ players: P, words: pool, rounds: 1, rng: makeRng(seed) });
     g.nextTurn(); // Anna zeichnet
-    assert.ok(!g.options.includes('Bens Katze'));
-    assert.ok(!g.options.includes('Cems Auto'));
+    const opts = g.options.map((o) => o.word);
+    assert.ok(!opts.includes('Bens Katze'));
+    assert.ok(!opts.includes('Cems Auto'));
   }
 });
 
@@ -130,9 +190,10 @@ test('Rangliste mit geteilten Plätzen', () => {
 });
 
 test('Wortpakete: genug Begriffe, keine Duplikate', () => {
-  assert.ok(ADULT.length >= 50, `nur ${ADULT.length}`);
+  assert.ok(ADULT.length >= 100, `nur ${ADULT.length}`);
   assert.equal(new Set(ADULT).size, ADULT.length);
-  assert.ok(PARTY_WORDS.length >= 40);
+  assert.ok(PARTY_WORDS.length >= 75, `nur ${PARTY_WORDS.length}`);
+  assert.ok(DEFAULT_WORDS.length + ADULT.length >= 650);
   for (const w of ADULT) assert.ok(w.length <= 22 && !/\s{2}/.test(w), w);
 });
 
@@ -142,22 +203,68 @@ test('„Nur eigene“: fehlen erlaubte Begriffe, wird mit Reserve aufgefüllt (
   g.nextTurn(); // Anna malt
   g.nextTurn(); // Ben malt – Annas Begriffe sind tabu
   assert.equal(g.options.length, 3);
-  assert.ok(g.options.every((w) => DEFAULT_WORDS.includes(w)));
+  assert.ok(g.options.every((o) => DEFAULT_WORDS.includes(o.word)));
   assert.equal(g.choose('b', undefined, 0), true);
   assert.equal(typeof g.word, 'string');
 });
 
-test('Rateversuche, die die Lösung enthalten, gelten als „knapp“ (werden nicht gezeigt)', () => {
+test('Tipp-Vergleich: Umlaute, ß, Artikel, Einzahl/Mehrzahl, Bindestriche → richtig', () => {
+  const ok = [
+    ['maus', 'Maus'], ['Mäuse', 'Maus'], ['Maeuse', 'Maus'], ['die Maus', 'Maus'], ['Glueckschwein', 'Glücksschwein'],
+    ['Schildkrote', 'Schildkröte'], ['Hunde', 'Hund'], ['Kerzen', 'Kerze'], ['Autos', 'Auto'], ['hula hoop', 'Hula-Hoop'],
+    ['HulaHoop', 'Hula-Hoop'], ['Strasse', 'Straße'], ['  FEUERWERK ', 'Feuerwerk'], ['ein Eisbär', 'Eisbär'],
+  ];
+  for (const [g, w] of ok) assert.equal(judgeGuess(g, w), 'correct', `${g} ~ ${w}`);
+});
+
+test('Tipp-Vergleich: ein anderer Begriff der Wortliste ist keine Mehrzahl (Toast/Toaster, Burg/Burger)', () => {
+  for (const [g, w] of [['Toast', 'Toaster'], ['Toaster', 'Toast'], ['Burg', 'Burger'], ['Burger', 'Burg']]) {
+    assert.notEqual(judgeGuess(g, w), 'correct', `${g} ~ ${w}`);
+  }
+  assert.equal(judgeGuess('Toast', 'Toaster'), 'close');
+  // kein Paar der mitgelieferten Listen gilt als „richtig“ füreinander
+  const all = [...new Set([...DEFAULT_WORDS, ...ADULT])];
+  const bad = [];
+  for (const a of all) for (const b of all) if (a !== b && judgeGuess(a, b) === 'correct') bad.push(`${a}→${b}`);
+  assert.deepEqual(bad, []);
+  // eigene Begriffe zählen auch: „Schale“ als Tipp für „Schal“ nur „nah dran“, wenn Schale im Pool ist
+  const g = new DrawGame({ players: P, words: words(['Schal', 'Schale', 'Mond']), rounds: 1, rng: makeRng(1) });
+  g.nextTurn();
+  g.choose(g.drawer, 0, 0);
+  g.word = 'Schal';
+  const guesser = P.find((p) => p.id !== g.drawer).id;
+  assert.equal(g.guess(guesser, 'Schale', 0), 'close');
+  assert.equal(g.guess(guesser, 'Schals', 0), 'correct');
+});
+
+test('Tipp-Vergleich: Tippfehler und Teilwörter → „ganz nah dran“', () => {
+  const close = [
+    ['Katzn', 'Katze'], ['Feuerwrek', 'Feuerwerk'], ['Glückschwien', 'Glücksschwein'], ['Schwein', 'Glücksschwein'],
+    ['Mausefalle', 'Maus'], ['Hunt', 'Hund'], ['Raktee', 'Rakete'], ['Kamle', 'Kamel'],
+  ];
+  for (const [g, w] of close) assert.equal(judgeGuess(g, w), 'close', `${g} ~ ${w}`);
+});
+
+test('Tipp-Vergleich: kurze und fremde Wörter bleiben falsch', () => {
+  const wrong = [['Hut', 'Hund'], ['Eis', 'Ei'], ['Pferd', 'Maus'], ['Bär', 'Tiger'], ['Ma', 'Maus'], ['Igel', 'Iglu']];
+  for (const [g, w] of wrong) assert.equal(judgeGuess(g, w), 'wrong', `${g} ~ ${w}`);
+  // ein Buchstabe anders bei kurzen Wörtern: nur „nah dran“ (das sieht ohnehin nur der Tipper)
+  assert.equal(judgeGuess('Haus', 'Maus'), 'close');
+  assert.equal(judgeGuess('   ', 'Maus'), 'empty');
+  assert.equal(judgeGuess('der', 'Maus'), 'wrong');
+});
+
+test('„Knapp“ zählt nicht als Treffer und erscheint nur für den Tipper', () => {
   const g = new DrawGame({ players: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], words: [{ word: 'Maus' }, { word: 'Haus' }, { word: 'Baum' }], rounds: 1, rng: makeRng(1) });
   g.nextTurn();
   g.word = 'Maus';
+  g.level = 1;
   g.phase = 'draw';
   g.deadline = 1e9;
-  assert.equal(g.guess('b', 'die Maus', 0), 'close');
-  assert.equal(g.guess('b', 'Mäuse', 0), 'close');
+  assert.equal(g.guess('b', 'Mous', 0), 'close');
   assert.equal(g.guess('b', 'Pferd', 0), 'wrong');
-  g.word = 'Hund';
-  assert.equal(g.guess('b', 'Hut', 0), 'wrong', 'andere kurze Wörter bleiben sichtbar');
+  assert.equal(g.scores.b, 0);
+  assert.equal(g.guesses.b, 2);
 });
 
 test('Letzter Ratender geht → kein „niemand hat’s erraten“', () => {
@@ -166,4 +273,314 @@ test('Letzter Ratender geht → kein „niemand hat’s erraten“', () => {
   g.choose('a', 0, 0);
   g.dropPlayer('b');
   assert.equal(g.phase, 'draw');
+});
+
+// ---- Hinweise ----
+test('Hinweisbuchstaben: erst ab gut einem Drittel der Zeit, dann nach und nach (höchstens ~35 %)', () => {
+  assert.equal(hintCount(9, 0.3), 0);
+  assert.equal(hintCount(9, 0.36), 1);
+  assert.equal(hintCount(9, 0.85), 3);
+  assert.equal(hintCount(9, 0.99), 3);
+  assert.equal(hintCount(3, 0.9), 1, 'kurze Wörter: ein Buchstabe');
+  let last = 0;
+  for (let p = 0; p <= 1; p += 0.01) {
+    const n = hintCount(12, p);
+    assert.ok(n >= last && n - last <= 1, 'Buchstaben kommen einzeln dazu');
+    last = n;
+  }
+  assert.equal(hintFor('Hula-Hoop', 0), '_ _ _ _ - _ _ _ _', 'Bindestrich bleibt sichtbar');
+  assert.equal(hintFor('Blind Date', 0), '_ _ _ _ _   _ _ _ _');
+  const a = hintFor('Feuerwerk', 0.6);
+  const b = hintFor('Feuerwerk', 0.9);
+  for (let i = 0; i < a.length; i++) if (a[i] !== '_') assert.equal(b[i], a[i], 'aufgedeckte Buchstaben bleiben stehen');
+});
+
+test('Hinweis friert ein, solange der Zeichner weg ist', () => {
+  const g = new DrawGame({ players: P, words: words(['Feuerwerk']), rounds: 1, drawTimeMs: 1000, rng: makeRng(1) });
+  g.nextTurn();
+  g.choose('a', 0, 0);
+  g.drawerAway(500);
+  assert.equal(g.hint(900), g.hint(500));
+  assert.equal(g.remaining(900), 500);
+  g.tick(5000);
+  assert.equal(g.phase, 'draw', 'Uhr steht');
+  assert.equal(g.guess('b', 'Feuerwerk', 5000), 'ignored', 'keine Tipps ohne Zeichner');
+  g.drawerBack(6000);
+  assert.equal(g.remaining(6000), 10_000, 'mindestens 10 s nach der Rückkehr');
+  assert.equal(g.guess('b', 'Feuerwerk', 6000), 'correct');
+});
+
+// ---- Begriffsauswahl ----
+test('Schwierigkeit: Handliste und Schätzung nach Länge', () => {
+  assert.equal(difficulty('Hund'), 1);
+  assert.equal(difficulty('Neujahrskonzert'), 3);
+  assert.equal(difficulty('Kaktus'), 1);
+  assert.equal(difficulty('Onkel Herbert'), 2);
+  assert.equal(difficulty('Unterhose auf dem Kopf'), 3);
+  assert.equal(difficulty('Bus'), 1);
+  const count = { 1: 0, 2: 0, 3: 0 };
+  for (const w of DEFAULT_WORDS) count[difficulty(w)]++;
+  for (const k of [1, 2, 3]) assert.ok(count[k] >= 100, `zu wenige der Stufe ${k}: ${count[k]}`);
+});
+
+test('Vorschläge: leicht, mittel, schwer (sortiert), eigener Begriff ist dabei', () => {
+  for (let seed = 0; seed < 30; seed++) {
+    const pool = [...words(DEFAULT_WORDS), { word: 'Onkel Herbert', author: 'Oma' }];
+    const g = new DrawGame({ players: P, words: pool, rounds: 1, rng: makeRng(seed) });
+    g.nextTurn();
+    const levels = g.options.map((o) => o.level);
+    assert.deepEqual([...levels].sort(), levels, 'aufsteigend');
+    if (!g.options.some((o) => o.own)) assert.deepEqual(levels, [1, 2, 3]);
+    if (seed === 0) assert.ok(g.options.some((o) => o.word === 'Onkel Herbert'), 'eigener Begriff wird angeboten');
+  }
+});
+
+// ---- Auszeichnungen ----
+test('Auszeichnungen: Picasso, Hellseher, Abstrakte Kunst, Tipp-Zahl', () => {
+  const g = new DrawGame({ players: P, words: words(DEFAULT_WORDS), rounds: 1, drawTimeMs: 60_000, rng: makeRng(9) });
+  g.nextTurn(); // Anna malt, Ben nach 5 s, Cem nach 20 s
+  g.choose('a', 0, 0);
+  g.guess('b', 'xyz', 1000);
+  g.guess('b', g.word, 5000);
+  g.guess('c', g.word, 20_000);
+  g.nextTurn(); // Ben malt, niemand errät
+  g.choose('b', 0, 0);
+  g.guess('a', 'quatsch', 100);
+  g.tick(60_000);
+  g.nextTurn(); // Cem malt, Anna nach 3 s
+  g.choose('c', 0, 0);
+  g.guess('a', g.word, 3000);
+  g.guess('b', g.word, 30_000);
+  const s = g.stats();
+  assert.deepEqual(s.picasso, { a: 5000, c: 3000 });
+  assert.equal(s.seer.id, 'a');
+  assert.equal(s.seer.ms, 3000);
+  assert.deepEqual(s.abstract, { b: 1 });
+  g.history[1].drawn = false;
+  assert.deepEqual(g.stats().abstract, {}, 'leere Leinwand ist keine Kunst');
+  assert.deepEqual(s.chatter, { b: 3, c: 1, a: 2 });
+});
+
+// ---- Füllen, Strich-Reduktion und Zeitraffer (rein, ohne Browser) ----
+const r3 = (v) => Math.round(v * 1000) / 1000;
+const circle = (cx, cy, r, n = 40, gap = 0) => {
+  const p = [];
+  for (let i = 0; i <= n; i++) {
+    const a = gap + (i / n) * (2 * Math.PI - 2 * gap);
+    p.push(r3(cx + Math.cos(a) * r), r3(cy + Math.sin(a) * r));
+  }
+  return p;
+};
+
+/** Eine kleine Zeichnung mit Füllungen, Radierer und Füllen auf einer Füllung. */
+function drawing() {
+  return [
+    { c: '#1d1d24', w: 0.018, p: circle(0.5, 0.5, 0.3) },
+    { k: 'f', c: '#ffd21f', x: 0.5, y: 0.5 },
+    { c: '#e53935', w: 0.008, p: [0.1, 0.1, 0.9, 0.9] },
+    { k: 'f', c: '#3ab8f0', x: 0.05, y: 0.95 },
+    { c: RUBBER, w: 0.07, p: [0.2, 0.5, 0.8, 0.5] },
+    { k: 'f', c: '#7cc843', x: 0.6, y: 0.55 },
+    { k: 'f', c: '#9b4dca', x: 0.5, y: 0.5 },
+  ];
+}
+
+const masks = (ops, grid) => ops.filter((o) => o.k === 'f').map((o) => maskHash(grid.maskOf(o)));
+
+test('Füllen: Handy (Stück für Stück) und TV (am Stück) rechnen bitgleich', () => {
+  const ref = drawing();
+  // „TV“: alles auf einmal
+  const tv = new InkGrid();
+  const tvOps = ref.map((o) => (o.k ? { ...o } : { ...o, p: [...o.p] }));
+  tv.sync(tvOps);
+  // „Handy“: Striche wachsen in Häppchen, zwischendurch wird abgefragt
+  const phone = new InkGrid();
+  const ops = [];
+  const rng = makeRng(42);
+  for (const o of ref) {
+    if (o.k) {
+      ops.push({ ...o });
+      phone.sync(ops);
+      continue;
+    }
+    const s = { c: o.c, w: o.w, p: o.p.slice(0, 2) };
+    ops.push(s);
+    // Häppchen wie in den 'pts'-Nachrichten: der Strich wächst nur hinten
+    for (let i = 2; i < o.p.length;) {
+      const step = 2 * (1 + Math.floor(rng() * 4));
+      s.p.push(...o.p.slice(i, i + step));
+      i += step;
+      if (rng() < 0.5) phone.sync(ops);
+    }
+    phone.sync(ops);
+  }
+  assert.deepEqual(masks(ops, phone), masks(tvOps, tv));
+  // Neu aufbauen (z. B. nach Rückgängig) ändert nichts an den Masken
+  const again = new InkGrid();
+  const copy = ref.map((o) => (o.k ? { ...o } : { ...o, p: [...o.p] }));
+  again.sync(copy.slice(0, 3));
+  again.sync(copy.slice(0, 2));
+  again.sync(copy);
+  assert.deepEqual(masks(copy, again), masks(tvOps, tv));
+});
+
+test('Füllen: Radierer-Ende, darüber neu gemalt – inkrementell (Handy) = am Stück (TV), auch beim zweiten Füllen', () => {
+  // Radierer endet bei (0.5, 0.3); danach ein geschlossenes Quadrat genau durch diesen Punkt
+  const rub = { c: RUBBER, w: 0.04, p: [0.2, 0.1, 0.5, 0.3] };
+  const sq = { c: '#000', w: 0.018, p: [0.3, 0.3, 0.7, 0.3, 0.7, 0.7, 0.3, 0.7, 0.3, 0.3] };
+  const f1 = { k: 'f', c: '#f00', x: 0.5, y: 0.5 };
+  const f2 = { k: 'f', c: '#00f', x: 0.45, y: 0.55 };
+  const fresh = new InkGrid();
+  fresh.sync([rub, sq, f1, f2]);
+  const inside = fresh.maskOf(f1).count;
+  assert.ok(inside < (0.4 * GRID) ** 2, `Quadrat dicht (${inside})`);
+  // Handy: canFill (sync) → push → tileOf (sync) – Strich für Strich
+  const phone = new InkGrid();
+  const ops = [];
+  for (const op of [rub, sq, f1, f2]) {
+    phone.sync(ops);
+    ops.push(op);
+    phone.sync(ops);
+    phone.sync(ops);
+  }
+  assert.deepEqual(masks(ops, phone), masks(ops, fresh));
+});
+
+test('Füllen: innen bleibt innen, außen bleibt außen, Radierer öffnet Grenzen', () => {
+  const g = new InkGrid();
+  const ring = { c: '#000', w: 0.018, p: circle(0.5, 0.5, 0.3) };
+  const inside = { k: 'f', c: '#f00', x: 0.5, y: 0.5 };
+  const outside = { k: 'f', c: '#00f', x: 0.02, y: 0.02 };
+  g.sync([ring, inside, outside]);
+  const a = g.maskOf(inside);
+  const b = g.maskOf(outside);
+  const area = Math.PI * (0.3 * GRID) ** 2;
+  assert.ok(a.count < area && a.count > area * 0.85, `innen ${a.count} von ~${Math.round(area)}`);
+  assert.ok(b.count > GRID * GRID - area * 1.1 && b.count < GRID * GRID - area);
+  for (let i = 0; i < a.mask.length; i++) assert.ok(!(a.mask[i] && b.mask[i]), 'keine Überschneidung');
+  // Radierer schneidet den Ring auf → Füllung läuft aus
+  const g2 = new InkGrid();
+  const cut = { c: RUBBER, w: 0.05, p: [0.75, 0.5, 0.85, 0.5] };
+  const fill = { k: 'f', c: '#f00', x: 0.5, y: 0.5 };
+  g2.sync([ring, cut, fill]);
+  assert.ok(g2.maskOf(fill).count > GRID * GRID * 0.9);
+});
+
+test('Füllen: winzige Lücken im Umriss laufen nicht aus, auf dicker Linie gibt es nichts zu füllen', () => {
+  const g = new InkGrid();
+  const ring = { c: '#000', w: 0.008, p: circle(0.5, 0.5, 0.25, 60, 0.008) };
+  const fill = { k: 'f', c: '#f00', x: 0.5, y: 0.5 };
+  g.sync([ring, fill]);
+  assert.ok(g.maskOf(fill).count < Math.PI * (0.25 * GRID) ** 2);
+  const thick = new InkGrid();
+  thick.sync([{ c: '#000', w: 0.08, p: [0.1, 0.5, 0.9, 0.5] }]);
+  assert.equal(thick.canFill(0.5, 0.5), false);
+  assert.equal(thick.canFill(0.5, 0.1), true);
+  // dicht neben dem Strich wird die nächste freie Zelle genommen
+  const thin = new InkGrid();
+  thin.sync([{ c: '#000', w: 0.008, p: [0.1, 0.5, 0.9, 0.5] }]);
+  assert.equal(thin.canFill(0.5, 0.5), true);
+});
+
+test('Füllen ist schnell genug für schwache Geräte', () => {
+  const g = new InkGrid();
+  const rng = makeRng(3);
+  const ops = [];
+  for (let k = 0; k < 120; k++) {
+    const p = [];
+    let x = rng();
+    let y = rng();
+    for (let i = 0; i < 80; i++) {
+      x = Math.min(1, Math.max(0, x + (rng() - 0.5) * 0.03));
+      y = Math.min(1, Math.max(0, y + (rng() - 0.5) * 0.03));
+      p.push(r3(x), r3(y));
+    }
+    ops.push({ c: '#000', w: [0.008, 0.018, 0.04][k % 3], p });
+  }
+  for (let k = 0; k < 10; k++) ops.push({ k: 'f', c: '#f00', x: r3(rng()), y: r3(rng()) });
+  const t0 = performance.now();
+  g.sync(ops);
+  const ms = performance.now() - t0;
+  assert.ok(ms < 5000, `${ms.toFixed(0)} ms`); // typisch ~100 ms; großzügig für ausgelastete Testrechner
+  const m = ops.filter((o) => o.k).map((o) => g.maskOf(o)).find(Boolean);
+  if (m) assert.ok(dilate(m).reduce((n, v) => n + v, 0) >= m.count, 'Ausdehnen wächst');
+});
+
+test('Strich-Reduktion: Gerade schrumpft auf wenige Punkte, Kreis behält seine Form', () => {
+  const red = new StrokeReducer();
+  const out = [...red.start(0.1, 0.5)];
+  for (let i = 1; i <= 200; i++) out.push(...red.add(r3(0.1 + i * 0.004), 0.5));
+  out.push(...red.end());
+  const n = out.length / 2;
+  assert.ok(n <= 20, `Gerade: ${n} Punkte`);
+  assert.deepEqual(out.slice(-2), [0.9, 0.5], 'Endpunkt bleibt');
+
+  const raw = [];
+  for (let i = 0; i <= 400; i++) {
+    const a = (i / 400) * 2 * Math.PI;
+    raw.push([r3(0.5 + Math.cos(a) * 0.3), r3(0.5 + Math.sin(a) * 0.3)]);
+  }
+  const red2 = new StrokeReducer();
+  const pts = [...red2.start(...raw[0])];
+  for (const q of raw.slice(1)) pts.push(...red2.add(...q));
+  pts.push(...red2.end());
+  const m = pts.length / 2;
+  assert.ok(m < 200 && m > 25, `Kreis: ${m} von 401 Punkten`);
+  // jeder Rohpunkt liegt nah an der reduzierten Linie
+  const seg = (px, py, ax, ay, bx, by) => {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  };
+  for (const [x, y] of raw) {
+    let best = Infinity;
+    for (let i = 0; i + 3 < pts.length; i += 2) best = Math.min(best, seg(x, y, pts[i], pts[i + 1], pts[i + 2], pts[i + 3]));
+    assert.ok(best < 0.004, `Abweichung ${best}`);
+  }
+  // Zittern unterhalb der Mindestdistanz erzeugt keine Punkte
+  const red3 = new StrokeReducer();
+  red3.start(0.5, 0.5);
+  for (let i = 0; i < 50; i++) assert.deepEqual(red3.add(0.5 + (i % 2) * 0.001, 0.5), []);
+});
+
+test('Strich-Reduktion senkt die Datenmenge deutlich (Häppchen bleiben klein)', () => {
+  const red = new StrokeReducer();
+  let raw = 0;
+  let kept = 0;
+  red.start(0.2, 0.2);
+  for (let i = 0; i < 2000; i++) {
+    const a = i / 60;
+    raw += 2;
+    kept += red.add(r3(0.5 + Math.cos(a) * 0.25 * (1 + i / 4000)), r3(0.5 + Math.sin(a) * 0.25)).length;
+  }
+  assert.ok(kept < raw * 0.6, `${kept} von ${raw} Werten`);
+});
+
+test('Zeitraffer: Fenster lückenlos, proportional zur Strichlänge, Ende = Gesamtzeit', () => {
+  const ops = [
+    { c: '#000', w: 0.01, p: [0, 0, 1, 0] },
+    { k: 'f', c: '#f00', x: 0.5, y: 0.5 },
+    { c: '#000', w: 0.01, p: [0, 0, 0.5, 0] },
+    { c: '#000', w: 0.01, p: [0.2, 0.2] },
+  ];
+  const plan = replaySchedule(ops, 3500);
+  assert.equal(plan.length, 4);
+  assert.equal(plan[0].start, 0);
+  assert.ok(Math.abs(plan.at(-1).end - 3500) < 1e-6);
+  for (let i = 1; i < plan.length; i++) assert.equal(plan[i].start, plan[i - 1].end);
+  const len = (i) => plan[i].end - plan[i].start;
+  assert.ok(len(0) > len(2) * 1.7, 'längerer Strich dauert länger');
+  assert.ok(len(3) > 0, 'auch ein Punkt bekommt Zeit');
+  assert.equal(pathLength(ops[0].p), 1);
+  // Punkte erscheinen monoton bis zum vollständigen Strich
+  const s = { p: Array.from({ length: 20 }, (_, i) => i / 20) };
+  let last = 0;
+  for (let t = -100; t <= 1100; t += 50) {
+    const n = replayPoints(s, { start: 0, end: 1000 }, t);
+    assert.ok(n >= last);
+    last = n;
+  }
+  assert.equal(last, 10);
+  assert.deepEqual(replaySchedule([], 3500), []);
 });

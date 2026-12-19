@@ -41,6 +41,7 @@ class BleiTv extends RoundGame {
   }
 
   onMessage(id, msg) {
+    if (!this.hasPlayer(id)) return;
     if (msg.action === 'draft') {
       if (this.phase === 'answer' && this.round?.kind === 'write' && msg.round === this.index && typeof msg.value === 'string') this.drafts[id] = msg.value.slice(0, 400);
       return;
@@ -108,7 +109,7 @@ class BleiTv extends RoundGame {
         <div class="blei-side">
           <div class="blei-for">${avatarHtml(o, 90)}<span>${esc(genitive(o.name))} Figur</span></div>
           <div class="q">Was siehst du – und was bedeutet es für ${esc(genitive(o.name))} neues Jahr?</div>
-          <div class="hint">Am Handy deuten – frech, lustig, liebevoll. Das Orakel mischt mit 🔮</div>
+          <div class="hint">Am Handy deuten – frech, lustig, liebevoll. Das Orakel mischt&nbsp;mit&nbsp;🔮</div>
         </div></div>`;
     }
     const opts = r.fig.ballot.map((b) => `<div class="blei-opt"><span class="k">${b.key}</span><span class="t">${esc(b.text)}</span></div>`).join('');
@@ -140,6 +141,8 @@ class BleiTv extends RoundGame {
     const r = this.round;
     if (r?.kind !== 'write' || this.phase === 'reveal') return super.reveal();
     this.clearTimers();
+    if (this.tense) this.ctx.sound.tension?.(false);
+    this.tense = false;
     for (const [id, a] of Object.entries(this.answers)) {
       const t = cleanText(a.value);
       if (t) r.fig.texts[id] = t;

@@ -1,0 +1,254 @@
+// Handy-Client gegen einen nachgebauten TV (Host-Socket im Test): Grenzfälle aus dem Handy-Review vor 2.0.0.
+// Ohne echten TV lassen sich Ansichten gezielt und mit genauem Zeitablauf schicken (Doppeltipp, Reconnect, Sync-Wellen).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import WebSocket from 'ws';
+import { startDevServer } from '../server/dev-server.mjs';
+import { launch, watchErrors } from './harness.mjs';
+
+let srv;
+let browser;
+before(async () => {
+  srv = await startDevServer({ port: 0 });
+  browser = await launch();
+});
+after(async () => {
+  await browser?.close();
+  await srv?.close();
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ME = { name: 'Anna', color: '#ff5f6d', leader: true, hasAvatar: false };
+const CTL = { muted: false, paused: false, canSkip: true };
+const LOBBY = {
+  view: 'lobby', pages: 0, page: null, fame: false, display: {}, seasonMode: 'auto', audio: {}, selection: null,
+  leaderName: 'Anna', leaderId: 's1', myId: 's1', players: [{ id: 's1', name: 'Anna', color: '#ff5f6d', connected: true }],
+  games: [], mix: [], hasPoints: false, wifiSsid: '', myWords: ['Onkel Herbert'], customCount: 1, total: 0,
+};
+
+/** Nachgebauter TV: beantwortet Herzschläge, sammelt alles andere; answer(msg) darf antworten. */
+async function fakeTv(answer = () => {}) {
+  const ws = new WebSocket(`ws://localhost:${srv.port}/ws?role=host`);
+  const tv = { ws, device: null, inbox: [] };
+  tv.send = (data) => ws.send(JSON.stringify({ to: tv.device, data }));
+  tv.view = (data) => tv.send({ type: 'view', me: ME, ctl: CTL, paused: null, react: true, ...data });
+  tv.types = () => tv.inbox.map((m) => (m.type === 'game' ? `game:${m.action}` : m.type));
+  ws.on('message', (raw) => {
+    const m = JSON.parse(raw);
+    if (m.type === 'open') tv.device = m.id;
+    if (m.type !== 'msg') return;
+    if (m.data.type === 'hb') return ws.send(JSON.stringify({ to: m.from, data: { type: 'hb' } }));
+    tv.inbox.push(m.data);
+    answer(m.data, tv);
+  });
+  await new Promise((r) => ws.on('open', r));
+  return tv;
+}
+
+async function phone(errors, { init } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const p = await ctx.newPage();
+  if (init) await p.addInitScript(init);
+  watchErrors(p, 'phone', errors);
+  await p.goto(`http://localhost:${srv.port}/?debug=1`);
+  return p;
+}
+
+const box = (p, sel) => p.locator(sel).first().boundingBox();
+
+test('Beitreten: halb getippter Name übersteht Reconnect; freie Plätze kommen auch ohne Fehlversuch', async () => {
+  const errors = [];
+  const claimable = [{ id: 's2', name: 'Bea', color: '#5ab0ff' }];
+  // Wie der echte TV: jede Nachricht eines Geräts ohne Platz → Beitrittsseite mit freien Plätzen
+  const tv = await fakeTv((m, t) => { if (m.type !== 'join') t.send({ type: 'view', view: 'join', claimable, me: null }); });
+  const p = await phone(errors);
+  await p.waitForSelector('.claim-list button:has-text("Ich bin Bea")');
+  await p.fill('#name', 'Ann');
+  await p.focus('#name');
+  await p.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await p.waitForFunction(() => window.__phone.online);
+  await sleep(500);
+  assert.equal(await p.inputValue('#name'), 'Ann', 'Name bleibt');
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'name', 'Fokus bleibt');
+  assert.equal(await p.locator('.claim-list button').count(), 1);
+  // TV neu geladen → rejoin: ebenfalls nicht neu aufbauen
+  tv.send({ type: 'rejoin' });
+  await sleep(300);
+  assert.equal(await p.inputValue('#name'), 'Ann');
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
+
+test('Reaktionsleiste: Doppeltipp auf „Abschicken“ schickt keine Reaktion; „Deine Antwort“ nur aus diesem Spiel', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  const p = await phone(errors);
+  await p.fill('#name', 'Anna');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  // Schätzeisen Runde 5: Antwort 1.500 km
+  const kit = { round: 4, rounds: 6, label: 'Runde 5 / 6', score: 0, remaining: 20000, total: 30000 };
+  tv.view({ ...kit, view: 'kit.number', prompt: 'Wie weit?', unit: 'km', theme: 'estimate' });
+  await p.waitForSelector('.kit-keys');
+  for (const k of ['1', '5', '0', '0']) await p.click(`.kit-keys button:text-is("${k}")`);
+  await p.click('.kit-send');
+  tv.view({ ...kit, view: 'kit.wait', kind: 'sent', title: 'Antwort ist drin', text: 'Warte', theme: 'estimate' });
+  await p.waitForSelector('.kw-mine b:has-text("1.500 km")');
+  // Danach Hand aufs Herz, ebenfalls Runde 5 – „Deine Antwort“ darf nicht die alte zeigen
+  tv.view({ view: 'results', game: 'Schätzeisen', place: 1, award: 3, scoreLabel: '3 Punkte', total: 3, mix: null, highlights: [] });
+  tv.view({ ...kit, view: 'confess.answer', statement: 'Ich habe schon mal …', n: 3, double: false, theme: 'confess' });
+  await p.waitForSelector('.cf-send');
+  await p.click('.cf-opt[data-self="1"]');
+  await p.click('.cf-g[data-g="2"]');
+  const r = await box(p, '.cf-send');
+  tv.inbox.length = 0;
+  const x = r.x + r.width / 2;
+  const y = r.y + r.height - 8; // unteres Drittel – dort erscheint gleich die Leiste
+  await p.touchscreen.tap(x, y);
+  await sleep(120);
+  await p.touchscreen.tap(x, y);
+  await sleep(250);
+  assert.deepEqual(tv.types(), ['game:answer'], 'zweiter Tipp landet nicht als Reaktion am TV');
+  assert.equal(await p.locator('#reactbar').isHidden(), false, 'Leiste ist danach da');
+  await p.waitForSelector('#reactbar:not(.arming)');
+  await p.click('#reactbar .rx[data-r="laugh"]');
+  assert.deepEqual(tv.types(), ['game:answer', 'react'], 'nach der Schonfrist geht es');
+  tv.view({ ...kit, view: 'kit.wait', kind: 'sent', title: 'Antwort ist drin', text: 'Warte', theme: 'confess' });
+  await p.waitForSelector('.kw');
+  assert.equal(await p.locator('.kw-mine b').textContent(), 'Tipp: 2× Ja');
+  // Neue Runde (intro) → nichts Altes mehr; „sent“ ohne eigene Antwort (automatisch abgeschlossen) zeigt nichts
+  tv.view({ ...kit, round: 5, view: 'kit.wait', kind: 'intro', title: 'Runde 6 / 6', text: 'TV', theme: 'confess' });
+  await sleep(100);
+  tv.view({ ...kit, view: 'kit.wait', kind: 'sent', title: 'Antwort ist drin', text: 'Warte', theme: 'confess' });
+  await sleep(150);
+  assert.equal(await p.locator('.kw-mine').count(), 0);
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
+
+test('Lobby: ungespeicherter Avatar wird beim Spielstart gespeichert; WLAN-Felder ohne Autokorrektur', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  const p = await phone(errors);
+  await p.fill('#name', 'Anna');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  tv.view(LOBBY);
+  // WLAN-Dialog
+  await p.click('#settings-open');
+  await p.click('[data-a="wifi"]');
+  const field = p.locator('.modal-back:not(.sheet-back) input');
+  for (const [a, v] of [['autocapitalize', 'off'], ['autocorrect', 'off'], ['spellcheck', 'false']]) assert.equal(await field.getAttribute(a), v, a);
+  await p.click('.modal-back:not(.sheet-back) button:text-is("Abbrechen")');
+  await p.click('.set-close');
+  // Avatar malen, dann startet die Spielleitung das Spiel
+  await p.click('.avatar-nudge');
+  const c = await box(p, '.avatar-board canvas');
+  await p.mouse.move(c.x + c.width * 0.3, c.y + c.height * 0.4);
+  await p.mouse.down();
+  await p.mouse.move(c.x + c.width * 0.7, c.y + c.height * 0.6, { steps: 5 });
+  await p.mouse.up();
+  tv.inbox.length = 0;
+  tv.view({ view: 'rules', gameId: 'timing', game: 'Zeitgefühl', rules: ['Stoppen'] });
+  await p.waitForSelector('.rules-phone');
+  await sleep(150);
+  const av = tv.inbox.find((m) => m.type === 'avatar');
+  assert.ok(av?.strokes?.length === 1, 'Avatar ging an den TV');
+  assert.ok(JSON.parse(await p.evaluate(() => localStorage.getItem('sa.avatar'))).strokes.length === 1, 'und ist gemerkt');
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
+
+test('Kopfzeile, Pausenleiste und Regelkarte bleiben bei Sync-Wellen stehen; Tippflächen ≥ 44 px', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  const p = await phone(errors);
+  await p.fill('#name', 'Anna');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  const rules = { view: 'rules', gameId: 'timing', game: 'Zeitgefühl', rules: ['Stoppen'], paused: 'Pause', ctl: { ...CTL, paused: true } };
+  tv.view(rules);
+  await p.waitForSelector('.rules-phone #go');
+  await p.waitForSelector('#pausebar button');
+  await p.evaluate(() => {
+    document.querySelector('#bar-right button').__mark = 1;
+    document.querySelector('#pausebar button').__mark = 1;
+    document.querySelector('.rules-phone #go').__mark = 1;
+  });
+  const renders = await p.evaluate(() => window.__phone.renders);
+  tv.view(rules);
+  tv.send({ type: 'event', event: 'tick', me: ME, ctl: rules.ctl, paused: 'Pause', react: true });
+  await sleep(300);
+  assert.deepEqual(await p.evaluate(() => ['#bar-right button', '#pausebar button', '.rules-phone #go'].map((s) => document.querySelector(s)?.__mark)), [1, 1, 1], 'Knöpfe nicht ersetzt');
+  assert.equal(await p.evaluate(() => window.__phone.renders), renders);
+  // Tippflächen
+  for (const sel of ['#bar-right button', '#pausebar button']) assert.ok((await box(p, sel)).height >= 44, sel);
+  // Weiter → TV hebt die Pause auf
+  tv.view({ ...rules, paused: null, ctl: CTL });
+  await p.waitForSelector('#pausebar', { state: 'detached' });
+  // Lobby: Begriff löschen, Avatar-Farben und -Hintergründe, eingeklappte Reaktionsleiste
+  tv.view(LOBBY);
+  await p.click('.words-btn');
+  const del = await box(p, '.wordlist .w button');
+  assert.ok(del.width >= 44 && del.height >= 44, `✕ ${del.width}×${del.height}`);
+  await p.click('#back');
+  await p.click('.avatar-nudge');
+  for (const sel of ['.av-editor .palette .c', '.av-bgs .c']) {
+    const b = await box(p, sel);
+    assert.ok(b.width >= 44 && b.height >= 44, `${sel} ${b.width}×${b.height}`);
+  }
+  await p.click('#cancel');
+  await p.waitForSelector('#reactbar:not([hidden]):not(.arming)');
+  await p.click('#reactbar .rx-toggle');
+  assert.ok((await box(p, '#reactbar .rx-toggle')).height >= 44);
+  await p.click('#reactbar .rx-toggle');
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
+
+test('Verbindungsbanner und Hinweise fangen keine Tipps ab; Ton wird auch beim Loslassen entsperrt', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  const p = await phone(errors, {
+    init: () => {
+      window.__acs = 0;
+      const AC = window.AudioContext;
+      window.AudioContext = class extends AC { constructor(...a) { super(...a); window.__acs++; } };
+    },
+  });
+  // touchend/pointerup/click zählen auf Touch-Geräten als Nutzeraktion (pointerdown nicht)
+  await p.evaluate(() => document.body.dispatchEvent(new Event('touchend', { bubbles: true })));
+  assert.equal(await p.evaluate(() => window.__acs), 1, 'AudioContext beim Loslassen angelegt');
+  await p.fill('#name', 'Anna');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  tv.view(LOBBY);
+  await p.waitForSelector('.lobby-phone');
+  const hit = (sel) => p.evaluate((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return !!el?.closest(s);
+  }, sel);
+  tv.send({ type: 'event', event: 'toast', text: 'Noch 10 Minuten bis Mitternacht', me: ME, ctl: CTL, paused: null, react: true });
+  await p.waitForSelector('.phone-toast');
+  assert.equal(await hit('.phone-toast'), false, 'Hinweis lässt Tipps durch');
+  await p.evaluate(() => { document.getElementById('conn').hidden = false; });
+  assert.equal(await hit('#conn'), false, 'Banner ohne Knopf lässt Tipps durch');
+  await p.evaluate(() => { document.getElementById('conn').innerHTML = 'x <button class="small" id="reconnect">Neu</button>'; });
+  assert.equal(await hit('#conn #reconnect'), true, 'Knopf im Banner bleibt bedienbar');
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
+
+test('Ältere Handys: Rückfall für color-mix() und dvh', () => {
+  const css = fs.readFileSync(new URL('../web/phone/phone.css', import.meta.url), 'utf8');
+  assert.match(css, /max-height: 92vh; max-height: min\(92vh, 92dvh\)/);
+  const fallback = css.match(/@supports not \(color: color-mix\([^)]*\)\) \{([^}]*\}[^}]*)\}/)?.[1] ?? '';
+  assert.match(fallback, /\.tw-pad \{ background: var\(--c\); \}/);
+});

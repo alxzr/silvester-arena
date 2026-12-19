@@ -58,9 +58,20 @@ test('Ungültige Stimmen zählen nicht, niemand gestimmt → keine Punkte', () =
 });
 
 test('Satzkatalog ist sauber', () => {
-  assert.ok(PROMPTS.length >= 70);
+  assert.ok(PROMPTS.length >= 200, `nur ${PROMPTS.length}`);
   assert.equal(new Set(PROMPTS.map((p) => p.t)).size, PROMPTS.length);
-  for (const p of PROMPTS) assert.ok(p.t.startsWith('… ') && p.t.endsWith('?'), p.t);
-  assert.ok(PROMPTS.filter((p) => p.s).length >= 12);
-  assert.ok(PROMPTS.filter((p) => !p.spicy).length >= 50);
+  // auch fast gleiche Sätze (nur Satzzeichen/Groß-Klein anders) sind Dubletten
+  const norm = (t) => t.toLowerCase().replace(/[^a-zäöüß0-9]/g, '');
+  assert.equal(new Set(PROMPTS.map((p) => norm(p.t))).size, PROMPTS.length);
+  for (const p of PROMPTS) {
+    assert.ok(p.t.startsWith('… ') && p.t.endsWith('?'), p.t);
+    // TV: „Wer von uns würde am ehesten“ + Satz in 64 px, höchstens zwei Zeilen (e2e/content-fit.e2e.mjs)
+    assert.ok(p.t.length <= 80, `zu lang: ${p.t}`);
+    assert.ok(!/\s{2}|\u00c3/.test(p.t), p.t);
+    for (const k of Object.keys(p)) assert.ok(['t', 's', 'spicy'].includes(k), `${k}: ${p.t}`);
+  }
+  assert.ok(PROMPTS.filter((p) => p.s).length >= 30);
+  assert.ok(PROMPTS.filter((p) => p.s && !p.spicy).length >= 20, 'Silvester auch für „Harmlos“');
+  assert.ok(PROMPTS.filter((p) => !p.spicy).length >= 150);
+  assert.ok(PROMPTS.filter((p) => p.spicy).length >= 40);
 });

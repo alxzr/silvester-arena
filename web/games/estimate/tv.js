@@ -70,7 +70,7 @@ class EstimateTv extends RoundGame {
     const silent = this.players.filter((p) => !(p.id in guesses)).map((p) => this.name(p.id));
     const lines = {};
     for (const o of order) {
-      lines[o.id] = `Du: ${fmt(o.guess, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · richtig: ${fmt(q.a, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · Abstand: ${fmt(Math.abs(o.guess-q.a))}${o.closest ? ' · am nächsten!' : ''}`;
+      lines[o.id] = `Du: ${fmt(o.guess, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · richtig: ${fmt(q.a, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · Abstand: ${fmt(Math.abs(o.guess-q.a))}${q.year ? '' : ` ${q.u ?? ''}`}${o.closest ? ' · am nächsten!' : ''}`;
     }
     // Ablauf: Zahl rollt hoch → Strahl → Markierungen schießen von der Lösung zu den Tipps → Zeilen → Punkte
     const n = order.length;

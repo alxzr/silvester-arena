@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { startServer, launch, openPhone, startGame, leaderMenu, golfShot, skipRules } from '../e2e/harness.mjs';
 
-const OUT = path.resolve('docs/screenshots');
+const OUT = path.resolve(process.env.SHOTS_OUT || 'docs/screenshots'); // SHOTS_OUT=… für Probeläufe
 fs.mkdirSync(OUT, { recursive: true });
 
 const server = await startServer();
@@ -129,6 +129,31 @@ try {
   await snap(phones[0], 'phone-tiel-finale');
   await abort(anna);
 
+  // ---- Korkenknall ----
+  await startGame(anna, 'Korkenknall', ['60 s']);
+  for (const p of phones) await p.waitForSelector('.kp-pad', { timeout: 10000 });
+  await wait(3500);
+  const sling = async (p, angle, power, release = true) => {
+    const pad = await p.locator('.kp-pad').boundingBox();
+    const x0 = pad.x + pad.width / 2;
+    const y0 = pad.y + pad.height * 0.4;
+    const len = power * Math.min(pad.width, pad.height) * 0.42;
+    await p.mouse.move(x0, y0);
+    await p.mouse.down();
+    await p.mouse.move(x0 - Math.cos(angle) * len, y0 - Math.sin(angle) * len, { steps: 5 });
+    if (release) await p.mouse.up();
+  };
+  for (let k = 0; k < 9; k++) {
+    for (const [i, p] of phones.entries()) await sling(p, -Math.PI / 2 + (i - 1.5) * 0.22 + Math.sin(k * 1.7 + i) * 0.3, 0.6 + 0.3 * ((k + i) % 3) / 2);
+    await wait(450);
+  }
+  await sling(phones[2], -1.25, 0.8, false);
+  await wait(400);
+  await snap(tv, 'tv-kork');
+  await snap(phones[2], 'phone-kork');
+  await phones[2].mouse.up();
+  await abort(anna);
+
   // ---- Malen & Raten ----
   await startGame(anna, 'Malen');
   await anna.waitForSelector('.choice');
@@ -241,7 +266,7 @@ try {
     await p.locator('.tm-btn').dispatchEvent('pointerdown');
   }
   await tv.waitForSelector('.rr-list .rr >> nth=3', { timeout: 15000 });
-  await wait(1500);
+  await wait(4000); // Zeilen fahren nacheinander ein
   await snap(tv, 'tv-timing');
   await abort(anna);
 
@@ -269,6 +294,61 @@ try {
   await tv.waitForSelector('.blei-res.top', { timeout: 10000 });
   await wait(4500);
   await snap(tv, 'tv-blei-reveal');
+  await abort(anna);
+
+  // ---- Flunkerfakten ----
+  await startGame(anna, 'Flunkerfakten', ['8']);
+  for (const p of phones) await p.waitForSelector('.fib-btn', { timeout: 10000 });
+  await wait(600);
+  await snap(tv, 'tv-fib-prompt');
+  const fibTips = [[true, 'sure'], [false, 'safe'], [false, 'sure'], [true, 'safe']];
+  for (const [i, p] of phones.entries()) {
+    const [pick, bet] = fibTips[i];
+    await p.click(`.fib-btn.${pick ? 'w' : 'l'}`);
+    await p.click(`.fib-bet-opt.${bet}`);
+    if (i === 0) await snap(anna, 'phone-fib');
+    await p.click('.fib-send');
+    await wait(300);
+  }
+  await tv.waitForSelector('.fib-rows .rr >> nth=3', { timeout: 10000 });
+  await wait(5000); // Stempel, Zeilen und verbuchte Punkte in der Kopfzeile abwarten
+  await snap(tv, 'tv-fib');
+  await cleo.waitForSelector('.fib-res', { timeout: 8000 });
+  await snap(cleo, 'phone-fib-result');
+  await abort(anna);
+
+  // ---- Stadt, Land, Knall ----
+  await startGame(anna, 'Stadt, Land, Knall');
+  await tv.waitForSelector('.slk-letter b', { timeout: 15000 });
+  const L = (await tv.locator('.slk-letter b').textContent()).trim();
+  const slkTexts = [
+    [`${L}ackierte Bananen`, `${L}aut gähnen`, `${L}ieber nicht`],
+    [`${L}ebkuchen mit Senf`, `${L}ustige Socken`, ''],
+    [`${L}akritz`, `${L}aut gähnen`, `${L}ampenfieber`],
+    [`${L}achs-Nutella`, `${L}ieblingsserie`, `${L}ass mich`],
+  ];
+  for (const [i, p] of phones.entries()) {
+    await p.waitForSelector('.slk-write input', { timeout: 10000 });
+    for (const [k, t] of slkTexts[i].entries()) if (t) await p.locator('.slk-write input').nth(k).fill(t);
+  }
+  await wait(900);
+  await snap(ben, 'phone-slk-write');
+  await anna.click('.slk-go');
+  await wait(2600);
+  await snap(tv, 'tv-slk-write');
+  for (const p of [ben, cleo, dave]) await p.click('.slk-go').catch(() => {});
+  await tv.waitForSelector('.rounds[data-phase="answer"] .rounds-prompt .slk-cards', { timeout: 20000 });
+  for (const [i, p] of phones.entries()) {
+    try { await p.waitForSelector('.slk-judge .slk-item', { timeout: 3000 }); } catch { continue; }
+    const rows = p.locator('.slk-item');
+    for (let k = 0; k < await rows.count(); k++) await rows.nth(k).locator(i === 2 && k === 0 ? '.slk-down' : '.slk-up').click();
+    if (await p.locator('.slk-lolb').count()) await rows.first().locator('.slk-lolb').click();
+    if (i === 0) await snap(anna, 'phone-slk-judge');
+    await p.click('.slk-vsend');
+  }
+  await tv.waitForSelector('.rounds-reveal .slk-stamp.hit', { timeout: 15000 });
+  await wait(3500);
+  await snap(tv, 'tv-slk-reveal');
   await abort(anna);
 
   // ---- Siegerehrung ----

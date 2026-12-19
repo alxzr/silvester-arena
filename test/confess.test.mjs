@@ -61,17 +61,22 @@ test('Aussagen auswählen: Schärfe-Filter, Silvesterzeit, keine Doppelten', () 
 });
 
 test('Aussagenkatalog ist sauber', () => {
-  assert.ok(STATEMENTS.length >= 120, `nur ${STATEMENTS.length}`);
+  assert.ok(STATEMENTS.length >= 300, `nur ${STATEMENTS.length}`);
   assert.equal(new Set(STATEMENTS.map((x) => x.t)).size, STATEMENTS.length, 'doppelte Aussage');
+  const norm = (t) => t.toLowerCase().replace(/[^a-zäöüß]/g, '');
+  assert.equal(new Set(STATEMENTS.map((x) => norm(x.t))).size, STATEMENTS.length, 'fast doppelte Aussage');
   for (const x of STATEMENTS) {
     assert.equal(typeof x.spicy, 'boolean', x.t);
     assert.ok(x.t.startsWith('Ich '), x.t);
     assert.ok(/[.!?]$/.test(x.t), x.t);
-    assert.ok(x.t.length <= 120, `zu lang: ${x.t}`);
+    // TV (68 px, max. drei Zeilen) und 360-px-Handy – siehe e2e/content-fit.e2e.mjs
+    assert.ok(x.t.length <= 105, `zu lang: ${x.t}`);
+    assert.ok(!/\s{2}|\u00c3/.test(x.t), x.t);
+    if (x.s !== undefined) assert.equal(x.s, true, x.t);
   }
-  assert.ok(STATEMENTS.filter((x) => x.s).length >= 20);
-  assert.ok(STATEMENTS.filter((x) => x.spicy).length >= 20);
-  assert.ok(STATEMENTS.filter((x) => !x.spicy).length >= 60);
-  // auch „Harmlos“ hat genug Silvester-Aussagen für 15 Runden in der Saison
-  assert.ok(STATEMENTS.filter((x) => x.s && !x.spicy).length >= 5);
+  assert.ok(STATEMENTS.filter((x) => x.s).length >= 40);
+  assert.ok(STATEMENTS.filter((x) => x.spicy).length >= 60);
+  assert.ok(STATEMENTS.filter((x) => !x.spicy).length >= 200);
+  // auch „Harmlos“ hat genug Silvester-Aussagen für mehrere Abende in der Saison
+  assert.ok(STATEMENTS.filter((x) => x.s && !x.spicy).length >= 25);
 });

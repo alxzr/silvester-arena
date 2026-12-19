@@ -1,0 +1,222 @@
+// Längste Inhalte je Spiel: passen sie auf die TV-Bühne (1920×1080) und aufs 360-px-Handy?
+// Der TV bekommt per Request-Abfangen nur die längsten Einträge der jeweiligen Inhaltsdatei.
+import { test, before, after, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, launch, openTv, shot, startGame, watchErrors } from './harness.mjs';
+import { QUESTIONS } from '../web/games/estimate/questions.js';
+import { PROMPTS } from '../web/games/whowould/prompts.js';
+import { STATEMENTS } from '../web/games/confess/statements.js';
+import { PUZZLES, CATEGORIES } from '../web/games/emoji/puzzles.js';
+import { ORACLE_TEXTS } from '../web/games/blei/oracle.js';
+import * as WORDS from '../web/games/draw/words.js';
+
+let server;
+let browser;
+before(async () => {
+  server = await startServer();
+  browser = await launch();
+});
+afterEach(closeAll);
+after(async () => {
+  await browser?.close();
+  server?.stop();
+});
+
+const longest = (list, len, n) => [...list].sort((a, b) => len(b) - len(a)).slice(0, n);
+const js = (exports) => Object.entries(exports).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};`).join('\n');
+
+/** TV, dessen Inhaltsdatei `file` durch `source` ersetzt wird. */
+async function tvWith(file, source, errors) {
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  await ctx.route(`**/games/${file}`, (route) => route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: source }));
+  const tv = await ctx.newPage();
+  open.push(tv);
+  watchErrors(tv, 'tv', errors);
+  await tv.goto(`${server.base}/tv/?season=off`);
+  return tv;
+}
+
+/** Schmalstes unterstütztes Handy (360 px). */
+async function phone(name, errors) {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const p = await ctx.newPage();
+  open.push(p);
+  watchErrors(p, name, errors);
+  await p.goto(`${server.base}/`);
+  await p.fill('#name', name);
+  await p.click('#go');
+  return p;
+}
+
+/** Alle Elemente zu `selector` liegen komplett im Spielfeld und schneiden keinen Text ab. */
+async function assertFitsTv(tv, selector) {
+  const bad = await tv.evaluate((sel) => {
+    const app = document.getElementById('app').getBoundingClientRect();
+    const out = [];
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.left < app.left - 1 || r.right > app.right + 1 || r.top < app.top - 1 || r.bottom > app.bottom + 1) out.push(`${sel} außerhalb: ${el.textContent.slice(0, 60)}`);
+      // tatsächliche Textzeilen (scrollWidth meldet bei animierten Inline-Elementen Fehlalarme)
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      for (const line of range.getClientRects()) {
+        if (line.left < r.left - 4 || line.right > r.right + 4) out.push(`${sel} Zeile ragt heraus (${Math.round(line.left)}–${Math.round(line.right)} statt ${Math.round(r.left)}–${Math.round(r.right)}): ${el.textContent.slice(0, 60)}`);
+      }
+    }
+    return out;
+  }, selector);
+  assert.deepEqual(bad, []);
+  assert.ok(await tv.locator(selector).count(), `${selector} fehlt`);
+}
+
+async function assertFitsPhone(p) {
+  const r = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, w: innerWidth }));
+  assert.ok(r.sw <= r.w, `Handy scrollt seitlich: ${JSON.stringify(r)}`);
+}
+
+const open = [];
+async function closeAll() {
+  for (const p of open.splice(0)) await p.context().close().catch(() => {});
+}
+
+test('Schätzeisen: längste Fragen auf TV und 360-px-Handy', async () => {
+  const errors = [];
+  const qs = longest(QUESTIONS, (q) => q.q.length + (q.u ?? '').length + (q.n ?? '').length, 5);
+  const tv = await tvWith('estimate/questions.js', js({ QUESTIONS: qs }), errors);
+  const phones = [await phone('Anna', errors), await phone('Ben', errors), await phone('Cleo', errors), await phone('Dora', errors)];
+  await tv.waitForSelector('.slot.filled >> nth=3');
+  await startGame(phones[0], 'Schätzeisen', ['5']);
+  await tv.waitForSelector('.rounds-prompt .q', { timeout: 10000 });
+  await tv.waitForTimeout(600);
+  await shot(tv, 'fit-estimate-tv');
+  await assertFitsTv(tv, '.rounds-prompt .q');
+  await assertFitsTv(tv, '.rounds-prompt .hint');
+  await phones[1].waitForSelector('.kit-keys');
+  await assertFitsPhone(phones[1]);
+  await shot(phones[1], 'fit-estimate-phone');
+  for (const p of phones) {
+    await p.click('.kit-keys button:text-is("7")');
+    await p.click('.kit-send');
+  }
+  await tv.waitForSelector('.rounds-reveal .answer', { timeout: 8000 });
+  await tv.waitForTimeout(4500);
+  await assertFitsTv(tv, '.rounds-reveal > .q');
+  await assertFitsTv(tv, '.rounds-reveal .answer');
+  await shot(tv, 'fit-estimate-tv-reveal');
+  assert.deepEqual(errors, []);
+});
+
+test('Wer von uns …?: längste Sätze', async () => {
+  const errors = [];
+  const tv = await tvWith('whowould/prompts.js', js({ PROMPTS: longest(PROMPTS, (p) => p.t.length, 6) }), errors);
+  const phones = [await phone('Annabell', errors), await phone('Benedikt', errors), await phone('Cleopatra', errors), await phone('Dorothea', errors)];
+  await tv.waitForSelector('.slot.filled >> nth=3');
+  await startGame(phones[0], 'Wer von uns', ['6']);
+  await tv.waitForSelector('.rounds-prompt .q', { timeout: 10000 });
+  await tv.waitForTimeout(600);
+  await shot(tv, 'fit-whowould-tv');
+  await assertFitsTv(tv, '.rounds-prompt .q');
+  await assertFitsTv(tv, '.rounds-prompt .hint');
+  await phones[2].waitForSelector('.kit-choice');
+  await assertFitsPhone(phones[2]);
+  await shot(phones[2], 'fit-whowould-phone');
+  assert.deepEqual(errors, []);
+});
+
+test('Hand aufs Herz: längste Aussagen', async () => {
+  const errors = [];
+  const tv = await tvWith('confess/statements.js', js({ STATEMENTS: longest(STATEMENTS, (x) => x.t.length, 15) }), errors);
+  const phones = [await phone('Anna', errors), await phone('Ben', errors), await phone('Cleo', errors), await phone('Dora', errors)];
+  await tv.waitForSelector('.slot.filled >> nth=3');
+  await startGame(phones[0], 'Hand aufs Herz', ['6', 'Pikant']);
+  await tv.waitForSelector('.rounds-prompt .q', { timeout: 10000 });
+  await tv.waitForTimeout(600);
+  await shot(tv, 'fit-confess-tv');
+  await assertFitsTv(tv, '.rounds-prompt .q');
+  await phones[1].waitForSelector('.cf-yn');
+  await assertFitsPhone(phones[1]);
+  await shot(phones[1], 'fit-confess-phone');
+  assert.deepEqual(errors, []);
+});
+
+const seg = new Intl.Segmenter('de', { granularity: 'grapheme' });
+for (const [what, len] of [
+  ['längste Emoji-Kette', (p) => [...seg.segment(p.e)].length * 100 + p.a.length],
+  ['längste Lösung', (p) => p.a.length],
+]) {
+  test(`Emoji-Orakel: ${what}`, async () => {
+    const errors = [];
+    // nur dieses eine Rätsel – so kommt es garantiert in Runde 1
+    const [puzzle] = longest(PUZZLES, len, 1);
+    const tv = await tvWith('emoji/puzzles.js', js({ CATEGORIES, PUZZLES: [puzzle] }), errors);
+    const phones = [await phone('Anna', errors), await phone('Ben', errors)];
+    await tv.waitForSelector('.slot.filled >> nth=1');
+    await startGame(phones[0], 'Emoji-Orakel', ['6']);
+    await tv.waitForSelector('.emo-q', { timeout: 10000 });
+    await tv.waitForTimeout(2500);
+    const tag = what.includes('Kette') ? 'chain' : 'answer';
+    await shot(tv, `fit-emoji-${tag}-tv`);
+    await assertFitsTv(tv, '.emo-q');
+    await phones[1].waitForSelector('#t');
+    await assertFitsPhone(phones[1]);
+    await shot(phones[1], `fit-emoji-${tag}-phone`);
+    for (const p of phones) {
+      await p.fill('#t', puzzle.a);
+      await p.click('#s');
+    }
+    await tv.waitForSelector('.rounds-reveal .answer', { timeout: 8000 });
+    await tv.waitForTimeout(1500);
+    await shot(tv, `fit-emoji-${tag}-tv-reveal`);
+    await assertFitsTv(tv, '.rounds-reveal .answer');
+    await phones[1].waitForTimeout(3500); // Trommelwirbel, dann Ergebnis mit Lösung
+    await assertFitsPhone(phones[1]);
+    await shot(phones[1], `fit-emoji-${tag}-phone-result`);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('Bleigießen: längste Orakel-Deutungen zwischen langen Spieler-Deutungen', async () => {
+  const errors = [];
+  const tv = await tvWith('blei/oracle.js', js({ ORACLE_TEXTS: longest(ORACLE_TEXTS, (t) => t.length, 4) }), errors);
+  const phones = [await phone('Anna', errors), await phone('Ben', errors), await phone('Cleo', errors), await phone('Dora', errors)];
+  await tv.waitForSelector('.slot.filled >> nth=3');
+  await startGame(phones[0], 'Bleigießen');
+  const texts = [
+    'Ein Dackel auf Diät mit Sonnenbrille – weniger Chips und mehr Spaziergänge im neuen Jahr!',
+    'Ein Hirsch mit Hexenschuss im Schaukelstuhl – endlich Yoga, aber bitte nur im Liegen.',
+    'Eine Gans mit Gitarre auf dem Kreuzfahrtschiff – Urlaub, Musik und ganz viel Sonne!',
+    'Ein Roboter, der Spaghetti kocht – du lernst kochen, die Küche sieht danach aber aus …',
+  ];
+  for (const [i, p] of phones.entries()) {
+    await p.waitForSelector('.blei-phone textarea', { timeout: 10000 });
+    await p.fill('.blei-phone textarea', texts[i]);
+    await p.click('.blei-phone #s');
+  }
+  await tv.waitForSelector('.blei-vote', { timeout: 10000 });
+  await tv.waitForTimeout(1500);
+  await shot(tv, 'fit-blei-tv-vote');
+  await assertFitsTv(tv, '.blei-opt');
+  await phones[1].waitForSelector('.kit-choice');
+  await assertFitsPhone(phones[1]);
+  await shot(phones[1], 'fit-blei-phone-vote');
+  assert.deepEqual(errors, []);
+});
+
+test('Malen & Raten: längste Begriffe zur Auswahl', async () => {
+  const errors = [];
+  const adult = longest(WORDS.ADULT, (w) => w.length, 3);
+  const tv = await tvWith('draw/words.js', js({ ...WORDS, ADULT: adult }), errors);
+  const phones = [await phone('Anna', errors), await phone('Ben', errors)];
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await startGame(phones[0], 'Malen & Raten', ['Ab 18']);
+  const drawer = await Promise.any(phones.map((p) => p.waitForSelector('.draw-opts .choice', { timeout: 10000 }).then(() => p)));
+  await drawer.waitForTimeout(1500); // Karten fliegen nacheinander herein
+  await assertFitsPhone(drawer);
+  await shot(drawer, 'fit-draw-phone-choose');
+  await drawer.click('.draw-opts .choice >> nth=0');
+  await tv.waitForTimeout(1200);
+  await assertFitsPhone(drawer);
+  await shot(drawer, 'fit-draw-phone-draw');
+  await shot(tv, 'fit-draw-tv');
+  assert.deepEqual(errors, []);
+});

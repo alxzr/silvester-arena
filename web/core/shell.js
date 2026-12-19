@@ -83,10 +83,10 @@ export class GameClock {
  * Hält eine laufende Spielinstanz. Fängt Fehler ab, verwaltet Pausen und Spielerwechsel.
  *
  * host: { send(id,data), sound, toast(html), customWords(), isConnected(id),
- *         finish(ranking|null), onError(err), onPauseChange(reasons:Set) }
+ *         finish(ranking|null), onError(err), onPauseChange(reasons:Set), onBegin?() }
  */
 export class GameShell {
-  constructor(def, { players, stage, options, host, intro = null, clock = new GameClock(), raf = globalThis.requestAnimationFrame ? (f) => globalThis.requestAnimationFrame(f) : null }) {
+  constructor(def, { players, stage, options, host, intro = null, clock = new GameClock(), raf = globalThis.requestAnimationFrame ? (f) => globalThis.requestAnimationFrame(f) : null, perf = null }) {
     this.def = def;
     /** Regelkarte vor dem Spiel: { ms, html (TV-Overlay), view (Handy-Ansicht) } oder null */
     this.intro = intro;
@@ -97,6 +97,8 @@ export class GameShell {
     this.frames = new Set();
     this.dead = false;
     this.raf = raf;
+    /** Grafik-Qualität (web/tv/perf.js): misst die Bildabstände, gibt ggf. den 30-FPS-Takt vor */
+    this.perf = perf;
     this.playerIds = players.map((p) => p.id);
 
     const shell = this;
@@ -146,15 +148,29 @@ export class GameShell {
     if (this.dead) return;
     this.timer = setInterval(() => this.guard(() => this.clock.pump()), 50);
     let last = null;
+    const perf = this.perf;
+    perf?.beginGame(globalThis.performance?.now() ?? 0);
     const frame = (t) => {
       if (this.dead) return;
-      const dt = last === null || this.clock.paused ? 0 : Math.min(0.05, (t - last) / 1000);
+      const paused = this.clock.paused;
+      if (paused) perf?.pause();
+      else perf?.tick(t);
+      // Sparstufe 3: nur jedes zweite Bild zeichnen (30-FPS-Takt). dt ist dann ~1/30 s – die Spiele
+      // rechnen intern in festen kleinen Schritten (bis 0,1 s je Aufruf), laufen also gleich schnell.
+      if (!paused && last !== null && perf?.fps === 30 && t - last < 1000 / 30 - 4) {
+        this.raf?.(frame);
+        return;
+      }
+      // Höchstens 0,1 s pro Bild nachholen: auch bei 10 FPS vergeht die Spielzeit wie die echte Zeit
+      const dt = last === null || paused ? 0 : Math.min(0.1, (t - last) / 1000);
       last = t;
       const now = this.clock.now();
+      const w0 = perf ? performance.now() : 0;
       for (const fn of this.frames) {
         this.guard(() => fn(dt, now));
         if (this.dead) return;
       }
+      if (perf && !paused) perf.frame(t, performance.now() - w0);
       this.raf?.(frame);
     };
     this.raf?.(frame);
@@ -183,6 +199,7 @@ export class GameShell {
     this.introEl = null;
     this.intro?.onBegin?.();
     this.guard(() => this.game?.start());
+    this.host.onBegin?.();
     // Wer während der Regelkarte gegangen ist, muss das Spiel trotzdem erfahren
     if (this.intro && !this.dead) for (const id of this.playerIds) if (!this.host.isConnected(id)) this.guard(() => this.game?.onPlayerLeft?.(id));
     // Handys von der Regelansicht auf das Spiel umschalten (Spiele syncen beim Start nicht immer alle)
@@ -259,6 +276,7 @@ export class GameShell {
   destroy() {
     if (this.dead) return;
     this.dead = true;
+    this.perf?.endGame();
     clearInterval(this.timer);
     this.clock.clear();
     this.frames.clear();

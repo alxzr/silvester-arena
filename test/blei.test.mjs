@@ -55,9 +55,18 @@ test('Figur: deterministisch, im Rahmen, SVG mit eigener Filter-ID', () => {
   assert.notEqual(a.match(/id="([^"]+)"/)[1], b.match(/id="([^"]+)"/)[1]);
 });
 
-test('Orakel-Sprüche: eindeutig und kurz genug', () => {
+test('Orakel-Sprüche: genug, eindeutig, kurz genug und im selben Ton', () => {
+  assert.ok(ORACLE_TEXTS.length >= 120, `nur ${ORACLE_TEXTS.length}`);
   assert.equal(new Set(ORACLE_TEXTS).size, ORACLE_TEXTS.length);
-  for (const t of ORACLE_TEXTS) assert.ok(t.length <= 90, t);
+  // jede Figur nur einmal – sonst erkennt man das Orakel an der Wiederholung
+  const figure = (t) => t.split(' – ')[0].toLowerCase();
+  assert.equal(new Set(ORACLE_TEXTS.map(figure)).size, ORACLE_TEXTS.length, 'Figur doppelt');
+  for (const t of ORACLE_TEXTS) {
+    // gleiche Länge wie Spieler-Eingaben (cleanText kürzt auf 90 Zeichen)
+    assert.ok(t.length <= 90, t);
+    assert.match(t, /^(Ein|Eine) \S.* – \S.*[.!?]$/, t);
+    assert.ok(!/\s{2}|\u00c3/.test(t), t);
+  }
 });
 
 test('Emoji-Deutungen werden nicht alle zusammengelegt', () => {
@@ -72,4 +81,18 @@ test('Wer nur das Orakel wählen konnte, ist nicht „reingefallen“', () => {
   const oracleKey = ballot.find((o) => !o.authors.length).key;
   const { fooled } = scoreBallot(ballot, { a: oracleKey, b: oracleKey }, 'b');
   assert.deepEqual(fooled, ['b']);
+});
+
+test('Spannungsmusik endet mit der Schreibrunde (auch wenn die Zeit abläuft)', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/blei/tv.js')).default;
+  const calls = [];
+  const g = run(def, players(3), { per: 1 }, { sound: { tension: (on) => calls.push(on) } });
+  g.advance(3000);
+  g.msg('p1', { action: 'answer', round: 0, value: 'Ein Hut voller Glück' }); // die anderen trödeln
+  g.advance(82000);
+  assert.equal(g.error, null);
+  assert.equal(g.game.round.kind, 'vote');
+  assert.deepEqual(calls, [true, false]);
+  assert.equal(g.game.tense, false);
 });

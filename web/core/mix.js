@@ -12,15 +12,51 @@ export const MIX_OPTIONS = {
   timing: { rounds: 5 },
   blei: { per: 1 },
   tiel: { time: 60 },
+  kork: { time: 60 },
+  fib: { rounds: 8, time: 15 },
+  slk: { rounds: 2, time: 45 },
 };
+
+/** Kurznamen für die Auswahl-Chips am Handy (sonst der Spieltitel). */
+export const MIX_LABELS = {
+  golf: 'Minigolf',
+  tiel: 'Hauben',
+  kork: 'Korken',
+  draw: 'Malen',
+  estimate: 'Schätzen',
+  emoji: 'Emoji',
+  fib: 'Flunkern',
+  confess: 'Herz',
+  whowould: 'Wer von uns',
+  timing: 'Zeitgefühl',
+  blei: 'Blei',
+  slk: 'Stadt-Land',
+};
+
+/** Mindestens so viele Spiele müssen für den Mix ausgewählt bleiben. */
+export const MIX_MIN_PICK = 2;
+
+/**
+ * Bereinigt eine Abwahl-Liste: nur bekannte Spiel-IDs, ohne Doppelte, und es bleiben immer
+ * mindestens MIX_MIN_PICK Spiele ausgewählt (sonst wird nichts abgewählt).
+ * @returns {string[]} abgewählte IDs
+ */
+export function cleanMixOff(games, off) {
+  const ids = new Set(games.map((g) => g.id));
+  const list = [...new Set(Array.isArray(off) ? off : [])].filter((id) => ids.has(id));
+  return games.length - list.length >= Math.min(MIX_MIN_PICK, games.length) ? list : [];
+}
 
 /**
  * Stellt die Spielfolge zusammen: nur Spiele, die zur Spielerzahl passen, keine Wiederholung
  * solange es noch andere gibt, und nicht zweimal dasselbe direkt hintereinander.
+ * `pick` (optional): nur diese Spiel-IDs kommen in Frage (Auswahl der Spielleitung).
  * @param {{id:string,minPlayers:number,maxPlayers:number}[]} games
+ * @param {Iterable<string>|null} [pick]
  */
-export function planMix(games, playerCount, count, rng = Math.random) {
-  const fit = games.filter((g) => playerCount >= g.minPlayers && playerCount <= g.maxPlayers);
+export function planMix(games, playerCount, count, rng = Math.random, pick = null) {
+  const allowed = pick ? new Set(pick) : null;
+  const fit = games.filter((g) => playerCount >= g.minPlayers && playerCount <= g.maxPlayers && (!allowed || allowed.has(g.id)));
   if (!fit.length) return [];
   const plan = [];
   while (plan.length < count) {
@@ -32,8 +68,10 @@ export function planMix(games, playerCount, count, rng = Math.random) {
 }
 
 export class Mix {
-  constructor(plan) {
+  /** @param {Iterable<string>|null} [pick] Auswahl der Spielleitung – gilt auch für Ersatzspiele */
+  constructor(plan, pick = null) {
     this.plan = plan;
+    this.pick = pick ? [...pick] : null;
     this.index = -1;
   }
 
@@ -66,7 +104,7 @@ export class Mix {
     };
     const rest = this.plan.slice(this.index + 1);
     if (rest.every((e) => fits(e.game))) return false;
-    const pool = planMix(games, playerCount, rest.length, rng);
+    const pool = planMix(games, playerCount, rest.length, rng, this.pick);
     let k = 0;
     const next = rest.map((e) => (fits(e.game) ? e : pool[k++] ?? null)).filter(Boolean);
     this.plan = [...this.plan.slice(0, this.index + 1), ...next];

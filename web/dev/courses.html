@@ -16,11 +16,11 @@
   <!-- Entwickler-Ansicht: alle Minigolf-Bahnen auf einen Blick (für Level-Design). -->
   <script type="module">
     import golf from '../games/golf/tv.js';
-    import { COURSES } from '../games/golf/courses.js';
+    import { COURSES, WORLDS } from '../games/golf/courses.js';
     for (let i = 0; i < COURSES.length; i++) {
       const fig = document.createElement('figure');
       const stage = document.createElement('div');
-      fig.innerHTML = `<figcaption>${i + 1}. ${COURSES[i].name} · Par ${COURSES[i].par}</figcaption>`;
+      fig.innerHTML = `<figcaption>${i + 1}. ${COURSES[i].name} · Par ${COURSES[i].par} · ${WORLDS[COURSES[i].world]} · Level ${COURSES[i].level}</figcaption>`;
       fig.append(stage);
       document.body.append(fig);
       const g = golf.create({ players: [{ id: 'a', name: 'Test', color: '#ffcc33' }], options: { holes: 12 }, stage, send() {}, toast() {}, sound: {}, isConnected: () => true, finish() {} });

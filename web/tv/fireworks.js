@@ -2,13 +2,19 @@
 //
 // Für schwache TV-WebViews gebaut: kein shadowBlur, sondern vorgerenderte Leucht-Sprites,
 // additive Mischung („lighter“) und Nachleuchten über ein langsames Ausblenden der Leinwand.
-// Bei ruckelnder Darstellung senkt sich die Partikelzahl von selbst (quality).
+// Bei ruckelnder Darstellung senkt sich die Partikelzahl von selbst (quality), dazu kommt die
+// Grafik-Stufe des TV (web/tv/perf.js: weniger Funken, ab Stufe 2 geringere Canvas-Auflösung).
+// Das Nachleuchten blendet nur den Bereich aus, in dem zuletzt gezeichnet wurde – ein vollflächiges
+// „destination-out“ war bei ruhigem Lobby-Feuerwerk der mit Abstand teuerste Schritt.
 import { sound } from './sound.js';
+import { perf, sizeCanvas } from './perf.js';
 
 const PALETTE = ['#ffcc33', '#ff5fa2', '#33d6e0', '#7be35a', '#ffffff', '#ff8a3d', '#b48cff', '#ff4d4d', '#5ab0ff'];
 const GOLD = '#ffc46b';
 const GRAVITY = 150; // px/s² für Funken
 const TAU = Math.PI * 2;
+
+const FADE_FRAMES = 24; // nach so vielen Bildern ist ein Funke ausgeblendet (0,8^24 < 0,5 %)
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -61,9 +67,14 @@ function randomShell() {
 
 export class Fireworks {
   constructor(canvas, { intensity = 0.3, withSound = false, maxSparks = 600 } = {}) {
-    this.maxSparks = maxSparks;
+    this.maxSparksBase = maxSparks;
     this.canvas = canvas;
+    // logische Größe (Koordinaten); die interne Auflösung kann darunter liegen (perf)
+    this.w = canvas.width;
+    this.h = canvas.height;
     this.g = canvas.getContext('2d');
+    this.boxes = []; // Zeichenbereiche der letzten Bilder (fürs Ausblenden)
+    this.fadeBox = null;
     this.rockets = [];
     this.sparks = [];
     this.intensity = intensity; // Raketen pro Sekunde
@@ -89,12 +100,19 @@ export class Fireworks {
     this.raf = requestAnimationFrame(loop);
   }
 
+  get maxSparks() {
+    return perf.particles(this.maxSparksBase);
+  }
+
   stop() {
     this.running = false;
     cancelAnimationFrame(this.raf);
+    this.g.setTransform(1, 0, 0, 1, 0, 0);
     this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.rockets = [];
     this.sparks = [];
+    this.boxes = [];
+    this.fadeBox = null;
   }
 
   /** Bildrate beobachten: ruckelt es (nur solange etwas fliegt), werden Bomben kleiner. */
@@ -107,7 +125,7 @@ export class Fireworks {
 
   launch(x = null, color = null, type = null) {
     if (!this.running) return;
-    const { width: W, height: H } = this.canvas;
+    const { w: W, h: H } = this;
     const x0 = x ?? W * rnd(0.12, 0.88);
     // Zielhöhe 12–45 % von oben; Steiggeschwindigkeit passend zur Rakete mit Schwerkraft 380
     const peak = H * rnd(0.12, 0.45);
@@ -125,7 +143,7 @@ export class Fireworks {
   }
 
   room(n) {
-    return Math.max(0, Math.min(Math.round(n * this.quality), this.maxSparks - this.sparks.length));
+    return Math.max(0, Math.min(perf.particles(Math.round(n * this.quality)), this.maxSparks - this.sparks.length));
   }
 
   add(x, y, vx, vy, o) {
@@ -137,7 +155,7 @@ export class Fireworks {
     const second = pick(PALETTE.filter((c) => c !== color));
     // kurzer Lichtblitz im Zentrum
     this.add(x, y, 0, 0, { life: 0.22, size: 70, flash: true, grav: 0, color });
-    const s = rnd(330, 440) * (this.canvas.width / 1920); // Ausbreitung
+    const s = rnd(330, 440) * (this.w / 1920); // Ausbreitung
     if (type === 'ring') {
       const n = this.room(60);
       const tilt = rnd(0.25, 1);
@@ -195,22 +213,39 @@ export class Fireworks {
   }
 
   frame(dt) {
-    const { g } = this;
-    const { width: W, height: H } = this.canvas;
+    const { w: W, h: H } = this;
+    // interne Auflösung nach Grafik-Stufe/Anzeige (Größenwechsel leert die Leinwand – selten)
+    const g = sizeCanvas(this.canvas, W, H, perf.resolution(), this.g);
     if (Math.random() < this.intensity * dt) this.launch();
     if (!this.rockets.length && !this.sparks.length) {
       // Restschleier vollständig entfernen (destination-out blendet nie ganz auf 0 aus)
       if (this.dirty) { g.clearRect(0, 0, W, H); this.dirty = false; }
+      this.boxes = [];
+      this.fadeBox = null;
       return;
     }
     this.dirty = true;
 
-    // Nachleuchten: alte Bilder langsam ausblenden → Schweife ohne eigene Linien
-    g.globalCompositeOperation = 'destination-out';
+    // Nachleuchten: alte Bilder langsam ausblenden → Schweife ohne eigene Linien. Nur dort, wo in den
+    // letzten FADE_FRAMES Bildern gezeichnet wurde; was aus diesem Bereich herausfällt, ist praktisch
+    // schon unsichtbar und wird gelöscht.
+    const fade = unionBox(this.boxes);
+    if (this.fadeBox) for (const [x, y, w, h] of subtractBox(this.fadeBox, fade)) g.clearRect(x, y, w, h);
+    this.fadeBox = fade;
     g.globalAlpha = 1;
-    g.fillStyle = 'rgba(0,0,0,0.2)';
-    g.fillRect(0, 0, W, H);
+    if (fade) {
+      g.globalCompositeOperation = 'destination-out';
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      g.fillRect(fade[0], fade[1], fade[2] - fade[0], fade[3] - fade[1]);
+    }
     g.globalCompositeOperation = 'lighter';
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    const mark = (x, y, r) => {
+      if (x - r < box[0]) box[0] = x - r;
+      if (y - r < box[1]) box[1] = y - r;
+      if (x + r > box[2]) box[2] = x + r;
+      if (y + r > box[3]) box[3] = y + r;
+    };
 
     // Raketen mit Funkenschweif
     for (let i = this.rockets.length - 1; i >= 0; i--) {
@@ -228,6 +263,7 @@ export class Fireworks {
       }
       g.globalAlpha = 1;
       g.drawImage(sprite('#ffe9a8'), r.x - 7, r.y - 7, 14, 14);
+      mark(r.x, r.y, 7);
       if (r.vy > -30) {
         this.rockets[i] = this.rockets[this.rockets.length - 1];
         this.rockets.pop();
@@ -270,17 +306,53 @@ export class Fireworks {
         g.globalAlpha = k * 0.55;
         const r = s.size * (1.4 - k * 0.4);
         g.drawImage(sprite(s.color), s.x - r, s.y - r, r * 2, r * 2);
+        mark(s.x, s.y, r);
         continue;
       }
       g.globalAlpha = k < 0.3 ? k / 0.3 : 1;
       const color = s.fadeTo && k < 0.55 ? s.fadeTo : s.color;
       const r = (s.size * (0.55 + 0.45 * k)) * 2.6;
       g.drawImage(sprite(color), s.x - r, s.y - r, r * 2, r * 2);
+      mark(s.x, s.y, r);
     }
     for (const b of born) sp.push(b);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
+    // Bereich dieses Bildes merken (ganzzahlig, mit Rand für Kantenglättung und geringere Auflösung)
+    this.boxes.push(box[0] <= box[2] ? [Math.max(0, Math.floor(box[0]) - 3), Math.max(0, Math.floor(box[1]) - 3), Math.min(W, Math.ceil(box[2]) + 3), Math.min(H, Math.ceil(box[3]) + 3)] : null);
+    if (this.boxes.length > FADE_FRAMES) this.boxes.shift();
   }
+}
+
+/** Vereinigung der Rechtecke [x0,y0,x1,y1] (null = nichts gezeichnet). */
+function unionBox(list) {
+  let u = null;
+  for (const b of list) {
+    if (!b) continue;
+    if (!u) u = [...b];
+    else {
+      if (b[0] < u[0]) u[0] = b[0];
+      if (b[1] < u[1]) u[1] = b[1];
+      if (b[2] > u[2]) u[2] = b[2];
+      if (b[3] > u[3]) u[3] = b[3];
+    }
+  }
+  return u;
+}
+
+/** Teile von a, die nicht in b liegen, als Liste [x, y, w, h]. */
+export function subtractBox(a, b) {
+  if (!a) return [];
+  const rect = (x0, y0, x1, y1) => (x1 > x0 && y1 > y0 ? [[x0, y0, x1 - x0, y1 - y0]] : []);
+  if (!b || b[0] >= a[2] || b[2] <= a[0] || b[1] >= a[3] || b[3] <= a[1]) return rect(...a);
+  const y0 = Math.max(a[1], b[1]);
+  const y1 = Math.min(a[3], b[3]);
+  return [
+    ...rect(a[0], a[1], a[2], y0), // oben
+    ...rect(a[0], y1, a[2], a[3]), // unten
+    ...rect(a[0], y0, Math.min(a[2], b[0]), y1), // links
+    ...rect(Math.max(a[0], b[2]), y0, a[2], y1), // rechts
+  ];
 }
 
 // ---- Konfetti ----------------------------------------------------------------------
@@ -298,6 +370,7 @@ export class Confetti {
 
   /** Kanonenschuss von (x,y) nach oben (Winkel in Grad, 0 = senkrecht). */
   cannon(x, y, n = 90, angle = 0, spread = 50, colors = CONFETTI) {
+    n = perf.particles(n);
     for (let i = 0; i < n && this.items.length < this.max; i++) {
       const a = ((angle + rnd(-spread / 2, spread / 2)) * Math.PI) / 180;
       const v = rnd(700, 1250);
@@ -309,6 +382,7 @@ export class Confetti {
   /** Sanfter Regen von oben über die ganze Breite. */
   rain(n = 80, colors = CONFETTI) {
     const W = this.canvas.width;
+    n = perf.particles(n);
     for (let i = 0; i < n && this.items.length < this.max; i++) {
       this.items.push(this.piece(rnd(0, W), rnd(-400, -20), rnd(-40, 40), rnd(60, 160), colors));
     }

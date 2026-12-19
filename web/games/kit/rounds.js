@@ -169,7 +169,11 @@ export class RoundGame {
     const left = this.deadline - this.ctx.now();
     this.renderTimer(left);
     if (left <= 0) this.reveal();
-    else if (left < 5500 && Math.ceil(left / 1000) !== this.lastTickSec) {
+    else if (left < 10_000 && !this.tense) {
+      this.tense = true;
+      this.ctx.sound.tension?.(true); // Spannungsmusik für die letzten 10 Sekunden
+    }
+    if (left > 0 && left < 5500 && Math.ceil(left / 1000) !== this.lastTickSec) {
       this.lastTickSec = Math.ceil(left / 1000);
       this.ctx.sound.tick();
     }
@@ -181,6 +185,7 @@ export class RoundGame {
   }
 
   onMessage(id, msg) {
+    if (!this.hasPlayer(id)) return; // Zuschauer:innen / Fremde spielen nicht mit
     if (msg.action !== 'answer' || this.phase !== 'answer' || msg.round !== this.index) return;
     if (this.answers[id]?.final) return;
     const value = msg.value;
@@ -210,6 +215,8 @@ export class RoundGame {
     if (this.phase === 'reveal') return;
     this.clearTimers();
     this.phase = 'reveal';
+    if (this.tense) this.ctx.sound.tension?.(false);
+    this.tense = false;
     const res = this.score(this.round, this.answers) || { gains: {} };
     this.result = res;
     this.pendingGains = res.gains || {};
@@ -248,7 +255,7 @@ export class RoundGame {
     const ranking = sorted.map((p, i) => {
       if (this.scores[p.id] !== lastScore) place = i + 1;
       lastScore = this.scores[p.id];
-      return { id: p.id, place, scoreLabel: `${this.scores[p.id]} Punkte` };
+      return { id: p.id, place, scoreLabel: `${this.scores[p.id]} Punkte`, score: this.scores[p.id] }; // score: für Rekorde (Ruhmeshalle)
     });
     this.ctx.finish(ranking, this.highlights?.() ?? []);
   }
@@ -353,7 +360,7 @@ export class RoundGame {
         const g = el.querySelector('.chip-gain');
         g.textContent = `+${gain}`;
         restartAnim(el, 'got');
-      } else num.textContent = String(this.scores[p.id]);
+      } else num.textContent = String(this.scores[p.id]).replace('-', '−'); // typografisches Minus wie in den Zeilen
       el.classList.toggle('lead', sorted[0] === p && this.scores[p.id] > 0 && this.scores[p.id] > this.scores[sorted[1]?.id] );
       if (animate) {
         const dx = (first.get(p.id) - el.getBoundingClientRect().left) / scale;

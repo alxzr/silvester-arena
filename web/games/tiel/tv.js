@@ -1,6 +1,8 @@
 // Haubenalarm – TV-Seite: Nymphensittiche fangen Futter (Echtzeit), danach das Pfeif-Finale.
-import { TielGame, BIRD_SCALE, W, H, DURATIONS, MELODY_LENGTHS, WHISTLE_POINTS, makeMelody, growMelody, matchMelody, melodyMs } from './logic.js';
-import { paintRoom, drawBird, drawItem, Fx, WindowFireworks, NOTE_COLORS, NOTE_ICONS } from './render.js';
+import { TielGame, BIRD_SCALE, W, H, DURATIONS, MELODY_LENGTHS, WHISTLE_POINTS, ARENAS, ARENA_IDS, BOTS, makeMelody, growMelody, matchMelody, melodyMs, resolveArena, botCount } from './logic.js';
+import { drawBird, drawItem, drawSay, textSprite, Fx, WindowFireworks, NOTE_COLORS, NOTE_ICONS, POWER_COLORS } from './render.js';
+import { perf, sizeCanvas } from '../../tv/perf.js';
+import { paintArena, ArenaFx } from './scenes.js';
 import { topOf } from '../../core/highlights.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
@@ -12,21 +14,29 @@ const FINALE_INTRO_MS = 5200;
 const NOTE_STEP = 520;
 const JUDGE_MS = 3200;
 const repeatMs = (len) => 4000 + len * 900;
+const POWER_TEXT = { cob: 'Riesenkolben! 🌾', bell: 'Glöckchen: doppelte Körner! 🔔', feather: 'Feder: extra Flattern! 🪶' };
+const POWER_ICON = { bell: '🔔', feather: '🪶' };
+const POWER_GLOW = { bell: 'rgba(255, 211, 77, 0.2)', feather: 'rgba(127, 216, 255, 0.2)' };
+const LABEL_FONT = '800 28px "Segoe UI", Roboto, sans-serif';
+let lastArena = null; // „Zufall“ nimmt möglichst nicht zweimal hintereinander dieselbe Arena
 
 export default {
   id: 'tiel',
   title: 'Haubenalarm',
   icon: '🐦',
+  mood: 'action', // Musik: treibend (Pfeif-Finale: still, damit man die Melodie hört)
   blurb: 'Nymphensittiche im Futterrausch: Hirse fangen, Böllern ausweichen, anderen auf den Kopf hüpfen – mit Pfeif-Finale!',
   rules: [
     'Am Handy mit ◀ ▶ laufen, HÜPF zum Springen – in der Luft nochmal tippen zum Flattern, gedrückt halten zum Segeln.',
-    'Körner 1 · Kolbenhirse 3 · Goldhirse 5. Böller betäuben und kosten Körner. Wer auf einem Kopf landet, klaut ein Korn!',
-    'Danach das Pfeif-Finale: Melodie hören und am Handy nachtippen – jede richtige bringt +3.',
+    'Körner 1 · Kolbenhirse 3 · Goldhirse 5 · 🌾 Riesenkolben · 🔔 doppelte Körner · 🪶 Extra-Flattern. Böller betäuben, ein Kopfsprung klaut ein Korn.',
+    'Staubsauger-Alarm? Ab nach oben! Danach das Pfeif-Finale: Melodie nachtippen – jede richtige bringt +3.',
   ],
   minPlayers: 1,
   maxPlayers: 4,
   options: [
     { key: 'time', label: 'Spielzeit', choices: DURATIONS.map((s) => ({ value: s, label: `${s} s` })), default: 90 },
+    { key: 'arena', label: 'Arena', choices: [{ value: 'random', label: '🎲 Zufall' }, ...ARENA_IDS.map((id) => ({ value: id, label: `${ARENAS[id].icon} ${ARENAS[id].name}` }))], default: 'random' },
+    { key: 'bots', label: 'Computer-Sittiche', choices: [{ value: 'auto', label: 'Auto' }, { value: 0, label: 'Keine' }, { value: 1, label: 'Einer 🤖' }, { value: 2, label: 'Zwei 🤖' }], default: 'auto' },
   ],
   create: (ctx) => new TielTv(ctx),
 };
@@ -34,12 +44,22 @@ export default {
 class TielTv {
   constructor(ctx) {
     this.ctx = ctx;
-    this.logic = new TielGame({ players: ctx.players, duration: Number(ctx.options.time) || 90 });
+    this.arenaId = resolveArena(ctx.options.arena, Math.random, lastArena);
+    lastArena = this.arenaId;
+    this.arena = ARENAS[this.arenaId];
+    const bots = botCount(ctx.options.bots ?? 'auto', ctx.players.length);
+    this.logic = new TielGame({ players: ctx.players, duration: Number(ctx.options.time) || 90, arena: this.arenaId, bots });
     this.byId = Object.fromEntries(ctx.players.map((p) => [p.id, p]));
+    // Darstellung aller Vögel (Menschen + Computer-Sittiche)
+    this.look = Object.fromEntries(this.logic.birds.map((b, i) => {
+      const p = this.byId[b.id] ?? BOTS.find((x) => x.id === b.id);
+      return [b.id, { name: p.name, color: p.color, variant: i, bot: b.bot }];
+    }));
     this.season = isSilvesterSeason(new Date());
     this.stage = 'ready'; // ready | play | break | finaleIntro | listen | repeat | judge | done
     this.fx = new Fx();
-    this.windowFw = this.season ? new WindowFireworks() : null;
+    this.windowFw = this.season && this.arenaId === 'room' ? new WindowFireworks() : null;
+    this.arenaFx = new ArenaFx(this.arenaId, { season: this.season });
     this.bonus = {};
     this.out = new Set();
     this.answers = {};
@@ -57,7 +77,8 @@ class TielTv {
   start() {
     this.buildDom();
     this.ctx.loop((dt, now) => this.frame(dt, now / 1000));
-    this.banner('3 … 2 … 1 …');
+    this.banner(`${this.arena.icon} ${this.arena.name}`);
+    this.ctx.after(1300, () => this.stage === 'ready' && this.banner('3 … 2 … 1 …'));
     this.ctx.sound.bigTick();
     this.syncEveryone();
     this.later(READY_MS, () => this.beginPlay());
@@ -120,6 +141,7 @@ class TielTv {
         if (sec === 10) {
           this.banner('Endspurt! Hirse-Regen! 🌾', '#ffd34d');
           this.ctx.sound.fanfare();
+          this.ctx.sound.tension?.(true);
         }
         if (sec <= 5 && sec > 0) this.ctx.sound.tick();
       }
@@ -130,11 +152,11 @@ class TielTv {
 
   onEvent(e) {
     const s = this.ctx.sound;
-    const color = (id) => this.byId[id]?.color ?? '#fff';
+    const color = (id) => this.look[id]?.color ?? '#fff';
     if (e.type === 'eat') {
       if (e.kind === 'gold') { s.golden?.(); this.fx.sparkle(e.x, e.y); } else s.crunch?.();
       if (e.kind !== 'seed') s.chirp?.();
-      this.fx.popup(e.x, e.y - 40, `+${e.points}`, color(e.id));
+      this.fx.popup(e.x, e.y - 40, `+${e.points}${e.double ? ' 🔔' : ''}`, color(e.id));
       this.notify(e.id, e.kind === 'gold' ? 'gold' : 'eat');
     } else if (e.type === 'stomp') {
       s.boing?.();
@@ -147,12 +169,42 @@ class TielTv {
       this.fx.boom(e.x, e.y - 20);
       for (const h of e.hit) {
         const b = this.logic.byId[h.id];
+        if (!b) continue;
         this.fx.feathers(b.x, b.y - 60 * BIRD_SCALE, 10);
         if (h.lost) this.fx.popup(b.x, b.y - 150 * BIRD_SCALE, `−${h.lost}`, '#ff8a8a');
         this.notify(h.id, 'boom');
       }
     } else if (e.type === 'flap') s.flap?.();
-    if (e.type === 'eat' || e.type === 'stomp' || e.type === 'boom') this.renderHead();
+    else if (e.type === 'bounce') s.boing?.();
+    else if (e.type === 'power') {
+      s.golden?.();
+      this.fx.sparkle(e.x, e.y, POWER_COLORS[e.kind]);
+      this.fx.popup(e.x, e.y - 50, POWER_TEXT[e.kind], POWER_COLORS[e.kind]);
+      this.notify(e.id, e.kind);
+    } else if (e.type === 'munch') {
+      s.crunch?.();
+      this.fx.popup(e.x, e.y, `+${e.points}`, color(e.id));
+    } else if (e.type === 'say') s.chirp?.();
+    else if (e.type === 'splash') {
+      s.splash?.();
+      this.notify(e.id, 'splash');
+    } else if (e.type === 'fizzle') {
+      s.splash?.();
+      this.fx.popup(e.x, e.y - 50, 'Zisch! 💧', '#8fd3ff');
+    } else if (e.type === 'drip') s.plop?.(0.15);
+    else if (e.type === 'vacWarn') {
+      s.wrong?.();
+      s.whistle?.();
+      this.banner('⚠️ Staubsauger! Ab nach oben!', '#ff8a7a', 84);
+      for (const p of this.ctx.players) this.notify(p.id, 'vac');
+    } else if (e.type === 'vacStart') s.hit?.(0.9);
+    else if (e.type === 'suck') {
+      s.wall?.();
+      this.fx.feathers(e.x, e.y, 8);
+      if (e.lost) this.fx.popup(e.x, e.y - 90, `−${e.lost}`, '#ff8a8a');
+      this.notify(e.id, 'sucked');
+    }
+    if (e.type === 'eat' || e.type === 'stomp' || e.type === 'boom' || e.type === 'munch' || e.type === 'suck') this.renderHead();
   }
 
   /** Kurzes Signal ans Handy (Vibration + Punktestand), ohne die Ansicht neu aufzubauen. */
@@ -167,8 +219,12 @@ class TielTv {
     this.stage = 'break';
     this.logic.releaseAll();
     this.refs.timer.textContent = '0';
-    this.banner('Zeit um! ⏰');
+    const top = this.logic.ranking()[0];
+    const botWin = top && this.look[top.id]?.bot && this.logic.ranking().filter((r) => r.score === top.score).length === 1;
+    this.banner(botWin ? `Zeit um! ${this.look[top.id].name} 🤖 war am gierigsten` : 'Zeit um! ⏰');
     this.ctx.sound.fanfare();
+    this.ctx.sound.tension?.(false);
+    this.ctx.sound.mood?.('none');
     this.renderHead();
     this.syncEveryone();
     this.later(BREAK_MS, () => this.startFinale());
@@ -176,7 +232,7 @@ class TielTv {
 
   // ---- Pfeif-Finale ----
   startFinale() {
-    const ranking = this.logic.ranking();
+    const ranking = this.logic.ranking({}, { humans: true });
     this.singer = ranking[0]?.id ?? this.ctx.players[0].id;
     this.stage = 'finaleIntro';
     this.refs.finale.hidden = false;
@@ -285,16 +341,18 @@ class TielTv {
   finishGame() {
     if (this.stage === 'done') return;
     this.stage = 'done';
-    const ranking = this.logic.ranking(this.bonus).map((r) => ({ id: r.id, place: r.place, scoreLabel: `${r.score} Körner` }));
+    // Computer-Sittiche zählen nicht für die Abendwertung
+    const ranking = this.logic.ranking(this.bonus, { humans: true }).map((r) => ({ id: r.id, place: r.place, score: r.score, scoreLabel: `${r.score} Körner` }));
     this.ctx.finish(ranking, this.highlights());
   }
 
   highlights() {
     const name = (id) => this.byId[id]?.name ?? '?';
-    const st = (k) => Object.fromEntries(this.logic.birds.map((b) => [b.id, b.stats[k]]));
+    const st = (k) => Object.fromEntries(this.logic.birds.filter((b) => !b.bot).map((b) => [b.id, b.stats[k]]));
     const out = [];
     out.push(...topOf(st('gold')).map((id) => ({ id, icon: '🌟', title: 'Goldschnabel', text: `${name(id)} schnappte sich ${st('gold')[id]}× Goldhirse` })));
     out.push(...topOf(st('stomps')).map((id) => ({ id, icon: '🦶', title: 'Kopf-Hüpfer', text: `${name(id)} landete ${st('stomps')[id]}× auf fremden Köpfen` })));
+    out.push(...topOf(st('powers'), { min: 2 }).map((id) => ({ id, icon: '🔔', title: 'Power-Sittich', text: `${name(id)} schnappte sich ${st('powers')[id]} Power-ups` })));
     out.push(...topOf(this.bestMelody, { min: 5 }).map((id) => ({ id, icon: '🎵', title: 'Pfeifkönig', text: `${name(id)} pfiff ${this.bestMelody[id]} Töne fehlerfrei nach` })));
     return out;
   }
@@ -309,11 +367,12 @@ class TielTv {
     if (!b) return;
     const base = { type: 'view', score: b.score, bonus: this.bonus[id] ?? 0 };
     if (this.stage === 'ready' || this.stage === 'play') {
-      return this.ctx.send(id, { ...base, view: 'tiel.pad', left: Math.round(this.logic.left * 1000), total: this.logic.duration * 1000, ready: this.stage === 'ready' });
+      return this.ctx.send(id, { ...base, view: 'tiel.pad', left: Math.round(this.logic.left * 1000), total: this.logic.duration * 1000, ready: this.stage === 'ready', arena: this.arena.name });
     }
     if (this.stage === 'break' || this.stage === 'finaleIntro' || this.stage === 'done') {
-      const place = this.logic.ranking().find((r) => r.id === id)?.place;
-      const text = this.stage === 'break' ? `Zeit um! ${b.score} Körner – Platz ${place}` : `Pfeif-Finale! ${this.byId[this.singer]?.name ?? ''} pfeift gleich vor – hör gut zu.`;
+      const all = this.logic.ranking();
+      const place = all.find((r) => r.id === id)?.place;
+      const text = this.stage === 'break' ? `Zeit um! ${b.score} Körner – Platz ${place}${all.length > 1 ? ` von ${all.length}` : ''}` : `Pfeif-Finale! ${this.byId[this.singer]?.name ?? ''} pfeift gleich vor – hör gut zu.`;
       return this.ctx.send(id, { ...base, view: 'tiel.wait', text });
     }
     // Wer in einer früheren Runde rausflog, hat in dieser Runde keine Antwort
@@ -341,7 +400,7 @@ class TielTv {
     this.ctx.stage.innerHTML = `
       <div class="tiel">
         <div class="game-head">
-          <span class="title">🐦 Haubenalarm</span>
+          <span class="title">🐦 Haubenalarm <small class="tiel-arena">${this.arena.icon} ${esc(this.arena.name)}</small></span>
           <span class="right" data-ref="players"></span>
         </div>
         <canvas class="tiel-bg" width="${W}" height="${H}"></canvas>
@@ -360,70 +419,49 @@ class TielTv {
         </div>
       </div>`;
     const root = this.ctx.stage.querySelector('.tiel');
+    root.dataset.arena = this.arenaId;
+    if (globalThis.location?.search.includes('debug')) globalThis.__tiel = this; // Test-Haken (Screenshots)
     this.refs = Object.fromEntries([...root.querySelectorAll('[data-ref]')].map((e) => [e.dataset.ref, e]));
-    this.fg = root.querySelector('.tiel-fg').getContext('2d');
+    this.fgCanvas = root.querySelector('.tiel-fg');
+    this.fg = this.fgCanvas.getContext('2d');
     this.singerG = root.querySelector('.tf-singer').getContext('2d');
-    paintRoom(root.querySelector('.tiel-bg').getContext('2d'), { season: this.season });
+    // Statische Kulisse in Anzeige-Auflösung (nie über 1920×900), einmal gemalt; deckt alles ab →
+    // alpha:false (der Compositor muss darunter nichts mehr mischen)
+    const bg = root.querySelector('.tiel-bg');
+    paintArena(sizeCanvas(bg, W, H, perf.resolution({ scaled: false }), bg.getContext('2d', { alpha: false })), this.arenaId, { season: this.season });
     this.renderHead();
   }
 
   draw(dt, t) {
-    const g = this.fg;
+    // Auflösung nach Anzeige und Grafik-Stufe (web/tv/perf.js); gezeichnet wird in 1920×900-Koordinaten
+    const g = sizeCanvas(this.fgCanvas, W, H, perf.resolution(), this.fg);
     g.clearRect(0, 0, W, H);
+    const eco = document.body.classList.contains('eco');
     this.windowFw?.draw(g, dt);
-    if (!document.body.classList.contains('eco')) {
-      for (const x of [720,1200]) {
-        const sway = 6*Math.sin(t*1.6+x);
-        g.fillStyle='#c6466a66';
-        g.beginPath();g.moveTo(x-12,30);
-        g.quadraticCurveTo(x+20,215,x+sway-12,348);
-        g.lineTo(x+sway+12,348);g.quadraticCurveTo(x+32,215,x+12,30);g.fill();
-      }
-      // Neugieriger Gast im Hintergrund. Alle Spielfiguren bleiben davor.
-      const rise = Math.max(0, Math.sin(t*.53)-.64)/.36;
-      g.save();
-      g.translate(530,756);
-      g.fillStyle='#42233b';
-      g.fillRect(-168,-58,336,92);
-      if (rise > 0) {
-        g.save();
-        g.beginPath(); g.rect(-160,-190,320,139); g.clip();
-        g.translate(0,-6-rise*120);
-        g.fillStyle='#b57345';
-        g.beginPath(); g.moveTo(-44,-56); g.lineTo(-14,-32);
-        g.lineTo(14,-32); g.lineTo(44,-56); g.lineTo(40,0);
-        g.quadraticCurveTo(0,65,-40,0); g.fill();
-        for (const dir of [-1,1]) {
-          g.fillStyle='#f6d886';g.beginPath();g.ellipse(17*dir,-9,10,7,0,0,Math.PI*2);g.fill();
-          g.fillStyle='#18122c';g.beginPath();g.ellipse(17*dir+Math.sin(t*3)*4,-10,3,6,0,0,Math.PI*2);g.fill();
-        }
-        g.fillStyle='#553239';g.beginPath();g.moveTo(-7,1);g.lineTo(7,1);g.lineTo(0,8);g.fill();
-        g.restore();
-      }
-      g.fillStyle='#663753';g.fillRect(-168,-59,336,15);
-      for(const x of [-176,138]) g.fillRect(x,-62,38,96);
-      g.restore();
-    }
+    this.arenaFx.back(g, this.logic, t, dt, eco);
+    this.arenaFx.vacuum(g, this.logic, t);
     for (const it of this.logic.items) drawItem(g, it, t);
-    const lead = this.logic.ranking()[0];
-    const leadId = lead && lead.score > 0 && this.logic.birds.filter((b) => b.score === lead.score).length === 1 ? lead.id : null;
+    const all = this.logic.ranking();
+    const lead = all[0];
+    const leadId = lead && lead.score > 0 && all.filter((r) => r.score === lead.score).length === 1 ? lead.id : null;
     for (const b of this.logic.birds) {
-      const p = this.byId[b.id];
+      const p = this.look[b.id];
       const away = b.away;
+      const pow = b.pow.bell > 0 ? 'bell' : b.pow.feather > 0 ? 'feather' : null;
       g.globalAlpha = away ? 0.4 : 1;
-      drawBird(g, b, p.color, t, { variant: this.ctx.players.indexOf(p), hat: this.season, scale: BIRD_SCALE });
+      drawBird(g, b, p.color, t, { variant: p.variant, hat: this.season, scale: BIRD_SCALE, glow: pow ? POWER_GLOW[pow] : false });
       g.globalAlpha = 1;
-      // Name + Krone für die Führung
-      g.font = '800 28px "Segoe UI", Roboto, sans-serif';
-      g.textAlign = 'center';
-      g.lineWidth = 6;
-      g.strokeStyle = 'rgba(10, 8, 24, 0.75)';
-      const label = `${b.id === leadId ? '👑 ' : ''}${p.name}${away ? ' 📵' : ''}`;
+      // Name + Krone für die Führung, Power-up-Symbol (blinkt kurz vor Ablauf) – als Sprite (Text mit
+      // Kontur jedes Bild neu zu rastern ist teuer, die Schilder ändern sich selten)
+      const icons = ['bell', 'feather'].filter((k) => b.pow[k] > 0 && (b.pow[k] > 2 || Math.floor(t * 6) % 2)).map((k) => POWER_ICON[k]).join('');
+      const label = `${b.id === leadId ? '👑 ' : ''}${p.name}${p.bot ? ' 🤖' : ''}${away ? ' 📵' : ''}${icons ? ` ${icons}` : ''}`;
       const ly = b.y - (this.season ? 172 : 150) * BIRD_SCALE;
-      g.strokeText(label, b.x, ly);
-      g.fillStyle = p.color;
-      g.fillText(label, b.x, ly);
+      const tag = textSprite(label, p.color, LABEL_FONT, 6, 'rgba(10, 8, 24, 0.75)');
+      const half = tag.mw / 2 + 8;
+      const lx = Math.max(half, Math.min(W - half, b.x)); // Namen am Rand nicht abschneiden
+      g.drawImage(tag.c, lx - tag.ax, ly - tag.ay);
     }
+    for (const b of this.logic.birds) drawSay(g, b, BIRD_SCALE);
     this.fx.draw(g, dt);
   }
 
@@ -432,7 +470,7 @@ class TielTv {
     g.clearRect(0, 0, 420, 420);
     this.singing = Math.max(0, (this.singing ?? 0) - 1 / 60);
     const b = { x: 236, y: 404, facing: 1, vx: 0, vy: 0, ground: true, stun: 0, happy: this.singing > 0 ? 1 : 0.4, eat: 0, walk: 0, flap: 0, whistle: this.singing > 0 };
-    drawBird(g, b, this.byId[this.singer].color, t, { variant: this.ctx.players.findIndex(p => p.id === this.singer), scale: 2.35, hat: this.season });
+    drawBird(g, b, this.byId[this.singer].color, t, { variant: this.look[this.singer]?.variant ?? 0, scale: 2.35, hat: this.season });
     g.fillStyle='#9894ac';
     g.fillRect(351,215,8,189);
     g.fillRect(322,398,66,8);
@@ -466,18 +504,21 @@ class TielTv {
     const key = rows.map((r) => `${r.id}:${r.score}:${this.ctx.isConnected(r.id)}`).join('|');
     if (key === this.lastHead) return;
     this.lastHead = key;
-    this.refs.players.innerHTML = this.ctx.players.map((p) => {
-      const score = rows.find((r) => r.id === p.id)?.score ?? 0;
+    this.refs.players.innerHTML = this.logic.birds.map((b) => {
+      const score = rows.find((r) => r.id === b.id)?.score ?? 0;
+      const p = this.byId[b.id];
+      if (!p) return `<span class="chip tiel-chip tiel-bot" style="--pc:${this.look[b.id].color}" title="${esc(this.look[b.id].name)}"><span class="tiel-bot-ic">🤖</span><b>${score}</b></span>`;
       const away = !this.ctx.isConnected(p.id);
       return `<span class="chip tiel-chip ${away ? 'away' : ''}" style="--pc:${p.color}">${avatarHtml(p, 44)}<b>${score}</b></span>`;
     }).join('');
   }
 
-  banner(text, color = null) {
+  banner(text, color = null, size = null) {
     const b = document.createElement('div');
     b.className = 'banner';
     b.textContent = text;
     if (color) b.style.color = color;
+    if (size) b.style.fontSize = `${size}px`;
     this.refs.banners.appendChild(b);
     setTimeout(() => b.remove(), 1900);
   }

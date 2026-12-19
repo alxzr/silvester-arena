@@ -2,7 +2,7 @@
 // gesperrtes Handy behält in der Lobby seinen Platz.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, golfShot } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, golfShot, openSettings, handOver } from './harness.mjs';
 
 let server;
 let browser;
@@ -48,14 +48,12 @@ test('Spielleitung abgeben und zurückbekommen; gesperrtes Handy bleibt in der L
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   const ben = await openPhone(browser, server.base, 'Ben', errors);
   await tv.waitForSelector('.slot.filled >> nth=1');
-  await anna.click('text=Spielleitung abgeben');
-  await anna.click('.modal button:text-is("Ben")');
+  await handOver(anna, 'Ben');
   await ben.waitForSelector('.badge');
   await ben.waitForSelector('.mix-card');
   await anna.waitForSelector('.badge', { state: 'detached' });
   // Ben gibt zurück, dann verschwindet Annas Handy
-  await ben.click('text=Spielleitung abgeben');
-  await ben.click('.modal button:text-is("Anna")');
+  await handOver(ben, 'Anna');
   await anna.waitForSelector('.badge');
   await anna.context().close();
   await tv.waitForSelector('.slot.offline', { timeout: 20000 });
@@ -94,7 +92,7 @@ test('WLAN-Code für Gäste: Spielleitung trägt WLAN ein, TV zeigt zwei QR-Code
   const tv = await openTv(browser, server.base, '?season=off', errors);
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   await tv.waitForSelector('.slot.filled');
-  await anna.click('text=WLAN-Code für Gäste');
+  await (await openSettings(anna)).getByText('WLAN für Gäste').click();
   await anna.fill('.modal input', 'Party-WLAN');
   await anna.click('.modal button:text-is("Weiter")');
   await anna.fill('.modal input', 'geheim123');
@@ -103,7 +101,8 @@ test('WLAN-Code für Gäste: Spielleitung trägt WLAN ein, TV zeigt zwei QR-Code
   await tv.waitForSelector('#qr svg');
   assert.match(await tv.locator('.qr-pair').textContent(), /Party-WLAN/);
   await shot(tv, 'evening-5-wifi');
-  await anna.click('text=WLAN-Code ändern');
+  await anna.waitForSelector('.settings-sheet >> text=Party-WLAN');
+  await anna.getByText('WLAN für Gäste').click();
   await anna.fill('.modal input', '');
   await anna.click('.modal button:text-is("Weiter")');
   await tv.waitForSelector('.qr-pair', { state: 'detached' });

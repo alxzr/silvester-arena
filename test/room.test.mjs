@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, PLAYER_COLORS } from '../web/core/room.js';
+import { Room, PLAYER_COLORS, OFFER_MS } from '../web/core/room.js';
 
 test('Spieler bekommen Sitzplätze und unterschiedliche Farben, max. 4', () => {
   const room = new Room();
@@ -55,11 +55,37 @@ test('Handywechsel: verbundenen Platz nur mit force übernehmen, altes Gerät wi
   room.join('alt', 'Max');
   room.players[0].total = 7;
   assert.equal(room.claim('neu', 's1').ok, false);
+  assert.equal(room.join('neu', 'max').reason, 'nameTaken', 'TV bietet den Platz an');
   const res = room.claim('neu', 's1', { force: true });
   assert.equal(res.ok, true);
   assert.equal(res.replaced, 'alt');
   assert.equal(room.byDevice('neu').total, 7);
   assert.equal(room.byDevice('alt'), undefined);
+});
+
+test('force übernimmt nur den Platz, den der TV diesem Gerät per nameTaken angeboten hat', () => {
+  let now = 0;
+  const room = new Room();
+  room.now = () => now;
+  room.join('leitung', 'Lea');
+  room.join('ben', 'Ben');
+  assert.equal(room.leader.id, 's1');
+  // fremdes Gerät (auch ein schon sitzendes) schickt claim mit force für den Platz der Spielleitung
+  assert.equal(room.claim('fremd', 's1', { force: true }).ok, false, 'ohne Angebot');
+  assert.equal(room.claim('ben', 's1', { force: true }).ok, false, 'auch nicht von einem anderen Platz aus');
+  assert.equal(room.join('fremd', 'Ben').reason, 'nameTaken'); // Angebot gilt für s2, nicht s1
+  assert.equal(room.claim('fremd', 's1', { force: true }).ok, false, 'anderer Platz als angeboten');
+  assert.equal(room.byDevice('leitung').id, 's1');
+  // Angebot verfällt
+  now += OFFER_MS + 1;
+  assert.equal(room.claim('fremd', 's2', { force: true }).ok, false, 'Angebot abgelaufen');
+  assert.equal(room.join('fremd', 'Ben').reason, 'nameTaken');
+  const res = room.claim('fremd', 's2', { force: true });
+  assert.equal(res.ok, true);
+  assert.equal(res.replaced, 'ben');
+  // Angebot ist verbraucht
+  room.join('ben2', 'x');
+  assert.equal(room.claim('fremd', 's1', { force: true }).ok, false);
 });
 
 test('Voll: getrennte Plätze werden zur Übernahme angeboten', () => {
@@ -206,4 +232,23 @@ test('Platz übernehmen löscht den bisherigen Platz nicht, wenn er Punkte hat',
   assert.ok(room.get(a.id), 'Annas Platz mit Punkten bleibt');
   assert.equal(room.get(a.id).connected, false);
   assert.equal(room.byDevice('dA').id, b.id);
+});
+
+test('Gespeicherte Avatare werden beim Laden wie neu gemalte geprüft', () => {
+  const now = 1_000_000;
+  const data = {
+    v: 1, savedAt: now, seatCounter: 3, leaderId: 's1',
+    players: [
+      { id: 's1', name: 'A', color: PLAYER_COLORS[0], total: 0, avatar: { strokes: 'kaputt' } },
+      { id: 's2', name: 'B', color: PLAYER_COLORS[1], total: 0, avatar: { strokes: [{ c: 'red;x', w: 9, p: [2, -1, 'x', 0.5] }], bg: 'url(x)', hat: 'ja' } },
+      { id: 's3', name: 'C', color: PLAYER_COLORS[2], total: 0, avatar: 42 },
+    ],
+  };
+  const room = Room.fromJSON(data, { now });
+  assert.equal(room.get('s1').avatar, null);
+  assert.deepEqual(room.get('s2').avatar, { strokes: [{ c: '#1d1d24', w: 0.08, p: [1, 0, 0, 0.5] }] });
+  assert.equal(room.get('s3').avatar, null);
+  const good = { strokes: [{ c: '#ff0000', w: 0.02, p: [0.1, 0.2, 0.3, 0.4] }], bg: '#ffffff', hat: true };
+  data.players[0].avatar = good;
+  assert.deepEqual(Room.fromJSON(data, { now }).get('s1').avatar, good, 'gültiger Avatar bleibt unverändert');
 });

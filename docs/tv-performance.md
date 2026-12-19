@@ -1,0 +1,131 @@
+# TV-Grafikleistung
+
+Ziel: Die Action-Spiele (Haubenalarm, Korkenknall, Minigolf) und das Feuerwerk sollen auch auf einem
+schwachen Android-TV-Chip flüssig laufen, ohne dass sich das Aussehen bei voller Grafik ändert.
+
+## Messen
+
+```bash
+node scripts/perf-report.mjs                      # alle Szenen, 6× CPU-Drosselung, 1920×1080 @1 und @2
+node scripts/perf-report.mjs --ab <commit>        # alter gegen neuen Stand, abwechselnd gemessen
+node scripts/perf-report.mjs --level 2            # neuer Stand mit fester Grafikstufe
+node scripts/perf-report.mjs --cpu                # CPU-Zeit des Haupt-Threads statt Uhrzeit
+node scripts/perf-report.mjs --baseline           # Referenzbilder für e2e/perf-pixels neu schreiben
+```
+
+Die Szenen (`scripts/perf-scenes.js`) laufen mit festem Zufallsstartwert: Haubenalarm in allen vier
+Arenen (4 Sittiche, davon 2 Computer, mit Staubsauger und Effekten), Korkenknall-Schlussspurt mit
+4 Spielern, drei Minigolf-Bahnen mit Schnee bzw. beweglichen Teilen, Mitternachtsfeuerwerk und das
+Lobby-Feuerwerk. Gemessen wird die reine Zeichenzeit je Bild bis zum fertigen Rastern
+(`getImageData` erzwingt es), außerdem Canvas-Aufrufe je Bild und der Speicher der Offscreen-Canvas.
+
+`e2e/perf-pixels.e2e.mjs` vergleicht jede Szene bei voller Grafik mit dem Referenzbild in
+`e2e/baseline/`, das vor allen Änderungen entstanden ist.
+
+## Automatische Grafikstufen (`web/tv/perf.js`)
+
+| Stufe | Inhalt | Partikel |
+|---|---|---|
+| 0 | volle Grafik | 100 % |
+| 1 | wie „Effekte reduzieren“: kein Hintergrundfeuerwerk, keine Daueranimationen | 60 % |
+| 2 | zusätzlich Action-Canvas in ¾ Auflösung | 50 % |
+| 3 | ½ Auflösung und 30-FPS-Takt (die Spiellogik rechnet weiter in festen Schritten) | 35 % |
+
+- Die Schwellen gelten relativ zur Bildwiederholrate des Ausgangs (60, 50, 30 Hz …). Die Android-App
+  meldet die Rate des Display-Modus (`window.__arenaRefresh`); im Browser misst die Seite sie außerhalb
+  der Spiele (Median der rAF-Abstände über ~1 s, beim Start und nach Rückkehr aus dem Hintergrund).
+  Unruhige oder durch Last verlängerte Messungen zählen nicht, dann bleibt es bei 60 Hz.
+- Stufe runter: Liegt die Bildrate im gleitenden 3-s-Fenster unter 70 % der Bildwiederholrate
+  (60 Hz: 42 FPS, 50 Hz: 35 FPS), geht es eine Stufe herunter. Pausen und Lücken über 250 ms zählen nicht.
+- Stufe hoch: nur zwischen zwei Spielen und immer nur um eine Stufe. Dafür muss das letzte Spiel
+  mindestens 20 s lang mit mindestens 93 % der Bildwiederholrate gelaufen sein (60 Hz: ~56 FPS).
+  Auf Stufe 3 gilt stattdessen: Takt mindestens 93 % der Rate und Arbeit unter 8 ms je Bild.
+- Hysterese: Bricht eine hochgestufte Stufe wieder ein, wird sie für dieses Gerät zur Untergrenze.
+- Gespeichert wird in `localStorage` je Gerät (User-Agent, Bildschirm, Viewport, DPR). Mit einem neuen
+  `build` aus `/api/info` verfällt der gespeicherte Wert.
+- Schnittstelle für Spiele: `perf.level`, `perf.scale`, `perf.fps`, `perf.eco`, `perf.particles(n)`.
+  Canvas-Größen setzt `sizeCanvas()`; sie liegen nie über 1920×900 und nie über der Anzeigegröße.
+- „Effekte reduzieren“ des Spielleiters bleibt ein eigener, manueller Schalter. Er wirkt mindestens
+  wie Stufe 1.
+- Tests und Debugging:
+  - `?perf=0..3` erzwingt eine Stufe.
+  - Unter Testautomatisierung ist die Automatik aus. `?perf=auto` schaltet sie dort wieder ein.
+  - `?debug=1` zeigt unten rechts ein FPS-Abzeichen mit Stufe und Canvasgröße.
+
+## Ergebnisse
+
+Messbedingungen:
+- Rechner: Headless-Chromium mit Software-Rasterung (Skia), 6× CPU-Drosselung, 1920×1080 @1.
+- Werte in ms je Bild.
+- „vorher“ ist der Stand 879f65f. Alter und neuer Stand wurden abwechselnd in 4 Runden mit
+  160 Bildern gemessen.
+- Der Rechner war geteilt. Einzelne Läufe streuen deshalb um bis zu ±50 %. Belastbar sind die
+  abwechselnd gemessenen Paare und die Aufrufzahlen.
+
+| Szene | vorher Median / p95 | Stufe 0 Median / p95 | Aufrufe vorher → nachher | Stufe 2 p95 | Stufe 3 p95 |
+|---|---|---|---|---|---|
+| Haubenalarm Wohnzimmer | 6.1 / 12.1 | 6.3 / 10.9 | 600 → 230 (Verläufe 13 → 0) | 12.5 | 9.2 |
+| Haubenalarm Küche | 6.1 / 11.9 | 6.5 / 12.9 | 631 → 234 | 11.0 | 8.8 |
+| Haubenalarm Balkon | 6.5 / 14.8 | 7.8 / 14.5 | 689 → 297 | 13.2 | 9.5 |
+| Haubenalarm Voliere | 6.2 / 10.9 | 6.5 / 12.0 | 617 → 246 | 15.5 | 7.8 |
+| Korkenknall Schlussspurt | 17.4 / 30.1 | 15.5 / 30.1 | 1181 → 1181 | 26.2 | 13.9 |
+| Minigolf Feuerwerks-Finale (Schnee) | 6.3 / 11.8 | 6.2 / 12.3 | 718 → 718 | 13.5 | 7.1 |
+| Minigolf Glockenturm | 6.4 / 13.0 | 6.5 / 11.4 | 602 → 602 | 12.5 | 6.2 |
+| Minigolf Straßenbahn | 6.4 / 11.4 | 6.5 / 12.8 | 545 → 545 | 13.1 | 6.6 |
+| Mitternachtsfeuerwerk | 16.2 / 27.3 | 16.8 / 25.5 | 608 → 609 | 12.5 | 7.2 |
+| Lobby-Feuerwerk | 6.2 / 11.5 | **0.4 / 6.2** | 300 → 300 | 7.0 | 5.3 |
+
+Bei 1920×1080 @2 ergibt sich dasselbe Bild. Die Canvas werden dort nicht größer: Sie bleiben bei
+höchstens 1920×900.
+
+Was die Messung zeigt:
+- **Lobby-Feuerwerk**:
+  - Es blendet nur noch den Bereich aus, in dem zuletzt gezeichnet wurde, statt jedes Bild die ganze
+    Fläche mit `destination-out` zu überziehen.
+  - Der p95 sinkt damit auf etwa die Hälfte. Der Median liegt nahe 0, solange wenig los ist.
+- **Haubenalarm**:
+  - Sittich-Teile kommen jetzt als zwischengespeicherte Sprites. Funken, Federn und Texte werden
+    gebündelt bzw. als Sprite gezeichnet, und je Bild entstehen keine Verläufe mehr.
+  - Das senkt die Canvas-Aufrufe um rund 60 %.
+  - Bei Software-Rasterung ist das zeitneutral. Dort kostet die Pixelfläche, nicht die Zahl der
+    Aufrufe. Auf einer GPU-rasternden WebView sollte es sich lohnen, ist aber unbelegt (siehe unten).
+- **Korkenknall, Minigolf**:
+  - Ein Versuch, Kreis-Partikel in einen gemeinsamen Pfad zu bündeln, war messbar *langsamer*: Der
+    Pfad rastert über seine ganze Umgebungsbox, gemessen etwa 2× langsamer.
+  - Er ist deshalb zurückgenommen. Geblieben ist die an die Anzeige gekoppelte Auflösung der
+    statischen Minigolf-Bahn.
+- **Das Halbieren des p95 bei voller Grafik ist nur beim Lobby-Feuerwerk erreicht.** Bei den
+  anderen Szenen leisten das erst die Stufen:
+  - Stufe 3 halbiert den p95 bei Korkenknall (30 → 14 ms), Minigolf (12 → 6–7 ms) und
+    Mitternacht (27 → 7 ms).
+  - Bei Haubenalarm senkt Stufe 3 den p95 nur um 25–35 % (z. B. 12 → 9 ms). Dort kostet viel, was
+    unabhängig von der Pixelfläche ist (Logik-Labels, Sprite-Skalierung).
+  - Stufe 1 senkt das Mitternachtsfeuerwerk um etwa 25 %.
+- Offscreen-Speicher Haubenalarm: 0,7 MB → 2,4–2,8 MB (Sprite-Cache, gedeckelt auf 8 MB).
+
+## WebView (`android-tv/.../MainActivity.kt`)
+
+- `LAYER_TYPE_HARDWARE` ist entfernt (`LAYER_TYPE_NONE`). Die zusätzliche Ebene bedeutet eine
+  weitere Vollbild-Kopie je Bild, und die WebView rendert ohnehin hardwarebeschleunigt.
+- Unverändert bleiben:
+  - `offscreenPreRaster`: aus, sonst rastert die WebView auch Unsichtbares;
+  - die Renderer-Priorität: Standard.
+- Die Rasterauflösung ist die Fenstergröße der Activity. Android-TV-Oberflächen laufen meist in
+  1080p, auch an 4K-Panels.
+  - Die Spiel-Canvas sind auf höchstens 1920×900 begrenzt, auch bei einem 4K-Viewport
+    (`e2e/tv-fit.e2e.mjs` prüft 3840×2160).
+  - `?debug=1` zeigt die tatsächliche Rastergröße (`raster: … Gerätepixel`).
+
+## Nur am echten Gerät prüfbar
+
+- Echte Bildrate auf dem Philips: Bleibt das Spiel auf Stufe 0, oder auf welcher Stufe pendelt es
+  sich ein? Das FPS-Abzeichen mit `?debug=1` zeigt es.
+- Rastert die WebView bei 4K-Panel wirklich mit 1920×1080? Das zeigt die Debug-Info `raster`. Steht
+  dort 3840×2160, kostet jedes Bild das Vierfache, und Stufe 2/3 werden umso wichtiger.
+- Wirkung von `LAYER_TYPE_NONE` und den Sprites auf der GPU-Rasterung. Headless-Chromium rastert in
+  Software und kann das nicht abbilden.
+- Ob die Schwellen (unter 70 % der Bildwiederholrate herunter, ab 93 % hoch, 3-s-Fenster) zum Gerät passen
+  und ob `Display.getRefreshRate()` dort die tatsächliche Ausgaberate meldet. Kein
+  Hin- und Herspringen zwischen Spielen.
+- Ob der 30-FPS-Takt auf Stufe 3 gleichmäßig wirkt. Das hängt vom vsync des Panels ab: bei 50 Hz
+  sind es eher 25 FPS.

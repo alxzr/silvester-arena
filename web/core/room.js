@@ -10,6 +10,8 @@ export const MAX_PLAYERS = 4;
 export const LOBBY_KEEP_MS = 5 * 60_000;
 /** Gespeicherter Raum älter als das → neuer Abend (Testlauf vom Vortag blockiert keine Plätze). */
 export const STALE_ROOM_MS = 8 * 3600_000;
+/** So lange gilt das Angebot „Platz übernehmen“ (nameTaken) für ein Gerät. */
+export const OFFER_MS = 5 * 60_000;
 export const PLAYER_COLORS = ['#ffcc33', '#33d6e0', '#ff5fa2', '#7be35a'];
 
 /** Abendpunkte je Platz, abhängig von der Spielerzahl (Solo bringt wenig, volle Runde viel). */
@@ -32,6 +34,8 @@ export class Room {
     this.canEvict = () => false;
     /** Sitzt dieser Platz im laufenden Spiel? (setzt der TV) */
     this.isBusy = () => false;
+    /** Gerät → angebotener verbundener Platz (nach nameTaken); nur dieser darf per force übernommen werden. */
+    this.offers = new Map();
   }
 
   /** Sitzplatz per ID */
@@ -61,7 +65,10 @@ export class Room {
     if (orphan) return this.claim(device, orphan.id);
     // Gleicher Name ist noch verbunden: evtl. Handywechsel (altes Handy hängt noch) → nachfragen
     const twin = !asNew && name && this.players.find((p) => p.connected && p.name.toLowerCase() === name.toLowerCase());
-    if (twin) return { ok: false, reason: 'nameTaken', seat: { id: twin.id, name: twin.name, color: twin.color } };
+    if (twin) {
+      this.offers.set(device, { seat: twin.id, at: this.now() });
+      return { ok: false, reason: 'nameTaken', seat: { id: twin.id, name: twin.name, color: twin.color } };
+    }
     if (this.players.length >= MAX_PLAYERS) {
       // Voll – aber ein getrennter Platz ohne Punkte darf für Neue weichen
       const spare = this.players.filter((p) => !p.connected && p.total <= 0 && this.canEvict(p)).sort((a, b) => (a.offlineSince ?? 0) - (b.offlineSince ?? 0))[0];
@@ -88,6 +95,10 @@ export class Room {
 
   /** Getrennten Platz von einem anderen Gerät übernehmen. */
   claim(device, seatId, { force = false } = {}) {
+    // Verbundenen Platz übernehmen nur, wenn er diesem Gerät gerade per nameTaken angeboten wurde –
+    // sonst könnte jedes Gerät mit einer Platz-ID aus der Lobby z. B. die Spielleitung an sich reißen.
+    const offer = this.offers.get(device);
+    if (force && !(offer?.seat === seatId && this.now() - offer.at <= OFFER_MS)) force = false;
     const seat = this.get(seatId);
     if (!seat || (seat.connected && !force && seat.device !== device)) return { ok: false, reason: 'taken', claimable: this.claimable() };
     const previous = this.byDevice(device);
@@ -99,6 +110,7 @@ export class Room {
       } else this.remove(previous.id);
     }
     const replaced = seat.connected && seat.device !== device ? seat.device : null;
+    this.offers.delete(device);
     seat.device = device;
     this.setConnected(seat.id, true);
     return { ok: true, player: seat, rejoined: true, claimed: true, replaced };
@@ -222,7 +234,7 @@ export class Room {
       color: PLAYER_COLORS.includes(p.color) ? p.color : PLAYER_COLORS[0],
       connected: false, // Handys melden sich nach dem Neustart wieder
       total: Number(p.total) || 0,
-      avatar: p.avatar ?? null,
+      avatar: p.avatar ? sanitizeAvatar(p.avatar.strokes, p.avatar.bg, p.avatar.hat) : null, // gespeicherter Stand: wie neu gemalt prüfen
       offlineSince: now,
     }));
     room.leaderId = room.get(data.leaderId) ? String(data.leaderId) : room.players[0]?.id ?? null;
@@ -232,4 +244,22 @@ export class Room {
 
 export function cleanName(raw) {
   return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 12);
+}
+
+/** Gemalten Avatar vom Handy (oder aus dem Speicher) auf gültige Striche, Farben und Größen begrenzen. */
+export function sanitizeAvatar(strokes, bg, hat) {
+  if (!Array.isArray(strokes) || !strokes.length) return null;
+  const out = [];
+  let points = 0;
+  for (const s of strokes.slice(0, 80)) {
+    if (!s || !Array.isArray(s.p)) continue;
+    const p = s.p.slice(0, 1200).map((v) => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 1000) / 1000);
+    points += p.length;
+    if (points > 12000) break;
+    out.push({ c: /^#[0-9a-f]{6}$/i.test(s.c) ? s.c : '#1d1d24', w: Math.min(0.08, Math.max(0.004, Number(s.w) || 0.02)), p });
+  }
+  if (!out.length) return null;
+  const av = /^#[0-9a-f]{6}$/i.test(bg) ? { strokes: out, bg: bg.toLowerCase() } : { strokes: out };
+  if (hat === true) av.hat = true;
+  return av;
 }

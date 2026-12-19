@@ -123,7 +123,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
               </div>`
             : `<div class="qr-frame"><div class="qr" id="qr"></div></div>
         <div class="url">${esc(shortUrl(phoneUrl) || '…')}</div>`}
-        <div class="hint">${wifi ? 'Erst ① scannen (WLAN), dann ② – fertig.' : 'Handy ins gleiche WLAN, QR-Code scannen – fertig.'}<br>
+        <div class="hint">${wifi ? 'Erst ① scannen (WLAN), dann ② – fertig.' : 'Handy ins gleiche WLAN, <span class="nowrap">QR-Code scannen – fertig.</span>'}<br>
         <span class="small">Klappt nicht? Gäste-WLAN und VPN am Handy ausschalten.</span></div>
       </div>
       <div class="lobby-right">
@@ -137,7 +137,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
           ? '<div class="sub-hint">Getrennt? Einfach mit gleichem Namen wieder beitreten.</div>' : ''}</div>
         <div class="game-pills">${GAMES.map((g, i) => {
           const off = count > 0 && (count < g.minPlayers || count > g.maxPlayers);
-          return `<div class="gp ${selection === g.id ? 'chosen' : ''} ${off ? 'off' : ''}" style="animation-delay:${0.05 * i}s">${badge(g.id)}<span class="gt">${esc(g.title)}</span>${off ? `<span class="gn">ab ${g.minPlayers}</span>` : ''}</div>`;
+          return `<div class="gp ${selection === g.id ? 'chosen' : ''} ${off ? 'off' : ''}" style="animation-delay:${0.05 * i}s">${badge(g.id)}<span class="gt">${esc(g.title).replace(/ (…|&amp;)/g, '&nbsp;$1')}</span>${off ? `<span class="gn">ab ${g.minPlayers}</span>` : ''}</div>`;
         }).join('')}</div>
         <div class="standings panel">
           <h2>🏆 Abendwertung</h2>
@@ -206,12 +206,12 @@ function podium(entries, { start, gap, big }) {
       ${win ? '<div class="rays"></div>' : ''}
       <div class="pod-who">
         <div class="pod-av">${win ? '<span class="crown">🏆</span>' : ''}${avatarHtml(e, win ? big : Math.round(big * 0.72))}<span class="medal">${MEDALS[e.place - 1] ?? ''}</span></div>
-        <div class="name">${esc(e.name)}</div>
+        <div class="name ${String(e.name).length > 9 ? 'long' : ''}">${esc(e.name)}</div>
         ${e.score ? `<div class="score">${esc(e.score)}</div>` : ''}
       </div>
       <div class="pod-block" style="height:${blocks[e.place] ?? 84}px">
         <div class="pod-num">${e.place}</div>
-        <div class="award">${e.prefix ?? ''}<span class="count-up" data-to="${e.points}" data-at="${d + 450}">${e.points}</span> Abendpunkte</div>
+        <div class="award">${e.prefix ?? ''}<span class="count-up" data-to="${e.points}" data-at="${d + 450}">${e.points}</span> ${Math.abs(e.points) === 1 ? 'Abendpunkt' : 'Abendpunkte'}</div>
       </div>
     </div>`;
   }).join('')}</div>`;

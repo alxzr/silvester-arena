@@ -27,8 +27,10 @@ function timer(wrap, d) {
 
 /** Zuletzt abgeschickte Antwort – die Warteansicht zeigt sie als Bestätigung. */
 let lastSent = null;
+// Rundennummern wiederholen sich von Spiel zu Spiel (Party-Mix) → Spiel (theme) und Rundenzahl gehören zum Schlüssel
+const sentKey = (d) => `${d.theme ?? ''}|${d.round}/${d.rounds}`;
 export function remember(d, label) {
-  lastSent = { round: d.round, label: String(label ?? '') };
+  lastSent = { key: sentKey(d), label: String(label ?? '') };
 }
 
 const CONFETTI = ['#ffcc33', '#ff5fa2', '#5ab0ff', '#7be35a', '#ff8a3d'];
@@ -73,7 +75,8 @@ function submit(api, d, value, wrap, label = value) {
 export const views = {
   'kit.wait'(el, d) {
     const kind = d.kind ?? '';
-    const mine = kind === 'sent' && lastSent?.round === d.round ? lastSent.label : '';
+    if (kind === 'intro') lastSent = null; // neue Runde: alte Antwort gilt nicht mehr
+    const mine = kind === 'sent' && lastSent?.key === sentKey(d) ? lastSent.label : '';
     const icon = kind === 'sent'
       ? '<div class="kw-check"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27.5l7.5 7.5 15-16"/></svg></div>'
       : `<div class="big-emoji ${kind === 'reveal' ? 'kw-drum' : 'pulse'}">${d.emoji ?? '⏳'}</div>`;
@@ -158,7 +161,7 @@ export const views = {
 
   'kit.text'(el, d, api) {
     const wrap = h(`<div class="kit">${header(d)}<div class="timerbar"><div></div></div>
-      <h2 class="kit-prompt">${d.puzzle ? puzzleArt(d.puzzle) + ' · ' : ''}${esc(d.prompt ?? '')}</h2>
+      <h2 class="kit-prompt">${d.puzzle ? (puzzleArt(d.puzzle) || esc(d.puzzle)) + ' · ' : ''}${esc(d.prompt ?? '')}</h2>
       <div class="row kit-input"><input type="text" id="t" maxlength="${d.maxLength ?? 40}" placeholder="${esc(d.placeholder ?? 'Deine Antwort')}" autocomplete="off" autocorrect="off" enterkeyhint="send"><button id="s" aria-label="Abschicken">➤</button></div>
       <div class="feedback" id="fb"></div></div>`);
     const input = wrap.querySelector('#t');

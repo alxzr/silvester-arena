@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 android-tv/.gradle/
 android-tv/build/
 android-tv/app/build/

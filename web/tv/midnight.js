@@ -18,12 +18,21 @@ export function newYearTarget(now) {
 
 /**
  * Silvester-Modus (Countdown, Neujahrs-Texte, Feuerwerk) vom 26.12. bis 1.1.
- * Übersteuerbar per URL: ?season=on|off, im Testmodus (?silvester=…) immer an.
+ * Übersteuerbar per URL: ?season=on|off, im Testmodus (?silvester=…) immer an;
+ * sonst entscheidet die Einstellung der Spielleitung (mode: 'auto' | 'on' | 'off').
  */
-export function isSilvesterSeason(now, search = globalThis.location?.search ?? '') {
+let seasonMode = 'auto';
+/** Einstellung der Spielleitung (main.js) – gilt dann auch für Spiele, die nur isSilvesterSeason(now) fragen. */
+export function setSeasonMode(mode) {
+  seasonMode = ['auto', 'on', 'off'].includes(mode) ? mode : 'auto';
+}
+
+export function isSilvesterSeason(now, search = globalThis.location?.search ?? '', mode = seasonMode) {
   const params = new URLSearchParams(search);
   if (params.get('season') === 'on' || params.has('silvester')) return true;
   if (params.get('season') === 'off') return false;
+  if (mode === 'on') return true;
+  if (mode === 'off') return false;
   const d = new Date(now);
   return (d.getMonth() === 11 && d.getDate() >= 26) || (d.getMonth() === 0 && d.getDate() === 1);
 }
@@ -38,17 +47,22 @@ export function phaseAt(now, target) {
 
 /**
  * Uhrkorrektur für den TV aus den Uhren der Handys (die meist per Mobilfunk/NTP genau gehen).
- * offsets = je Handy (Handyzeit − TV-Zeit) in ms. Korrigiert nur, wenn mind. zwei Handys
- * übereinstimmen (±2 s um den Median) und der TV um mehr als 2 s abweicht.
+ * offsets = je Handy (Handyzeit − TV-Zeit) in ms, current = bisherige Korrektur.
+ * Ohne Urteil (weniger als zwei Handys, die übereinstimmen – ±2 s um den Median) bleibt die bisherige
+ * Korrektur: ein verspäteter Herzschlag darf die Uhr nicht zurückspringen lassen.
+ * Hysterese: Korrigiert wird erst ab 2 s Abweichung, zurück auf 0 erst unter 1 s; kleine Änderungen
+ * (≤ 0,5 s) gegenüber der bisherigen Korrektur werden ignoriert (kein Flattern).
  */
-export function clockCorrection(offsets) {
-  if (offsets.length < 2) return 0;
+export function clockCorrection(offsets, current = 0) {
+  if (offsets.length < 2) return current;
   const sorted = [...offsets].sort((a, b) => a - b);
   const mid = sorted.length / 2;
   const median = sorted.length % 2 ? sorted[Math.floor(mid)] : (sorted[mid - 1] + sorted[mid]) / 2;
   const agreeing = sorted.filter((o) => Math.abs(o - median) <= 2000).length;
-  if (agreeing < 2 || Math.abs(median) <= 2000) return 0;
-  return Math.round(median);
+  if (agreeing < 2) return current;
+  const accurate = current ? Math.abs(median) < 1000 : Math.abs(median) <= 2000;
+  const next = accurate ? 0 : Math.round(median);
+  return Math.abs(next - current) <= 500 ? current : next;
 }
 
 export function formatLeft(ms) {
@@ -66,8 +80,10 @@ export class MidnightClock {
    * @param {object} o
    * @param {(phase:string, info:{year:number,left:number})=>void} o.onPhase
    * @param {(info:{now:number,left:number,year:number,phase:string})=>void} o.onTick
+   * @param {boolean} [o.enabled] false = Silvester-Modus aus (schon beim ersten Takt, kein kurzes Aufblitzen)
    */
-  constructor({ onPhase, onTick }) {
+  constructor({ onPhase, onTick, enabled = true }) {
+    this.enabled = enabled;
     const test = Number(new URLSearchParams(location.search).get('silvester'));
     if (test > 0) {
       const realNow = Date.now();
@@ -99,7 +115,8 @@ export class MidnightClock {
     const target = this.fixedTarget ?? newYearTarget(now);
     const left = target - now;
     const year = new Date(target).getFullYear();
-    const phase = phaseAt(now, target);
+    // Silvester-Modus aus: kein Countdown und kein Feuerwerk, Spiele laufen durch
+    const phase = this.enabled === false ? 'normal' : phaseAt(now, target);
     if (phase !== this.phase) {
       this.phase = phase;
       this.onPhase(phase, { year, left });

@@ -42,6 +42,7 @@ export function countdown(remainingMs, totalMs, onFrame) {
 
 /**
  * Eigenes Dialogfenster statt confirm()/prompt() (die in manchen In-App-Browsern blockiert sind).
+ * input.plain: keine Autokorrektur/Großschreibung (WLAN-Name, Passwort)
  * @returns {Promise<string|null>} Wert des gedrückten Knopfs bzw. eingegebener Text, null bei Abbruch
  */
 export function modal({ title, text = '', input = null, buttons = [{ label: 'OK', value: 'ok' }] }) {
@@ -49,7 +50,7 @@ export function modal({ title, text = '', input = null, buttons = [{ label: 'OK'
     const back = h(`<div class="modal-back"><div class="modal card">
       <h2>${esc(title)}</h2>
       ${text ? `<p class="muted">${esc(text)}</p>` : ''}
-      ${input ? `<input type="text" maxlength="${input.maxLength ?? 40}" placeholder="${esc(input.placeholder ?? '')}" autocomplete="off">` : ''}
+      ${input ? `<input type="text" maxlength="${input.maxLength ?? 40}" placeholder="${esc(input.placeholder ?? '')}" autocomplete="off"${input.plain ? ' autocapitalize="off" autocorrect="off" spellcheck="false"' : ''}>` : ''}
       <div class="modal-buttons"></div>
     </div></div>`);
     const field = back.querySelector('input');
@@ -78,6 +79,7 @@ export const confirmModal = (title, text, yes = 'Ja') =>
 
 // ---- Aufmerksamkeit: „Du bist dran!“ ----
 let audio = null;
+let unlocked = false;
 
 /** Muss einmal durch eine Nutzeraktion (Tippen) entsperrt werden – sonst bleibt iOS stumm. */
 export function unlockAudio() {
@@ -85,7 +87,10 @@ export function unlockAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     audio = audio || new AC();
+    // läuft schon und war einmal entsperrt → nichts zu tun (wird bei jedem Tippen mehrfach aufgerufen)
+    if (audio.state === 'running' && unlocked) return;
     if (audio.state === 'suspended') audio.resume();
+    unlocked = audio.state === 'running';
     // stummer Ton entsperrt Safari
     const o = audio.createOscillator();
     const g = audio.createGain();
@@ -96,16 +101,20 @@ export function unlockAudio() {
   } catch { /* kein Audio */ }
 }
 
-export function beep(freq = 880, dur = 0.12, vol = 0.15) {
+/** Kurzer, dezenter Ton: weicher Einsatz (kein Knacksen), rundes Ausklingen, Knoten danach freigeben. */
+export function beep(freq = 880, dur = 0.12, vol = 0.12) {
   try {
     if (!audio || audio.state !== 'running') return;
     const t = audio.currentTime;
     const o = audio.createOscillator();
     const g = audio.createGain();
+    o.type = 'sine';
     o.frequency.value = freq;
-    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(audio.destination);
+    o.onended = () => { o.disconnect(); g.disconnect(); };
     o.start(t);
     o.stop(t + dur + 0.02);
   } catch { /* egal */ }

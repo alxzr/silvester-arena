@@ -106,7 +106,7 @@ class EmojiTv extends RoundGame {
   promptHtml(p) {
     return `<div class="emo-q" data-solution="${esc(p.a)}">
       ${this.category(p)}
-      <div class="emo-big">${puzzleArt(p.e)}</div>
+      <div class="emo-big">${puzzleArt(p.e) || esc(p.e)}</div>
       ${this.hintHtml(p)}
     </div>`;
   }
@@ -160,7 +160,7 @@ class EmojiTv extends RoundGame {
     const words = p.a.split(' ').length;
     const rowsAt = 0.5 + words * 0.12 + 0.3;
     const html = `
-      <div class="emo-reveal-top">${this.category(p)}<span class="emo-small">${puzzleArt(p.e)}</span></div>
+      <div class="emo-reveal-top">${this.category(p)}<span class="emo-small">${puzzleArt(p.e) || esc(p.e)}</span></div>
       <div class="answer words">${this.words(p.a, 0.35)}</div>
       <div class="rr-list" style="--rr-base:${rowsAt.toFixed(2)}s">${rows.join('')}</div>
       ${order.length ? '' : '<div class="note">Keiner hat’s erraten – das Orakel bleibt geheimnisvoll. 🔮</div>'}`;

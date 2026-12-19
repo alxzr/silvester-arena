@@ -1,7 +1,7 @@
 // Zeitgefühl – Handy: Stoppuhr starten, sie verschwindet, im richtigen Moment stoppen.
 // Gemessen wird nur hier (performance.now), deshalb ist die WLAN-Verzögerung egal.
 import { esc, h } from '../../phone/ui.js';
-import { liveInput, header } from '../../phone/kit.js';
+import { liveInput, header, remember } from '../../phone/kit.js';
 
 const fmt = (s) => Math.max(0, s).toFixed(2).replace('.', ',');
 
@@ -79,6 +79,7 @@ export const views = {
       clock.textContent = '⏱️';
       note.textContent = 'Wie genau? Die Auflösung kommt auf dem Fernseher.';
       api.attention([60]);
+      remember(d, '⏱️ gestoppt'); // die gemessene Zeit verrät erst der TV
       api.game({ action: 'answer', round: d.round, value: Math.round(s * 1000) / 1000 });
     });
     el.append(wrap);

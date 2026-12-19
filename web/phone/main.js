@@ -8,6 +8,7 @@ import { Sketch } from './sketch.js';
 import { avatarHtml } from '../tv/avatar.js';
 import { AVATAR_BGS, DEFAULT_BG, STICKERS, resolveBg, stickerStrokes } from '../shared/avatar-art.js';
 import { keepAwake } from './awake.js';
+import { ReactionBar } from './reactions.js';
 
 keepAwake();
 
@@ -37,6 +38,12 @@ const net = new PlayerConnection(deviceId, onMessage, (online, code) => {
     connEl.querySelector('#reconnect').onclick = () => location.reload();
     return;
   }
+  if (code === 4003) {
+    // Server-Grenze erreicht (PROTOCOL.md) – net.js versucht es selbst in 10 s wieder
+    connEl.hidden = false;
+    connEl.innerHTML = '<b>Zu viele Geräte verbunden.</b><br>Schließ die Arena auf Handys, die nicht mitspielen – es geht gleich automatisch weiter.';
+    return;
+  }
   const down = !online;
   if (!down) {
     clearTimeout(connTimer);
@@ -52,6 +59,9 @@ const net = new PlayerConnection(deviceId, onMessage, (online, code) => {
     connEl.querySelector('#reconnect').onclick = () => location.reload();
   }, 15_000);
 }, { beforeFlush: join });
+
+// Reaktionsleiste (😂 👏 …) unter der Ansicht – flüchtig gesendet, alte Reaktionen werden nicht nachgeschickt
+const reactBar = new ReactionBar({ root, send: (data) => net.sendVolatile(data) });
 
 /** Kurze Meldung oben auf dem Handy (z. B. „Noch 10 Minuten bis Mitternacht“). */
 function phoneToast(text) {
@@ -73,34 +83,42 @@ const api = {
 
 function join() {
   const name = store.get('name');
-  if (name) net.sendRaw({ type: 'join', name });
-  else show({ view: 'join', claimable: [] });
+  if (name) return net.sendRaw({ type: 'join', name });
+  // Beitrittsseite schon offen → stehen lassen (halb getippter Name, Fokus); sonst leer zeigen
+  if (current?.name !== 'join') show({ view: 'join', claimable: [] });
+  // Jede Nachricht eines Geräts ohne Platz beantwortet der TV mit der Beitrittsseite samt freien Plätzen
+  net.sendRaw({ type: 'hello' });
 }
 
 function onMessage(msg) {
   if (msg.type === 'hb') return;
   if (msg.me !== undefined) setMe(msg.me, msg.ctl);
   if (msg.paused !== undefined) setPaused(msg.paused);
+  if (msg.react !== undefined) reactBar.setEnabled(msg.react);
   if (msg.type === 'rejoin') return join();
   if (msg.type === 'view') return show(msg);
   if (msg.type === 'event' && msg.event === 'toast') return phoneToast(String(msg.text ?? ''));
+  if (msg.type === 'event' && msg.event === 'reactCool') return reactBar.cool(Number(msg.ms));
   if (msg.type === 'event') current?.inst?.event?.(msg);
 }
 
 let portrait = '';
+let meHtml = null; // zuletzt gezeichnete Kopfzeile – nur bei Änderung neu bauen (Knöpfe nicht unter dem Finger tauschen)
 function setMe(m, c) {
   if (!m || m.color !== me?.color) portrait = '';
   me = m;
   ctl = c ?? null;
+  reactBar.setSeated(!!m);
   // Den Namen merken, den der TV vergeben hat (z. B. „Anna 2“) – sonst landet ein Wiedereinstieg per Name am falschen Platz
   if (m?.name && store.get('name') !== m.name) store.set('name', m.name);
-  if (!m) {
-    meEl.innerHTML = '<span class="dot"></span><span class="name">Silvester-Arena</span>';
-    barRight.innerHTML = '';
-    return;
+  if (m) document.documentElement.style.setProperty('--me', m.color);
+  const html = !m
+    ? '<span class="dot"></span><span class="name">Silvester-Arena</span>'
+    : `${portrait ? `<img class="portrait" src="${esc(portrait)}" alt="">` : '<span class="dot"></span>'}<span class="name">${esc(m.name)}</span>${m.leader ? '<span class="badge">★ Spielleitung</span>' : ''}`;
+  if (html !== meHtml) {
+    meHtml = html;
+    meEl.innerHTML = html;
   }
-  document.documentElement.style.setProperty('--me', m.color);
-  meEl.innerHTML = `${portrait ? `<img class="portrait" src="${esc(portrait)}" alt="">` : '<span class="dot"></span>'}<span class="name">${esc(m.name)}</span>${m.leader ? '<span class="badge">★ Spielleitung</span>' : ''}`;
   renderBar();
 }
 
@@ -113,20 +131,35 @@ function setPaused(text) {
   if (text && document.activeElement?.matches?.('input, textarea')) document.activeElement.blur();
   if (was !== !!text) current?.inst?.paused?.(!!text);
   if (!text) return bar?.remove();
+  const key = `${!!ctl?.paused}|${text}`;
+  if (bar?.dataset.key === key) {
+    // Gleicher Stand: Leiste stehen lassen. Blieb „Weiter“ ohne Wirkung (TV pausiert weiter), wieder freigeben.
+    const go = bar.querySelector('button');
+    if (go?.disabled && Date.now() - Number(go.dataset.at) > 1500) go.disabled = false;
+    return;
+  }
   if (!bar) {
     bar = h('<div id="pausebar"></div>');
     document.body.append(bar);
   }
+  bar.dataset.key = key;
   bar.innerHTML = `<span>⏸️ ${esc(text)}</span>`;
   if (ctl?.paused) {
     const go = h('<button class="small">▶️ Weiter</button>');
-    go.onclick = () => net.send({ type: 'pause' });
+    go.onclick = () => {
+      go.disabled = true;
+      go.dataset.at = String(Date.now());
+      net.send({ type: 'pause', on: false });
+    };
     bar.append(go);
   }
 }
 
+let lastView = null; // zuletzt empfangene Ansicht (nur für den Test-Haken)
+let renders = 0; // wie oft eine Ansicht neu aufgebaut wurde (Test-Haken)
 function show(data) {
   const name = data.view;
+  lastView = data;
   // Spielthema (Farben/Motive passend zur TV-Kulisse) – Lobby & Co. ohne Thema
   if (data.theme && /^[a-z]+$/.test(data.theme)) document.body.dataset.theme = data.theme;
   else delete document.body.dataset.theme;
@@ -143,14 +176,19 @@ function show(data) {
     root.innerHTML = `<div class="center"><h2>Hoppla</h2><p class="muted">${esc(err.message)}</p></div>`;
   }
   current = { name, inst };
+  renders++;
+  reactBar.setView(name, inst);
   if (document.body.classList.contains('is-paused')) inst.paused?.(true);
   renderBar();
 }
 
 /** Spielleitung: Menü mit Pause, Überspringen, Beenden, Ton. */
 function renderBar() {
+  // Der Knopf liest ctl erst beim Antippen – also nur tauschen, wenn er kommen oder gehen muss
+  const want = !!(me?.leader && ctl);
+  if (want === !!barRight.querySelector('button')) return;
   barRight.innerHTML = '';
-  if (!me?.leader || !ctl) return;
+  if (!want) return;
   const btn = h('<button class="small secondary" aria-label="Menü">☰ Menü</button>');
   btn.onclick = openLeaderMenu;
   barRight.append(btn);
@@ -160,18 +198,21 @@ async function openLeaderMenu() {
   const inGame = current?.name?.includes('.') || current?.name === 'spectate' || current?.name === 'rules';
   const buttons = [];
   if (inGame) {
-    buttons.push({ label: ctl.paused ? '▶️ Weiter' : '⏸️ Pause', value: 'pause' });
+    buttons.push({ label: ctl.paused ? '▶️ Weiter' : '⏸️ Pause', value: ctl.paused ? 'resume' : 'pause' });
     if (ctl.canSkip) buttons.push({ label: current?.name === 'rules' ? '⏭️ Regeln überspringen' : '⏭️ Zug überspringen', value: 'skip' });
   }
   buttons.push({ label: ctl.muted ? '🔊 Ton am TV an' : '🔇 Ton am TV aus', value: 'mute' });
+  if (current?.name === 'lobby' && lobbyData) buttons.push({ label: '⚙️ Einstellungen', value: 'settings' });
   if (inGame) buttons.push({ label: '⏹️ Spiel beenden', value: 'abort', kind: 'danger' });
   buttons.push({ label: 'Schließen', value: null, kind: 'secondary' });
   const choice = await menuModal('Spielleitung', buttons);
   if (!choice) return;
+  if (choice === 'settings') return openSettings();
   if (choice === 'abort') {
     if (await confirmModal('Spiel beenden?', 'Für dieses Spiel gibt es dann keine Abendpunkte.', 'Beenden')) net.send({ type: 'abortGame' });
     return;
   }
+  if (choice === 'pause' || choice === 'resume') return net.send({ type: 'pause', on: choice === 'pause' });
   net.send({ type: choice });
 }
 
@@ -207,6 +248,7 @@ function claimButtons(list) {
 
 const CORE_VIEWS = {
   join(el, d) {
+    let claim = null;
     const wrap = h(`
       <div class="center join-hero">
         <div class="hero-mark"><span>🎆</span></div>
@@ -217,7 +259,7 @@ const CORE_VIEWS = {
         <button id="go" style="width:100%">Mitspielen</button>
       </div>`);
     el.append(wrap);
-    const claim = claimButtons(d.claimable);
+    claim = claimButtons(d.claimable);
     if (claim) wrap.append(claim);
     const input = el.querySelector('#name');
     input.value = store.get('name') || '';
@@ -230,6 +272,15 @@ const CORE_VIEWS = {
     };
     el.querySelector('#go').onclick = go;
     input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    // Erneut (Reconnect, Antwort des TV) → nur die freien Plätze auffrischen, getippter Name bleibt
+    return {
+      update(nd) {
+        claim?.remove();
+        claim = claimButtons(nd.claimable);
+        if (claim) wrap.append(claim);
+        return true;
+      },
+    };
   },
 
   full(el, d) {
@@ -277,14 +328,21 @@ const CORE_VIEWS = {
   },
 
   rules(el, d) {
+    const leader = !!me?.leader;
     el.append(h(`<div class="center rules-phone">
       ${badge(d.gameId)}
       <h1>${esc(d.game)}</h1>
       <div class="opt-label">So geht’s</div>
       <ol>${(d.rules ?? []).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
-      ${me?.leader ? '<button id="go" style="width:100%">Los geht’s!</button>' : '<p class="muted">Gleich geht’s los …</p>'}
+      ${leader ? '<button id="go" style="width:100%">Los geht’s!</button>' : '<p class="muted">Gleich geht’s los …</p>'}
     </div>`));
-    el.querySelector('#go')?.addEventListener('click', () => net.send({ type: 'skip' }));
+    el.querySelector('#go')?.addEventListener('click', (e) => {
+      if (e.currentTarget.disabled) return;
+      e.currentTarget.disabled = true; // Doppeltipp schickt nur ein „Los“
+      net.send({ type: 'skip' });
+    });
+    // Sync-Welle mit derselben Regelkarte → stehen lassen (Knopf nicht unter dem Finger tauschen)
+    return { update: (nd) => nd.gameId === d.gameId && nd.game === d.game && !!me?.leader === leader };
   },
 
   results(el, d) {
@@ -300,7 +358,7 @@ const CORE_VIEWS = {
       ${me?.leader && d.mix ? `<button id="hold" class="secondary small">${d.mix.hold ? '▶️ Automatisch weiter' : '⏸️ Kurz anhalten'}</button>` : ''}
     </div>`));
     el.querySelector('#next')?.addEventListener('click', () => net.send({ type: 'continue' }));
-    el.querySelector('#hold')?.addEventListener('click', () => net.send({ type: 'pause' }));
+    el.querySelector('#hold')?.addEventListener('click', () => net.send({ type: 'pause', on: !d.mix.hold }));
     if (me?.leader && d.away?.length) {
       const box = h(`<div class="card" style="margin-top:16px;text-align:left"><div class="opt-label">Nicht mehr da?</div></div>`);
       for (const p of d.away) {
@@ -390,27 +448,221 @@ function celebrateOnce(key) {
 
 // ---- Lobby ----------------------------------------------------------------------------
 let sub = null; // 'words' | 'avatar' | null
+let lobbyData = null; // letzte Lobby-Ansicht (für das Einstellungsblatt)
+let settings = null; // offenes Einstellungsblatt { update(d), close() }
 
-/** Party-Mix: mehrere Spiele am Stück, danach Siegerehrung. */
+const MUSIC_LEVELS = [['off', 'Aus'], ['quiet', 'Leise'], ['normal', 'Normal']];
+const SEASON_MODES = [['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']];
+const SEASON_NOTE = {
+  auto: 'Vom 26. Dezember bis Neujahr mit Countdown, Mitternachts-Feuerwerk und Silvester-Musik – sonst als Party-Arena.',
+  on: 'Immer Silvester: Countdown bis Mitternacht, Feuerwerk und Silvester-Musik – auch an jedem anderen Abend.',
+  off: 'Ganzjährige Party-Arena ohne Countdown und Mitternachts-Feuerwerk.',
+};
+
+/** Segment-Auswahl (eine Option aktiv) mit aria-pressed; onPick(value) beim Antippen. */
+function segment(label, choices, value, onPick) {
+  const seg = h(`<div class="seg" role="group" aria-label="${esc(label)}"></div>`);
+  for (const [v, text] of choices) {
+    const b = h(`<button data-v="${esc(v)}">${esc(text)}</button>`);
+    b.onclick = () => { setSegment(seg, v); onPick(v); };
+    seg.append(b);
+  }
+  setSegment(seg, value);
+  return seg;
+}
+function setSegment(seg, value) {
+  for (const b of seg.children) {
+    const on = b.dataset.v === value;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+}
+/** Schalter An/Aus (aria-pressed) */
+function setSwitch(btn, on) {
+  btn.setAttribute('aria-pressed', String(on));
+  btn.querySelector('.sw-state').textContent = on ? 'An' : 'Aus';
+}
+
+async function askWifi(d) {
+  const ssid = await modal({ title: 'WLAN für Gäste', text: 'Name des WLANs – der Fernseher zeigt dazu einen QR-Code, mit dem Gäste direkt ins WLAN kommen. Leer lassen zum Ausblenden.', input: { value: d.wifiSsid, maxLength: 32, plain: true, placeholder: 'z. B. FritzBox 7590' }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Weiter', value: 'ok' }] });
+  if (ssid === null) return;
+  if (!ssid) return net.send({ type: 'setWifi', ssid: '' });
+  const pass = await modal({ title: 'WLAN-Passwort', text: 'Steht dann im QR-Code auf dem Fernseher. Leer lassen bei offenem WLAN.', input: { maxLength: 63, plain: true }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Anzeigen', value: 'ok' }] });
+  if (pass === null) return;
+  net.send({ type: 'setWifi', ssid, pass });
+}
+
+const otherPlayers = (d) => d.players.filter((p) => p.connected && p.id !== d.myId);
+
+async function handOff(d) {
+  const others = otherPlayers(d);
+  if (!others.length) return;
+  const to = await menuModal('Spielleitung abgeben an …', [...others.map((p) => ({ label: p.name, value: p.id })), { label: 'Abbrechen', value: null, kind: 'secondary' }]);
+  if (to) net.send({ type: 'setLeader', seat: to });
+}
+
+/**
+ * Einstellungsblatt der Spielleitung (Ton, Anzeige, Modus, Abend). Der Zustand kommt live vom TV
+ * (Lobby-Ansicht: audio, display, seasonMode) und wird im offenen Blatt nachgeführt, ohne es neu aufzubauen.
+ */
+function openSettings() {
+  if (settings) return;
+  if (!lobbyData || !me?.leader) return;
+  const back = h(`<div class="modal-back sheet-back"><div class="modal card settings-sheet" role="dialog" aria-modal="true" aria-labelledby="set-title">
+    <div class="set-head"><h2 id="set-title">⚙️ Einstellungen</h2><button class="secondary set-close" aria-label="Einstellungen schließen">✕</button></div>
+    <div class="settings-body">
+      <section class="set-sec"><h3 class="opt-label">🔊 Ton am Fernseher</h3>
+        <div class="set-item"><div class="set-txt"><b>Musik</b></div><div data-slot="music"></div></div>
+        <button class="set-item set-switch" data-k="fx"><span class="set-txt"><b>Soundeffekte</b><small>Klicks, Jubel und Signale im Spiel</small></span><span class="switch"><span class="sw-state"></span></span></button>
+      </section>
+      <section class="set-sec"><h3 class="opt-label">📺 Anzeige</h3>
+        <button class="set-item set-switch" data-k="eco"><span class="set-txt"><b>Effekte reduzieren</b><small>Weniger Feuerwerk und Glitzer – für langsame Fernseher</small></span><span class="switch"><span class="sw-state"></span></span></button>
+        <button class="set-item set-switch" data-k="oled"><span class="set-txt"><b>TV dimmen</b><small>Dunkelt nach einer Weile ohne Eingabe ab – schont OLED-Bildschirme</small></span><span class="switch"><span class="sw-state"></span></span></button>
+        <button class="set-item set-switch" data-k="react"><span class="set-txt"><b>Reaktionen am TV</b><small>😂 👏 🔥 vom Handy steigen am Fernseher auf</small></span><span class="switch"><span class="sw-state"></span></span></button>
+      </section>
+      <section class="set-sec"><h3 class="opt-label">🎆 Modus</h3>
+        <div class="set-item set-col"><div class="set-txt"><b>Silvester-Modus</b></div><div data-slot="season"></div><p class="set-note"></p></div>
+      </section>
+      <section class="set-sec"><h3 class="opt-label">🌙 Abend</h3>
+        <button class="secondary set-act" data-a="wifi">📶 <span>WLAN für Gäste</span><small></small></button>
+        <button class="secondary set-act" data-a="leader">👑 <span>Spielleitung abgeben</span><small></small></button>
+        <button class="danger set-act" data-a="reset">🗑️ <span>Abendwertung zurücksetzen</span><small>Alle Punkte auf 0, Galerie leeren</small></button>
+        <button class="danger set-act" data-a="fame">🏆 <span>Ruhmeshalle zurücksetzen</span><small>Siege, Orden und Rekorde aller Abende löschen</small></button>
+      </section>
+    </div>
+  </div></div>`);
+  const d0 = lobbyData;
+  const music = segment('Musik', MUSIC_LEVELS, d0.audio?.music ?? 'quiet', (v) => net.send({ type: 'audio', kind: 'music', value: v }));
+  back.querySelector('[data-slot="music"]').replaceWith(music);
+  const season = segment('Silvester-Modus', SEASON_MODES, d0.seasonMode ?? 'auto', (v) => {
+    back.querySelector('.set-note').textContent = SEASON_NOTE[v];
+    net.send({ type: 'season', mode: v });
+  });
+  back.querySelector('[data-slot="season"]').replaceWith(season);
+  const sw = (k) => back.querySelector(`.set-switch[data-k="${k}"]`);
+  sw('fx').onclick = () => {
+    const on = sw('fx').getAttribute('aria-pressed') !== 'true';
+    setSwitch(sw('fx'), on);
+    net.send({ type: 'audio', kind: 'fx', value: on ? 'normal' : 'off' });
+  };
+  for (const k of ['eco', 'oled', 'react']) {
+    sw(k).onclick = () => {
+      const on = sw(k).getAttribute('aria-pressed') !== 'true';
+      setSwitch(sw(k), on);
+      net.send({ type: 'display', option: k, on });
+    };
+  }
+  const act = (a) => back.querySelector(`[data-a="${a}"]`);
+  act('wifi').onclick = () => askWifi(lobbyData);
+  act('leader').onclick = () => handOff(lobbyData);
+  act('reset').onclick = async () => {
+    if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte werden auf 0 gesetzt und die Galerie wird geleert.', 'Zurücksetzen')) net.send({ type: 'resetTotals' });
+  };
+  act('fame').onclick = async () => {
+    if (await confirmModal('Ruhmeshalle zurücksetzen?', 'Alle Siege, Orden und Rekorde aller bisherigen Abende werden gelöscht. Das lässt sich nicht rückgängig machen.', 'Alles löschen')) net.send({ type: 'fameReset' });
+  };
+
+  const update = (d) => {
+    setSegment(music, d.audio?.music ?? 'quiet');
+    setSwitch(sw('fx'), (d.audio?.fx ?? 'normal') !== 'off');
+    setSwitch(sw('eco'), !!d.display?.eco);
+    setSwitch(sw('oled'), !!d.display?.oled);
+    setSwitch(sw('react'), d.display?.react !== false);
+    const mode = SEASON_NOTE[d.seasonMode] ? d.seasonMode : 'auto';
+    setSegment(season, mode);
+    back.querySelector('.set-note').textContent = SEASON_NOTE[mode];
+    act('wifi').querySelector('small').textContent = d.wifiSsid ? `Am TV: „${d.wifiSsid}“ – ändern oder ausblenden` : 'QR-Code am TV, damit Gäste ins WLAN kommen';
+    const others = otherPlayers(d);
+    act('leader').disabled = !others.length;
+    act('leader').querySelector('small').textContent = others.length ? `An ${others.map((p) => p.name).join(', ')}` : 'Noch niemand sonst verbunden';
+  };
+  update(d0);
+
+  const close = () => {
+    back.remove();
+    removeEventListener('keydown', onKey);
+    settings = null;
+  };
+  const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-back:not(.sheet-back)')) close(); };
+  addEventListener('keydown', onKey);
+  back.querySelector('.set-close').onclick = close;
+  back.addEventListener('click', (e) => { if (e.target === back) close(); });
+  document.body.append(back);
+  back.querySelector('.set-close').focus({ preventScroll: true });
+  settings = { update, close };
+}
+
+/** Bringt ein Element in der Lobby-Liste ganz ins Bild (bei sehr hohen Karten: Kopf oben). */
+function reveal(el) {
+  const sc = el.closest('.scroll');
+  if (!sc) return;
+  const r = el.getBoundingClientRect();
+  const s = sc.getBoundingClientRect();
+  const pad = 10;
+  let top = null;
+  if (r.height > s.height - 2 * pad || r.top < s.top + pad) top = sc.scrollTop + r.top - s.top - pad;
+  else if (r.bottom > s.bottom - pad) top = sc.scrollTop + r.bottom - s.bottom + pad;
+  if (top !== null) sc.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+/** Party-Mix: mehrere Spiele am Stück, danach Siegerehrung. Spiele per Chip ab-/anwählen. */
 function mixCard(d) {
   let count = Number(store.get('mixCount')) || 5;
+  // Einträge werden beim Antippen direkt geändert: bestätigt der TV, gibt es nichts neu aufzubauen;
+  // lehnt er ab, unterscheidet sich seine Antwort und die Lobby zeigt wieder den echten Stand
+  const games = d.mix ?? [];
+  const players = d.players.filter((p) => p.connected).length;
   const card = h(`<div class="card game-card mix-card">
     <div class="head"><span class="icon">🎉</span><div><h2>Party-Mix</h2>
-    <div class="blurb">Kurze Runden quer durch die Sammlung – ganz ohne Menü-Gefummel. Am Ende: große Siegerehrung.</div></div></div>
-    <div><div class="opt-label">Anzahl Spiele</div><div class="seg"></div></div>
-    <div class="muted" style="font-size:14px">Dabei: ${esc(d.mixGames || '–')}</div>
+    <div class="blurb">Kurze Runden am Stück – am Ende die große Siegerehrung.</div></div></div>
+    <div><div class="opt-label">Anzahl Spiele</div><div class="seg mix-count" role="group" aria-label="Anzahl Spiele"></div></div>
+    <div><div class="opt-label mix-label"></div><div class="mix-chips"></div><div class="mix-note"></div></div>
   </div>`);
-  const seg = card.querySelector('.seg');
+  const seg = card.querySelector('.mix-count');
   for (const n of [3, 5, 7]) {
-    const b = h(`<button class="${n === count ? 'on' : ''}">${n}</button>`);
+    const b = h(`<button data-v="${n}">${n}</button>`);
     b.onclick = () => {
       count = n;
       store.set('mixCount', String(n));
-      seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      setSegment(seg, String(n));
     };
     seg.append(b);
   }
-  const start = h(`<button ${d.mixGames ? '' : 'disabled'}>Party starten! 🎉</button>`);
+  setSegment(seg, String(count));
+  const start = h('<button class="mix-start">Party starten! 🎉</button>');
+  const chips = card.querySelector('.mix-chips');
+  const note = card.querySelector('.mix-note');
+  const refresh = () => {
+    const picked = games.filter((g) => g.on);
+    const ready = picked.filter((g) => g.fits);
+    card.querySelector('.mix-label').textContent = `Spiele im Mix · ${picked.length} von ${games.length}`;
+    start.disabled = !ready.length;
+    note.textContent = !ready.length
+      ? `Keins der gewählten Spiele passt zu ${players} ${players === 1 ? 'Person' : 'Leuten'}.`
+      : games.some((g) => !g.fits) ? `Ausgegraut: passt nicht zu ${players} ${players === 1 ? 'Person' : 'Leuten'}.` : '';
+    for (const b of chips.children) {
+      const g = games.find((x) => x.id === b.dataset.id);
+      b.classList.toggle('on', g.on);
+      b.setAttribute('aria-pressed', String(g.on));
+    }
+  };
+  for (const g of games) {
+    const b = h(`<button class="mix-chip ${g.fits ? '' : 'unfit'}" data-id="${esc(g.id)}" title="${esc(g.title)}" aria-label="${esc(g.title)}${g.fits ? '' : ' (passt gerade nicht)'}"><span class="ic" aria-hidden="true">${esc(g.icon)}</span>${esc(g.label)}</button>`);
+    b.onclick = () => {
+      if (g.on && games.filter((x) => x.on).length <= 2) {
+        b.classList.remove('nope');
+        void b.offsetWidth;
+        b.classList.add('nope');
+        vibrate(40);
+        return phoneToast('Mindestens zwei Spiele bleiben im Mix');
+      }
+      g.on = !g.on;
+      refresh();
+      net.send({ type: 'mixPick', game: g.id, on: g.on });
+    };
+    chips.append(b);
+  }
+  refresh();
   start.onclick = () => net.send({ type: 'startMix', count });
   card.append(start);
   if (d.hasPoints) {
@@ -421,11 +673,26 @@ function mixCard(d) {
   return card;
 }
 
+/** Warteansicht für Mitspieler: wer leitet, was gerade ausgewählt wird. */
+function waitCard(d) {
+  const game = d.selection ? d.games.find((g) => g.id === d.selection) : null;
+  const leader = d.players.find((p) => p.id === d.leaderId);
+  const who = esc(d.leaderName || 'Die Spielleitung');
+  return h(`<div class="card wait-card ${game ? 'picking' : ''}">
+    ${game ? `<div class="wait-pick">${badge(game.id)}</div>` : '<div class="wait-orb"><span>🎮</span></div>'}
+    <div class="wait-lead">${leader ? `<span class="pchip lead-chip" style="--pc:${leader.color}">${leader.thumb?.startsWith('data:image/') ? `<img class="ini" src="${esc(leader.thumb)}" alt="">` : `<span class="ini">${esc(leader.name?.[0]?.toUpperCase() ?? '?')}</span>`}${esc(leader.name)}<span class="lead" aria-hidden="true">★</span></span>` : ''}<span class="muted">leitet das Spiel</span></div>
+    <h2>${game ? `${who} schaut sich <span class="gold">${esc(game.title)}</span> an` : `${who} wählt gleich ein Spiel aus`}</h2>
+    <p class="muted wait-blurb">${game ? esc(game.blurb) : 'Schau auf den Fernseher – gleich geht’s los!'}</p>
+    <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+  </div>`);
+}
+
 function lobbyView(el, data) {
   const optState = JSON.parse(store.get('options') || '{}');
   let d = data;
   let selected = data.selection;
   let sketch = null;
+  lobbyData = data;
 
   function render() {
     sketch?.destroy();
@@ -436,8 +703,8 @@ function lobbyView(el, data) {
     setMe(me, ctl);
     if (sub === 'words') return renderWords();
     if (sub === 'avatar') return renderAvatar();
-    const players = d.players.map((p) => `<span class="pchip ${p.connected ? '' : 'off'} ${p.id === d.myId ? 'me' : ''}" style="--pc:${p.color}">${p.thumb?.startsWith('data:image/') ? `<img class="ini" src="${esc(p.thumb)}" alt="">` : `<span class="ini">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</span>`}${esc(p.name)}</span>`).join('');
-    const wrap = h(`<div class="scroll"></div>`);
+    const players = d.players.map((p) => `<span class="pchip ${p.connected ? '' : 'off'} ${p.id === d.myId ? 'me' : ''}" style="--pc:${p.color}">${p.thumb?.startsWith('data:image/') ? `<img class="ini" src="${esc(p.thumb)}" alt="">` : `<span class="ini">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</span>`}${esc(p.name)}${p.id === d.leaderId ? '<span class="lead" title="Spielleitung">★</span>' : ''}</span>`).join('');
+    const wrap = h(`<div class="scroll lobby-phone"></div>`);
     wrap.append(h(`<div class="card lobby-card"><div class="lobby-top"><div class="opt-label">Dabei · ${d.players.filter((p) => p.connected).length} von 4</div>
       <div class="my-pts">Deine Abendpunkte <b class="gold">${d.total}</b></div></div><div class="players">${players}</div></div>`));
 
@@ -448,21 +715,31 @@ function lobbyView(el, data) {
     }
 
     if (me?.leader) {
-      if (d.pages) {
-        const controls = h('<div class="row"></div>');
-        const galleryButton = (label,page) => {
-          const btn = h(`<button class="small secondary">${label}</button>`);
-          btn.onclick = () => net.send({type:'gallery',page});
-          controls.append(btn);
-        };
-        if (d.page == null) galleryButton('🖼 Galerie des Abends',0);
-        else {
-          if (d.page > 0) galleryButton('←',d.page-1);
-          galleryButton('Galerie schließen',null);
-          if (d.page+1 < d.pages) galleryButton('→',d.page+1);
-        }
-        wrap.append(controls);
+      const tools = h('<div class="lead-tools"></div>');
+      const setBtn = h('<button class="secondary" id="settings-open">⚙️ Einstellungen</button>');
+      setBtn.onclick = openSettings;
+      tools.append(setBtn);
+      // Ruhmeshalle am TV öffnen/schließen (nicht gleichzeitig mit der Galerie)
+      if (d.page == null) {
+        const fameBtn = h(`<button class="secondary" id="fame-open">${d.fame ? '🏆 Ruhmeshalle schließen' : '🏆 Ruhmeshalle'}</button>`);
+        fameBtn.onclick = () => net.send({ type: 'fame', open: !d.fame });
+        tools.append(fameBtn);
       }
+      if (d.pages && !d.fame) {
+        const galleryButton = (label, page, aria) => {
+          const btn = h(`<button class="secondary" ${aria ? `aria-label="${aria}"` : ''}>${label}</button>`);
+          btn.onclick = () => net.send({ type: 'gallery', page });
+          tools.append(btn);
+        };
+        if (d.page == null) galleryButton('🖼 Galerie des Abends', 0);
+        else {
+          tools.classList.add('gallery-open');
+          if (d.page > 0) galleryButton('←', d.page - 1, 'Vorige Seite');
+          galleryButton('Galerie schließen', null);
+          if (d.page + 1 < d.pages) galleryButton('→', d.page + 1, 'Nächste Seite');
+        }
+      }
+      wrap.append(tools);
       wrap.append(mixCard(d));
       wrap.append(h(`<h2 class="sec-title">Oder ein einzelnes Spiel</h2>`));
       const grid = h('<div class="catalog"></div>');
@@ -475,14 +752,15 @@ function lobbyView(el, data) {
         </div>`);
         for (const o of g.options) {
           if (!o.choices.some((c) => c.value === opts[o.key])) opts[o.key] = o.default;
-          const seg = h(`<div><div class="opt-label">${esc(o.label)}</div><div class="seg"></div></div>`);
+          const seg = h(`<div><div class="opt-label">${esc(o.label)}</div><div class="seg" role="group" aria-label="${esc(o.label)}"></div></div>`);
           for (const c of o.choices) {
-            const b = h(`<button class="${opts[o.key] === c.value ? 'on' : ''}">${esc(c.label)}</button>`);
+            const b = h(`<button class="${opts[o.key] === c.value ? 'on' : ''}" aria-pressed="${opts[o.key] === c.value}">${esc(c.label)}</button>`);
             b.onclick = () => {
               opts[o.key] = c.value;
               store.set('options', JSON.stringify(optState));
-              seg.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+              seg.querySelectorAll('button').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); });
               b.classList.add('on');
+              b.setAttribute('aria-pressed', 'true');
             };
             seg.lastElementChild.append(b);
           }
@@ -501,7 +779,7 @@ function lobbyView(el, data) {
             item.classList.toggle('open', active);
             item.querySelector('.head').setAttribute('aria-expanded', String(active));
           }
-          card.scrollIntoView({ block: 'nearest' });
+          if (selected) requestAnimationFrame(() => reveal(card));
         };
         grid.append(card);
       }
@@ -518,59 +796,26 @@ function lobbyView(el, data) {
         wrap.append(card);
       }
     } else {
-      wrap.append(h(`<div class="card wait-card"><div class="wait-orb"><span>🎮</span></div>
-        <h2>${esc(d.leaderName)} wählt gleich ein Spiel aus</h2><div class="dots"><i></i><i></i><i></i></div><p class="muted">Schau auf den Fernseher!</p></div>`));
+      wrap.append(waitCard(d));
     }
 
-    const wordsBtn = h(`<button class="secondary">✍️ Eigene Begriffe für Malen &amp; Raten (${d.myWords.length})</button>`);
+    // Persönliches: eigene Begriffe, Avatar, Name
+    const mine = h('<div class="me-tools"></div>');
+    const wordsBtn = h(`<button class="secondary words-btn">✍️ Eigene Begriffe (${d.myWords.length})<small>für Malen &amp; Raten</small></button>`);
     wordsBtn.onclick = () => { sub = 'words'; render(); };
-    wrap.append(wordsBtn);
+    mine.append(wordsBtn);
     if (me?.hasAvatar) {
-      const av = h(`<button class="secondary">🎨 Avatar neu malen</button>`);
+      const av = h(`<button class="secondary">🎨 Avatar ändern</button>`);
       av.onclick = () => { sub = 'avatar'; render(); };
-      wrap.append(av);
+      mine.append(av);
     }
-
-    const row = h(`<div class="row" style="justify-content:center;flex-wrap:wrap"></div>`);
-    const rename = h(`<button class="small secondary">Namen ändern</button>`);
+    const rename = h(`<button class="secondary">✏️ Namen ändern</button>`);
     rename.onclick = async () => {
       const n = await modal({ title: 'Neuer Name', input: { value: store.get('name') || '', maxLength: 12 }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Speichern', value: 'ok' }] });
       if (n) { store.set('name', n.slice(0, 12)); net.send({ type: 'rename', name: n }); }
     };
-    row.append(rename);
-    if (me?.leader) {
-      const wifi = h(`<button class="small secondary">📶 ${d.wifiSsid ? 'WLAN-Code ändern' : 'WLAN-Code für Gäste'}</button>`);
-      wifi.onclick = async () => {
-        const ssid = await modal({ title: 'WLAN für Gäste', text: 'Name des WLANs – der Fernseher zeigt dazu einen QR-Code, mit dem Gäste direkt ins WLAN kommen. Leer lassen zum Ausblenden.', input: { value: d.wifiSsid, maxLength: 32, placeholder: 'z. B. FritzBox 7590' }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Weiter', value: 'ok' }] });
-        if (ssid === null) return;
-        if (!ssid) return net.send({ type: 'setWifi', ssid: '' });
-        const pass = await modal({ title: 'WLAN-Passwort', text: 'Steht dann im QR-Code auf dem Fernseher. Leer lassen bei offenem WLAN.', input: { maxLength: 63 }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Anzeigen', value: 'ok' }] });
-        if (pass === null) return;
-        net.send({ type: 'setWifi', ssid, pass });
-      };
-      row.append(wifi);
-    }
-    const others = d.players.filter((p) => p.connected && p.id !== d.myId);
-    if (me?.leader && others.length) {
-      const hand = h(`<button class="small secondary">👑 Spielleitung abgeben</button>`);
-      hand.onclick = async () => {
-        const to = await menuModal('Spielleitung abgeben an …', [...others.map((p) => ({ label: p.name, value: p.id })), { label: 'Abbrechen', value: null, kind: 'secondary' }]);
-        if (to) net.send({ type: 'setLeader', seat: to });
-      };
-      row.append(hand);
-    }
-    if (me?.leader) {
-      for (const [option, label] of [['eco','Effekte reduzieren'], ['oled','TV bei Inaktivität dimmen']]) {
-        const on = !!d.display?.[option];
-        const control = h(`<button class="small secondary" aria-pressed="${on}">${label} · ${on ? 'An' : 'Aus'}</button>`);
-        control.onclick = () => net.send({ type: 'display', option, on: !on });
-        row.append(control);
-      }
-      const reset = h(`<button class="small secondary">Abendwertung zurücksetzen</button>`);
-      reset.onclick = async () => { if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte werden auf 0 gesetzt und die Galerie wird geleert.', 'Zurücksetzen')) net.send({ type: 'resetTotals' }); };
-      row.append(reset);
-    }
-    wrap.append(row);
+    mine.append(rename);
+    wrap.append(mine);
     el.append(wrap);
   }
 
@@ -617,6 +862,15 @@ function lobbyView(el, data) {
     update(nd) {
       const prev = d;
       d = nd;
+      lobbyData = nd;
+      if (settings) me?.leader ? settings.update(nd) : settings.close();
+      // Nichts Sichtbares geändert (z. B. Bestätigung der eigenen Vorschau-Wahl) → nicht neu aufbauen,
+      // sonst springt die Liste bzw. bricht das sanfte Scrollen zur geöffneten Kachel ab
+      const plain = ({ selection: _s, page, ...rest }) => `${page ?? null}|${JSON.stringify(rest)}`;
+      const same = plain(prev) === plain(nd);
+      const sel = nd.selection ?? null;
+      if (same && sel === (selected ?? null) && sub !== 'words') return;
+      selected = sel; // Der TV kennt die Vorschau (z. B. nach Wechsel der Spielleitung)
       if (sub === 'avatar') return; // nicht beim Malen stören
       if (sub === 'words') {
         // Nur neu aufbauen, wenn sich an den Begriffen etwas geändert hat (sonst schließt iOS die Tastatur)
@@ -636,7 +890,11 @@ function lobbyView(el, data) {
       }
     },
     destroy() {
+      // Ansicht wechselt mitten im Malen (Spielstart, Mitternacht) → Avatar nicht wegwerfen, sondern speichern
+      if (sub === 'avatar') sketch?.keep?.();
       sketch?.destroy();
+      settings?.close();
+      lobbyData = null;
       sub = null; // nach dem Spiel wieder in der normalen Lobby landen
     },
   };
@@ -688,6 +946,8 @@ function avatarEditor(el, { done }) {
       wrap.querySelector('#save').textContent = sketch.strokes.length || !me?.hasAvatar ? 'Speichern' : 'Figur statt Bild';
     }, 120);
   };
+  let dirty = false; // seit dem Öffnen etwas geändert?
+  let loaded = false;
   const sketch = new Sketch(wrap.querySelector('canvas'), {
     color: () => (erasing ? resolveBg(bg, pc) : color),
     size: () => (erasing ? Math.min(0.08, size * 1.6) : size),
@@ -709,9 +969,10 @@ function avatarEditor(el, { done }) {
       return list;
     },
     onStart: (s) => { if (erasing) s.e = 1; },
-    onChange: updatePreview,
+    onChange: () => { dirty = loaded; updatePreview(); },
   });
   if (saved?.strokes?.length) sketch.load(saved.strokes);
+  loaded = true;
 
   // Farben (+ Radierer als eigener Knopf)
   const pal = wrap.querySelector('.palette');
@@ -759,6 +1020,7 @@ function avatarEditor(el, { done }) {
       bg = c;
       for (const x of sketch.strokes) if (x.e) x.c = resolveBg(bg, pc); // Radierer-Striche wandern mit
       sketch.setBackground(resolveBg(bg, pc));
+      dirty = true;
       markBg();
       updatePreview();
     };
@@ -770,16 +1032,20 @@ function avatarEditor(el, { done }) {
   wrap.querySelector('#undo').onclick = () => sketch.undo();
   wrap.querySelector('#clear').onclick = () => sketch.clear();
   wrap.querySelector('#cancel').onclick = done;
-  wrap.querySelector('#save').onclick = () => {
+  const save = () => {
     const av = data();
-    if (av.strokes.length) {
-      net.send({ type: 'avatar', ...av });
-      store.set('avatar', JSON.stringify({ strokes: sketch.strokes.map(({ c, w, p, e, h: hat }) => ({ c, w, p, ...(e ? { e } : {}), ...(hat ? { h: 1 } : {}) })), bg }));
-    } else if (me?.hasAvatar) {
+    net.send({ type: 'avatar', ...av });
+    store.set('avatar', JSON.stringify({ strokes: sketch.strokes.map(({ c, w, p, e, h: hat }) => ({ c, w, p, ...(e ? { e } : {}), ...(hat ? { h: 1 } : {}) })), bg }));
+  };
+  wrap.querySelector('#save').onclick = () => {
+    if (sketch.strokes.length) save();
+    else if (me?.hasAvatar) {
       net.send({ type: 'avatar', strokes: [] }); // zurück zur gezeichneten Standard-Figur
     }
     done();
   };
+  // Beim erzwungenen Verlassen (Ansichtswechsel) Ungespeichertes behalten – nur wenn wirklich gemalt wurde
+  sketch.keep = () => { if (dirty && sketch.strokes.length) save(); };
   return sketch;
 }
 
@@ -789,5 +1055,21 @@ function parseJson(s) {
 
 // Erstes Tippen entsperrt Ton (für „Du bist dran“-Signal auf dem iPhone)
 // iOS legt den Ton beim Sperren schlafen → bei jedem Tippen und beim Zurückkehren wieder wecken
-addEventListener('pointerdown', unlockAudio);
+// pointerdown zählt auf Touch-Geräten nicht als Nutzeraktion (Safari weckt den Ton dort nicht) → auch beim Loslassen
+for (const t of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(t, unlockAudio, { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') unlockAudio(); });
+
+// Test-Haken (nur mit ?debug=1): aktuelle Ansicht lesen und Spielaktionen schicken (Störungstests, e2e/chaos-kit.mjs)
+if (new URLSearchParams(location.search).has('debug')) {
+  window.__phone = {
+    get view() { return current?.name ?? null; },
+    get data() { return lastView; },
+    get renders() { return renders; },
+    get me() { return me; },
+    get ctl() { return ctl; },
+    get paused() { return document.body.classList.contains('is-paused'); },
+    get online() { return net.open; },
+    game: (data) => api.game(data),
+    send: (data) => net.send(data),
+  };
+}

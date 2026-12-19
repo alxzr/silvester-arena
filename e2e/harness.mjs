@@ -61,7 +61,7 @@ export async function shot(page, name) {
 }
 
 export async function startGame(leader, title, optionLabels = []) {
-  const card = leader.locator('.game-card', { hasText: title });
+  const card = leader.locator('.catalog .game-card', { hasText: title });
   if (await card.locator('.head').getAttribute('aria-expanded') !== 'true') await card.locator('.head').click();
   for (const label of optionLabels) await card.locator('button', { hasText: label }).first().click();
   await card.locator('button', { hasText: 'Los geht' }).click();
@@ -75,6 +75,27 @@ export async function skipRules(leader) {
     await go.waitFor({ timeout: 2500 });
     await go.click();
   } catch { /* keine Regelkarte */ }
+}
+
+/** Einstellungsblatt der Spielleitung öffnen (falls noch zu) und das Blatt zurückgeben. */
+export async function openSettings(leader) {
+  const sheet = leader.locator('.settings-sheet');
+  if (!(await sheet.count())) await leader.click('#settings-open');
+  await sheet.waitFor();
+  return sheet;
+}
+
+/** Segment im Einstellungsblatt wählen, z. B. setting(anna, 'Musik', 'Normal'). */
+export async function setting(leader, group, choice) {
+  const sheet = await openSettings(leader);
+  await sheet.locator(`.seg[aria-label="${group}"] button:text-is("${choice}")`).click();
+}
+
+/** Spielleitung über das Einstellungsblatt abgeben. */
+export async function handOver(leader, name) {
+  const sheet = await openSettings(leader);
+  await sheet.locator('button', { hasText: 'Spielleitung abgeben' }).click();
+  await leader.click(`.modal button:text-is("${name}")`);
 }
 
 export async function leaderMenu(leader, item) {

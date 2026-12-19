@@ -3,10 +3,14 @@
 export const SILVESTER_WORDS = `
 Feuerwerk Rakete Wunderkerze Sektglas Sektflasche Korken Countdown Mitternacht Konfetti
 Luftschlange Partyhut Tröte Glücksschwein Kleeblatt Schornsteinfeger Hufeisen Marienkäfer
-Bleigießen Raclette Fondue Berliner Pfannkuchen Bowle Neujahrskonzert Vorsatz Kalender
+Bleigießen Raclette Fondue Berliner Bowle Neujahrskonzert Vorsatz Kalender
 Uhr Glocke Böller Fontäne Feuerwerksbatterie Silvesterparty Tanzfläche Discokugel Luftballon
 Schneemann Schneeflocke Schlitten Mütze Schal Handschuhe Kamin Lebkuchen Glühwein Tannenbaum
-Sternschnuppe Mond Sterne Champagner Anstoßen Kuss Umarmung Fotobox Karaoke Diskothek
+Sternschnuppe Mond Sektkühler Anstoßen Kuss Umarmung Fotobox Karaoke
+Knallbonbon Tischfeuerwerk Glückskeks Fliegenpilz Lichterkette Girlande Maske Smoking
+Zündschnur Streichholz Feuerzeug Polonaise Limbo Kristallkugel Wahrsagerin
+Sanduhr Zeitkapsel Rentier Schneeballschlacht Eiszapfen Glücksrad Lostrommel
+Sektpyramide Taxi Nachtbus
 `;
 
 export const EVERYDAY_WORDS = `
@@ -17,14 +21,14 @@ Apfel Banane Ananas Erdbeere Kirsche Zitrone Wassermelone Karotte Brokkoli Pilz 
 Pizza Burger Pommes Hotdog Brezel Croissant Torte Muffin Donut Eiscreme Spaghetti Sushi
 Popcorn Schokolade Käse Ei Toast Suppe Salat Kaffee Tee Milch Honig Bonbon Lutscher
 Haus Burg Leuchtturm Brücke Kirche Zelt Iglu Hochhaus Windmühle Pyramide Eiffelturm Garage
-Auto Fahrrad Motorrad Bus Zug Flugzeug Hubschrauber Rakete Schiff U-Boot Traktor Feuerwehr
+Auto Fahrrad Motorrad Bus Zug Flugzeug Hubschrauber Rakete Schiff U-Boot Traktor Feuerwehrauto
 Polizeiauto Krankenwagen Skateboard Roller Heißluftballon Seilbahn Kinderwagen Einkaufswagen
 Stuhl Tisch Bett Sofa Lampe Fernseher Kühlschrank Waschmaschine Toaster Staubsauger Badewanne
 Dusche Toilette Spiegel Schrank Regal Teppich Fenster Tür Treppe Schlüssel Wecker Kerze
 Handy Laptop Kopfhörer Kamera Fernbedienung Drucker Tastatur Batterie Glühbirne Steckdose
 Schere Hammer Säge Schraube Bohrmaschine Pinsel Bleistift Radiergummi Lineal Buch Brief
 Brille Uhr Ring Krone Hut Schuh Stiefel Socke Hose Kleid Krawatte Regenschirm Rucksack Koffer
-Fußball Tennis Basketball Golf Bowling Schach Würfel Puzzle Drachen Schaukel Rutsche Trampolin
+Fußball Tennis Basketball Golf Bowling Schach Würfel Puzzle Drachensteigen Schaukel Rutsche Trampolin
 Gitarre Klavier Trommel Geige Trompete Mikrofon Flöte Harfe
 Sonne Regen Gewitter Blitz Regenbogen Wolke Schnee Tornado Vulkan Berg Insel Wüste Wasserfall
 Baum Blume Kaktus Palme Rose Sonnenblume Blatt Gras Wald See Fluss Strand Muschel Welle
@@ -33,15 +37,38 @@ Drache Einhorn Meerjungfrau Superheld Clown Koch Arzt Feuerwehrmann Polizist Leh
 Zahnbürste Seife Handtuch Föhn Kamm Pflaster Spritze Thermometer Zahnarzt Krankenhaus
 Schatzkarte Schatztruhe Anker Kompass Fernglas Lupe Magnet Laterne Taschenlampe Lagerfeuer
 Angeln Schwimmen Tauchen Skifahren Snowboard Schlittschuh Wandern Joggen Yoga Tanzen
-Schlafen Niesen Gähnen Lachen Weinen Kochen Grillen Backen Malen Singen Zaubern Jonglieren
+Schlafen Niesen Gähnen Lachen Weinen Backen Malen Singen Zaubern Jonglieren
 Ampel Verkehrsschild Zebrastreifen Tankstelle Parkhaus Bahnhof Flughafen Supermarkt Zoo
 Bauernhof Spielplatz Kino Zirkus Achterbahn Riesenrad Karussell Schwimmbad Bibliothek
 Briefkasten Mülleimer Gießkanne Schubkarre Vogelscheuche Gartenzwerg Hängematte Grill
 Herz Stern Blitzableiter Fingerabdruck Fußabdruck Schatten Spiegelei Sandburg Seifenblase
+Nashorn Nilpferd Gorilla Panda Waschbär Maulwurf Fledermaus Storch Pfau Specht Möwe Robbe
+Walross Wal Seepferdchen Krabbe Hummer Skorpion Ameise Regenwurm Libelle Hirsch Elch Lama
+Esel Ziege Hamster Truthahn Tiger Faultier Chamäleon Schlange Gans Goldfisch Glühwürmchen
+Birne Weintraube Kiwi Kokosnuss Avocado Maiskolben Paprika Gurke Tomate Zwiebel Knoblauch
+Erdnuss Brötchen Waffel Lasagne Taco Döner Würstchen Zuckerwatte Kaugummi Keks Müsli
+Wackelpudding Kürbis Kastanie Tannenzapfen Tulpe Löwenzahn Seerose
+Gabel Löffel Messer Teller Tasse Kochtopf Pfanne Wasserkocher Mikrowelle Bügeleisen
+Wäscheklammer Kleiderbügel Briefmarke Geldbeutel Münze Vorhang Blumentopf Vase
+Bilderrahmen Thermoskanne Strohhalm Korkenzieher Nudelholz Schneebesen Sieb Eimer Besen
+Schaufel Leiter Zange Schraubenzieher Klebeband Büroklammer Stempel Taschenrechner Globus
+Mikroskop Schwert Pfeil Zielscheibe Bumerang Jojo Kreisel Murmel Teddybär
+Puppe Wasserpistole Schneekugel Rasenmäher Sonnenschirm Liegestuhl Schnorchel Surfbrett
+Kanu Segelboot Floß Feuerlöscher Bagger Kran Müllauto Straßenbahn Wohnwagen Einrad Tandem
+Fallschirm Zeppelin Satellit Ufo Bikini Badehose Pullover Gürtel Fliege Sonnenbrille Perücke
+Schnurrbart Zopf Ohrring Halskette Hosenträger Schürze Tempel Stadion Museum Apotheke
+Gefängnis Brunnen Hafen Tunnel Freiheitsstatue Höhle Eisberg Komet Planet
+Pfütze Oase Dschungel Detektiv Cowboy Ninja Mumie Zombie Werwolf Engel Teufel
+Weihnachtsmann Osterhase Zahnfee Riese König Matrose Kellner Bauarbeiter Gärtner
+Briefträger Pilot Dirigent Bodybuilder Klettern Reiten Rudern Boxen Fechten
+Pfeifen Klatschen Winken Stolpern Frieren Schwitzen Telefonieren Zwinkern
+Seilspringen Hula-Hoop Purzelbaum Handstand Armdrücken Tauziehen Kissenschlacht
+Fragezeichen Ausrufezeichen Zahnrad Paket Geschenk Fahrstuhl Rolltreppe Waage Mausefalle
+Vogelhaus Hundehütte Katzenklo Aquarium Käfig
 `;
 
 function parse(block) {
-  return block.split(/\s+/).map((w) => w.trim()).filter(Boolean);
+return block.split(/\s+/).map((w) => w.trim()).filter(Boolean);
 }
 
 /** Standardpool ohne Duplikate. */
@@ -107,8 +134,56 @@ Federboa
 Champagnerdusche
 Rosenblätter
 Hotelbett
-Kuss-Mund
 Body-Shot
+Ehering
+Hochzeitstorte
+Brautstrauß
+Nacktschnecke
+Boxershorts
+Strapse
+Tanga
+Push-up-BH
+Schlüsselloch
+Walk of Shame
+Katerfrühstück
+Rollmops
+Konterbier
+Absacker
+Pantoffelheld
+Seitensprung
+Midlife-Crisis
+Sixpack
+Rettungsring
+Luftkuss
+Austern
+Schäferstündchen
+Strohwitwer
+Bauchtanz
+Muskelprotz
+Brusthaar
+Damenwahl
+Doppelkinn
+Ehevertrag
+Deckenklau
+Liebesnest
+Erdbeeren mit Sahne
+Herzchenaugen
+Augenringe
+Kopfschmerztablette
+Promillegrenze
+Partybus
+Rotweinfleck
+Bierdusche
+Tanzverbot
+Nachtschwärmer
+Hüftschwung
+Pyjamaparty
+Unterhose auf dem Kopf
+Barhocker
+Sektlaune
+Gästeklo-Schlange
+Morgenmuffel
+Vokuhila
 `;
 
 /** Silvester & Party (für die Silvesterzeit). */

@@ -138,6 +138,11 @@ export class GolfGame {
     this.phase = 'holeDone';
   }
 
+  /** Ist id der Einzige, der auf dieser Bahn noch spielt (alle anderen eingelocht, aufgehoben oder weg)? */
+  isLastOpen(id) {
+    return !this.finished.has(id) && this.order.every((x) => x === id || this.finished.has(x) || this.inactive.has(x));
+  }
+
   /** Spieler getrennt: wird übersprungen; nicht eingelochte Bahnen zählen das Maximum. */
   dropPlayer(id) {
     this.inactive.add(id);

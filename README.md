@@ -1,20 +1,23 @@
 # 🎆 Silvester-Arena
 
 Party-Spielesammlung für **Android TV**, gesteuert per **Handy-Browser** im selben WLAN – keine App auf den Handys nötig.
-1–4 Spieler.
+1–4 Spieler, elf Spiele plus Party-Mix.
 
 | Spiel | Spieler | Steuerung |
 |---|---|---|
-| ⛳ **Neujahrs-Minigolf** – 12 winterliche Bahnen mit Eis, Schneewehen, Eislöchern, Booster-Pfeilen, Korken-Propeller und Kamin-Portalen | 1–4, abwechselnd | Auf dem Handy wie eine Steinschleuder zurückziehen und loslassen |
-| 🐦 **Haubenalarm** – Nymphensittiche hüpfen über Stangen und fangen Körner, Kolbenhirse und Goldhirse; Böller betäuben, wer auf einem Kopf landet, klaut ein Korn. Danach das **Pfeif-Finale**: Melodien nachtippen, die immer länger werden | 1–4, gleichzeitig | ◀ ▶ laufen, HÜPF springen/flattern; im Finale vier Pfeif-Tasten |
+| ⛳ **Neujahrs-Minigolf** – 24 Bahnen in sechs Welten (Winter, Sektkeller, Feuerwerksfabrik) mit Eis, Schnee, Kamin-Portalen, Glockenpendel, Förderbändern, Wind und Gummi-Fässern; Schwierigkeit wählbar | 1–4, abwechselnd | Auf dem Handy wie eine Steinschleuder zurückziehen und loslassen |
+| 🐦 **Haubenalarm** – Nymphensittiche hüpfen über Stangen und fangen Körner, Kolbenhirse und Goldhirse; Böller betäuben, wer auf einem Kopf landet, klaut ein Korn. Vier Arenen (Wohnzimmer, Küche, Balkon, Voliere), Power-ups, Staubsauger-Alarm und Computer-Sittiche für Solo-Runden. Danach das **Pfeif-Finale**: Melodien nachtippen, die immer länger werden | 1–4, gleichzeitig | ◀ ▶ laufen, HÜPF springen/flattern; im Finale vier Pfeif-Tasten |
+| 🍾 **Korkenknall** – Sektkorken auf Ballons, Sterne, Gläserpyramiden und Glücksschweine schießen; Böller kosten Punkte und lösen eine Ladehemmung aus, schnelle Treffer geben Kombo-Bonus, in den letzten 10 s kommt der Schluss-Sprint | 1–4, gleichzeitig | Am Handy wie eine Schleuder zurückziehen und loslassen |
 | 🎨 **Malen & Raten** – einer malt auf dem Handy, die Zeichnung erscheint live auf dem TV | 2–4 | Malen mit dem Finger bzw. Begriff eintippen |
-| 🎯 **Schätzeisen** – wie hoch, wie weit, wie viele? Wer am nächsten dran ist, räumt ab (75 Fragen) | 1–4 | Zahl eintippen |
+| 🎯 **Schätzeisen** – wie hoch, wie weit, wie viele? Wer am nächsten dran ist, räumt ab (über 240 Fragen) | 1–4 | Zahl eintippen |
 | 🔮 **Emoji-Orakel** – Filme, Songs, Sprichwörter & Silvester in Emojis (fast 200 Rätsel, alle mit kurzen Lösungen), wer zuerst löst, kriegt am meisten | 1–4 | Lösung eintippen, beliebig viele Versuche |
+| 🤥 **Flunkerfakten** – verblüffende Behauptungen (über 170 Stück): wahr oder gelogen? Vorsichtig (+1) oder sicher (+3/−1) tippen, wer am schnellsten richtig liegt, kriegt +1; der Stempel löst auf und erklärt | 1–4 | WAHR/GELOGEN + Einsatz |
 | 🤚 **Hand aufs Herz** – geheim beichten und tippen, wie viele Ja sagen; der TV verrät nur die Summe | 3–4 | Ja/Nein + Tipp |
 | 👉 **Wer von uns …?** – alle zeigen geheim auf die Person, die am ehesten …; wer mit der Mehrheit stimmt, punktet | 3–4 | Antippen |
 | ⏱️ **Zeitgefühl** – Stoppuhr starten, sie verschwindet, genau bei der Zielzeit stoppen (auch als Countdown „bei 0“) | 1–4 | Start/Stopp-Knopf |
 | 🥄 **Bleigießen** – jede:r bekommt eine frisch gegossene Figur (jedes Mal anders), alle deuten sie fürs neue Jahr, das Orakel schummelt eine eigene Deutung dazu; dann anonym abstimmen – die Stimme der Figur-Besitzerin zählt 3 | 2–4 | Deutung eintippen, antippen |
-| 🎉 **Party-Mix** – 3/5/7 kurze Spiele am Stück, danach die große **Siegerehrung** mit Podest und Feuerwerk | 1–4 | – |
+| 🧨 **Stadt, Land, Knall** – Stadt-Land-Fluss als Party-Variante: die Trommel würfelt einen Buchstaben, dazu eine klassische und zwei schräge Kategorien („Ausrede fürs Fitnessstudio“); wer zuerst alles hat, zündet den Knall – dann bleiben 10 Sekunden. Danach wird 👍/👎 abgestimmt und 😂 für die witzigste Antwort vergeben | 2–4, gleichzeitig | Drei Antworten tippen, dann bewerten |
+| 🎉 **Party-Mix** – 3/5/7 kurze Spiele am Stück (einzelne Spiele per Chip ab- und anwählbar), danach die große **Siegerehrung** mit Podest und Feuerwerk | 1–4 | – |
 
 Dazu: Lobby mit QR-Code, **Abendwertung** über alle Spiele (zu viert Platz 1–4 → 10/6/3/1 Punkte, zu dritt 8/4/1, zu zweit 6/2, allein 3),
 **eigene Begriffe** für Malen & Raten und der **Mitternachts-Countdown**: Um 23:59:00 unterbricht das Spiel,
@@ -60,6 +63,17 @@ Nymphensittiche im Futterrausch – danach das Pfeif-Finale: Melodie hören und 
 
 </details>
 <details>
+<summary><b>🍾 Korkenknall</b></summary>
+<br>
+
+Alle schießen gleichzeitig: Flasche am Handy zurückziehen, loslassen – Ballons, Sterne und Gläserpyramiden treffen, Böllern ausweichen.
+
+<img src="docs/screenshots/tv-kork.jpg" alt="Sektflaschen auf der Dachterrasse, Korken fliegen auf Ballons und Sterne" width="100%">
+
+<p><img src="docs/screenshots/phone-kork.jpg" alt="Handy als Schleuder mit Zielvorschau" width="200"></p>
+
+</details>
+<details>
 <summary><b>🎨 Malen & Raten</b></summary>
 <br>
 
@@ -84,6 +98,18 @@ Nymphensittiche im Futterrausch – danach das Pfeif-Finale: Melodie hören und 
 <img src="docs/screenshots/tv-emoji.jpg" alt="Emoji-Rätsel auf dem TV" width="100%">
 
 <p><img src="docs/screenshots/phone-emoji.jpg" alt="Raten mit Rückmeldung" width="200"></p>
+
+</details>
+<details>
+<summary><b>🤥 Flunkerfakten</b></summary>
+<br>
+
+Lügendetektor im Detektivbüro – bei der Auflösung knallt der Stempel auf die Akte.
+
+<img src="docs/screenshots/tv-fib-prompt.jpg" alt="Behauptung mit Lügendetektor" width="100%">
+<img src="docs/screenshots/tv-fib.jpg" alt="Auflösung mit Stempel und Einsätzen" width="100%">
+
+<p><img src="docs/screenshots/phone-fib.jpg" alt="WAHR oder GELOGEN mit Einsatz" width="200"> <img src="docs/screenshots/phone-fib-result.jpg" alt="Persönliches Ergebnis" width="200"></p>
 
 </details>
 <details>
@@ -126,6 +152,18 @@ Nymphensittiche im Futterrausch – danach das Pfeif-Finale: Melodie hören und 
 
 </details>
 <details>
+<summary><b>🧨 Stadt, Land, Knall</b></summary>
+<br>
+
+Schultafel trifft Silvesterknaller – Buchstaben-Trommel, Zündschnur und Stempel GILT / GILT NICHT.
+
+<img src="docs/screenshots/tv-slk-write.jpg" alt="Buchstabe und drei Kategorien mit Zündschnur" width="100%">
+<img src="docs/screenshots/tv-slk-reveal.jpg" alt="Antwortkarten mit Stempeln und Punkten" width="100%">
+
+<p><img src="docs/screenshots/phone-slk-write.jpg" alt="Drei Antworten tippen" width="200"> <img src="docs/screenshots/phone-slk-judge.jpg" alt="Abstimmen mit Daumen und Lach-Smiley" width="200"></p>
+
+</details>
+<details>
 <summary><b>🏆 Ergebnis & Siegerehrung</b></summary>
 <br>
 
@@ -148,12 +186,19 @@ Nymphensittiche im Futterrausch – danach das Pfeif-Finale: Melodie hören und 
 
 ## Spielauswahl und Anzeige
 
-Die Spielleitung öffnet am Handy eine der neun illustrierten Kacheln. Der Fernseher hebt das Spiel hervor. Erst „Los geht’s!“ startet die Runde. Unter der Spielauswahl gibt es zwei Einstellungen, die sich der Fernseher merkt.
+Die Spielleitung öffnet am Handy eine der zwölf illustrierten Kacheln. Der Fernseher hebt das Spiel hervor. Erst „Los geht’s!“ startet die Runde. Über **⚙️ Einstellungen** (Knopf oben in der Lobby oder im ☰ Menü) öffnet sie ein Blatt mit Ton, Anzeige, Silvester-Modus und Abend-Aktionen; der Fernseher merkt sich alles.
 
 - **Effekte reduzieren** schaltet unter anderem das Hintergrundfeuerwerk, den Schneefall beim Minigolf und einige Daueranimationen ab.
+- **🎆 Silvester-Modus** steht auf *Automatisch* (26.12. bis 1.1.), lässt sich aber fest auf *An* oder *Aus* stellen. *An*: „Silvester-Arena“ mit Lichterkette, Tage-bis-Neujahr-Anzeige, Partyhüten, Silvester-Fragen und Mitternachts-Countdown. *Aus*: neutrale „Party-Arena“ ohne Silvester-Deko und Countdown – Spiele laufen auch um Mitternacht ungestört weiter.
 - **TV bei Inaktivität dimmen** dunkelt Lobby, Spielergebnis und Siegerehrung nach zwei Minuten ohne Eingabe ab. Eine Taste der Fernbedienung oder eine Aktion am Handy weckt die Anzeige. Spiel und Mitternacht bleiben hell.
 
+### 🎵 Musik und Ton
+
+Der Fernseher erzeugt Musik und Effekte selbst (WebAudio, keine Audiodateien, läuft offline). Je nach Lage spielt ein eigenes Stück: Lobby, Regelkarte, Rätseln, Action, Minigolf-Groove, Endspurt, Ergebnis-Tusch, Siegerehrung und Mitternacht; in der Pause wird die Musik leiser. Die Spielleitung stellt in der Lobby **🎵 Musik** (*Aus*, *Leise*, *Normal*) und **🔔 Soundeffekte** (*An*/*Aus*) ein; der Fernseher merkt sich beides. Im Spiel schaltet „☰ Menü → Ton“ oder die Menü-Taste der Fernbedienung alles stumm.
+
 In der Lobby öffnet die Spielleitung die **Galerie des Abends** mit den letzten 24 aufgelösten Zeichnungen. Sie bleiben im Arbeitsspeicher des Fernsehers, bis die Abendwertung zurückgesetzt oder die TV-Seite neu geladen wird. Beim Bleigießen lässt sich die Figur auf dem Handy durch seitliches Wischen drehen. Während des Neujahrsfeuerwerks kann jeder mit dem eigenen Handy eine Rakete in seiner Farbe starten.
+
+**Reaktionen:** Über die schmale Leiste unten am Handy schickt jeder jederzeit 😂 👏 😱 🔥 💩 🥂 – am Fernseher steigt das Emoji als Blase in der eigenen Farbe auf (höchstens eine je 0,7 s, bei Dauerfeuer kurz Pause; abschaltbar unter *Anzeige → Reaktionen am TV*). Wer gerade zeichnet, zielt, steuert oder antwortet, sieht die Leiste nicht. Die **🏆 Ruhmeshalle** (Knopf in der Lobby der Spielleitung) zeigt über alle Abende Siege, Spiele, Abende, Party-Mix-Siege, Orden und Rekorde je Name; zurücksetzen lässt sie sich im Einstellungsblatt.
 
 Das Emoji-Orakel verwendet einen lokalen Auszug aus [Twemoji](https://github.com/jdecked/twemoji) von Twitter und Mitwirkenden, bereitgestellt unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) über `@twemoji/svg` 15.0.0. Die SVGs sind als JavaScript-Tabelle gebündelt.
 
@@ -165,6 +210,8 @@ Das Emoji-Orakel verwendet einen lokalen Auszug aus [Twemoji](https://github.com
    einen **Party-Mix**. Über „☰ Menü“ kann sie pausieren, einen Zug überspringen, den Ton am TV stummschalten
    oder das Spiel beenden. In der Lobby kann sie die Spielleitung an jemand anderen **abgeben** und einen
    **WLAN-Code für Gäste** einblenden (der TV zeigt dann ① WLAN-QR und ② Mitspielen-QR).
+   Im Blatt **⚙️ Einstellungen** stellt sie **Musik** (aus/leise/normal) und **Soundeffekte** (an/aus) des TV ein – alles
+   synthetisch erzeugt (WebAudio), je nach Lage passend: Lobby, Regeln, Rätseln, Action, Endspurt, Siegerehrung, Mitternacht.
 4. Handy-Akku leer oder Seite neu geladen? Einfach wieder öffnen – man landet am alten Platz.
    Neues Handy? Mit demselben Namen beitreten und „Platz übernehmen“ – Punkte und Avatar bleiben.
 5. Fällt jemand im Spiel weg, wird kurz gewartet und dann übersprungen (Minigolf: 15 s mit „Handy entsperren!“
@@ -195,6 +242,8 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
   core/shell.js      GameShell: pausierbare Spieluhr, Timer, Fehlerkapselung, Pause bei fehlenden Spielern
   core/mix.js        Party-Mix (Spielfolge)
   core/highlights.js Auszeichnungen („Innere Uhr“, „Meisterdeuter:in“ …) für Ergebnis und Siegerehrung
+  core/reactions.js  Reaktionen (😂 👏 …) und ihre Drossel; TV: tv/reactions.js, Handy: phone/reactions.js
+  tv/fame.js         Ruhmeshalle (Logik, getestet); Speicher und TV-Seite: tv/fame-page.js
   core/used-store.js Wiederholungsschutz (Fragen, Rätsel, Begriffe, Bahnen) über Partien und Abende
   shared/            net.js (WebSocket mit Wiederverbinden, Herzschlag), util.js (Zufall, Vergleich, Mischen)
   games/kit/rounds.js   Gerüst für Rundenspiele (Frage → Antworten → Auflösung); Handy-Gegenstück phone/kit.js
@@ -218,6 +267,7 @@ npm install
 npm run dev     # TV: http://localhost:8080/tv/   Handy: http://<LAN-IP>:8080/
 npm test
 npm run e2e     # Browser-Tests; Chromium-Pfad per CHROMIUM=… (Standard /usr/bin/chromium), Screenshots in e2e/shots/
+node e2e/chaos-explore.mjs all 5 1,2,4 alle   # Störungsläufe mit vielen Seeds (Fehlersuche, nicht in der Suite)
 ```
 
 - Mehrere „Handys“ simulieren: Handy-URL in verschiedenen Browserprofilen / Inkognito-Fenstern öffnen.
@@ -252,7 +302,7 @@ Das Release-APK ist mit dem Debug-Schlüssel signiert – zum privaten Installie
 
 **Rundenspiel** (Frage → alle antworten → Auflösung): von `RoundGame` in `web/games/kit/rounds.js` erben und
 die Handy-Ansichten aus `web/phone/kit.js` nutzen – Vorbild ist `web/games/estimate/` (ca. 100 Zeilen).
-Optional in `web/core/mix.js` kurze Party-Mix-Einstellungen eintragen.
+Optional in `web/core/mix.js` kurze Party-Mix-Einstellungen (`MIX_OPTIONS`) und einen Kurznamen für die Mix-Chips (`MIX_LABELS`) eintragen.
 
 **Eigenes Spiel:**
 

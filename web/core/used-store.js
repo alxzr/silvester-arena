@@ -12,7 +12,10 @@ let memory = {};
 function load() {
   try {
     const raw = globalThis.localStorage?.getItem(KEY);
-    if (raw) return JSON.parse(raw) || {};
+    if (raw) {
+      const all = JSON.parse(raw);
+      return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+    }
     return globalThis.localStorage ? {} : memory;
   } catch {
     return memory;
@@ -24,10 +27,13 @@ function save(all) {
   try { globalThis.localStorage?.setItem(KEY, JSON.stringify(all)); } catch { /* voll/gesperrt */ }
 }
 
+/** Liste eines Spiels – beschädigter Speicher (kein Array) zählt als leer. */
+const listOf = (all, game) => (Array.isArray(all[game]) ? all[game] : []);
+
 /** Gespielte Inhalte merken. */
 export function markUsed(game, keys) {
   const all = load();
-  const list = (all[game] ?? []).filter((k) => !keys.includes(k));
+  const list = listOf(all, game).filter((k) => !keys.includes(k));
   all[game] = [...list, ...keys].slice(-LIMIT);
   save(all);
 }
@@ -44,7 +50,7 @@ export function markUsed(game, keys) {
  */
 export function freshPool(game, pool, keyOf, need) {
   const all = load();
-  const full = all[game] ?? [];
+  const full = listOf(all, game);
   const inPool = new Set(pool.map(keyOf));
   const list = full.filter((k) => inPool.has(k));
   let start = 0;
