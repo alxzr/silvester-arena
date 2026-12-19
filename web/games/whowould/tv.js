@@ -85,14 +85,14 @@ class WhoWouldTv extends RoundGame {
     const bars = order
       .map((p, i) => {
         const delay = `${0.3 + i * step}s`;
-        return `<div class="ww-bar ${top.includes(p.id) ? 'top' : ''}" style="animation-delay:${delay}">
+        return `<div class="ww-bar ${top.includes(p.id) ? 'top' : ''} ${top.length === 1 && top[0] === p.id ? 'king' : ''}" style="animation-delay:${delay};--late:${(0.3 + order.length * step + 0.4).toFixed(2)}s">
           ${avatarHtml(p, 64)}<span class="nm">${esc(p.name)}</span>
           <span class="track"><span class="fill" style="width:${(counts[p.id] / max) * 100}%;background:${p.color};animation-delay:${delay}"></span></span>
-          <span class="n">${counts[p.id]}</span></div>`;
+          <span class="n" style="animation-delay:${0.3 + i * step + 0.55}s">${counts[p.id]}</span></div>`;
       })
       .join('');
     const revealDelayMs = Math.round((0.3 + order.length * step + 0.4) * 1000);
-    const late = `style="animation-delay:${revealDelayMs / 1000}s"`;
+    const late = `style="animation-delay:${(revealDelayMs / 1000 - 0.45).toFixed(2)}s"`;
     const names = top.map((id) => this.name(id));
     const headline = !total ? 'Niemand hat abgestimmt.'
       : !top.length ? 'Keine Mehrheit – ihr seid euch völlig uneins!'
@@ -119,9 +119,16 @@ class WhoWouldTv extends RoundGame {
     const html = `<div class="q">Wer von uns würde am ehesten ${esc(tail(r))}</div>
       <div class="ww-head ww-late" ${late}>${headline}</div>
       <div class="ww-bars">${bars}</div>
-      ${winners.length ? `<div class="note ww-late" ${late}>Mit der Mehrheit gestimmt: ${winners.map((id) => this.name(id)).join(', ')} (+${per})</div>` : ''}
-      ${honor ? `<div class="note ww-late" ${late}>Ehrenpunkt für ${this.name(honor)} (+1) 🏅</div>` : ''}`;
+      ${winners.length || honor ? `<div class="ww-gains ww-late" ${late}>
+        ${winners.length ? `<span class="ww-lbl">Mit der Mehrheit gestimmt:</span>${winners.map((id) => this.gainChip(id, per)).join('')}` : ''}
+        ${honor ? `<span class="ww-lbl">Ehrenpunkt 🏅</span>${this.gainChip(honor, 1)}` : ''}
+      </div>` : ''}`;
     return { gains, html, lines, revealDelayMs };
+  }
+
+  /** Kleiner Punkte-Chip (Avatar, Name, +n) – die Punkte fliegen von hier zur Anzeigetafel. */
+  gainChip(id, pts) {
+    return `<span class="ww-g">${avatarHtml(this.byId[id], 40)}<span>${this.name(id)}</span><b data-gain-for="${esc(id)}" data-gain-pts="${pts}">+${pts}</b></span>`;
   }
 
   highlights() {

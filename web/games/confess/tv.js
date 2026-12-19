@@ -1,7 +1,7 @@
 // Hand aufs Herz – geheime Beichte am Handy, der TV verrät nur, wie viele „Ja“ gesagt haben.
 // Datenschutz ist der Kern: Einzelantworten erscheinen nie auf dem TV und nie auf fremden Handys.
 import { freshPool, topUp } from '../../core/used-store.js';
-import { RoundGame } from '../kit/rounds.js';
+import { RoundGame, ROW_STEP } from '../kit/rounds.js';
 import { STATEMENTS } from './statements.js';
 import { validAnswer, scoreRound, pickStatements, isDoubleRound } from './logic.js';
 import { shuffle } from '../../shared/util.js';
@@ -116,12 +116,13 @@ class ConfessTv extends RoundGame {
       ? `<div class="q cf-rq">${esc(r.t)}</div>
         <div class="cf-hands">${handsHtml}</div>
         <div class="cf-count" style="animation-delay:${countAt}s">${countHtml}</div>
-        <div class="cf-after" style="animation-delay:${countAt + 0.6}s">
+        <div class="cf-after" style="animation-delay:${countAt + 0.6}s;--rr-base:${(countAt + 0.7).toFixed(2)}s">
           ${rows ? `<div class="rr-list cf-rows">${rows}</div>` : ''}
           ${r.double ? '<div class="note">🔥 Doppelte Punkte in dieser Runde</div>' : ''}
           ${silent.length ? `<div class="note">Keine Antwort: ${silent.join(', ')}</div>` : ''}
         </div>`
       : `<div class="q cf-rq">${esc(r.t)}</div><div class="note">Niemand hat geantwortet – Geheimnisse bleiben Geheimnisse.</div>`;
-    return { gains, html, lines, revealDelayMs: Math.round((countAt + 0.6) * 1000) };
+    const nRows = order.length;
+    return { gains, html, lines, revealDelayMs: Math.round((countAt + 0.7 + Math.max(0, nRows - 1) * ROW_STEP + 0.6) * 1000) };
   }
 }

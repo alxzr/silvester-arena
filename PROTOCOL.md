@@ -46,7 +46,7 @@ Herzschlag (`hb`) und verbinden neu, wenn 9 s nichts vom TV kommt oder der Aufba
 ### Anwendungsnachrichten (nur zwischen TV und Handy)
 
 Handy → TV (alle): `hb {t}` (Herzschlag alle 3 s, `t` = Handy-Uhr), `join {name, asNew?}`, `claim {seat, force?}`
-(Platz übernehmen), `rename {name}` (nur in der Lobby), `avatar {strokes}`, `addWords {words[]}`, `removeWord {word}`,
+(Platz übernehmen), `rename {name}` (nur in der Lobby), `avatar {strokes, bg?}` (Striche `{c, w, p}`, optional Hintergrundfarbe; leere `strokes` = zurück zur Standard-Figur), `addWords {words[]}`, `removeWord {word}`,
 `game {action, …}` (an das laufende Spiel).
 
 Handy → TV (nur Spielleitung): `startGame {game, options}`, `startMix {count}`, `finale`, `abortGame`,

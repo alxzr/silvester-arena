@@ -1,12 +1,11 @@
 // Schätzeisen – alle schätzen eine Zahl, wer am nächsten dran ist, räumt ab.
 import { freshPool, topUp } from '../../core/used-store.js';
-import { RoundGame } from '../kit/rounds.js';
+import { RoundGame, ROW_STEP, scaleHtml } from '../kit/rounds.js';
 import { QUESTIONS } from './questions.js';
 import { scoreRound, fmt } from './logic.js';
 import { shuffle } from '../../shared/util.js';
 import { isSilvesterSeason } from '../../tv/midnight.js';
 import { esc } from '../../tv/dom.js';
-import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
 
 export default {
@@ -27,7 +26,7 @@ export default {
 class EstimateTv extends RoundGame {
   constructor(ctx) {
     const seconds = [25, 40].includes(ctx.options.time) ? ctx.options.time : 40;
-    super(ctx, { title: 'Schätzeisen', icon: '🎯', answerMs: seconds * 1000, revealMs: 9000, className: 'estimate', used: 'estimate', usedKey: (q) => q.q });
+    super(ctx, { title: 'Schätzeisen', icon: '🎯', answerMs: seconds * 1000, revealMs: 7500, className: 'estimate', used: 'estimate', usedKey: (q) => q.q });
     this.count = [5, 8, 12].includes(ctx.options.rounds) ? ctx.options.rounds : 8;
   }
 
@@ -47,7 +46,7 @@ class EstimateTv extends RoundGame {
   }
 
   promptHtml(q) {
-    return `<div class="q">${esc(q.q)}</div><div class="hint">${q.year ? 'Jahreszahl' : `Antwort in <b>${esc(q.u ?? '')}</b>`} · auf dem Handy eintippen</div>`;
+    return `<div class="est-eyebrow">${q.s ? '🎆 Silvester-Frage' : '🎯 Schätzfrage'}</div><div class="q">${esc(q.q)}</div><div class="hint">${q.year ? '📅 Jahreszahl' : `📏 Antwort in <b>${esc(q.u ?? '')}</b>`} · auf dem Handy eintippen</div>`;
   }
 
   inputView(q) {
@@ -73,14 +72,20 @@ class EstimateTv extends RoundGame {
     for (const o of order) {
       lines[o.id] = `Du: ${fmt(o.guess, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · richtig: ${fmt(q.a, q.year)}${q.year ? '' : ` ${q.u ?? ''}`}${o.closest ? ' · am nächsten!' : ''}`;
     }
+    // Ablauf: Zahl rollt hoch → Strahl → Markierungen schießen von der Lösung zu den Tipps → Zeilen → Punkte
+    const n = order.length;
+    const scaleAt = 1.15;
+    const rowsAt = scaleAt + 0.55 + n * 0.14 + 0.45;
+    const dec = q.year ? 0 : (String(q.a).split('.')[1]?.length ?? 0);
     const html = `
       <div class="q">${esc(q.q)}</div>
-      <div class="answer">${fmt(q.a, q.year)}<span class="unit">${unit}</span></div>
-      ${this.scale(q, order)}
-      ${rows ? `<div class="rr-list">${rows}</div>` : '<div class="note">Niemand hat geschätzt.</div>'}
+      <div class="answer"><span data-count-to="${q.a}" data-count-dec="${dec}" ${q.year ? 'data-count-year="1"' : ''} data-count-ms="1050">${fmt(q.a, q.year)}</span><span class="unit">${unit}</span></div>
+      ${this.scale(q, order, scaleAt)}
+      ${rows ? `<div class="rr-list" style="--rr-base:${rowsAt.toFixed(2)}s">${rows}</div>` : '<div class="note">Niemand hat geschätzt.</div>'}
       ${silent.length ? `<div class="note">Keine Antwort: ${silent.join(', ')}</div>` : ''}
-      ${q.n ? `<div class="note">💡 ${esc(q.n)}</div>` : ''}`;
-    return { gains, html, lines };
+      ${q.n ? `<div class="note est-fact">💡 ${esc(q.n)}</div>` : ''}`;
+    const revealDelayMs = n ? Math.round((rowsAt + (n - 1) * ROW_STEP + 0.6) * 1000) : 1200;
+    return { gains, html, lines, revealDelayMs };
   }
 
   highlights() {
@@ -88,19 +93,15 @@ class EstimateTv extends RoundGame {
   }
 
   /** Zahlenstrahl: Mitte = richtige Antwort, links zu wenig, rechts zu viel. */
-  scale(q, order) {
+  scale(q, order, at = 0) {
     if (!order.length) return '';
     const absolute = q.year || q.tol || q.a <= 0;
     const span = absolute ? Math.max(...order.map((o) => Math.abs(o.guess - q.a)), (q.tol?.[2] ?? Math.abs(q.a) * 0.3) || 1) : 1;
     const pos = (g) => {
       let t = absolute ? (g - q.a) / span : g > 0 ? Math.log10(g / q.a) : -1;
       t = Math.max(-1, Math.min(1, t));
-      return 50 + t * 45;
+      return 50 + t * 38;
     };
-    const marks = order
-      .map((o, i) => `<div class="est-mark" style="left:${pos(o.guess)}%;--row:${i % 2}">${avatarHtml(this.byId[o.id], 50)}</div>`)
-      .join('');
-    return `<div class="est-scale"><div class="line"></div><div class="target"></div>${marks}
-      <span class="lbl l">${absolute ? 'zu wenig' : '÷10'}</span><span class="lbl r">${absolute ? 'zu viel' : '×10'}</span></div>`;
+    return scaleHtml(order.map((o) => ({ p: this.byId[o.id], at: pos(o.guess), best: o.closest })), absolute ? ['zu wenig', 'zu viel'] : ['÷10', '×10'], at);
   }
 }

@@ -21,6 +21,117 @@ der TV zählt runter, um 0:00 gibt es Feuerwerk (Android-Handys vibrieren). Um 2
 Vorwarnung, ab 23:55 startet der Party-Mix kein neues Spiel mehr. Nach dem Feuerwerk bleibt das Spiel angehalten
 („Frohes Neues!“), bis die Spielleitung – oder OK auf der Fernbedienung – es fortsetzt.
 
+## 📸 Screenshots
+
+Zum Aufklappen – oben der Fernseher, darunter die Handys. Neu erzeugen mit `npm run shots`.
+
+<details>
+<summary><b>🏠 Lobby – QR-Code scannen, Avatar malen, Spiel wählen</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-lobby.jpg" alt="TV-Lobby mit QR-Code und vier Spielern" width="100%">
+
+<p><img src="docs/screenshots/phone-lobby.jpg" alt="Handy der Spielleitung in der Lobby" width="200"></p>
+
+</details>
+<details>
+<summary><b>⛳ Neujahrs-Minigolf</b></summary>
+<br>
+
+Zurückziehen wie eine Steinschleuder – der TV zeigt Richtung und Stärke live.
+
+<img src="docs/screenshots/tv-golf.jpg" alt="Minigolf-Bahn mit Zielvorschau" width="100%">
+
+<p><img src="docs/screenshots/phone-golf.jpg" alt="Handy als Steinschleuder" width="200"></p>
+
+</details>
+<details>
+<summary><b>🎨 Malen & Raten</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-draw.jpg" alt="Zeichnung live auf dem TV" width="100%">
+
+<p><img src="docs/screenshots/phone-draw-canvas.jpg" alt="Zeichenfläche am Handy" width="200"> <img src="docs/screenshots/phone-draw-guess.jpg" alt="Raten am Handy" width="200"></p>
+
+</details>
+<details>
+<summary><b>🎯 Schätzeisen</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-estimate.jpg" alt="Auflösung mit Zahlenstrahl" width="100%">
+
+<p><img src="docs/screenshots/phone-estimate-result.jpg" alt="Ergebnis am Handy" width="200"></p>
+
+</details>
+<details>
+<summary><b>🔮 Emoji-Orakel</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-emoji.jpg" alt="Emoji-Rätsel auf dem TV" width="100%">
+
+<p><img src="docs/screenshots/phone-emoji.jpg" alt="Raten mit Rückmeldung" width="200"></p>
+
+</details>
+<details>
+<summary><b>🤚 Hand aufs Herz</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-confess.jpg" alt="Auflösung: nur die Anzahl, nie wer" width="100%">
+
+<p><img src="docs/screenshots/phone-confess.jpg" alt="Geheime Antwort und Tipp" width="200"></p>
+
+</details>
+<details>
+<summary><b>👉 Wer von uns …?</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-whowould.jpg" alt="Auflösung mit Balken" width="100%">
+
+<p><img src="docs/screenshots/phone-whowould.jpg" alt="Abstimmen am Handy" width="200"></p>
+
+</details>
+<details>
+<summary><b>⏱️ Zeitgefühl</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-timing-prompt.jpg" alt="Zielzeit auf dem TV" width="100%">
+<img src="docs/screenshots/tv-timing.jpg" alt="Auflösung auf dem Zeitstrahl" width="100%">
+
+<p><img src="docs/screenshots/phone-timing.jpg" alt="Stoppuhr am Handy" width="200"></p>
+
+</details>
+<details>
+<summary><b>🥄 Bleigießen</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-blei-write.jpg" alt="Gegossene Figur – alle deuten" width="100%">
+<img src="docs/screenshots/tv-blei-vote.jpg" alt="Anonyme Abstimmung" width="100%">
+<img src="docs/screenshots/tv-blei-reveal.jpg" alt="Auflösung mit Autor:innen und Königsstimme" width="100%">
+
+<p><img src="docs/screenshots/phone-blei.jpg" alt="Deutung schreiben am Handy" width="200"></p>
+
+</details>
+<details>
+<summary><b>🏆 Ergebnis & Siegerehrung</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-results.jpg" alt="Ergebnis eines Spiels mit Auszeichnung" width="100%">
+<img src="docs/screenshots/tv-finale.jpg" alt="Siegerehrung mit Podest" width="100%">
+
+<p><img src="docs/screenshots/phone-results.jpg" alt="Ergebnis am Handy" width="200"> <img src="docs/screenshots/phone-finale.jpg" alt="Siegerehrung am Handy" width="200"></p>
+
+</details>
+<details>
+<summary><b>🎆 Mitternacht</b></summary>
+<br>
+
+<img src="docs/screenshots/tv-midnight-countdown.jpg" alt="Countdown auf dem TV" width="100%">
+<img src="docs/screenshots/tv-midnight-fireworks.jpg" alt="Feuerwerk um 0:00" width="100%">
+
+<p><img src="docs/screenshots/phone-midnight.jpg" alt="Frohes neues Jahr am Handy" width="200"></p>
+
+</details>
+
 ## So wird gespielt
 
 1. App auf dem Fernseher starten.
@@ -66,6 +177,7 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
 server/dev-server.mjs  Entwicklungs-Server (gleiches Protokoll wie die App)
 android-tv/          Kotlin-App: eingebauter Ktor-Server + Vollbild-WebView
 test/                node:test – Spiellogik, Physik, Bahnen-Lösbarkeit, Countdown, Inhalte
+scripts/readme-shots.mjs  inszenierte README-Screenshots (npm run shots) → docs/screenshots/
 e2e/                 Browser-Tests (Playwright + Chromium): TV und mehrere Handys, inkl. Chaos-Szenarien
 PROTOCOL.md          Netzwerkprotokoll TV ⇄ Server ⇄ Handy
 ```

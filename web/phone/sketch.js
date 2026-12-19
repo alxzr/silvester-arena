@@ -6,13 +6,17 @@ export class Sketch {
   /**
    * @param {HTMLCanvasElement} canvas
    * @param {{ color: () => string, size: () => number, background?: string,
-   *           onStart?(stroke), onPoints?(pts:number[]), onEnd?() }} o
+   *           onStart?(stroke), onPoints?(pts:number[]), onEnd?(),
+   *           tap?(pt:number[]): any[]|null, canStart?(): boolean, onChange?() }} o
+   *   tap: liefert Striche (z. B. Sticker) statt einen neuen Strich zu beginnen; canStart: false = nichts tun;
+   *   onChange: nach jedem Strich, Rückgängig, Löschen, Laden.
    */
   constructor(canvas, o) {
     this.canvas = canvas;
     this.o = o;
     this.g = canvas.getContext('2d');
     this.strokes = [];
+    this.steps = []; // Anzahl Striche je Rückgängig-Schritt (Sticker = mehrere Striche)
     this.active = null;
     this.bg = o.background ?? '#fffdf7';
     canvas.addEventListener('pointerdown', (e) => this.down(e));
@@ -51,10 +55,17 @@ export class Sketch {
   down(e) {
     if (this.active !== null) return;
     e.preventDefault();
+    if (this.o.canStart && !this.o.canStart()) return;
+    const placed = this.o.tap?.(this.norm(e));
+    if (placed) {
+      this.addStrokes(placed);
+      return;
+    }
     this.canvas.setPointerCapture(e.pointerId);
     this.active = e.pointerId;
     const s = { c: this.o.color(), w: this.o.size(), p: this.norm(e) };
     this.strokes.push(s);
+    this.steps.push(1);
     drawStroke(this.g, s, this.canvas.width, this.canvas.height);
     this.o.onStart?.(s);
   }
@@ -80,20 +91,43 @@ export class Sketch {
     if (e.pointerId !== this.active) return;
     this.active = null;
     this.o.onEnd?.();
+    this.o.onChange?.();
+  }
+
+  /** Mehrere Striche als ein Schritt (ein „Rückgängig“ entfernt alle). */
+  addStrokes(list) {
+    if (!list?.length) return;
+    for (const s of list) {
+      this.strokes.push(s);
+      drawStroke(this.g, s, this.canvas.width, this.canvas.height);
+    }
+    this.steps.push(list.length);
+    this.o.onChange?.();
   }
 
   undo() {
-    this.strokes.pop();
+    const n = this.steps.pop() ?? 1;
+    this.strokes.splice(Math.max(0, this.strokes.length - n));
     this.redraw();
+    this.o.onChange?.();
   }
 
   clear() {
     this.strokes = [];
+    this.steps = [];
     this.redraw();
+    this.o.onChange?.();
   }
 
   load(strokes) {
     this.strokes = (strokes || []).map((s) => ({ ...s, p: [...s.p] }));
+    this.steps = this.strokes.map(() => 1);
+    this.redraw();
+    this.o.onChange?.();
+  }
+
+  setBackground(c) {
+    this.bg = c;
     this.redraw();
   }
 

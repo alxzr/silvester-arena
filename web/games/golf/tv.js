@@ -3,8 +3,10 @@ import { GolfGame } from './logic.js';
 import { COURSES, pickHoles } from './courses.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { topOf } from '../../core/highlights.js';
-import { FIELD, BALL_R, HOLE_R, PORTAL_R, spinnerSegment } from './physics.js';
+import { FIELD, BALL_R, HOLE_R, PORTAL_R } from './physics.js';
+import { paintCourse, drawLights, drawBoost, drawPortal, drawSpinner, drawRipples, drawBall, drawTrail, drawFlag, drawSnow, PORTAL_COLORS } from './render.js';
 import { esc } from '../../tv/dom.js';
+import { avatarHtml } from '../../tv/avatar.js';
 
 const HOLE_COUNTS = [3, 6, 9, 12];
 const INTRO_MS = 2200;
@@ -44,9 +46,12 @@ class GolfTv {
     this.logic = new GolfGame({ players: ctx.players, courses: set.map((i) => COURSES[i]) });
     this.colors = Object.fromEntries(ctx.players.map((p) => [p.id, p.color]));
     this.names = Object.fromEntries(ctx.players.map((p) => [p.id, p.name]));
+    this.byId = Object.fromEntries(ctx.players.map((p) => [p.id, p]));
     this.aim = null;
     this.turnSeq = 0;
     this.stage = 'intro'; // intro | play | card
+    this.trails = {};
+    this.fx = [];
   }
 
   hasPlayer(id) {
@@ -175,11 +180,15 @@ class GolfTv {
       if (e === 'portal') this.ctx.sound.whistle();
       if (e === 'water') {
         this.ctx.sound.splash();
+        const tr = this.trails?.[this.sunkPlayer];
+        const at = tr?.[tr.length - 1];
+        if (at) this.ripple(at[0], at[1], 'rgba(170, 220, 255, 0.9)');
         this.banner('Platsch! 💦 +1');
       }
       if (e === 'sunk') {
         this.ctx.sound.sunk();
         const id = this.sunkPlayer;
+        this.ripple(l.course.hole[0], l.course.hole[1], '#ffd34d');
         const strokes = l.strokes[id][l.holeIndex];
         this.banner(sunkLabel(strokes, l.course.par), this.colors[id]);
       }
@@ -346,7 +355,7 @@ class GolfTv {
       const now = l.strokes[p.id][l.holeIndex] ?? 0;
       const style = cur ? `border-color:${this.colors[p.id]}; box-shadow: 0 0 0 3px ${this.colors[p.id]}` : '';
       const off = this.ctx.isConnected(p.id) ? '' : 'opacity:.45;';
-      return `<span class="chip" style="${style};${off}"><span class="dot" style="background:${this.colors[p.id]}"></span>${esc(p.name)} · ${now}${relTxt}</span>`;
+      return `<span class="chip" style="${style};${off}">${avatarHtml(this.byId[p.id], 34, { turn: cur })}${esc(p.name)} · ${now}${relTxt}</span>`;
     }).join('');
   }
 
@@ -384,134 +393,55 @@ class GolfTv {
     setTimeout(() => b.remove(), 1900);
   }
 
-  /** Statische Ebene der Bahn (Fläche, Zonen, Wände, Hindernisse) einmal vorzeichnen. */
+  /** Statische Ebene der Bahn (Umgebung, Rasen, Zonen, Banden, Hindernisse) einmal vorzeichnen. */
   renderStatic() {
-    const c = this.logic.course;
     const g = this.staticLayer.getContext('2d');
-    g.clearRect(0, 0, FIELD.w, FIELD.h);
+    this.deco = paintCourse(g, this.logic.course, this.logic.holeIndex + 1);
+    this.trails = {};
+    this.fx = [];
+  }
 
-    for (const d of c.decor ?? []) drawTree(g, d.x, d.y);
-
-    // Spielflächen: normalerweise die erste Bande; bei rooms:true alle geschlossenen (getrennte Räume)
-    const areas = c.rooms ? c.walls.filter((w) => w.closed).map((w) => w.points) : [c.walls[0].points ?? c.walls[0]];
-    // Rasen
-    g.save();
-    g.beginPath();
-    for (const a of areas) {
-      g.moveTo(a[0][0], a[0][1]);
-      for (const [x, y] of a.slice(1)) g.lineTo(x, y);
-      g.closePath();
-    }
-    const grad = g.createLinearGradient(0, 0, 0, FIELD.h);
-    grad.addColorStop(0, '#1e7a4f');
-    grad.addColorStop(1, '#145c3b');
-    g.fillStyle = grad;
-    g.fill();
-    g.clip();
-    // Frost-Muster
-    const rnd = seeded(this.logic.holeIndex + 7);
-    g.fillStyle = 'rgba(255,255,255,0.05)';
-    for (let i = 0; i < 900; i++) g.fillRect(rnd() * FIELD.w, rnd() * FIELD.h, 2, 2);
-    // Zonen
-    for (const z of c.zones ?? []) drawZone(g, z, rnd);
-    g.restore();
-
-    // Abschlag
-    g.fillStyle = 'rgba(255,255,255,0.18)';
-    g.beginPath();
-    g.arc(c.tee[0], c.tee[1], 26, 0, Math.PI * 2);
-    g.fill();
-
-    // Loch
-    const [hx, hy] = c.hole;
-    g.fillStyle = '#0b0d14';
-    g.beginPath();
-    g.arc(hx, hy, HOLE_R, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = 'rgba(255,255,255,0.5)';
-    g.lineWidth = 3;
-    g.stroke();
-
-    // Innere Blöcke füllen
-    for (const w of c.rooms ? [] : c.walls.slice(1)) {
-      if (w.closed) {
-        path(g, w.points, true);
-        g.fillStyle = '#262a45';
-        g.fill();
-      }
-    }
-    // Wände
-    g.save();
-    g.shadowColor = 'rgba(255, 220, 140, 0.55)';
-    g.shadowBlur = 14;
-    g.strokeStyle = '#f3e3b5';
-    g.lineWidth = 12;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    for (const w of c.walls) {
-      const pts = w.points ?? w;
-      path(g, pts, w.closed ?? false);
-      g.stroke();
-    }
-    g.restore();
-
-    for (const b of c.bumpers ?? []) drawBumper(g, b);
+  /** Kurzer Ring-Effekt (Einlochen, Platsch) an einer Stelle. */
+  ripple(x, y, color) {
+    this.fx = (this.fx ?? []).filter((f) => this.clock - f.t0 < 1);
+    this.fx.push({ x, y, t0: this.clock ?? 0, color });
   }
 
   draw(t) {
+    this.clock = t;
     const g = this.g;
     const l = this.logic;
     const c = l.course;
     g.clearRect(0, 0, FIELD.w, FIELD.h);
     if (!c) return;
     g.drawImage(this.staticLayer, 0, 0);
+    drawLights(g, this.deco, t);
 
-    // animierte Booster-Pfeile
     for (const z of c.zones ?? []) if (z.type === 'boost') drawBoost(g, z, t);
-
-    // Kamin-Portale (wirbelnde Ringe, Paare in gleicher Farbe)
     for (const [i, p] of (c.portals ?? []).entries()) {
       const hue = PORTAL_COLORS[i % PORTAL_COLORS.length];
       for (const [x, y] of [p.a, p.b]) drawPortal(g, x, y, p.r ?? PORTAL_R, hue, t);
     }
-
-    // Spinner
-    for (const s of c.spinners ?? []) {
-      const [a, b] = spinnerSegment(s, l.time);
-      g.strokeStyle = '#c8955a';
-      g.lineWidth = 16;
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(a[0], a[1]);
-      g.lineTo(b[0], b[1]);
-      g.stroke();
-      g.fillStyle = '#ffcc33';
-      g.beginPath();
-      g.arc(s.x, s.y, 9, 0, Math.PI * 2);
-      g.fill();
-    }
-
-    // Fahne
-    const [hx, hy] = c.hole;
-    g.strokeStyle = '#ddd';
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(hx, hy);
-    g.lineTo(hx, hy - 90);
-    g.stroke();
-    const wave = Math.sin(t * 3) * 6;
-    g.fillStyle = '#ff5fa2';
-    g.beginPath();
-    g.moveTo(hx, hy - 90);
-    g.quadraticCurveTo(hx + 30, hy - 82 + wave, hx + 58, hy - 74);
-    g.lineTo(hx, hy - 58);
-    g.fill();
+    for (const s of c.spinners ?? []) drawSpinner(g, s, l.time);
+    drawRipples(g, this.fx ?? [], t);
 
     // Bälle (aktueller zuletzt, damit er oben liegt)
     const order = l.players.map((p) => p.id).sort((a) => (a === l.current ? 1 : -1));
     for (const id of order) {
       const b = l.balls?.[id];
-      if (!b || b.sunk) continue;
+      const trail = (this.trails[id] ??= []);
+      if (!b || b.sunk) {
+        trail.length = 0;
+        continue;
+      }
+      if (b.moving) {
+        const last = trail[trail.length - 1];
+        // Sprung (Portal, Wasser zurück) → Spur neu beginnen
+        if (last && Math.hypot(last[0] - b.x, last[1] - b.y) > 60) trail.length = 0;
+        trail.push([b.x, b.y]);
+        if (trail.length > 16) trail.shift();
+      } else if (trail.length) trail.splice(0, 2);
+      drawTrail(g, trail, this.colors[id]);
       const cur = id === l.current && this.stage === 'play';
       if (cur && !b.moving) {
         const pulse = (t * 1.5) % 1;
@@ -523,29 +453,23 @@ class GolfTv {
         g.stroke();
         g.globalAlpha = 1;
       }
-      g.globalAlpha = cur || this.stage !== 'play' ? 1 : 0.55;
-      g.fillStyle = 'rgba(0,0,0,0.35)';
-      g.beginPath();
-      g.arc(b.x + 3, b.y + 4, BALL_R, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = this.colors[id];
-      g.beginPath();
-      g.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = '#fff';
-      g.lineWidth = 2.5;
-      g.stroke();
-      g.globalAlpha = 1;
+      // nahe am Loch rollt der Ball „über die Kante“ – kleiner zeichnen
+      const dh = Math.hypot(b.x - c.hole[0], b.y - c.hole[1]);
+      const scale = dh < HOLE_R ? 0.8 + 0.2 * (dh / HOLE_R) : 1;
+      drawBall(g, b.x, b.y, this.colors[id], cur || this.stage !== 'play' ? 1 : 0.6, scale);
       if (cur) {
         g.font = 'bold 26px Segoe UI, Roboto, sans-serif';
         g.textAlign = 'center';
+        g.lineWidth = 5;
+        g.strokeStyle = 'rgba(0,0,0,0.65)';
+        g.lineJoin = 'round';
+        g.strokeText(this.names[id], b.x, b.y - 26);
         g.fillStyle = '#fff';
-        g.shadowColor = 'rgba(0,0,0,0.8)';
-        g.shadowBlur = 6;
         g.fillText(this.names[id], b.x, b.y - 26);
-        g.shadowBlur = 0;
       }
     }
+
+    drawFlag(g, c.hole, t, l.holeIndex + 1);
 
     // Zielhilfe
     const cb = l.currentBall;
@@ -554,27 +478,42 @@ class GolfTv {
       const len = 40 + power * 280;
       const ex = cb.x + Math.cos(angle) * len;
       const ey = cb.y + Math.sin(angle) * len;
-      g.strokeStyle = this.colors[l.current];
-      g.lineWidth = 6;
-      g.setLineDash([14, 12]);
-      g.lineDashOffset = -t * 40;
+      const col = this.colors[l.current];
+      // Punkte werden in Schlagrichtung größer und laufen nach vorn
+      const step = 22;
+      const off = (t * 50) % step;
+      g.fillStyle = col;
+      for (let d = 18 + off; d < len; d += step) {
+        const f = d / len;
+        g.globalAlpha = 0.35 + f * 0.65;
+        g.beginPath();
+        g.arc(cb.x + Math.cos(angle) * d, cb.y + Math.sin(angle) * d, 3 + f * 3.5, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+      // Pfeilspitze mit Kontur
       g.beginPath();
-      g.moveTo(cb.x, cb.y);
-      g.lineTo(ex, ey);
+      g.moveTo(ex + Math.cos(angle) * 20, ey + Math.sin(angle) * 20);
+      g.lineTo(ex + Math.cos(angle + 2.5) * 17, ey + Math.sin(angle + 2.5) * 17);
+      g.lineTo(ex + Math.cos(angle - 2.5) * 17, ey + Math.sin(angle - 2.5) * 17);
+      g.closePath();
+      g.lineWidth = 3;
+      g.strokeStyle = 'rgba(0,0,0,0.5)';
       g.stroke();
-      g.setLineDash([]);
-      // Pfeilspitze
-      g.fillStyle = this.colors[l.current];
-      g.beginPath();
-      g.moveTo(ex + Math.cos(angle) * 18, ey + Math.sin(angle) * 18);
-      g.lineTo(ex + Math.cos(angle + 2.5) * 16, ey + Math.sin(angle + 2.5) * 16);
-      g.lineTo(ex + Math.cos(angle - 2.5) * 16, ey + Math.sin(angle - 2.5) * 16);
       g.fill();
+      // Stärke-Anzeige
+      const px = ex + Math.cos(angle) * 50;
+      const py = ey + Math.sin(angle) * 50;
       g.font = 'bold 24px Segoe UI, Roboto, sans-serif';
       g.textAlign = 'center';
-      g.fillStyle = '#fff';
-      g.fillText(`${Math.round(power * 100)} %`, ex + Math.cos(angle) * 46, ey + Math.sin(angle) * 46 + 8);
+      g.lineWidth = 5;
+      g.strokeStyle = 'rgba(0,0,0,0.65)';
+      g.strokeText(`${Math.round(power * 100)} %`, px, py + 8);
+      g.fillStyle = power > 0.85 ? '#ff8f6b' : '#fff';
+      g.fillText(`${Math.round(power * 100)} %`, px, py + 8);
     }
+
+    drawSnow(g, t);
   }
 }
 
@@ -586,197 +525,4 @@ function sunkLabel(strokes, par) {
   if (d === 0) return 'Par ✓';
   if (d === 1) return 'Bogey';
   return `Eingelocht (+${d})`;
-}
-
-function path(g, pts, closed) {
-  g.beginPath();
-  g.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
-  if (closed) g.closePath();
-}
-
-function seeded(seed) {
-  let s = seed * 9301 + 49297;
-  return () => {
-    s = (s * 9301 + 49297) % 233280;
-    return s / 233280;
-  };
-}
-
-function bounds(poly) {
-  const xs = poly.map((p) => p[0]);
-  const ys = poly.map((p) => p[1]);
-  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
-}
-
-function drawZone(g, z, rnd) {
-  path(g, z.poly, true);
-  const b = bounds(z.poly);
-  if (z.type === 'ice') {
-    g.fillStyle = 'rgba(200, 236, 255, 0.55)';
-    g.fill();
-    g.save();
-    g.clip();
-    g.strokeStyle = 'rgba(255,255,255,0.55)';
-    g.lineWidth = 2;
-    for (let i = 0; i < 26; i++) {
-      const x = b.x0 + rnd() * (b.x1 - b.x0);
-      const y = b.y0 + rnd() * (b.y1 - b.y0);
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + 30 + rnd() * 50, y - 10 - rnd() * 20);
-      g.stroke();
-    }
-    g.restore();
-  } else if (z.type === 'snow') {
-    g.fillStyle = 'rgba(244, 248, 255, 0.88)';
-    g.fill();
-    g.fillStyle = 'rgba(170, 190, 220, 0.5)';
-    for (let i = 0; i < 60; i++) {
-      const x = b.x0 + rnd() * (b.x1 - b.x0);
-      const y = b.y0 + rnd() * (b.y1 - b.y0);
-      g.beginPath();
-      g.arc(x, y, 3, 0, Math.PI * 2);
-      g.fill();
-    }
-  } else if (z.type === 'water') {
-    g.fillStyle = '#0f3d73';
-    g.fill();
-    g.strokeStyle = 'rgba(255,255,255,0.7)';
-    g.lineWidth = 4;
-    g.stroke();
-    g.strokeStyle = 'rgba(140, 200, 255, 0.5)';
-    g.lineWidth = 2;
-    const cx = (b.x0 + b.x1) / 2;
-    const cy = (b.y0 + b.y1) / 2;
-    for (let r = 12; r < Math.min(b.x1 - b.x0, b.y1 - b.y0) / 2; r += 14) {
-      g.beginPath();
-      g.arc(cx, cy, r, 0.3, 2.6);
-      g.stroke();
-    }
-  } else if (z.type === 'boost') {
-    g.fillStyle = 'rgba(255, 204, 51, 0.16)';
-    g.fill();
-  }
-}
-
-function drawBoost(g, z, t) {
-  const b = bounds(z.poly);
-  const [dx, dy] = z.dir;
-  const cx = (b.x0 + b.x1) / 2;
-  const cy = (b.y0 + b.y1) / 2;
-  const span = Math.abs(dx) > Math.abs(dy) ? b.x1 - b.x0 : b.y1 - b.y0;
-  const ang = Math.atan2(dy, dx);
-  g.save();
-  path(g, z.poly, true);
-  g.clip();
-  g.translate(cx, cy);
-  g.rotate(ang);
-  g.strokeStyle = 'rgba(255, 204, 51, 0.8)';
-  g.lineWidth = 8;
-  g.lineCap = 'round';
-  const offset = (t * 80) % 60;
-  for (let x = -span / 2 - 60 + offset; x < span / 2 + 30; x += 60) {
-    g.beginPath();
-    g.moveTo(x - 18, -26);
-    g.lineTo(x + 6, 0);
-    g.lineTo(x - 18, 26);
-    g.stroke();
-  }
-  g.restore();
-}
-
-const PORTAL_COLORS = ['#b46bff', '#38d9ff'];
-
-function drawPortal(g, x, y, r, color, t) {
-  g.save();
-  g.translate(x, y);
-  const glow = g.createRadialGradient(0, 0, 2, 0, 0, r * 1.15);
-  glow.addColorStop(0, '#0a0f26');
-  glow.addColorStop(0.55, color);
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = glow;
-  g.beginPath();
-  g.arc(0, 0, r * 1.15, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = '#fff';
-  g.lineWidth = 3;
-  g.lineCap = 'round';
-  for (let k = 0; k < 3; k++) {
-    const a = t * 4 + (k * Math.PI * 2) / 3;
-    g.beginPath();
-    g.arc(0, 0, r * 0.75, a, a + 1.1);
-    g.stroke();
-  }
-  g.restore();
-}
-
-function drawBumper(g, b) {
-  g.save();
-  g.shadowColor = 'rgba(0,0,0,0.5)';
-  g.shadowBlur = 12;
-  if (b.look === 'bottle') {
-    g.fillStyle = '#1f6f3a';
-    g.beginPath();
-    g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-    g.fill();
-    g.shadowBlur = 0;
-    g.fillStyle = '#e9d8a6';
-    g.beginPath();
-    g.arc(b.x, b.y, b.r * 0.55, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#ffcc33';
-    g.beginPath();
-    g.arc(b.x, b.y, b.r * 0.28, 0, Math.PI * 2);
-    g.fill();
-  } else if (b.look === 'star') {
-    g.fillStyle = '#ffcc33';
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? b.r * 0.5 : b.r * 1.05;
-      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-      g.lineTo(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r);
-    }
-    g.closePath();
-    g.fill();
-  } else if (b.look === 'clock') {
-    g.fillStyle = '#f6f1e4';
-    g.beginPath();
-    g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-    g.fill();
-    g.shadowBlur = 0;
-    g.strokeStyle = '#1c1146';
-    g.lineWidth = 4;
-    g.stroke();
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(b.x, b.y);
-    g.lineTo(b.x, b.y - b.r * 0.75);
-    g.moveTo(b.x, b.y);
-    g.lineTo(b.x - b.r * 0.08, b.y - b.r * 0.5);
-    g.stroke();
-  } else {
-    g.fillStyle = '#ff5fa2';
-    g.beginPath();
-    g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.restore();
-}
-
-function drawTree(g, x, y) {
-  g.fillStyle = '#0f3b2a';
-  for (let i = 0; i < 3; i++) {
-    const w = 70 - i * 16;
-    const top = y - 40 - i * 34;
-    g.beginPath();
-    g.moveTo(x, top - 40);
-    g.lineTo(x + w / 2, top + 20);
-    g.lineTo(x - w / 2, top + 20);
-    g.fill();
-  }
-  g.fillStyle = 'rgba(255,255,255,0.85)';
-  g.beginPath();
-  g.arc(x, y - 148, 6, 0, Math.PI * 2);
-  g.fill();
 }

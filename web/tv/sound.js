@@ -37,7 +37,7 @@ function playTone({ freq = 440, to = null, dur = 0.15, type = 'sine', vol = 0.2,
 const noiseCache = new Map();
 
 /** Rauschen (Knall, Platschen) – Puffer werden einmal erzeugt und wiederverwendet. */
-function noise({ dur = 0.4, vol = 0.3, delay = 0, lowpass = 1200 }) {
+function noise({ dur = 0.4, vol = 0.3, delay = 0, lowpass = 1200, band = 0, q = 1 }) {
   if (muted) return;
   const a = ac();
   if (!a) return;
@@ -52,8 +52,9 @@ function noise({ dur = 0.4, vol = 0.3, delay = 0, lowpass = 1200 }) {
   const src = a.createBufferSource();
   src.buffer = buf;
   const f = a.createBiquadFilter();
-  f.type = 'lowpass';
-  f.frequency.value = lowpass;
+  f.type = band ? 'bandpass' : 'lowpass';
+  f.frequency.value = band || lowpass;
+  if (band) f.Q.value = q;
   const g = a.createGain();
   g.gain.value = vol;
   src.connect(f).connect(g).connect(a.destination);
@@ -71,11 +72,31 @@ export const sound = {
   bigTick: () => tone({ freq: 880, dur: 0.25, type: 'triangle', vol: 0.25 }),
   ding: () => { tone({ freq: 1046, dur: 0.3 }); tone({ freq: 1568, dur: 0.4, delay: 0.1 }); },
   wrong: () => tone({ freq: 220, dur: 0.12, type: 'sawtooth', vol: 0.05 }),
-  hit: (strength = 0.5) => tone({ freq: 300 + 300 * strength, to: 120, dur: 0.08, type: 'triangle', vol: 0.1 + 0.2 * strength }),
-  wall: () => tone({ freq: 180, to: 90, dur: 0.06, type: 'square', vol: 0.05 }),
-  bump: () => tone({ freq: 520, to: 780, dur: 0.12, type: 'sine', vol: 0.15 }),
-  splash: () => noise({ dur: 0.6, vol: 0.25, lowpass: 900 }),
-  sunk: () => [523, 659, 784, 1046].forEach((f, i) => tone({ freq: f, dur: 0.2, delay: i * 0.09, type: 'triangle' })),
+  // Minigolf: Putter-„Tock“, Holzbande, Glas-Klirren, Platschen mit Blubbern, Klappern im Becher
+  hit: (strength = 0.5) => {
+    noise({ dur: 0.05, vol: 0.25 + 0.45 * strength, band: 2600, q: 1.5 });
+    tone({ freq: 950, to: 520, dur: 0.045, vol: 0.1 + 0.08 * strength });
+    tone({ freq: 140, to: 60, dur: 0.09, type: 'triangle', vol: 0.06 + 0.14 * strength });
+  },
+  wall: () => {
+    noise({ dur: 0.05, vol: 0.18, band: 900, q: 2 });
+    tone({ freq: 260, to: 170, dur: 0.07, type: 'triangle', vol: 0.12 });
+  },
+  bump: () => {
+    noise({ dur: 0.05, vol: 0.12, band: 4200, q: 3 });
+    tone({ freq: 1870, dur: 0.32, vol: 0.07 });
+    tone({ freq: 2810, dur: 0.2, vol: 0.035 });
+  },
+  splash: () => {
+    noise({ dur: 0.6, vol: 0.3, lowpass: 900 });
+    noise({ dur: 0.4, vol: 0.12, band: 2500, q: 0.8, delay: 0.02 });
+    [0.18, 0.27, 0.33, 0.45].forEach((d, i) => tone({ freq: 380 + i * 70, to: 900 + i * 120, dur: 0.05, vol: 0.05, delay: d }));
+  },
+  sunk: () => {
+    [0, 0.07, 0.12, 0.16].forEach((d, i) => noise({ dur: 0.05, vol: 0.32 - i * 0.06, band: 3200 - i * 400, q: 4, delay: d }));
+    tone({ freq: 150, to: 80, dur: 0.12, type: 'triangle', vol: 0.18, delay: 0.19 });
+    [523, 659, 784, 1046].forEach((f, i) => tone({ freq: f, dur: 0.2, delay: 0.32 + i * 0.09, type: 'triangle' }));
+  },
   fanfare: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone({ freq: f, dur: 0.28, delay: i * 0.14, type: 'square', vol: 0.08 })),
   boom: () => { noise({ dur: 1.2, vol: 0.45, lowpass: 500 }); noise({ dur: 0.4, vol: 0.2, lowpass: 4000, delay: 0.05 }); },
   whistle: () => tone({ freq: 1800, to: 600, dur: 0.6, type: 'sine', vol: 0.08 }),

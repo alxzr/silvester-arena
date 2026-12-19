@@ -8,10 +8,11 @@ import { MidnightClock, formatLeft, clockCorrection, isSilvesterSeason } from '.
 import { Fireworks } from './fireworks.js';
 import { sound } from './sound.js';
 import { esc } from './dom.js';
-import { renderLobby, renderResults, renderFinale } from './screens.js';
+import { renderLobby, renderResults, renderFinale, stopScreenFx } from './screens.js';
 import { Mix, planMix } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
 import { initDebug, logError } from './debug.js';
+import { setAvatarFestive } from './avatar.js';
 
 const ROOM_KEY = 'silvester-arena.room';
 const AWARDS_KEY = 'silvester-arena.awards';
@@ -190,7 +191,7 @@ function onMessage(device, msg) {
       words.remove(msg.word, player.name);
       return syncPlayer(seat);
     case 'avatar':
-      player.avatar = sanitizeAvatar(msg.strokes);
+      player.avatar = sanitizeAvatar(msg.strokes, msg.bg);
       persist();
       render();
       return syncPlayer(seat);
@@ -416,6 +417,7 @@ function startGame(gameId, options) {
   state.gameDef = def;
   state.lastPlayers = players.map((p) => p.id);
   bgFireworks.intensity = 0;
+  stopScreenFx();
   screen.innerHTML = '';
   const shell = new GameShell(def, {
     players,
@@ -595,12 +597,18 @@ function showFinale() {
   try { localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
   state.mode = 'finale';
   state.results = null;
-  bgFireworks.intensity = 3;
-  for (let i = 0; i < 6; i++) setTimeout(() => bgFireworks.launch(), i * 180);
-  sound.fanfare();
-  setTimeout(() => sound.boom(), 900);
+  // Erst ruhig (Podest baut sich auf), dann zum Sieg die große Salve
+  bgFireworks.intensity = 0.5;
   render();
   syncAll();
+  const winnerAt = Number(screen.querySelector('.finale')?.dataset.winnerAt) || 0;
+  setTimeout(() => {
+    if (state.mode !== 'finale') return;
+    sound.fanfare();
+    bgFireworks.intensity = 2.4;
+    for (let i = 0; i < 7; i++) setTimeout(() => bgFireworks.launch(1920 * (0.12 + (i / 6) * 0.76), null, i % 2 ? 'willow' : null), i * 160);
+    setTimeout(() => sound.boom(), 500);
+  }, winnerAt);
 }
 
 /** ranking: [{id, place, scoreLabel}] oder null (abgebrochen) */
@@ -627,7 +635,7 @@ function endGame(ranking, message, highlights = []) {
   state.mixHold = false;
   state.mixWaitSince = 0;
   if (state.mix) armMixTimer(MIX_NEXT_MS);
-  bgFireworks.intensity = 1.6;
+  bgFireworks.intensity = 1.2;
   sound.fanfare();
   persist();
   render();
@@ -691,7 +699,7 @@ function toast(html) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 3600);
 }
 
-function sanitizeAvatar(strokes) {
+function sanitizeAvatar(strokes, bg) {
   if (!Array.isArray(strokes) || !strokes.length) return null;
   const out = [];
   let points = 0;
@@ -702,13 +710,38 @@ function sanitizeAvatar(strokes) {
     if (points > 12000) break;
     out.push({ c: /^#[0-9a-f]{6}$/i.test(s.c) ? s.c : '#1d1d24', w: Math.min(0.08, Math.max(0.004, Number(s.w) || 0.02)), p });
   }
-  return out.length ? { strokes: out } : null;
+  if (!out.length) return null;
+  return /^#[0-9a-f]{6}$/i.test(bg) ? { strokes: out, bg: bg.toLowerCase() } : { strokes: out };
 }
 
 // ---- Uhr & Mitternacht ----------------------------------------------------------------
 const midnightEl = document.getElementById('midnight');
 const midnightText = document.getElementById('midnight-text');
-const midnightFw = new Fireworks(document.getElementById('midnight-fireworks'), { intensity: 0, withSound: true, maxSparks: 900 });
+const midnightFw = new Fireworks(document.getElementById('midnight-fireworks'), { intensity: 0, withSound: true, maxSparks: 1100 });
+midnightEl.insertBefore(skyline(), midnightText);
+
+/** Dunkle Stadtsilhouette am unteren Rand – die Raketen steigen dahinter auf. */
+function skyline() {
+  let seed = 7;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let x = 0;
+  let d = '';
+  let lights = '';
+  while (x < 1920) {
+    const w = 50 + r() * 110;
+    const h = 50 + r() * (r() < 0.15 ? 210 : 120);
+    d += `M${x.toFixed(0)} 1080V${(1080 - h).toFixed(0)}H${(x + w).toFixed(0)}V1080Z`;
+    if (r() < 0.25) d += `M${(x + w / 2 - 3).toFixed(0)} ${(1080 - h).toFixed(0)}v-${(20 + r() * 40).toFixed(0)}h6V${(1080 - h).toFixed(0)}Z`; // Antenne
+    for (let wy = 1080 - h + 16; wy < 1060; wy += 26) {
+      for (let wx = x + 12; wx < x + w - 16; wx += 22) if (r() < 0.12) lights += `<rect x="${wx.toFixed(0)}" y="${wy.toFixed(0)}" width="9" height="12"/>`;
+    }
+    x += w + (r() < 0.3 ? r() * 20 : 0);
+  }
+  const box = document.createElement('div');
+  box.className = 'skyline';
+  box.innerHTML = `<svg viewBox="0 0 1920 1080" preserveAspectRatio="none"><path d="${d}" fill="#04050c"/><g fill="#ffd68a" opacity="0.55">${lights}</g></svg>`;
+  return box;
+}
 let lastSecond = null;
 const warned = new Set();
 
@@ -722,15 +755,20 @@ const clock = new MidnightClock({
       midnightFw.start();
       if (phase === 'celebrate') {
         const names = room.connected().map((p) => esc(p.name));
-        midnightText.innerHTML = `<div class="happy">Frohes neues Jahr!</div><div class="year">${year}</div>
-          ${names.length ? `<div class="names">${names.join(' · ')}</div>` : ''}`;
-        midnightFw.intensity = 5;
-        for (let i = 0; i < 8; i++) setTimeout(() => midnightFw.launch(), i * 120);
+        const digits = [...String(year)].map((c, i) => `<span style="animation-delay:${0.35 + i * 0.12}s">${c}</span>`).join('');
+        midnightEl.classList.add('celebrate');
+        midnightText.innerHTML = `<div class="flash"></div><div class="happy">Frohes neues Jahr!</div><div class="year">${digits}</div>
+          ${names.length ? `<div class="names">🥂 ${names.join(' · ')}</div>` : ''}`;
+        midnightFw.intensity = 4.5;
+        // Eröffnungssalve: Fächer über die ganze Breite, danach Zufall
+        for (let i = 0; i < 9; i++) setTimeout(() => midnightFw.launch(1920 * (0.08 + (i / 8) * 0.84), null, ['peony', 'chrysanthemum', 'ring', 'willow', 'crossette', 'willow', 'ring', 'chrysanthemum', 'peony'][i]), i * 110);
+        setTimeout(() => { for (let i = 0; i < 4; i++) setTimeout(() => midnightFw.launch(null, '#ffc46b', 'palm'), i * 200); }, 1800);
       }
       syncAll();
     } else if (state.midnight) {
       state.midnight = false;
       midnightEl.hidden = true;
+      midnightEl.classList.remove('celebrate');
       midnightFw.stop();
       midnightFw.intensity = 0;
       if (state.shell) {
@@ -781,7 +819,10 @@ const clock = new MidnightClock({
         lastSecond = s;
         midnightText.innerHTML = s > 10
           ? `<div class="label">Countdown bis ${year}</div><div class="count small">${formatLeft(left)}</div>`
-          : `<div class="count beat">${s}</div>`;
+          : `<div class="final-count ${s <= 3 ? 'hot' : ''}"><svg class="ring" viewBox="0 0 200 200"><circle cx="100" cy="100" r="92"/></svg><div class="wave"></div><div class="count beat">${s}</div></div>
+            <div class="label">bis ${year}</div>`;
+        // Funkenregen zur Einstimmung in den letzten Sekunden
+        if (s <= 5 && s > 0) midnightFw.launch(1920 * (s % 2 ? 0.2 : 0.8), '#ffc46b', s <= 2 ? 'willow' : 'crackle');
         if (s <= 10) {
           sound.bigTick();
           net.broadcast({ type: 'event', event: 'countdown', s });
@@ -809,6 +850,7 @@ setInterval(() => {
 }, 60_000);
 
 function applySeason() {
+  setAvatarFestive(state.season);
   document.getElementById('brand-name').textContent = state.season ? 'Silvester-Arena' : 'Party-Arena';
   document.title = state.season ? 'Silvester-Arena' : 'Party-Arena';
 }

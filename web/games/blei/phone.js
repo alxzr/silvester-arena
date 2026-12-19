@@ -1,6 +1,6 @@
 // Bleigießen – Handy: Figur ansehen und deuten.
 import { esc, h } from '../../phone/ui.js';
-import { liveInput, header } from '../../phone/kit.js';
+import { liveInput, header, remember } from '../../phone/kit.js';
 import { shapeSvg } from './shape.js';
 import { genitive } from './logic.js';
 
@@ -57,6 +57,7 @@ export const views = {
       clearTimeout(draftTimer);
       draftTimer = 0;
       sent = true;
+      remember(d, value);
       wrap.querySelectorAll('button, textarea').forEach((x) => { x.disabled = true; });
       btn.textContent = 'Abgeschickt ✓';
       api.game({ action: 'answer', round: d.round, value });

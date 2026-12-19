@@ -78,6 +78,15 @@ class BleiTv extends RoundGame {
     return this.round.kind === 'write' ? `Figur für ${this.byId[this.round.fig.owner].name}` : 'Abstimmung';
   }
 
+  /** Die Figur selbst ist die Einleitung – kein Symbol, keine Punkte. */
+  introIcon() {
+    return '';
+  }
+
+  introPips() {
+    return '';
+  }
+
   answerMs(r) {
     return r.kind === 'write' ? 80000 : Math.max(25000, 12000 + r.fig.ballot.length * 5000);
   }
@@ -165,11 +174,12 @@ class BleiTv extends RoundGame {
       const who = b.authors.length
         ? b.authors.map((id) => `${avatarHtml(this.byId[id], 46)}<span class="nm">${this.name(id)}</span>`).join('')
         : '<span class="oracle">🔮 <span class="nm">Orakel</span></span>';
-      const dots = voters[b.key].map((v) => `<span class="vdot ${v === fig.owner ? 'king' : ''}" title="${this.name(v)}">${avatarHtml(this.byId[v], 40)}${v === fig.owner ? '<i>👑</i>' : ''}</span>`).join('');
+      const dots = voters[b.key].map((v, j) => `<span class="vdot ${v === fig.owner ? 'king' : ''}" style="--j:${j}" title="${this.name(v)}">${avatarHtml(this.byId[v], 40)}${v === fig.owner ? '<i>👑</i>' : ''}</span>`).join('');
       const pts = b.authors.length ? (gains[b.authors[0]] ?? 0) : 0;
-      return `<div class="blei-res ${top.includes(b.key) ? 'top' : ''}" style="animation-delay:${0.3 + i * step}s">
+      const d = 0.3 + i * step;
+      return `<div class="blei-res ${top.includes(b.key) ? 'top' : ''}" style="animation-delay:${d}s;--d:${d}s">
         <span class="k">${b.key}</span><span class="t">${esc(b.text)}</span>
-        <span class="who">${who}</span><span class="votes">${dots}</span><span class="gain">${pts ? `+${pts}` : ''}</span></div>`;
+        <span class="who">${who}</span><span class="votes">${dots}</span><span class="gain" ${pts ? `data-gain-for="${esc(b.authors[0])}"` : ''}>${pts ? `+${pts}` : ''}</span></div>`;
     }).join('');
     const revealDelayMs = Math.round((0.3 + order.length * step + 0.3) * 1000);
     const lines = {};

@@ -1,7 +1,6 @@
 // Zeitgefühl – wer stoppt die unsichtbare Uhr am genauesten? (TV-Seite)
-import { RoundGame } from '../kit/rounds.js';
+import { RoundGame, ROW_STEP, scaleHtml } from '../kit/rounds.js';
 import { scoreTimes, planRounds, fmtSec, precisionLabel } from './logic.js';
-import { avatarHtml } from '../../tv/avatar.js';
 import { lowestOf } from '../../core/highlights.js';
 
 const ROUNDS = [5, 8, 12];
@@ -111,11 +110,10 @@ class TimingTv extends RoundGame {
       .map((o) => this.resultRow(o.id, `${shown(o)}${o.best ? ' <span class="gold">· am genauesten!</span>' : ''}`, o.points))
       .join('');
     const span = Math.max(1, ...order.map((o) => o.err));
-    const pos = (o) => 50 + Math.max(-1, Math.min(1, (o.time - r.target) / span)) * 45;
-    const marks = order.map((o, i) => `<div class="est-mark" style="left:${pos(o)}%;--row:${i % 2}">${avatarHtml(this.byId[o.id], 50)}</div>`).join('');
-    const scale = order.length
-      ? `<div class="est-scale"><div class="line"></div><div class="target"></div>${marks}<span class="lbl l">zu früh</span><span class="lbl r">zu spät</span></div>`
-      : '';
+    const pos = (o) => 50 + Math.max(-1, Math.min(1, (o.time - r.target) / span)) * 38;
+    const n = order.length;
+    const rowsAt = 0.55 + n * 0.14 + 0.5;
+    const scale = n ? scaleHtml(order.map((o) => ({ p: this.byId[o.id], at: pos(o), best: o.best })), ['zu früh', 'zu spät'], 0.1) : '';
     const lines = {};
     for (const o of order) {
       const label = precisionLabel(o.err);
@@ -124,11 +122,12 @@ class TimingTv extends RoundGame {
     }
     const silent = this.players.filter((p) => !(p.id in times)).map((p) => this.name(p.id));
     const html = `
-      <div class="q">${r.mode === 'down' ? `Countdown ab ${r.target} – Ziel: 0` : `Ziel: ${fmtSec(r.target)} s`}</div>
+      <div class="tm-target">${r.mode === 'down' ? `Countdown ab ${r.target} · Ziel: <b class="gold">0</b>` : `Ziel: <b class="gold">${fmtSec(r.target)} s</b>`}</div>
       ${scale}
-      ${rows ? `<div class="rr-list">${rows}</div>` : '<div class="note">Niemand hat gestoppt.</div>'}
+      ${rows ? `<div class="rr-list" style="--rr-base:${rowsAt.toFixed(2)}s">${rows}</div>` : '<div class="note">Niemand hat gestoppt.</div>'}
       ${silent.length ? `<div class="note">Keine Zeit: ${silent.join(', ')}</div>` : ''}`;
-    return { gains, html, lines };
+    const revealDelayMs = n ? Math.round((rowsAt + (n - 1) * ROW_STEP + 0.6) * 1000) : 0;
+    return { gains, html, lines, revealDelayMs };
   }
 
   highlights() {

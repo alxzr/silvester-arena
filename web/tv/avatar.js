@@ -1,52 +1,106 @@
-// Spieler-Avatare: gemalte Avatare (Striche vom Handy) oder Anfangsbuchstabe auf Farbkreis.
+// Spieler-Avatare: gemalt (Striche vom Handy) oder eine gezeichnete Standard-Figur aus Name + Farbe.
+// Das Bild wird einmal (256 px) gerendert und als Data-URL gecacht; Rahmen, Glanz und Partyhut sind
+// statisches CSS/SVG – nichts läuft pro Frame. Wird auch vom Handy (Vorschau im Avatar-Editor) benutzt.
 import { esc } from './dom.js';
+import { paintAvatar, avatarKey, darken, lighten, hash } from '../shared/avatar-art.js';
 
 const cache = new Map();
+const CACHE_MAX = 64;
+let festive = false;
+
+/** Silvester-Modus: Avatare bekommen einen Partyhut. */
+export function setAvatarFestive(on) {
+  festive = !!on;
+}
 
 /**
- * Avatar als HTML. Gemalte Avatare werden einmal in ein Bild umgerechnet und gecacht.
- * @param {{name:string,color:string,avatar?:{strokes:any[]}|null}} p
+ * Avatar als HTML.
+ * @param {{name:string,color:string,avatar?:{strokes:any[],bg?:string}|null}} p
+ * @param {number} size Kantenlänge in px
+ * @param {{turn?:boolean, festive?:boolean}} [o] turn = sanft hüpfen (wer dran ist)
  */
-export function avatarHtml(p, size) {
-  const style = `width:${size}px;height:${size}px;background:${p.color};font-size:${Math.round(size / 2)}px`;
-  const url = p.avatar?.strokes?.length ? avatarUrl(p) : null;
-  if (url) return `<span class="avatar" style="${style}"><img src="${url}" alt=""></span>`;
-  return `<span class="avatar" style="${style}">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</span>`;
+export function avatarHtml(p, size, o = {}) {
+  if (!p) return '';
+  ensureStyle();
+  const ring = Math.max(2, Math.round(size * 0.055));
+  const style = `width:${size}px;height:${size}px;font-size:${Math.round(size / 2)}px;--pc:${p.color};--pc-d:${darken(p.color, 0.35)};--pc-l:${lighten(p.color, 0.5)};--ring:${ring}px`;
+  const drawn = !!p.avatar?.strokes?.length;
+  const cls = `avatar ${drawn ? 'av-drawn' : 'av-face'}${o.turn ? ' av-turn' : ''}`;
+  const hat = (o.festive ?? festive) && size >= 48 ? hatSvg(p) : '';
+  const url = avatarUrl(p);
+  if (!url) return `<span class="${cls}" style="${style}"><i class="av-letter">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</i>${hat}</span>`;
+  // Gemalte Avatare als <img> (darauf warten Tests), Standard-Figuren als Hintergrundbild
+  const art = drawn ? `<img src="${url}" alt="">` : `<i class="av-art" style="background-image:url(${url})"></i>`;
+  return `<span class="${cls}" style="${style}">${art}${hat}</span>`;
 }
 
 function avatarUrl(p) {
-  const key = JSON.stringify(p.avatar.strokes).length + ':' + p.color + ':' + hash(JSON.stringify(p.avatar.strokes));
-  if (cache.has(key)) return cache.get(key);
+  if (typeof document === 'undefined') return null;
+  const key = avatarKey(p);
+  const hit = cache.get(key);
+  if (hit) return hit;
   const size = 256;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const g = c.getContext('2d');
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  for (const s of p.avatar.strokes) {
-    const pts = s.p;
-    g.strokeStyle = s.c;
-    g.fillStyle = s.c;
-    g.lineWidth = Math.max(2, s.w * size);
-    if (pts.length === 2) {
-      g.beginPath();
-      g.arc(pts[0] * size, pts[1] * size, g.lineWidth / 2, 0, Math.PI * 2);
-      g.fill();
-      continue;
-    }
-    g.beginPath();
-    g.moveTo(pts[0] * size, pts[1] * size);
-    for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i] * size, pts[i + 1] * size);
-    g.stroke();
-  }
+  if (!g) return null;
+  paintAvatar(g, p, size);
   const url = c.toDataURL('image/png');
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
   cache.set(key, url);
   return url;
 }
 
-function hash(s) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
+/** Kleiner Partyhut, Streifen in der Spielerfarbe, Neigung je Spieler etwas anders. */
+function hatSvg(p) {
+  const tilt = 14 + (hash(p.name ?? '') % 14);
+  const c = p.color;
+  return `<i class="av-hat" style="--tilt:${tilt}deg"><svg viewBox="0 0 40 48" aria-hidden="true">
+    <path d="M20 3 L35 40 Q20 46 5 40 Z" fill="${c}"/>
+    <path d="M20 3 L26.5 19 Q20 22 13.5 19 Z" fill="#fff" opacity=".85"/>
+    <path d="M10.4 28 Q20 32 29.6 28 L32 34 Q20 39 8 34 Z" fill="#fff" opacity=".85"/>
+    <path d="M20 3 L35 40 Q20 46 5 40 Z" fill="none" stroke="${darken(c, 0.35)}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M4 41 q4 -3 8 0 q4 3 8 0 q4 -3 8 0 q4 3 8 0" fill="none" stroke="#ffd34d" stroke-width="3.4" stroke-linecap="round"/>
+    <circle cx="20" cy="4" r="4.6" fill="#ffd34d" stroke="#e0a800" stroke-width="1"/>
+  </svg></i>`;
 }
+
+let styled = false;
+function ensureStyle() {
+  if (styled || typeof document === 'undefined') return;
+  styled = true;
+  const s = document.createElement('style');
+  s.id = 'avatar-style';
+  s.textContent = AVATAR_CSS;
+  document.head.append(s);
+}
+
+// Bewusst hier statt in tv.css: TV und Handy-Vorschau teilen sich die Optik.
+const AVATAR_CSS = `
+.avatar {
+  position: relative; display: inline-block; flex: none; vertical-align: middle;
+  box-sizing: border-box; border-radius: 50%; padding: var(--ring, 3px); background: var(--pc, #888);
+  background: conic-gradient(from 210deg, var(--pc-l, #fff), var(--pc, #888) 30%, var(--pc-d, #333) 55%, var(--pc, #888) 80%, var(--pc-l, #fff));
+  box-shadow: 0 0.06em 0.22em rgba(0, 0, 0, 0.45);
+  overflow: visible; font-weight: 900; color: #10132a; line-height: 1;
+}
+.avatar > img, .avatar > .av-art, .avatar > .av-letter {
+  display: block; width: 100%; height: 100%; border-radius: 50%; background: #fffdf7 center / cover no-repeat;
+}
+.avatar > .av-letter { display: grid; place-items: center; font-style: normal; background: var(--pc, #888); }
+.avatar::after {
+  content: ''; position: absolute; inset: var(--ring, 3px); border-radius: 50%; pointer-events: none;
+  box-shadow: inset 0 -0.08em 0.16em rgba(0, 0, 0, 0.28), inset 0 0.05em 0.08em rgba(255, 255, 255, 0.45);
+  background: radial-gradient(ellipse 60% 42% at 34% 20%, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 70%);
+}
+.avatar > .av-hat {
+  position: absolute; z-index: 1; width: 46%; height: 55%; left: 52%; top: -32%;
+  transform: translateX(-10%) rotate(var(--tilt, 18deg)); transform-origin: 50% 100%;
+  pointer-events: none;
+}
+.avatar > .av-hat svg { display: block; width: 100%; height: 100%; }
+.avatar.av-turn { animation: av-bob 1.4s ease-in-out infinite; box-shadow: 0 0 0 0.08em #fff, 0 0 0.5em 0.06em var(--pc, #fff); }
+@keyframes av-bob { 0%, 100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-10%) rotate(-4deg); } 60% { transform: translateY(0) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .avatar.av-turn { animation: none; } }
+`;

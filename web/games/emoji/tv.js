@@ -1,6 +1,6 @@
 // Emoji-Orakel – Emojis auf dem TV, alle raten am Handy. Wer zuerst richtig liegt, kriegt am meisten.
 import { freshPool, topUp } from '../../core/used-store.js';
-import { RoundGame } from '../kit/rounds.js';
+import { RoundGame, ROW_STEP } from '../kit/rounds.js';
 import { PUZZLES, CATEGORIES } from './puzzles.js';
 import { matchGuess, FEEDBACK, hintStage, hintPattern, scoreRound } from './logic.js';
 import { shuffle } from '../../shared/util.js';
@@ -156,11 +156,14 @@ class EmojiTv extends RoundGame {
       const o = order.find((x) => x.id === pl.id);
       lines[pl.id] = o ? `${o.place}. Platz nach ${sec(o.at)} · Lösung: ${p.a}` : `Lösung: ${p.a}`;
     }
+    const words = p.a.split(' ').length;
+    const rowsAt = 0.5 + words * 0.12 + 0.3;
     const html = `
       <div class="emo-reveal-top">${this.category(p)}<span class="emo-small">${p.e}</span></div>
-      <div class="answer">${esc(p.a)}</div>
-      <div class="rr-list">${rows.join('')}</div>
+      <div class="answer words">${this.words(p.a, 0.35)}</div>
+      <div class="rr-list" style="--rr-base:${rowsAt.toFixed(2)}s">${rows.join('')}</div>
       ${order.length ? '' : '<div class="note">Keiner hat’s erraten – das Orakel bleibt geheimnisvoll. 🔮</div>'}`;
-    return { gains: { ...Object.fromEntries(this.players.map((pl) => [pl.id, 0])), ...gains }, html, lines };
+    const revealDelayMs = order.length ? Math.round((rowsAt + (rows.length - 1) * ROW_STEP + 0.6) * 1000) : 0;
+    return { gains: { ...Object.fromEntries(this.players.map((pl) => [pl.id, 0])), ...gains }, html, lines, revealDelayMs };
   }
 }

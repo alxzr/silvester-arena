@@ -1,9 +1,11 @@
 // Handy-Controller: zeigt, was der TV vorgibt (Nachrichten {type:'view', view, …}).
 import { PlayerConnection } from '../shared/net.js';
 import { PHONE_VIEWS } from '../games/phone-registry.js';
-import { COLORS, SIZES } from '../games/draw/shared.js';
+import { COLORS, drawStroke } from '../games/draw/shared.js';
 import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown } from './ui.js';
 import { Sketch } from './sketch.js';
+import { avatarHtml } from '../tv/avatar.js';
+import { AVATAR_BGS, DEFAULT_BG, STICKERS, resolveBg, stickerStrokes } from '../shared/avatar-art.js';
 import { keepAwake } from './awake.js';
 
 keepAwake();
@@ -200,8 +202,9 @@ function claimButtons(list) {
 const CORE_VIEWS = {
   join(el, d) {
     const wrap = h(`
-      <div class="center">
-        <div class="big-emoji">🎆</div>
+      <div class="center join-hero">
+        <div class="hero-mark"><span>🎆</span></div>
+        <div class="hero-kicker">Silvester-Arena</div>
         <h1>Willkommen!</h1>
         <p class="muted">Wie heißt du?</p>
         <input type="text" id="name" maxlength="12" placeholder="Dein Name" autocomplete="off" enterkeyhint="go">
@@ -263,7 +266,7 @@ const CORE_VIEWS = {
   lobby: lobbyView,
 
   spectate(el, d) {
-    el.append(h(`<div class="center"><div class="big-emoji">🍿</div><h1>${esc(d.game)} läuft</h1>
+    el.append(h(`<div class="center"><div class="wait-orb"><span>🍿</span></div><h1>${esc(d.game)} läuft</h1>
       <p class="muted">Beim nächsten Spiel bist du dabei!</p></div>`));
   },
 
@@ -280,11 +283,11 @@ const CORE_VIEWS = {
 
   results(el, d) {
     const medal = ['🥇', '🥈', '🥉', '🎗️'][d.place - 1] ?? '🎉';
-    el.append(h(`<div class="center">
-      <div class="big-emoji pulse">${medal}</div>
+    el.append(h(`<div class="center result-phone place-${d.place ?? 0}">
+      <div class="medal-orb"><span class="big-emoji">${medal}</span></div>
       <h1>${d.place ? `Platz ${d.place}` : 'Spiel beendet'}</h1>
       <p class="muted">${esc(d.scoreLabel)}</p>
-      <p style="font-size:22px"><b class="gold">+${d.award}</b> Abendpunkte · gesamt <b>${d.total}</b></p>
+      <p class="pts-line"><b class="gold">+${d.award}</b> Abendpunkte · gesamt <b>${d.total}</b></p>
       ${(d.highlights ?? []).map((x) => `<p class="award-pill">🏅 ${esc(x)}</p>`).join('')}
       ${d.mix ? `<p class="muted">🎉 Party-Mix · Spiel ${d.mix.index}/${d.mix.total}<br>${d.mix.next ? `Als Nächstes: <b>${esc(d.mix.next)}</b>` : 'Gleich: 🏆 Siegerehrung'}<br><span id="mixcount"></span></p>` : ''}
       ${me?.leader ? `<button id="next" style="width:100%">${d.mix ? (d.mix.next ? 'Nächstes Spiel' : 'Zur Siegerehrung') : 'Weiter'}</button>` : '<p class="muted">Gleich geht’s weiter …</p>'}
@@ -318,10 +321,10 @@ const CORE_VIEWS = {
   finale(el, d) {
     const medal = ['🥇', '🥈', '🥉', '🎗️'][d.place - 1] ?? '🎉';
     const text = d.place === 1 ? 'Du gewinnst den Abend!' : d.place ? `Platz ${d.place} von ${d.count}` : 'Siegerehrung';
-    el.append(h(`<div class="center">
-      <div class="big-emoji pulse" style="font-size:110px">${medal}</div>
+    el.append(h(`<div class="center result-phone finale-phone place-${d.place ?? 0}">
+      <div class="medal-orb big"><span class="big-emoji">${medal}</span></div>
       <h1>${esc(text)}</h1>
-      <p style="font-size:22px"><b class="gold">${d.total}</b> Abendpunkte</p>
+      <p class="pts-line"><b class="gold">${d.total}</b> Abendpunkte</p>
       ${(d.awards ?? []).map((x) => `<p class="award-pill">🏅 ${esc(x)}</p>`).join('')}
       <p class="muted">Schau auf den Fernseher! 🎆</p>
       ${me?.leader ? '<button id="next" style="width:100%">Zurück zur Lobby</button>' : ''}
@@ -334,14 +337,14 @@ const CORE_VIEWS = {
     const render = (x) => {
       el.innerHTML = '';
       if (x.happy) {
-        el.append(h(`<div class="center"><div class="big-emoji pulse">🎆🥂🎆</div><h1>Frohes neues Jahr!</h1>
-          <p style="font-size:64px;font-weight:900" class="gold">${x.happy}</p></div>`));
+        el.append(h(`<div class="center midnight-phone happy"><div class="big-emoji pulse">🥂</div><h1>Frohes neues Jahr!</h1>
+          <p class="ny-year">${x.happy}</p></div>`));
         if (celebrateOnce(`happy-${x.happy}`)) {
           vibrate([200, 100, 200, 100, 600]);
           attention();
         }
       } else {
-        el.append(h(`<div class="center"><div class="big-emoji pulse">⏳</div><h1>Gleich ist Mitternacht!</h1>
+        el.append(h(`<div class="center midnight-phone"><div class="big-emoji pulse">⏳</div><h1>Gleich ist Mitternacht!</h1>
           <div class="big-count gold" id="count"></div>
           <p class="muted">Schau auf den Fernseher und zählt gemeinsam runter.</p></div>`));
       }
@@ -352,7 +355,12 @@ const CORE_VIEWS = {
       event(msg) {
         if (msg.event !== 'countdown') return;
         const c = el.querySelector('#count');
-        if (c) c.textContent = msg.s;
+        if (c) {
+          c.textContent = msg.s;
+          c.classList.remove('tick');
+          void c.offsetWidth; // Animation neu starten
+          c.classList.add('tick');
+        }
         vibrate(msg.s <= 3 ? 120 : 40);
       },
     };
@@ -411,23 +419,23 @@ function lobbyView(el, data) {
     el.innerHTML = '';
     if (sub === 'words') return renderWords();
     if (sub === 'avatar') return renderAvatar();
-    const players = d.players.map((p) => `<span class="pchip ${p.connected ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</span>`).join('');
+    const players = d.players.map((p) => `<span class="pchip ${p.connected ? '' : 'off'} ${p.id === d.myId ? 'me' : ''}" style="--pc:${p.color}"><span class="ini">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</span>${esc(p.name)}</span>`).join('');
     const wrap = h(`<div class="scroll"></div>`);
-    wrap.append(h(`<div class="card"><div class="opt-label">Dabei</div><div class="players">${players}</div>
-      <div class="muted" style="font-size:14px">Deine Abendpunkte: <b class="gold">${d.total}</b></div></div>`));
+    wrap.append(h(`<div class="card lobby-card"><div class="lobby-top"><div class="opt-label">Dabei · ${d.players.filter((p) => p.connected).length} von 4</div>
+      <div class="my-pts">Deine Abendpunkte <b class="gold">${d.total}</b></div></div><div class="players">${players}</div></div>`));
 
     if (!me?.hasAvatar) {
-      const nudge = h(`<button class="secondary">🎨 Mal dir einen Avatar!</button>`);
+      const nudge = h(`<button class="secondary avatar-nudge"><span class="nudge-ic">🎨</span><span><b>Mal dir einen Avatar!</b><small>Erscheint auf dem Fernseher</small></span></button>`);
       nudge.onclick = () => { sub = 'avatar'; render(); };
       wrap.append(nudge);
     }
 
     if (me?.leader) {
       wrap.append(mixCard(d));
-      wrap.append(h(`<h2>Oder ein einzelnes Spiel</h2>`));
+      wrap.append(h(`<h2 class="sec-title">Oder ein einzelnes Spiel</h2>`));
       for (const g of d.games) {
         const opts = optState[g.id] || (optState[g.id] = {});
-        const card = h(`<div class="card game-card">
+        const card = h(`<div class="card game-card ${g.playable ? '' : 'locked'}">
           <div class="head"><span class="icon">${g.icon}</span><div><h2>${esc(g.title)}</h2><div class="blurb">${esc(g.blurb)}</div></div></div>
         </div>`);
         for (const o of g.options) {
@@ -463,8 +471,8 @@ function lobbyView(el, data) {
         wrap.append(card);
       }
     } else {
-      wrap.append(h(`<div class="card" style="text-align:center"><div class="big-emoji pulse">🎮</div>
-        <h2>${esc(d.leaderName)} wählt gleich ein Spiel aus</h2><p class="muted">Schau auf den Fernseher!</p></div>`));
+      wrap.append(h(`<div class="card wait-card"><div class="wait-orb"><span>🎮</span></div>
+        <h2>${esc(d.leaderName)} wählt gleich ein Spiel aus</h2><div class="dots"><i></i><i></i><i></i></div><p class="muted">Schau auf den Fernseher!</p></div>`));
     }
 
     const wordsBtn = h(`<button class="secondary">✍️ Eigene Begriffe für Malen &amp; Raten (${d.myWords.length})</button>`);
@@ -546,44 +554,9 @@ function lobbyView(el, data) {
   }
 
   function renderAvatar() {
-    let color = COLORS[0];
-    let size = SIZES[1];
-    const wrap = h(`<div class="scroll">
-      <h2 style="text-align:center">Mal dich selbst!</h2>
-      <p class="muted" style="text-align:center;font-size:15px">Erscheint auf dem Fernseher neben deinem Namen.</p>
-      <div class="avatar-board"><canvas></canvas></div>
-      <div class="palette"></div>
-      <div class="tools">
-        ${SIZES.map((s, i) => `<button class="secondary" data-size="${i}"><span class="size" style="width:${6 + i * 7}px;height:${6 + i * 7}px"></span></button>`).join('')}
-        <button class="secondary" id="undo">↶</button>
-        <button class="secondary" id="clear">🗑</button>
-      </div>
-      <div class="row"><button class="secondary" id="cancel" style="flex:1">Abbrechen</button><button id="save" style="flex:2">Speichern</button></div>
-    </div>`);
-    el.append(wrap);
-    sketch = new Sketch(wrap.querySelector('canvas'), { color: () => color, size: () => size * 1.6 });
-    const pal = wrap.querySelector('.palette');
-    for (const c of COLORS) {
-      const b = h(`<button class="c ${c === color ? 'on' : ''}" style="background:${c}" aria-label="Farbe"></button>`);
-      b.onclick = () => {
-        color = c;
-        pal.querySelectorAll('.c').forEach((x) => x.classList.remove('on'));
-        b.classList.add('on');
-      };
-      pal.append(b);
-    }
-    const sizeBtns = wrap.querySelectorAll('[data-size]');
-    const mark = () => sizeBtns.forEach((b) => { b.style.borderColor = SIZES[b.dataset.size] === size ? 'var(--gold)' : ''; });
-    sizeBtns.forEach((b) => { b.onclick = () => { size = SIZES[b.dataset.size]; mark(); }; });
-    mark();
-    wrap.querySelector('#undo').onclick = () => sketch.undo();
-    wrap.querySelector('#clear').onclick = () => sketch.clear();
-    wrap.querySelector('#cancel').onclick = () => { sub = null; render(); };
-    wrap.querySelector('#save').onclick = () => {
-      if (sketch.strokes.length) net.send({ type: 'avatar', strokes: sketch.strokes });
-      sub = null;
-      render();
-    };
+    sketch = avatarEditor(el, {
+      done: () => { sub = null; render(); },
+    });
   }
 
   render();
@@ -614,6 +587,148 @@ function lobbyView(el, data) {
       sub = null; // nach dem Spiel wieder in der normalen Lobby landen
     },
   };
+}
+
+// ---- Avatar-Editor ----------------------------------------------------------------------
+const AV_SIZES = [0.01, 0.022, 0.045, 0.075];
+const AV_MAX_STROKES = 80; // so viele nimmt der TV an
+
+/** Avatar malen: Pinsel, Radierer, Sticker, Hintergrund, Live-Vorschau im TV-Rahmen. Gibt die Zeichenfläche zurück. */
+function avatarEditor(el, { done }) {
+  let color = COLORS[0];
+  let size = AV_SIZES[1];
+  let erasing = false;
+  let sticker = null;
+  const saved = me?.hasAvatar ? parseJson(store.get('avatar')) : null;
+  let bg = saved && 'bg' in saved ? saved.bg : DEFAULT_BG;
+  const pc = me?.color ?? '#ffcc33';
+  const wrap = h(`<div class="scroll av-editor">
+    <h2 style="text-align:center">Mal dich selbst!</h2>
+    <div class="avatar-board"><canvas></canvas><div class="av-hint" hidden></div></div>
+    <div class="palette"></div>
+    <div class="tools">
+      ${AV_SIZES.map((s, i) => `<button class="secondary" data-size="${i}" aria-label="Pinselgröße ${i + 1}"><span class="size" style="width:${5 + i * 6}px;height:${5 + i * 6}px"></span></button>`).join('')}
+      <button class="secondary" id="erase" aria-label="Radierer">🧽</button>
+      <button class="secondary" id="undo" aria-label="Rückgängig">↶</button>
+      <button class="secondary" id="clear" aria-label="Alles löschen">🗑</button>
+    </div>
+    <div class="av-section"><div class="opt-label">Sticker – antippen, dann auf dein Bild tippen</div><div class="av-stickers"></div></div>
+    <div class="av-section"><div class="opt-label">Hintergrund</div><div class="av-bgs"></div></div>
+    <div class="av-preview"><div class="av-preview-shots"></div><div class="muted">So erscheinst du auf dem Fernseher</div></div>
+    <div class="row"><button class="secondary" id="cancel" style="flex:1">Abbrechen</button><button id="save" style="flex:2">Speichern</button></div>
+  </div>`);
+  el.append(wrap);
+  const hint = wrap.querySelector('.av-hint');
+  const preview = wrap.querySelector('.av-preview-shots');
+  let previewTimer = 0;
+  const data = () => {
+    const strokes = sketch.strokes.map((x) => ({ c: x.e ? resolveBg(bg, pc) : x.c, w: x.w, p: x.p }));
+    return bg === DEFAULT_BG ? { strokes } : { strokes, bg: resolveBg(bg, pc) };
+  };
+  const updatePreview = () => {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => {
+      const p = { name: me?.name ?? '?', color: pc, avatar: sketch.strokes.length ? data() : null };
+      preview.innerHTML = avatarHtml(p, 84, { festive: false }) + avatarHtml(p, 52, { festive: false }) + avatarHtml(p, 84, { festive: true });
+      wrap.querySelector('#save').textContent = sketch.strokes.length || !me?.hasAvatar ? 'Speichern' : 'Figur statt Bild';
+    }, 120);
+  };
+  const sketch = new Sketch(wrap.querySelector('canvas'), {
+    color: () => (erasing ? resolveBg(bg, pc) : color),
+    size: () => (erasing ? Math.min(0.08, size * 1.6) : size),
+    background: resolveBg(bg, pc),
+    canStart: () => {
+      if (sketch.strokes.length < AV_MAX_STROKES) return true;
+      phoneToast('Dein Avatar ist voll – nimm etwas zurück (↶)');
+      return false;
+    },
+    tap: (pt) => {
+      if (!sticker) return null;
+      const list = stickerStrokes(sticker, pt[0], pt[1], { color: pc });
+      if (sketch.strokes.length + list.length > AV_MAX_STROKES) {
+        phoneToast('Kein Platz mehr für diesen Sticker');
+        return [];
+      }
+      pickSticker(null);
+      return list;
+    },
+    onStart: (s) => { if (erasing) s.e = 1; },
+    onChange: updatePreview,
+  });
+  if (saved?.strokes?.length) sketch.load(saved.strokes);
+
+  // Farben (+ Radierer als eigener Knopf)
+  const pal = wrap.querySelector('.palette');
+  const eraseBtn = wrap.querySelector('#erase');
+  const markColor = () => {
+    pal.querySelectorAll('.c').forEach((x) => x.classList.toggle('on', !erasing && x.dataset.c === color));
+    eraseBtn.classList.toggle('on', erasing);
+  };
+  for (const c of COLORS) {
+    const b = h(`<button class="c" data-c="${c}" style="background:${c}" aria-label="Farbe"></button>`);
+    b.onclick = () => { color = c; erasing = false; pickSticker(null); markColor(); };
+    pal.append(b);
+  }
+  eraseBtn.onclick = () => { erasing = !erasing; pickSticker(null); markColor(); };
+  markColor();
+
+  // Pinselgrößen
+  const sizeBtns = wrap.querySelectorAll('[data-size]');
+  const markSize = () => sizeBtns.forEach((b) => b.classList.toggle('on', AV_SIZES[b.dataset.size] === size));
+  sizeBtns.forEach((b) => { b.onclick = () => { size = AV_SIZES[b.dataset.size]; pickSticker(null); markSize(); }; });
+  markSize();
+
+  // Sticker: Vorschau-Symbole werden aus denselben Strichen gemalt, die später im Avatar landen
+  const stBox = wrap.querySelector('.av-stickers');
+  function pickSticker(id) {
+    sticker = id;
+    stBox.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.st === id));
+    hint.hidden = !id;
+    if (id) hint.textContent = `Tippe, wo ${STICKERS.find((x) => x.id === id).label} hin soll`;
+  }
+  for (const st of STICKERS) {
+    const b = h(`<button class="secondary" data-st="${st.id}" aria-label="${esc(st.label)}"><canvas width="96" height="96"></canvas></button>`);
+    const g = b.querySelector('canvas').getContext('2d');
+    for (const s of stickerStrokes(st.id, 0.5, 0.5, { color: pc, scale: 2.2 })) drawStroke(g, s, 96, 96);
+    b.onclick = () => pickSticker(sticker === st.id ? null : st.id);
+    stBox.append(b);
+  }
+
+  // Hintergründe (null = helle Spielerfarbe)
+  const bgBox = wrap.querySelector('.av-bgs');
+  const markBg = () => bgBox.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', AVATAR_BGS[i] === bg));
+  for (const c of AVATAR_BGS) {
+    const b = h(`<button class="c" style="background:${resolveBg(c, pc)}" aria-label="${c === null ? 'Hintergrund in deiner Farbe' : 'Hintergrund'}"></button>`);
+    b.onclick = () => {
+      bg = c;
+      for (const x of sketch.strokes) if (x.e) x.c = resolveBg(bg, pc); // Radierer-Striche wandern mit
+      sketch.setBackground(resolveBg(bg, pc));
+      markBg();
+      updatePreview();
+    };
+    bgBox.append(b);
+  }
+  markBg();
+  updatePreview();
+
+  wrap.querySelector('#undo').onclick = () => sketch.undo();
+  wrap.querySelector('#clear').onclick = () => sketch.clear();
+  wrap.querySelector('#cancel').onclick = done;
+  wrap.querySelector('#save').onclick = () => {
+    const av = data();
+    if (av.strokes.length) {
+      net.send({ type: 'avatar', ...av });
+      store.set('avatar', JSON.stringify({ strokes: sketch.strokes.map(({ c, w, p, e }) => (e ? { c, w, p, e } : { c, w, p })), bg }));
+    } else if (me?.hasAvatar) {
+      net.send({ type: 'avatar', strokes: [] }); // zurück zur gezeichneten Standard-Figur
+    }
+    done();
+  };
+  return sketch;
+}
+
+function parseJson(s) {
+  try { return JSON.parse(s); } catch { return null; }
 }
 
 // Erstes Tippen entsperrt Ton (für „Du bist dran“-Signal auf dem iPhone)

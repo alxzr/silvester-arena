@@ -1,13 +1,14 @@
 {
   "name": "silvester-arena",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Party-Spielesammlung für Android TV, gesteuert per Handy",
   "scripts": {
     "dev": "node server/dev-server.mjs",
     "test": "node --test test/*.test.mjs",
-    "e2e": "node --test --test-concurrency=1 e2e/*.e2e.mjs"
+    "e2e": "node --test --test-concurrency=1 e2e/*.e2e.mjs",
+    "shots": "node scripts/readme-shots.mjs"
   },
   "dependencies": {
     "qrcode-generator": "^1.4.4",

@@ -1,17 +1,99 @@
-// TV-Bildschirme außerhalb der Spiele: Lobby und Siegerehrung.
+// TV-Bildschirme außerhalb der Spiele: Lobby, Ergebnis und Siegerehrung.
 import { MAX_PLAYERS } from '../core/room.js';
 import { GAMES } from '../games/tv-registry.js';
 import { esc } from './dom.js';
 import { avatarHtml } from './avatar.js';
+import { Confetti } from './fireworks.js';
 
+const MEDALS = ['🥇', '🥈', '🥉', '🎗️'];
+
+/** Spielerfarbe als CSS-Variablen: --c (Hex) und --cr („r, g, b“ für rgba() mit eigener Deckkraft). */
+function cvars(hex) {
+  const v = parseInt(String(hex ?? '#888888').slice(1), 16) || 0;
+  return `--c:${hex};--cr:${(v >> 16) & 255}, ${(v >> 8) & 255}, ${v & 255}`;
+}
+
+// ---- Effekte, die über einzelne Renderdurchläufe hinweg leben ---------------------------
+let confetti = null;
+let timers = [];
+let lastCeremony = null; // welche Ehrung zuletzt inszeniert wurde (Neuaufbau spielt sie nicht erneut ab)
+let lobbyShown = false; // Lobby schon sichtbar → Neuaufbau ohne Einblend-Animationen
+
+function fxConfetti() {
+  if (confetti) return confetti;
+  const app = document.getElementById('app');
+  if (!app) return null;
+  const c = document.createElement('canvas');
+  c.id = 'fx-confetti';
+  c.width = 1920;
+  c.height = 1080;
+  app.append(c);
+  confetti = new Confetti(c);
+  return confetti;
+}
+
+function later(ms, fn) {
+  timers.push(setTimeout(fn, ms));
+}
+
+function resetFx() {
+  timers.forEach(clearTimeout);
+  timers = [];
+}
+
+/** Beim Spielstart: Ehrungs-Effekte beenden, nächste Lobby wieder mit Einblendung. */
+export function stopScreenFx() {
+  resetFx();
+  confetti?.stop();
+  lobbyShown = false;
+}
+
+/** Zahlen hochzählen lassen (Abendpunkte). Ohne Animation bleibt der Endwert stehen. */
+function countUps(root, animate) {
+  if (!animate) return;
+  for (const el of root.querySelectorAll('.count-up')) {
+    const to = Number(el.dataset.to) || 0;
+    const at = Number(el.dataset.at) || 0;
+    const dur = Math.min(1400, 500 + to * 60);
+    el.textContent = '0';
+    later(at, () => {
+      const t0 = performance.now();
+      const step = (t) => {
+        if (!el.isConnected) return;
+        const k = Math.min(1, (t - t0) / dur);
+        el.textContent = String(Math.round(to * (1 - (1 - k) ** 3)));
+        if (k < 1) requestAnimationFrame(step);
+        else el.closest('.pod')?.classList.add('counted');
+      };
+      requestAnimationFrame(step);
+    });
+  }
+}
+
+/** Konfetti-Kanonen links und rechts plus Regen, wenn der Sieg feststeht. */
+function celebrate(colors) {
+  const fx = fxConfetti();
+  if (!fx) return;
+  const pal = [...new Set([...colors, '#ffcc33', '#ffffff', '#ffcc33'])];
+  fx.cannon(120, 1090, 80, 28, 30, pal);
+  fx.cannon(1800, 1090, 80, -28, 30, pal);
+  later(350, () => fx.rain(70, pal));
+}
+
+// ---- Lobby --------------------------------------------------------------------------
 export function renderLobby(screen, { room, phoneUrl, popSeat, season, newYear = false, wifi = null }) {
+  resetFx();
+  confetti?.stop();
+  lastCeremony = null;
+  const calm = lobbyShown;
+  lobbyShown = true;
   const leader = room.leader;
   const slots = Array.from({ length: MAX_PLAYERS }, (_, i) => {
     const p = room.players[i];
-    if (!p) return `<div class="slot">Freier Platz</div>`;
+    if (!p) return `<div class="slot"><span class="slot-plus">+</span><span>Freier Platz</span></div>`;
     const isLeader = leader?.id === p.id;
-    return `<div class="slot filled ${p.connected ? '' : 'offline'} ${popSeat === p.id ? 'pop' : ''}">
-      ${avatarHtml(p, 96)}
+    return `<div class="slot filled ${p.connected ? '' : 'offline'} ${popSeat === p.id ? 'pop' : ''}" style="${cvars(p.color)}">
+      <div class="slot-av">${avatarHtml(p, 104)}${isLeader && p.connected ? '<span class="crown">★</span>' : ''}</div>
       <div class="name">${esc(p.name)}</div>
       <div class="tag">${p.connected ? (isLeader ? '★ Spielleitung' : '&nbsp;') : '📱 getrennt'}</div>
     </div>`;
@@ -19,11 +101,17 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, season, newYear =
 
   const standings = room.standings();
   const hasPoints = standings.some((s) => s.total > 0);
+  const best = Math.max(1, ...standings.map((s) => s.total));
+  const count = room.connected().length;
+
+  const title = season && newYear ? 'Frohes <span class="gold">neues Jahr!</span>'
+    : season ? 'Bereit fürs <span class="gold">neue Jahr?</span>'
+    : 'Bereit für <span class="gold">die Party?</span>';
 
   screen.innerHTML = `
-    <div class="lobby">
+    <div class="lobby ${calm ? 'calm' : ''}">
       <div class="join-card panel">
-        <h2>Mitspielen</h2>
+        <div class="join-kicker">Mitspielen</div>
         ${offlineTv(phoneUrl)
           ? `<div class="qr no-net">📡<div>Der Fernseher ist nicht im WLAN.</div><div class="small">In den TV-Einstellungen mit dem WLAN verbinden – die Adresse erscheint dann hier.</div></div>`
           : wifi
@@ -31,26 +119,29 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, season, newYear =
                 <div><div class="step">① WLAN</div><div class="qr" id="qr-wifi"></div><div class="cap">${esc(wifi.ssid)}</div></div>
                 <div><div class="step">② Mitspielen</div><div class="qr" id="qr"></div><div class="cap gold">${esc(shortUrl(phoneUrl) || '…')}</div></div>
               </div>`
-            : `<div class="qr" id="qr"></div>
+            : `<div class="qr-frame"><div class="qr" id="qr"></div></div>
         <div class="url">${esc(shortUrl(phoneUrl) || '…')}</div>`}
         <div class="hint">${wifi ? 'Erst ① scannen (WLAN), dann ② – fertig.' : 'Handy ins gleiche WLAN, QR-Code scannen – fertig.'}<br>
         <span class="small">Klappt nicht? Gäste-WLAN und VPN am Handy ausschalten.</span></div>
       </div>
       <div class="lobby-right">
         <div class="lobby-title">
-          <h1>${season && newYear ? 'Frohes<br><span class="gold">neues Jahr!</span>' : season ? 'Bereit fürs<br><span class="gold">neue Jahr?</span>' : 'Bereit für<br><span class="gold">die Party?</span>'}</h1>
-          <div class="game-pills">${GAMES.map((g) => `<span class="gp">${g.icon} ${esc(g.title)}</span>`).join('')}</div>
+          <h1>${title}</h1>
         </div>
         <div class="slots">${slots}</div>
         <div class="status-line">${leader
-          ? `<b>${esc(leader.name)}</b> wählt auf dem Handy ein Spiel aus.`
-          : 'Warte auf Mitspieler …'}${room.players.some((p) => !p.connected)
+          ? `<span class="live-dot"></span><b>${esc(leader.name)}</b> wählt auf dem Handy ein Spiel aus.`
+          : '<span class="live-dot"></span>Warte auf Mitspieler …'}${room.players.some((p) => !p.connected)
           ? '<div class="sub-hint">Getrennt? Einfach mit gleichem Namen wieder beitreten.</div>' : ''}</div>
+        <div class="game-pills">${GAMES.map((g, i) => {
+          const off = count > 0 && (count < g.minPlayers || count > g.maxPlayers);
+          return `<div class="gp ${off ? 'off' : ''}" style="animation-delay:${0.05 * i}s"><span class="gi">${g.icon}</span><span class="gt">${esc(g.title)}</span>${off ? `<span class="gn">ab ${g.minPlayers}</span>` : ''}</div>`;
+        }).join('')}</div>
         <div class="standings panel">
           <h2>🏆 Abendwertung</h2>
           ${hasPoints
-            ? `<ol>${standings.map((s) => `<li><span class="place">${s.place}.</span>${avatarHtml(s, 40)}${esc(s.name)}<span class="pts">${s.total}</span></li>`).join('')}</ol>`
-            : '<p class="muted" style="font-size:26px">Noch keine Punkte. Für jedes Spiel gibt es Abendpunkte nach Platzierung – je mehr Mitspieler, desto mehr.</p>'}
+            ? `<ol>${standings.map((s) => `<li style="${cvars(s.color)};--w:${Math.round((s.total / best) * 100)}%"><span class="place">${s.place}.</span>${avatarHtml(s, 40)}<span class="nm">${esc(s.name)}</span><span class="bar"></span><span class="pts">${s.total}</span></li>`).join('')}</ol>`
+            : '<p class="muted">Noch keine Punkte. Für jedes Spiel gibt es Abendpunkte nach Platzierung – je mehr Mitspieler, desto mehr.</p>'}
         </div>
       </div>
     </div>`;
@@ -92,27 +183,57 @@ function drawQr(url, id = 'qr') {
   box.innerHTML = qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
 }
 
-export function renderResults(screen, { room, gameDef, results, mix = null, highlights = [], phoneUrl = '' }) {
-  const medals = ['🥇', '🥈', '🥉', '🎗️'];
-  const heights = { 1: 420, 2: 340, 3: 280, 4: 230 };
-  const order = [...results].sort((a, b) => a.place - b.place);
-  const arranged = order.length >= 2 ? [order[1], order[0], ...order.slice(2)] : order;
-  screen.innerHTML = `
-    <div class="results">
-      <h1 class="big">${esc(gameDef.icon)} ${esc(gameDef.title)}</h1>
-      <div class="podium">
-        ${arranged.map((r, i) => {
-          const p = room.get(r.id);
-          return `<div class="step" style="height:${heights[r.place] ?? 230}px; border-top: 6px solid ${p?.color}; animation-delay:${i * 0.15}s">
-            <div class="medal">${medals[r.place - 1] ?? ''}</div>
-            ${p ? avatarHtml(p, 72) : ''}
-            <div class="name">${esc(p?.name ?? '?')}</div>
-            <div class="score">${esc(r.scoreLabel ?? '')}</div>
-            <div class="award">+${r.award} Abendpunkte</div>
-          </div>`;
-        }).join('')}
+// ---- Podest (Ergebnis und Siegerehrung) ------------------------------------------------
+/**
+ * Podest: Plätze werden von hinten nach vorn enthüllt (zuletzt Platz 1).
+ * entries: [{ id, place, name, color, avatar, score?, points, pointsLabel }]
+ * @returns {{ html: string, winnerAt: number }} winnerAt = ms, wann Platz 1 steht
+ */
+function podium(entries, { start, gap, big }) {
+  const blocks = { 1: 230, 2: 165, 3: 120, 4: 84 };
+  const sorted = [...entries].sort((a, b) => a.place - b.place);
+  const arranged = sorted.length >= 2 ? [sorted[1], sorted[0], ...sorted.slice(2)] : sorted;
+  // Reihenfolge der Enthüllung: schlechteste Platzierung zuerst
+  const ranks = [...new Set(sorted.map((e) => e.place))].sort((a, b) => b - a);
+  const at = (place) => start + ranks.indexOf(place) * gap;
+  const winnerAt = at(1);
+  const html = `<div class="podium n${entries.length}">${arranged.map((e) => {
+    const d = at(e.place);
+    const win = e.place === 1;
+    return `<div class="pod p${e.place} ${win ? 'winner' : ''}" style="${cvars(e.color)};--d:${d}ms">
+      ${win ? '<div class="rays"></div>' : ''}
+      <div class="pod-who">
+        <div class="pod-av">${win ? '<span class="crown">👑</span>' : ''}${avatarHtml(e, win ? big : Math.round(big * 0.72))}<span class="medal">${MEDALS[e.place - 1] ?? ''}</span></div>
+        <div class="name">${esc(e.name)}</div>
+        ${e.score ? `<div class="score">${esc(e.score)}</div>` : ''}
       </div>
-      ${awardCards(room, highlights, 1.2)}
+      <div class="pod-block" style="height:${blocks[e.place] ?? 84}px">
+        <div class="pod-num">${e.place}</div>
+        <div class="award">${e.prefix ?? ''}<span class="count-up" data-to="${e.points}" data-at="${d + 450}">${e.points}</span> Abendpunkte</div>
+      </div>
+    </div>`;
+  }).join('')}</div>`;
+  return { html, winnerAt };
+}
+
+export function renderResults(screen, { room, gameDef, results, mix = null, highlights = [], phoneUrl = '' }) {
+  resetFx();
+  lobbyShown = false;
+  const fresh = lastCeremony !== results;
+  lastCeremony = results;
+  const entries = results.map((r) => {
+    const p = room.get(r.id);
+    return { id: r.id, place: r.place, name: p?.name ?? '?', color: p?.color ?? '#888', avatar: p?.avatar, score: r.scoreLabel ?? '', points: r.award, prefix: '+' };
+  });
+  const { html, winnerAt } = podium(entries, { start: 350, gap: 450, big: 112 });
+  screen.innerHTML = `
+    <div class="results ceremony ${fresh ? '' : 'replay'}">
+      <div class="res-head">
+        <div class="kicker">Ergebnis</div>
+        <h1 class="big">${esc(gameDef.icon)} ${esc(gameDef.title)}</h1>
+      </div>
+      ${html}
+      ${awardCards(room, highlights, winnerAt / 1000 + 0.6)}
       ${mix
         ? `<div class="mix-line"><span class="mix-badge">🎉 Party-Mix · Spiel ${mix.index} von ${mix.total}</span>
             ${mix.next ? `Als Nächstes: <b>${esc(mix.next)}</b>` : 'Gleich: <b>🏆 die große Siegerehrung</b>'}
@@ -126,6 +247,11 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
       ${cornerJoin(phoneUrl)}
     </div>`;
   drawQr(phoneUrl);
+  countUps(screen, fresh);
+  if (fresh) {
+    const winColors = entries.filter((e) => e.place === 1).map((e) => e.color);
+    later(winnerAt + 250, () => fxConfetti()?.cannon(960, 1090, 70, 0, 50, [...winColors, '#ffcc33', '#ffffff']));
+  }
   const count = screen.querySelector('.mix-count[data-deadline]');
   if (count) {
     const tick = () => {
@@ -136,34 +262,38 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
     };
     tick();
   }
+  return { winnerAt: fresh ? winnerAt : 0 };
 }
 
 /** Große Siegerehrung am Ende des Abends (bzw. des Party-Mix). */
 export function renderFinale(screen, { room, awards = [], phoneUrl = '' }) {
+  resetFx();
+  lobbyShown = false;
   const st = room.standings();
-  const medals = ['🥇', '🥈', '🥉', '🎗️'];
-  const heights = { 1: 400, 2: 320, 3: 260, 4: 210 };
-  const arranged = st.length >= 2 ? [st[1], st[0], ...st.slice(2)] : st;
+  const key = `finale:${st.map((s) => `${s.id}=${s.total}`).join(',')}`;
+  const fresh = lastCeremony !== key;
+  lastCeremony = key;
   const winners = st.filter((x) => x.place === 1).map((x) => esc(x.name));
-  const delay = (r) => (r.place === 1 ? 2.4 : r.place === 2 ? 1.4 : 0.5);
+  const entries = st.map((s) => ({ ...s, points: s.total }));
+  const { html, winnerAt } = podium(entries, { start: 700, gap: 1100, big: 140 });
+  const shownAwards = awards.filter((a) => room.get(a.id)).slice(-3);
   screen.innerHTML = `
-    <div class="results finale">
-      <div class="finale-title">🏆 Siegerehrung</div>
-      <div class="podium">
-        ${arranged.map((r) => `<div class="step" style="height:${heights[r.place] ?? 230}px; border-top: 6px solid ${r.color}; animation-delay:${delay(r)}s">
-            <div class="medal">${medals[r.place - 1] ?? ''}</div>
-            ${avatarHtml(r, r.place === 1 ? 120 : 84)}
-            <div class="name">${esc(r.name)}</div>
-            <div class="award">${r.total} Abendpunkte</div>
-          </div>`).join('')}
+    <div class="results finale ceremony ${fresh ? '' : 'replay'}" data-winner-at="${fresh ? winnerAt : 0}">
+      <div class="res-head">
+        <div class="kicker">Der Abend ist entschieden</div>
+        <div class="finale-title">🏆 Siegerehrung</div>
       </div>
-      ${awardCards(room, awards.filter((a) => room.get(a.id)).slice(-3), 4)}
-      <div class="finale-winner" style="animation-delay:3.2s">${winners.length > 1 ? `${winners.join(' & ')} teilen sich den Sieg!` : `${winners[0] ?? ''} gewinnt den Abend!`}</div>
+      ${html}
+      <div class="finale-winner" style="animation-delay:${winnerAt + 700}ms">${winners.length > 1 ? `${winners.join(' & ')} teilen sich den Sieg!` : `${winners[0] ?? ''} gewinnt den Abend!`}</div>
+      ${awardCards(room, shownAwards, winnerAt / 1000 + 1.4)}
       <div class="status-line">${room.leader ? `<b>${esc(room.leader.name)}</b> geht mit „Weiter“ zurück zur Lobby.` : ''}</div>
       ${remoteHint('zurück zur Lobby')}
       ${cornerJoin(phoneUrl)}
     </div>`;
   drawQr(phoneUrl);
+  countUps(screen, fresh);
+  if (fresh) later(winnerAt + 300, () => celebrate(st.filter((s) => s.place === 1).map((s) => s.color)));
+  return { winnerAt: fresh ? winnerAt : 0 };
 }
 
 /** Auszeichnungs-Kärtchen (z. B. „⚡ Schnellster Daumen“). */
@@ -172,7 +302,7 @@ function awardCards(room, list, delay = 0) {
   if (!items.length) return '';
   return `<div class="awards">${items.map((a, i) => {
     const p = room.get(a.id);
-    return `<div class="award-card" style="animation-delay:${delay + i * 0.25}s; border-color:${p.color}">
+    return `<div class="award-card" style="animation-delay:${delay + i * 0.25}s; ${cvars(p.color)}">
       <span class="ic">${esc(a.icon)}</span>${avatarHtml(p, 52)}
       <div><div class="t">${esc(a.title)}</div><div class="x">${esc(a.text)}</div></div></div>`;
   }).join('')}</div>`;
