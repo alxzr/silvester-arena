@@ -150,6 +150,7 @@
 .tf-row:nth-child(odd) { transform: rotate(-1deg); }
 .tf-row:nth-child(even) { transform: rotate(1deg); }
 .tf-row .n { flex: 1; min-width: 0; font-family: var(--font-display); font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-row .n.long { font-size: 26px; } /* lange Namen (ab 10 Zeichen) ganz statt „…“ */
 .tf-row .stamp { display: inline-flex; align-items: center; gap: 6px; font-size: 26px; }
 .tf-row .stamp .ico { font-size: 1em; }
 .tf-row .ok { color: var(--good); }

@@ -65,6 +65,7 @@
 .rounds.timing .rr-list { width: 100%; gap: 14px; }
 .rounds.timing .rr { gap: 16px; padding: 8px 16px 8px 8px; background: #1C3C52; border-color: var(--ink); font-size: 30px; }
 .rounds.timing .rr .nm { width: 200px; font-size: 34px; }
+.rounds.timing .rr .nm.long { font-size: 28px; } /* lange Namen (ab 10 Zeichen) ganz statt „…“ */
 .rounds.timing .rr .val { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
 .rounds.timing .rr.best { background: #D9A441; color: var(--ink); border-color: var(--ink); }
 .tm-t { font-family: var(--font-display); font-size: 44px; font-weight: 800; }

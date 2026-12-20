@@ -134,7 +134,7 @@ class FibTv extends RoundGame {
     const p = this.byId[id];
     const g = Number(gain) || 0;
     const shown = g > 0 ? `+${g}` : g < 0 ? `−${-g}` : '0';
-    return `<div class="rr ${g > 0 ? 'win' : g < 0 ? 'minus' : ''}" data-gain="${g}" style="--c:${esc(p.color)}">${avatarHtml(p, 64)}<span class="nm">${esc(p.name)}</span><span class="val">${text}</span><span class="gain ${g < 0 ? 'neg' : g === 0 ? 'zero' : ''}" ${g > 0 ? `data-gain-for="${esc(id)}"` : ''}>${shown}</span></div>`;
+    return `<div class="rr ${g > 0 ? 'win' : g < 0 ? 'minus' : ''}" data-gain="${g}" style="--c:${esc(p.color)}">${avatarHtml(p, 64)}<span class="nm ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</span><span class="val">${text}</span><span class="gain ${g < 0 ? 'neg' : g === 0 ? 'zero' : ''}" ${g > 0 ? `data-gain-for="${esc(id)}"` : ''}>${shown}</span></div>`;
   }
 
   /** Auflösung am Handy: persönliches Ergebnis statt der allgemeinen Ansicht. */

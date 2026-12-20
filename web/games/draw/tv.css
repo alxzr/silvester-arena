@@ -200,6 +200,11 @@
 /* Spielerkärtchen unten im Feld */
 .draw .who-row .id { display: flex; align-items: center; gap: 12px; padding: 6px 14px 6px 6px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-pill); box-shadow: var(--hard-sm); }
 .draw .who-row .name { flex: 1; min-width: 0; font-family: var(--font-display); font-weight: 800; font-size: 30px; color: var(--ink); text-decoration: underline 4px var(--c); text-underline-offset: 5px; text-decoration-skip-ink: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* lange Namen (ab 10 Zeichen) ganz zeigen statt „…“: kleinste TV-Stufe, Gesicht und Punkte eine Stufe kleiner,
+   engere Abstände – so passen 12 Zeichen auch neben dreistelligen Punkten */
+.draw .who-row .id:has(.name.long) { gap: 8px; padding-right: 12px; }
+.draw .who-row .name.long { font-size: 26px; }
+.draw .who-row .name.long + .pts { font-size: 28px; }
 .draw .who-row .pts { font-family: var(--font-display); font-weight: 800; font-size: 32px; font-variant-numeric: tabular-nums; }
 .draw .who-row.done .id { background: #E3F6E9; }
 .draw .who-row.drawer .id { background: var(--g-draw); }

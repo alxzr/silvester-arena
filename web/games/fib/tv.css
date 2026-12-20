@@ -84,6 +84,7 @@
 .fib-rows .rr:nth-child(even) { rotate: 0.8deg; }
 .fib-rows .rr > .avatar { grid-area: av; }
 .fib-rows .rr .nm { grid-area: nm; width: auto; font-size: 34px; }
+.fib-rows .rr .nm.long { font-size: 28px; } /* 12 Zeichen passen ganz neben Gesicht und Punkten */
 .fib-rows .rr .val { grid-area: val; display: flex; flex-direction: column; gap: 8px; }
 .fib-rows .rr .gain { grid-area: gain; min-width: 84px; }
 .fib-rows .rr .gain.zero { background: var(--paper-locked); color: var(--muted-paper); }

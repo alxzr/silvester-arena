@@ -554,7 +554,7 @@ class TielTv {
           ? `<span class="ok stamp good">${icon('check')}${this.stage === 'judge' ? `+${WHISTLE_POINTS}` : 'fertig'}</span>`
           : `<span class="bad stamp">${a.late ? `${icon('clock')}zu spät` : `${icon('cross')}verpfiffen`}</span>`;
       } else s = this.stage === 'repeat' ? '<span class="busy">tippt …</span>' : '<span class="muted">hört zu</span>';
-      return `<div class="tf-row paper ink ${cls}" style="--c:${p.color}">${avatarHtml(p, 56)}<span class="n">${esc(p.name)}</span>${s}</div>`;
+      return `<div class="tf-row paper ink ${cls}" style="--c:${p.color}">${avatarHtml(p, 56)}<span class="n ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</span>${s}</div>`;
     }).join('');
   }
 

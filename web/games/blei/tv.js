@@ -230,7 +230,8 @@ class BleiTv extends RoundGame {
     const winners = [...new Set(top.filter((k) => !isOracle(k)).flatMap((k) => fig.ballot.find((b) => b.key === k).authors))];
     const headline = !top.length ? 'Keine Stimmen – das Orakel schweigt.'
       : top.every(isOracle) ? 'Das Orakel gewinnt!'
-      : `Beste Deutung: <b>${winners.map((id) => this.name(id)).join(' & ')}</b>${top.some(isOracle) ? ' – gleichauf mit dem Orakel' : ''}`;
+      // Namen nie kürzen: Schriftgröße nach dem längsten Namen (--nl), umbrochen wird nur zwischen den Namen
+      : `Beste Deutung: <b style="--nl:${Math.max(...winners.map((id) => String(this.byId[id]?.name ?? '').length))}">${winners.map((id) => `<span class="nm">${this.name(id)}</span>`).join(' & ')}</b>${top.some(isOracle) ? ' <span class="tie">– gleichauf mit dem Orakel</span>' : ''}`;
     const o = this.owner(r);
     // Viele lange Deutungen passen in voller Größe nicht untereinander: grob die Zeilen schätzen
     // (≈ 44 Zeichen pro Zeile bei 42 px, erste Zeile kürzer wegen des Autor-Etiketts) und dann enger setzen.

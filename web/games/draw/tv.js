@@ -724,8 +724,9 @@ class DrawTv {
       row.dataset.id = id;
       row.style.setProperty('--c', this.colors[id]);
       row.style.setProperty('--tilt', `${[-1.5, 1.2, 0.8, -1][i % 4]}deg`);
+      const long = String(this.names[id]).length > 9; // lange Namen ganz zeigen: kleineres Gesicht, Schrift 26 px (tv.css)
       row.innerHTML = `<div class="talk"></div>
-        <div class="id">${avatarHtml(this.byId[id], 56)}<span class="name">${esc(this.names[id])}</span><span class="pts">${l.scores[id]}</span></div>`;
+        <div class="id">${avatarHtml(this.byId[id], long ? 48 : 56)}<span class="name ${long ? 'long' : ''}">${esc(this.names[id])}</span><span class="pts">${l.scores[id]}</span></div>`;
       box.append(row);
       this.rows[id] = { row, talk: row.querySelector('.talk'), pts: row.querySelector('.pts'), shown: null };
       this.setRowState(id);

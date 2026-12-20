@@ -351,22 +351,27 @@ function page(cls, body, foot = '') {
   return wrap;
 }
 
-/** Geht der Inhalt unten weiter, zeigt ein Zettelchen über der Fußleiste „mehr“ (Tipp scrollt weiter). */
+/** Geht der Inhalt unten weiter, zeigt ein Zettelchen „Weiter unten“ zwischen Inhalt und Fußleiste (Tipp scrollt
+ *  weiter). Es steht im Fluss statt über dem Inhalt zu kleben – so verdeckt es weder Text noch Knöpfe. */
 function scrollHint(box) {
-  const hint = h(`<button class="more-hint" hidden aria-label="Weiter nach unten">${icon('chevron')}</button>`);
-  box.append(hint);
+  const hint = h(`<button class="more-hint" hidden aria-label="Weiter nach unten">${icon('chevron')}<span>Weiter unten</span></button>`);
+  let ro = null;
+  let placed = false;
   const check = () => {
-    if (box.lastElementChild !== hint) box.append(hint); // klebt nur als letztes Kind unten (position: sticky)
+    if (!box.isConnected) return void (placed && ro?.disconnect()); // Seite ersetzt: nicht mehr beobachten
+    if (hint.previousElementSibling !== box) box.after(hint);
+    placed = true;
     // gemessen am letzten Inhalt statt an scrollHeight: fehlen nur Rand und Innenabstand, braucht es keinen Hinweis
-    const last = hint.previousElementSibling;
+    const last = box.lastElementChild;
     const hidden = last ? last.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom : 0;
-    hint.hidden = !box.isConnected || hidden < 32;
+    hint.hidden = hidden < 32;
   };
   box.addEventListener('scroll', check, { passive: true });
   hint.onclick = () => box.scrollBy({ top: box.clientHeight * 0.7, behavior: 'smooth' });
-  // nach dem Einhängen und nachdem Einblend-Animationen die Höhe gesetzt haben
+  // nach dem Einhängen, nachdem Einblend-Animationen die Höhe gesetzt haben, und wenn sich die Höhe ändert
   requestAnimationFrame(check);
   setTimeout(check, 700);
+  if (typeof ResizeObserver === 'function') (ro = new ResizeObserver(check)).observe(box);
 }
 
 /** „Warte auf Anna“ – Fußleiste für Gäste, wenn die Spielleitung drücken muss. */
@@ -380,8 +385,9 @@ function boardCard(board, { plus = false } = {}) {
   if (!board?.length) return '';
   const rows = board.map((p) => {
     const mine = p.name === me?.name;
+    // „(du)“ nur bei kurzen Namen – lange Namen sollen ganz passen; die eigene Zeile ist ohnehin markiert
     return `<div class="board-row ${mine ? 'mine' : ''}" style="--pc:${esc(p.color)}"><span class="br-pl tnum">${p.place}</span>${face(p, 32, { self: mine })}
-      <span class="br-n">${esc(p.name)}${mine ? ' <small>(du)</small>' : ''}</span>${plus && p.award ? `<span class="br-plus tnum">+${p.award}</span>` : ''}<b class="br-t tnum">${p.total}</b></div>`;
+      <span class="br-n">${esc(p.name)}${mine && String(p.name).length <= 9 ? ' <small>(du)</small>' : ''}</span>${plus && p.award ? `<span class="br-plus tnum">+${p.award}</span>` : ''}<b class="br-t tnum">${p.total}</b></div>`;
   }).join('');
   return `<div class="card rank-board"><div class="board-h"><span>Abendwertung</span><span>Punkte</span></div>${rows}</div>`;
 }
