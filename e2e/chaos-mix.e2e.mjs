@@ -139,6 +139,7 @@ test('Party-Mix: Spielerzahl 4→2→1→3 – nur passende Spiele aus der Auswa
   assert.ok(played.length <= 7, `höchstens 7 Spiele: ${played}`);
   for (const n of ['Anna', 'Cem', 'Dora']) await view(ph[n], 'finale');
   assert.equal((await arena(tv)).music, 'podium');
+  await tv.waitForFunction(() => window.__arena.finaleReady, null, { timeout: 15_000 }); // Sperrzeit gegen Doppeltipp
   await send(ph.Anna, { type: 'continue' });
   for (const n of ['Anna', 'Cem', 'Dora']) await view(ph[n], 'lobby');
   // Abgewählte Spiele bleiben auch nach dem Mix abgewählt

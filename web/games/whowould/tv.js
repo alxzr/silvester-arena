@@ -4,7 +4,7 @@ import { RoundGame } from '../kit/rounds.js';
 import { PROMPTS } from './prompts.js';
 import { scoreVotes } from './logic.js';
 import { shuffle } from '../../shared/util.js';
-import { isSilvesterSeason } from '../../tv/midnight.js';
+import { seasonInfo, seasonPool, levelOf } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
@@ -26,12 +26,16 @@ export default {
   create: (ctx) => new WhoWouldTv(ctx),
 };
 
-/** Auswahl: in der Silvesterzeit ein gutes Drittel Silvester-Sätze, sonst wenige. */
+/**
+ * Auswahl: in der Silvesterzeit ein gutes Drittel Silvester-Sätze, sonst wenige, bei Modus „Aus“ keine.
+ * season: true/false oder Stufe 'season' | 'auto' | 'off' (kit/season.js).
+ */
 export function pickPrompts(list, count, { spicy, season }, rng = Math.random) {
-  const pool = list.filter((p) => spicy || !p.spicy);
+  const level = levelOf(season);
+  const pool = list.filter((p) => (spicy || !p.spicy) && !(level === 'off' && p.s));
   const sil = shuffle(pool.filter((p) => p.s), rng);
   const rest = shuffle(pool.filter((p) => !p.s), rng);
-  const nSil = Math.min(sil.length, season ? Math.ceil(count / 3) : Math.floor(count / 8));
+  const nSil = Math.min(sil.length, level === 'season' ? Math.ceil(count / 3) : level === 'off' ? 0 : Math.floor(count / 8));
   return shuffle([...sil.slice(0, nSil), ...rest.slice(0, count - nSil)], rng);
 }
 
@@ -47,9 +51,10 @@ class WhoWouldTv extends RoundGame {
   }
 
   buildRounds() {
-    const all = PROMPTS.filter((p) => this.spicy || !p.spicy);
+    const info = seasonInfo(this.ctx);
+    const all = seasonPool(PROMPTS.filter((p) => this.spicy || !p.spicy), info); // Modus „Aus“: ohne Silvester
     const pool = freshPool('whowould', all, (p) => p.t, this.count);
-    return topUp(pickPrompts(pool, this.count, { spicy: this.spicy, season: isSilvesterSeason(new Date()) }), this.count, pool, all);
+    return topUp(pickPrompts(pool, this.count, { spicy: this.spicy, season: info.level }), this.count, pool, all);
   }
 
   introHtml(r) {
@@ -58,7 +63,7 @@ class WhoWouldTv extends RoundGame {
 
   promptHtml(r) {
     return `<div class="cast">${this.players.map(p => `<div>${avatarHtml(p,108)}<span>${esc(p.name)}</span></div>`).join('')}</div><div class="ww-lead">Wer von uns würde am ehesten</div><div class="q">${esc(r.t)}</div>
-      <div class="hint">Geheim am Handy abstimmen – auch für sich selbst</div>`;
+      <div class="hint">Geheim am Handy abstimmen – sich selbst wählen ist erlaubt</div>`;
   }
 
   inputView(r, id) {

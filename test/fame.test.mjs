@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   emptyFame, parseFame, serializeFame, recordGame, recordMixWin, recordReaction, leaderboard, masters, titles,
-  normName, entryFor, FAME_VERSION, MAX_NAMES, EVENING_GAP_MS,
+  normName, entryFor, FAME_VERSION, MAX_NAMES, EVENING_GAP_MS, optionsKey,
 } from '../web/tv/fame.js';
 
 const H = 3600_000;
@@ -178,4 +178,17 @@ test('Rundreise und Größenlimit: älteste Namen werden verdrängt', () => {
   assert.ok(s.players.length >= 1);
   assert.ok(s.players.some((p) => p.name === `Name ${MAX_NAMES + 14}`));
   assert.equal(JSON.parse(serializeFame({ ...emptyFame(1), readOnly: true })).readOnly, undefined);
+});
+
+test('Ruhmeshalle zeigt den Rekord der Standard-Optionen, nicht den jüngsten', () => {
+  const def = { options: [{ key: 'secs', default: 120, choices: [{ value: 60 }, { value: 120 }] }] };
+  assert.equal(optionsKey(def, {}), 'secs=120');
+  assert.equal(optionsKey(def, { secs: 60 }), 'secs=60');
+  assert.equal(optionsKey({ options: [{ key: 'rounds', default: 3, choices: [{ value: 3 }, { value: 5 }] }] }, { rounds: 2 }), 'rounds=2', 'roher Wert (Party-Mix)');
+  const d = emptyFame(0);
+  game(d, 'kork', ['s1', 's2'], 1, { scores: [142, 50], optionsKey: 'secs=120' });
+  game(d, 'kork', ['s2', 's1'], 2, { scores: [38, 10], optionsKey: 'secs=60' });
+  const [m] = masters(d, ['kork'], { kork: 'kork|secs=120' });
+  assert.equal(m.record.value, 142);
+  assert.equal(masters(d, ['kork'])[0].record.value, 38, 'ohne Standard-Schlüssel: jüngster');
 });

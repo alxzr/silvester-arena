@@ -270,3 +270,59 @@ test('TV-App im Hintergrund auf der Party-Mix-Ergebnisseite: kein neues Spiel im
   assert.deepEqual(errors, []);
   for (const p of [tv, anna]) await p.context().close();
 });
+
+test('Doppeltes „Weiter“ auf dem letzten Mix-Ergebnis überspringt die Siegerehrung nicht (Review F, 1)', async () => {
+  const errors = [];
+  const tv = await tvPage(errors);
+  const anna = await phone('Anna', errors);
+  const ben = await phone('Ben', errors);
+  await send(anna, { type: 'startMix', count: 3 });
+  for (let i = 0; i < 3; i++) {
+    await tv.waitForFunction(() => window.__arena.mode === 'game');
+    assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
+    await tv.waitForFunction(() => window.__arena.mode === 'results');
+    if (i < 2) await send(anna, { type: 'continue', from: 'results' });
+  }
+  // Doppeltipp bzw. nachgeschickter Tipp nach einem Funkloch
+  await send(anna, { type: 'continue', from: 'results' });
+  await send(anna, { type: 'continue', from: 'results' });
+  await tv.waitForFunction(() => window.__arena.mode === 'finale');
+  await tv.waitForTimeout(600);
+  assert.equal(await tv.evaluate(() => window.__arena.mode), 'finale', 'Siegerehrung bleibt stehen');
+  // auch „Zurück zur Lobby“ bzw. OK direkt nach dem Erscheinen wirkt noch nicht (Sperrzeit)
+  await send(anna, { type: 'continue', from: 'finale' });
+  await tv.keyboard.press('Enter');
+  await tv.waitForTimeout(300);
+  assert.equal(await tv.evaluate(() => window.__arena.mode), 'finale');
+  // Handy-Knopf: nach dem ersten Tipp gesperrt
+  await anna.waitForSelector('.finale-phone #next');
+  await tv.waitForFunction(() => window.__arena.mode === 'finale' && document.querySelector('.finale'), null);
+  await tv.waitForFunction(() => window.__arena.finaleReady, null, { timeout: 15_000 }); // Podest steht, Sperrzeit vorbei
+  assert.equal(await anna.locator('.finale-phone #next').evaluate((b) => { b.click(); b.click(); return b.disabled; }), true);
+  await tv.waitForFunction(() => window.__arena.mode === 'lobby');
+  assert.deepEqual(errors, []);
+  for (const p of [tv, anna, ben]) await p.context().close();
+});
+
+test('Bekanntes, als getrennt markiertes Handy bekommt „rejoin“; gleicher Vorname übernimmt → altes Handy erfährt es (Review F, NIT)', async () => {
+  const errors = [];
+  const tv = await tvPage(errors);
+  const max = await rawPhone('max-1');
+  max.send({ type: 'join', name: 'Max' });
+  await tv.waitForFunction(() => window.__arena.players.some((p) => p.name === 'Max' && p.connected));
+  await tv.waitForFunction(() => window.__arena.players.some((p) => p.name === 'Max' && !p.connected), null, { timeout: 20_000 });
+  max.inbox.length = 0;
+  max.send({ type: 'react', r: 'laugh' }); // irgendeine Nachricht, kein Herzschlag
+  await tv.waitForTimeout(400);
+  assert.deepEqual(max.inbox.map((m) => m.type === 'view' ? `view:${m.view}` : m.type), ['rejoin'], 'keine Beitrittsseite');
+  // zweiter „Max“ mit anderem Handy übernimmt den getrennten Platz
+  max.inbox.length = 0;
+  const max2 = await rawPhone('max-2');
+  max2.send({ type: 'join', name: 'Max' });
+  await tv.waitForTimeout(500);
+  assert.ok(max.inbox.some((m) => m.type === 'view' && m.view === 'replaced'), 'erstes Handy bekommt „Platz übernommen“');
+  max.close();
+  max2.close();
+  assert.deepEqual(errors, []);
+  await tv.context().close();
+});

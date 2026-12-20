@@ -34,7 +34,7 @@ test('Vorschau, Anzeigeoptionen, Galerie und Lobby auf kleinem TV', async () => 
   const sheet = await openSettings(phone);
   await sheet.getByText('Effekte reduzieren').click();
   await tv.waitForSelector('body.eco');
-  await sheet.getByText('TV dimmen').click();
+  await sheet.getByText('TV dimmen, wenn nichts passiert').click();
   await tv.waitForFunction(() => JSON.parse(localStorage.getItem('arena.display')).oled);
   await phone.click('.set-close');
   await sheet.waitFor({state:'detached'});
@@ -103,6 +103,11 @@ test('Silvester-Modus: Automatisch, An, Aus', async () => {
   await setting(phone, 'Silvester-Modus', 'Aus');
   await brand('Party-Arena');
   assert.equal(await tv.innerText('#clock-left'), '');
+  // Handy zieht mit: Titel und Beitrittsseite zeigen die Party-Arena
+  await phone.waitForFunction(() => document.title === 'Party-Arena');
+  const guest = await openPhone(browser, server.base, '', errors);
+  await guest.waitForFunction(() => document.querySelector('.hero-kicker')?.textContent === 'Party-Arena' && document.querySelector('.hero-mark span')?.textContent === '🎉');
+  await guest.context().close();
   assert.equal(await tv.evaluate(() => localStorage.getItem('arena.season')), 'off');
   assert.match(await phone.innerText('.set-note'), /ohne Countdown/);
   // bleibt nach einem Neustart des TV erhalten – das offene Blatt zeigt weiter „Aus“

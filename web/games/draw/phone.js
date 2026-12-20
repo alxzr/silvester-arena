@@ -486,6 +486,7 @@ function canvasView(el, d, api) {
     },
     /** Pause: laufenden Strich beenden – der TV nimmt jetzt nichts an. */
     paused(on) {
+      if (!on) asked = 0; // eine in der Pause verworfene sync-Anfrage darf sofort neu gestellt werden (Review E, N1)
       if (!on || active === null) return;
       try { canvas.releasePointerCapture(active); } catch { /* egal */ }
       active = null;

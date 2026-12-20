@@ -2,7 +2,7 @@
 // Merken je Gerät, Verfall nach App-Update – mit künstlicher Uhr (Bild-Zeitstempel in ms).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PerfGovernor, sizeCanvas, refreshFromIntervals, STORE_KEY, WINDOW_MS, UP_MIN_MS } from '../web/tv/perf.js';
+import { PerfGovernor, sizeCanvas, refreshFromIntervals, measuredRefresh, STORE_KEY, WINDOW_MS, UP_MIN_MS } from '../web/tv/perf.js';
 import { GameClock, GameShell } from '../web/core/shell.js';
 
 function memStorage(init = {}) {
@@ -322,4 +322,21 @@ test('GameShell: 30-FPS-Takt zeichnet jedes zweite Bild, Spielzeit läuft trotzd
   const slow = seen.slice(1).reduce((s, x) => s + x, 0);
   assert.ok(Math.abs(slow - 1.5) < 0.2, `bei 8 FPS vergehen 15×0,1 s (${slow.toFixed(2)})`);
   shell.destroy();
+});
+
+test('120-Hz-Ausgang: Maßstab höchstens 60 Hz – ein flüssiges 80-FPS-Spiel bleibt auf Stufe 0', () => {
+  const p = governor();
+  p.setRefresh(120);
+  assert.deepEqual([p.downFps, Math.round(p.upFps * 10) / 10], [42, 55.8]);
+  const c = { t: 0 };
+  p.beginGame(0);
+  play(p, c, 30_000, 80);
+  assert.equal(p.level, 0);
+});
+
+test('selbst gemessene Rate gilt mindestens als 50 Hz (ausgelasteter Browser ist kein 30-Hz-Ausgang)', () => {
+  assert.equal(measuredRefresh(30), 50);
+  assert.equal(measuredRefresh(60), 60);
+  assert.equal(measuredRefresh(120), 120);
+  assert.equal(measuredRefresh(null), null);
 });

@@ -199,3 +199,37 @@ test('Regelkarte: wer währenddessen geht, wird dem Spiel nach dem Start gemelde
   assert.equal(begun, 1);
   shell.destroy();
 });
+
+test('Spiel-Kontext trägt Silvester-Zustand (season, seasonMode)', () => {
+  let ctx = null;
+  const def = { minPlayers: 1, create: (c) => { ctx = c; return {}; } };
+  const host = { send() {}, sound: {}, toast() {}, customWords: () => [], isConnected: () => true, finish() {}, onError() {}, onPauseChange() {} };
+  new GameShell(def, { players: [{ id: 'a' }], stage: null, options: {}, raf: null, host, season: true, seasonMode: 'on' });
+  assert.equal(ctx.season, true);
+  assert.equal(ctx.seasonMode, 'on');
+  new GameShell(def, { players: [{ id: 'a' }], stage: null, options: {}, raf: null, host });
+  assert.equal(ctx.season, false);
+  assert.equal(ctx.seasonMode, 'auto');
+});
+
+test('Nachrichten von Plätzen außerhalb des Spiels erreichen das Spiel nicht', () => {
+  const got = [];
+  const { shell } = makeShell(() => ({ start() {}, onMessage: (id) => got.push(id) }));
+  shell.start();
+  shell.message('a', { action: 'x' });
+  shell.message('zuschauer', { action: 'x' });
+  clearInterval(shell.timer);
+  assert.deepEqual(got, ['a']);
+});
+
+test('Absturz in onPlayerLeft: tote Shell meldet keine Pause mehr', () => {
+  const connected = new Set(['a', 'b']);
+  const { shell, calls } = makeShell(() => ({ start() {}, onPlayerLeft() { throw new Error('kaputt'); } }), { min: 2, connected });
+  shell.start();
+  const before = calls.pauses.length;
+  connected.delete('b');
+  shell.playerLeft('b');
+  clearInterval(shell.timer);
+  assert.equal(calls.errors.length, 1);
+  assert.equal(calls.pauses.length, before, 'kein onPauseChange nach dem Absturz');
+});

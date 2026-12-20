@@ -111,3 +111,13 @@ export class Mix {
     return true;
   }
 }
+
+/**
+ * Sieger eines Party-Mix: wer im Mix die meisten Abendpunkte geholt hat (Stand jetzt minus Stand bei Mix-Start),
+ * nur unter den Mitspielern des Mix. Gleichstand → mehrere Sieger; niemand mit Punkten → [].
+ */
+export function mixWinners(players, startTotals, mixPlayers) {
+  const gains = players.filter((p) => mixPlayers?.has(p.id)).map((p) => ({ id: p.id, gain: p.total - (startTotals?.get(p.id) ?? 0) }));
+  const best = Math.max(0, ...gains.map((g) => g.gain));
+  return best > 0 ? gains.filter((g) => g.gain === best).map((g) => g.id) : [];
+}

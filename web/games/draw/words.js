@@ -74,6 +74,9 @@ return block.split(/\s+/).map((w) => w.trim()).filter(Boolean);
 /** Standardpool ohne Duplikate. */
 export const DEFAULT_WORDS = [...new Set([...parse(SILVESTER_WORDS), ...parse(EVERYDAY_WORDS)])];
 
+/** Standardpool ohne Silvester-/Winterbegriffe (Silvester-Modus „Aus“ außerhalb der Saison). */
+export const NEUTRAL_WORDS = DEFAULT_WORDS.filter((w) => !parse(SILVESTER_WORDS).includes(w));
+
 /** „Für Erwachsene“: frech, aber malbar – ein Begriff pro Zeile (Mehrwortbegriffe erlaubt). */
 export const ADULT_WORDS = `
 Kater

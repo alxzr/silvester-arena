@@ -16,7 +16,7 @@ export const views = {
         <button class="cf-opt" data-self="1"><span class="ic">✋</span>Hab ich schon gemacht</button>
         <button class="cf-opt" data-self="0"><span class="ic">🙅</span>Noch nie</button>
       </div>
-      <div class="cf-step"><span class="cf-num">2</span>Wie viele von euch sagen Ja?</div>
+      <div class="cf-step"><span class="cf-num">2</span>Wie viele von uns sagen Ja?</div>
       <div class="cf-guess" style="--cols:${n + 1}"></div>
       <button class="kit-send cf-send" disabled>Abschicken</button>
       <p class="cf-secret">🔒 Deine Antwort sieht niemand – nur die Summe.</p>

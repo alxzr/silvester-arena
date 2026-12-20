@@ -26,7 +26,7 @@ export const CLASSIC = [
   'Spielzeug',
   'Werkzeug',
   'Möbelstück',
-  'Band oder Musiker:in',
+  'Band oder Musiker',
   'Comic- oder Zeichentrickfigur',
   'Süßigkeit',
   'Gewürz oder Kraut',
@@ -108,7 +108,7 @@ export const FUNNY = [
   'Schlechtes Motto für eine Party',
   'Thema gegen peinliche Stille',
   'Vergisst man garantiert beim Camping',
-  'Was die Nachbarn über einen denken',
+  'Was die Nachbarn über dich denken',
   'Schlechte Geschäftsidee',
   'Sollte man nie im Netz posten',
   'Rufen Kleinkinder an der Supermarktkasse',
@@ -118,7 +118,7 @@ export const FUNNY = [
   'Was ein Goldfisch den ganzen Tag denkt',
   'Grund, warum das WLAN nicht geht',
   'Unmöglicher Babyname',
-  'Will die Chefin nicht hören',
+  'Will der Chef nicht hören',
   'Eissorte, die keiner will',
   'Was man auf dem Klo liest',
   'Ausrede, um nicht beim Umzug zu helfen',
@@ -129,7 +129,7 @@ export const FUNNY = [
   'Was Katzen nachts treiben',
   'Ausrede fürs vergessene Geschenk',
   'Idee für einen Influencer-Kanal',
-  'Flucht man beim Wandern',
+  'Das flucht man beim Wandern',
   'Der nächste Trendsport',
   'Was das Navi wirklich sagen sollte',
   'Ausrede gegen den Elternabend',
@@ -149,3 +149,13 @@ export const FUNNY = [
   'Geheime Zutat in Omas Rezept',
   'Ausrede, um früher Feierabend zu machen',
 ];
+
+// Silvester-Kategorien: bei Silvester-Modus „Aus“ nicht dabei; Weihnachten nur in Saison/Dezember.
+export const SILVESTER_CATS = new Set([
+  'Schlechter Neujahrsvorsatz',
+  'Was man an Neujahr bereut',
+  'Bringt man nie zur Silvesterparty mit',
+  'Silvesterbrauch, den es nicht gibt',
+  'Murmelt man am Neujahrsmorgen',
+]);
+export const XMAS_CATS = new Set(['Grund, warum der Weihnachtsmann kündigt']);

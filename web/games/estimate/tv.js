@@ -2,9 +2,9 @@
 import { freshPool, topUp } from '../../core/used-store.js';
 import { RoundGame, ROW_STEP, scaleHtml } from '../kit/rounds.js';
 import { QUESTIONS } from './questions.js';
-import { scoreRound, fmt } from './logic.js';
+import { scoreRound, fmt, distUnit } from './logic.js';
 import { shuffle } from '../../shared/util.js';
-import { isSilvesterSeason } from '../../tv/midnight.js';
+import { seasonInfo, seasonPool, silvesterQuota } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { topOf } from '../../core/highlights.js';
 
@@ -31,14 +31,15 @@ class EstimateTv extends RoundGame {
   }
 
   buildRounds() {
-    const season = isSilvesterSeason(new Date());
-    const pool = freshPool('estimate', QUESTIONS, (q) => q.q, this.count);
+    const info = seasonInfo(this.ctx);
+    const all = seasonPool(QUESTIONS, info); // Silvester-Modus „Aus“: keine Silvesterfragen
+    const pool = freshPool('estimate', all, (q) => q.q, this.count);
     const silvester = shuffle(pool.filter((q) => q.s));
     const rest = shuffle(pool.filter((q) => !q.s));
     // In der Silvesterzeit: ein paar Silvesterfragen, sonst nur gelegentlich eine.
-    const nSil = Math.min(silvester.length, season ? Math.min(3, Math.ceil(this.count / 3)) : Math.random() < 0.3 ? 1 : 0);
+    const nSil = Math.min(silvester.length, silvesterQuota(info.level, Math.min(3, Math.ceil(this.count / 3)), 0.3));
     const picked = [...silvester.slice(0, nSil), ...rest.slice(0, this.count - nSil)];
-    return shuffle(topUp(picked, this.count, pool, QUESTIONS));
+    return shuffle(topUp(picked, this.count, pool, all));
   }
 
   introHtml(q) {
@@ -70,7 +71,7 @@ class EstimateTv extends RoundGame {
     const silent = this.players.filter((p) => !(p.id in guesses)).map((p) => this.name(p.id));
     const lines = {};
     for (const o of order) {
-      lines[o.id] = `Du: ${fmt(o.guess, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · richtig: ${fmt(q.a, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · Abstand: ${fmt(Math.abs(o.guess-q.a))}${q.year ? '' : ` ${q.u ?? ''}`}${o.closest ? ' · am nächsten!' : ''}`;
+      lines[o.id] = `Du: ${fmt(o.guess, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · richtig: ${fmt(q.a, q.year)}${q.year ? '' : ` ${q.u ?? ''}`} · Abstand: ${fmt(Math.abs(o.guess-q.a))}${q.year ? '' : ` ${distUnit(q, Math.abs(o.guess - q.a))}`}${o.closest ? ' · am nächsten!' : ''}`;
     }
     // Ablauf: Zahl rollt hoch → Strahl → Markierungen schießen von der Lösung zu den Tipps → Zeilen → Punkte
     const n = order.length;

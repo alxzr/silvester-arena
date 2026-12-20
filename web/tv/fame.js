@@ -293,8 +293,20 @@ export function leaderboard(data, limit = 10) {
     .slice(0, limit);
 }
 
-/** Meister je Spiel: meiste Siege (Gleichstand: weniger Spiele, dann jüngster Sieg), dazu der Rekord. */
-export function masters(data, gameIds) {
+/**
+ * Rekord-Schlüssel der Optionen eines Spiels („rounds=3&spicy=false“). Roher Wert: der Party-Mix spielt z. B.
+ * Stadt, Land, Knall mit 2 Runden – das ist kein 3-Runden-Rekord. Fehlt ein Wert, gilt der Standard.
+ */
+export function optionsKey(def, opts = {}) {
+  return (def?.options ?? []).map((o) => `${o.key}=${['string', 'number', 'boolean'].includes(typeof opts?.[o.key]) ? opts[o.key] : o.default}`).join('&');
+}
+
+/**
+ * Meister je Spiel: meiste Siege (Gleichstand: weniger Spiele, dann jüngster Sieg), dazu der Rekord.
+ * Rekorde gibt es je Optionen; gezeigt wird der mit den Standard-Optionen (`defaultKeys[game]` = Rekord-Schlüssel),
+ * nur ohne einen solchen der jüngste.
+ */
+export function masters(data, gameIds, defaultKeys = {}) {
   const out = [];
   for (const game of gameIds) {
     let best = null;
@@ -305,7 +317,8 @@ export function masters(data, gameIds) {
         best = { p, wins: g.wins, played: g.played };
       }
     }
-    const record = data.records.filter((r) => r.game === game).sort((a, b) => b.at - a.at)[0] ?? null;
+    const recs = data.records.filter((r) => r.game === game);
+    const record = recs.find((r) => r.key === defaultKeys[game]) ?? recs.sort((a, b) => b.at - a.at)[0] ?? null;
     if (best || record) out.push({ game, name: best?.p.name ?? null, key: best?.p.key ?? null, wins: best?.wins ?? 0, record });
   }
   return out;

@@ -18,5 +18,5 @@ export function showGallery(screen, page) {
   const entries = gallery.slice(page*6,page*6+6);
   screen.innerHTML = `<section class="exhibition"><h1>Galerie des Abends · ${page+1} / ${Math.ceil(gallery.length/6)}</h1>
     <div>${entries.map(item => `<figure><img alt="" src="${item.image}"><figcaption>${esc(item.word)} · ${esc(item.name)}</figcaption></figure>`).join('')}</div>
-    <p>Die Spielleitung blättert am Handy weiter.</p></section>`;
+    <p>Die Spielleitung blättert am Handy weiter – OK auf der Fernbedienung schließt die Galerie.</p></section>`;
 }

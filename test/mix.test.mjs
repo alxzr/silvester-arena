@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planMix, Mix, MIX_OPTIONS, MIX_LABELS, MIX_MIN_PICK, cleanMixOff } from '../web/core/mix.js';
+import { planMix, Mix, MIX_OPTIONS, MIX_LABELS, MIX_MIN_PICK, cleanMixOff, mixWinners } from '../web/core/mix.js';
 import { makeRng } from '../web/shared/util.js';
 
 const GAMES = [
@@ -85,4 +85,16 @@ test('Abwahl-Liste wird bereinigt: mindestens zwei Spiele bleiben', () => {
   assert.deepEqual(cleanMixOff(GAMES, 'golf'), []);
   assert.equal(MIX_MIN_PICK, 2);
   assert.ok(GAMES.every((g) => typeof (MIX_LABELS[g.id] ?? g.id) === 'string'));
+});
+
+test('Party-Mix-Sieg: nach den im Mix geholten Punkten, nur Mitspieler des Mix', () => {
+  // Anna führt den Abend, spielt den Mix aber nicht mit; Ben holt im Mix am meisten
+  const players = [{ id: 'anna', total: 40 }, { id: 'ben', total: 25 }, { id: 'cem', total: 30 }];
+  const start = new Map([['anna', 40], ['ben', 5], ['cem', 14]]);
+  assert.deepEqual(mixWinners(players, start, new Set(['ben', 'cem'])), ['ben']);
+  // Gleichstand im Mix → beide
+  assert.deepEqual(mixWinners(players, new Map([['anna', 40], ['ben', 10], ['cem', 15]]), new Set(['ben', 'cem'])), ['ben', 'cem']);
+  // Wer erst im Mix dazukam, startet bei 0
+  assert.deepEqual(mixWinners([{ id: 'neu', total: 12 }, { id: 'ben', total: 20 }], new Map([['ben', 10]]), new Set(['neu', 'ben'])), ['neu']);
+  assert.deepEqual(mixWinners(players, new Map(players.map((p) => [p.id, p.total])), new Set(['ben'])), []);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newYearTarget, phaseAt, formatLeft, FINAL_MS, CELEBRATE_MS, clockCorrection, isSilvesterSeason, setSeasonMode, MidnightClock } from '../web/tv/midnight.js';
+import { newYearTarget, phaseAt, formatLeft, addOffsetSample, deviceOffset, FINAL_MS, CELEBRATE_MS, clockCorrection, isSilvesterSeason, setSeasonMode, MidnightClock } from '../web/tv/midnight.js';
 
 const at = (y, m, d, h = 0, min = 0, s = 0) => new Date(y, m - 1, d, h, min, s).getTime();
 
@@ -28,6 +28,8 @@ test('Restzeit-Format', () => {
   assert.equal(formatLeft(65_000), '1:05');
   assert.equal(formatLeft(3_725_000), '1:02:05');
   assert.equal(formatLeft(3 * 86400_000), '3 Tage');
+  assert.equal(formatLeft(30 * 3600_000), '1 Tag', 'am 30. Dezember');
+  assert.equal(formatLeft(48 * 3600_000), '2 Tage');
 });
 
 test('Uhrabgleich: nur bei mind. zwei übereinstimmenden Handys und > 2 s Abweichung', () => {
@@ -43,6 +45,8 @@ test('Uhrkorrektur: uneinige oder fehlende Handys behalten die bisherige Korrekt
   // TV geht 40 s nach; ein Herzschlag kommt 5 s verspätet → keine Einigkeit, aber kein Sprung auf 0
   assert.equal(clockCorrection([40_000, 35_000], 40_000), 40_000, 'uneinig → bleibt');
   assert.equal(clockCorrection([40_000], 40_000), 40_000, 'nur ein Handy → bleibt');
+  assert.equal(clockCorrection([400], 40_000), 0, 'ein Handy mit genauer Uhr hebt eine alte Korrektur auf');
+  assert.equal(clockCorrection([1500], 40_000), 40_000, 'aber nur bei weniger als 1 s Abweichung');
   assert.equal(clockCorrection([], 40_000), 40_000);
   assert.equal(clockCorrection([40_300, 39_900], 40_000), 40_000, 'kleine Schwankung ändert nichts');
   assert.equal(clockCorrection([41_000, 41_200], 40_000), 41_100, 'echte Änderung wird übernommen');
@@ -104,4 +108,17 @@ test('Uhr mit Silvester-Modus aus meldet schon beim ersten Takt keinen Countdown
     Date.now = realNow;
   }
   assert.deepEqual(phases, ['aus:normal', 'an:final']);
+});
+
+test('Uhrabgleich je Handy: Maximum der letzten Herzschläge – ein verspäteter Herzschlag wackelt nicht', () => {
+  let a;
+  for (const o of [3000, 3000, 0, 3000, 3000]) a = addOffsetSample(a, o); // ein Herzschlag 3 s verspätet
+  assert.equal(a.length, 4);
+  assert.equal(deviceOffset(a), 3000);
+  let c = 3000;
+  let b = [3000];
+  b = addOffsetSample(b, 0);
+  c = clockCorrection([deviceOffset(a), deviceOffset(b)], c);
+  assert.equal(c, 3000, 'kein Sprung auf 1500');
+  assert.equal(deviceOffset([]), undefined);
 });

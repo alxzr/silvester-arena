@@ -1,21 +1,21 @@
 # 🎆 Silvester-Arena
 
 Party-Spielesammlung für **Android TV**, gesteuert per **Handy-Browser** im selben WLAN – keine App auf den Handys nötig.
-1–4 Spieler, elf Spiele plus Party-Mix.
+1–4 Spieler, zwölf Spiele plus Party-Mix.
 
 | Spiel | Spieler | Steuerung |
 |---|---|---|
-| ⛳ **Neujahrs-Minigolf** – 24 Bahnen in sechs Welten (Winter, Sektkeller, Feuerwerksfabrik) mit Eis, Schnee, Kamin-Portalen, Glockenpendel, Förderbändern, Wind und Gummi-Fässern; Schwierigkeit wählbar | 1–4, abwechselnd | Auf dem Handy wie eine Steinschleuder zurückziehen und loslassen |
+| ⛳ **Neujahrs-Minigolf** – 24 Bahnen in sechs Welten (vom Schneegarten über den Sektkeller bis zur Feuerwerksfabrik) mit Eis, Schnee, Kamin-Portalen, Glockenpendel, Förderbändern, Wind und Gummi-Fässern; Schwierigkeit wählbar | 1–4, abwechselnd | Auf dem Handy in Schlagrichtung ziehen und loslassen |
 | 🐦 **Haubenalarm** – Nymphensittiche hüpfen über Stangen und fangen Körner, Kolbenhirse und Goldhirse; Böller betäuben, wer auf einem Kopf landet, klaut ein Korn. Vier Arenen (Wohnzimmer, Küche, Balkon, Voliere), Power-ups, Staubsauger-Alarm und Computer-Sittiche für Solo-Runden. Danach das **Pfeif-Finale**: Melodien nachtippen, die immer länger werden | 1–4, gleichzeitig | ◀ ▶ laufen, HÜPF springen/flattern; im Finale vier Pfeif-Tasten |
 | 🍾 **Korkenknall** – Sektkorken auf Ballons, Sterne, Gläserpyramiden und Glücksschweine schießen; Böller kosten Punkte und lösen eine Ladehemmung aus, schnelle Treffer geben Kombo-Bonus, in den letzten 10 s kommt der Schluss-Sprint | 1–4, gleichzeitig | Am Handy wie eine Schleuder zurückziehen und loslassen |
 | 🎨 **Malen & Raten** – einer malt auf dem Handy, die Zeichnung erscheint live auf dem TV | 2–4 | Malen mit dem Finger bzw. Begriff eintippen |
 | 🎯 **Schätzeisen** – wie hoch, wie weit, wie viele? Wer am nächsten dran ist, räumt ab (über 240 Fragen) | 1–4 | Zahl eintippen |
-| 🔮 **Emoji-Orakel** – Filme, Songs, Sprichwörter & Silvester in Emojis (fast 200 Rätsel, alle mit kurzen Lösungen), wer zuerst löst, kriegt am meisten | 1–4 | Lösung eintippen, beliebig viele Versuche |
+| 🔮 **Emoji-Orakel** – Filme, Songs, Sprichwörter & Silvester in Emojis (über 300 Rätsel), wer zuerst löst, kriegt am meisten | 1–4 | Lösung eintippen, beliebig viele Versuche |
 | 🤥 **Flunkerfakten** – verblüffende Behauptungen (über 170 Stück): wahr oder gelogen? Vorsichtig (+1) oder sicher (+3/−1) tippen, wer am schnellsten richtig liegt, kriegt +1; der Stempel löst auf und erklärt | 1–4 | WAHR/GELOGEN + Einsatz |
 | 🤚 **Hand aufs Herz** – geheim beichten und tippen, wie viele Ja sagen; der TV verrät nur die Summe | 3–4 | Ja/Nein + Tipp |
 | 👉 **Wer von uns …?** – alle zeigen geheim auf die Person, die am ehesten …; wer mit der Mehrheit stimmt, punktet | 3–4 | Antippen |
 | ⏱️ **Zeitgefühl** – Stoppuhr starten, sie verschwindet, genau bei der Zielzeit stoppen (auch als Countdown „bei 0“) | 1–4 | Start/Stopp-Knopf |
-| 🥄 **Bleigießen** – jede:r bekommt eine frisch gegossene Figur (jedes Mal anders), alle deuten sie fürs neue Jahr, das Orakel schummelt eine eigene Deutung dazu; dann anonym abstimmen – die Stimme der Figur-Besitzerin zählt 3 | 2–4 | Deutung eintippen, antippen |
+| 🥄 **Bleigießen** – jeder bekommt eine frisch gegossene Figur (jedes Mal anders), alle deuten sie fürs neue Jahr, das Orakel schummelt eine eigene Deutung dazu; dann anonym abstimmen – die Stimme des Figur-Besitzers zählt 3 | 2–4 | Deutung eintippen, antippen |
 | 🧨 **Stadt, Land, Knall** – Stadt-Land-Fluss als Party-Variante: die Trommel würfelt einen Buchstaben, dazu eine klassische und zwei schräge Kategorien („Ausrede fürs Fitnessstudio“); wer zuerst alles hat, zündet den Knall – dann bleiben 10 Sekunden. Danach wird 👍/👎 abgestimmt und 😂 für die witzigste Antwort vergeben | 2–4, gleichzeitig | Drei Antworten tippen, dann bewerten |
 | 🎉 **Party-Mix** – 3/5/7 kurze Spiele am Stück (einzelne Spiele per Chip ab- und anwählbar), danach die große **Siegerehrung** mit Podest und Feuerwerk | 1–4 | – |
 
@@ -42,11 +42,11 @@ Zum Aufklappen – oben der Fernseher, darunter die Handys. Neu erzeugen mit `np
 <summary><b>⛳ Neujahrs-Minigolf</b></summary>
 <br>
 
-Zurückziehen wie eine Steinschleuder – der TV zeigt Richtung und Stärke live.
+In Schlagrichtung ziehen und loslassen – der TV zeigt Richtung und Stärke live.
 
 <img src="docs/screenshots/tv-golf.jpg" alt="Minigolf-Bahn mit Zielvorschau" width="100%">
 
-<p><img src="docs/screenshots/phone-golf.jpg" alt="Handy als Steinschleuder" width="200"></p>
+<p><img src="docs/screenshots/phone-golf.jpg" alt="Handy als Zielpad" width="200"></p>
 
 </details>
 <details>
@@ -146,7 +146,7 @@ Lügendetektor im Detektivbüro – bei der Auflösung knallt der Stempel auf di
 
 <img src="docs/screenshots/tv-blei-write.jpg" alt="Gegossene Figur – alle deuten" width="100%">
 <img src="docs/screenshots/tv-blei-vote.jpg" alt="Anonyme Abstimmung" width="100%">
-<img src="docs/screenshots/tv-blei-reveal.jpg" alt="Auflösung mit Autor:innen und Königsstimme" width="100%">
+<img src="docs/screenshots/tv-blei-reveal.jpg" alt="Auflösung mit Autoren und Königsstimme" width="100%">
 
 <p><img src="docs/screenshots/phone-blei.jpg" alt="Deutung schreiben am Handy" width="200"></p>
 
@@ -194,11 +194,11 @@ Die Spielleitung öffnet am Handy eine der zwölf illustrierten Kacheln. Der Fer
 
 ### 🎵 Musik und Ton
 
-Der Fernseher erzeugt Musik und Effekte selbst (WebAudio, keine Audiodateien, läuft offline). Je nach Lage spielt ein eigenes Stück: Lobby, Regelkarte, Rätseln, Action, Minigolf-Groove, Endspurt, Ergebnis-Tusch, Siegerehrung und Mitternacht; in der Pause wird die Musik leiser. Die Spielleitung stellt in der Lobby **🎵 Musik** (*Aus*, *Leise*, *Normal*) und **🔔 Soundeffekte** (*An*/*Aus*) ein; der Fernseher merkt sich beides. Im Spiel schaltet „☰ Menü → Ton“ oder die Menü-Taste der Fernbedienung alles stumm.
+Der Fernseher erzeugt Musik und Effekte selbst (WebAudio, keine Audiodateien, läuft offline). Je nach Lage spielt ein eigenes Stück: Lobby, Regelkarte, Rätseln, Action, Minigolf-Groove, Endspurt, Ergebnis-Tusch, Siegerehrung und Mitternacht; in der Pause wird die Musik leiser. Die Spielleitung stellt in der Lobby **🎵 Musik** (*Aus*, *Leise*, *Normal*) und **🔔 Soundeffekte** (*An*/*Aus*) ein; der Fernseher merkt sich beides. Im Spiel schaltet „☰ Menü → Ton“ oder die Menü-Taste der Fernbedienung alles stumm – bis zum nächsten Neustart; solange zeigt der Fernseher 🔇 neben der Uhr.
 
 In der Lobby öffnet die Spielleitung die **Galerie des Abends** mit den letzten 24 aufgelösten Zeichnungen. Sie bleiben im Arbeitsspeicher des Fernsehers, bis die Abendwertung zurückgesetzt oder die TV-Seite neu geladen wird. Beim Bleigießen lässt sich die Figur auf dem Handy durch seitliches Wischen drehen. Während des Neujahrsfeuerwerks kann jeder mit dem eigenen Handy eine Rakete in seiner Farbe starten.
 
-**Reaktionen:** Über die schmale Leiste unten am Handy schickt jeder jederzeit 😂 👏 😱 🔥 💩 🥂 – am Fernseher steigt das Emoji als Blase in der eigenen Farbe auf (höchstens eine je 0,7 s, bei Dauerfeuer kurz Pause; abschaltbar unter *Anzeige → Reaktionen am TV*). Wer gerade zeichnet, zielt, steuert oder antwortet, sieht die Leiste nicht. Die **🏆 Ruhmeshalle** (Knopf in der Lobby der Spielleitung) zeigt über alle Abende Siege, Spiele, Abende, Party-Mix-Siege, Orden und Rekorde je Name; zurücksetzen lässt sie sich im Einstellungsblatt.
+**Reaktionen:** Über die schmale Leiste unten am Handy schickt jeder jederzeit 😂 👏 😱 🔥 💩 🥂 – am Fernseher steigt das Emoji als Blase in der eigenen Farbe auf (höchstens eine je 0,7 s, bei Dauerfeuer kurz Pause; abschaltbar unter *Anzeige → Reaktionen am TV*). Wer gerade zeichnet, zielt, steuert oder antwortet, sieht die Leiste nicht. Die **🏆 Ruhmeshalle** (Knopf in der Lobby der Spielleitung) zeigt über alle Abende Siege, Spiele, Abende, Party-Mix-Siege, Orden je Name und Rekorde je Spiel; zurücksetzen lässt sie sich im Einstellungsblatt.
 
 Das Emoji-Orakel verwendet einen lokalen Auszug aus [Twemoji](https://github.com/jdecked/twemoji) von Twitter und Mitwirkenden, bereitgestellt unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) über `@twemoji/svg` 15.0.0. Die SVGs sind als JavaScript-Tabelle gebündelt.
 
@@ -212,11 +212,11 @@ Das Emoji-Orakel verwendet einen lokalen Auszug aus [Twemoji](https://github.com
    **WLAN-Code für Gäste** einblenden (der TV zeigt dann ① WLAN-QR und ② Mitspielen-QR).
    Im Blatt **⚙️ Einstellungen** stellt sie **Musik** (aus/leise/normal) und **Soundeffekte** (an/aus) des TV ein – alles
    synthetisch erzeugt (WebAudio), je nach Lage passend: Lobby, Regeln, Rätseln, Action, Endspurt, Siegerehrung, Mitternacht.
-4. Handy-Akku leer oder Seite neu geladen? Einfach wieder öffnen – man landet am alten Platz.
+4. Handy-Akku leer oder Seite neu geladen? Einfach wieder öffnen – du landest auf deinem alten Platz.
    Neues Handy? Mit demselben Namen beitreten und „Platz übernehmen“ – Punkte und Avatar bleiben.
 5. Fällt jemand im Spiel weg, wird kurz gewartet und dann übersprungen (Minigolf: 15 s mit „Handy entsperren!“
-   auf dem TV); sind alle weg, pausiert das Spiel. Auch ein Neustart des Fernsehers/der App verliert den Raum
-   nicht. In der Lobby bleibt ein getrennter Platz 5 Minuten stehen. Ist der gespeicherte Raum älter als 8 Stunden
+   auf dem TV); sind zu wenige für das Spiel übrig, pausiert es. Auch ein Neustart des Fernsehers/der App verliert den Raum
+   nicht. In der Lobby bleibt ein getrennter Platz stehen, bis ein fünfter Gast ihn braucht. Ist der gespeicherte Raum älter als 8 Stunden
    (Testlauf vom Vortag), beginnt automatisch ein neuer Abend.
 6. **Fernbedienung:** OK = weiter (Ergebnis, Siegerehrung) bzw. Pause im Spiel, Play/Pause = Pause,
    Menü-Taste = Ton an/aus. Ein kleiner QR-Code auf Ergebnis und Siegerehrung lässt Nachzügler jederzeit einsteigen.
@@ -241,7 +241,7 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
   core/room.js       Sitzplätze, Farben, Spielleitung, Abendwertung, Platz-Übernahme
   core/shell.js      GameShell: pausierbare Spieluhr, Timer, Fehlerkapselung, Pause bei fehlenden Spielern
   core/mix.js        Party-Mix (Spielfolge)
-  core/highlights.js Auszeichnungen („Innere Uhr“, „Meisterdeuter:in“ …) für Ergebnis und Siegerehrung
+  core/highlights.js Auszeichnungen („Innere Uhr“, „Meisterdeuter“ …) für Ergebnis und Siegerehrung
   core/reactions.js  Reaktionen (😂 👏 …) und ihre Drossel; TV: tv/reactions.js, Handy: phone/reactions.js
   tv/fame.js         Ruhmeshalle (Logik, getestet); Speicher und TV-Seite: tv/fame-page.js
   core/used-store.js Wiederholungsschutz (Fragen, Rätsel, Begriffe, Bahnen) über Partien und Abende
@@ -321,4 +321,4 @@ Optional in `web/core/mix.js` kurze Party-Mix-Einstellungen (`MIX_OPTIONS`) und 
 - Vibration gibt es nur auf Android-Handys.
 - Die App hält sich per Vordergrund-Dienst am Leben, wenn am TV kurz „Home“ gedrückt wird. Wird sie trotzdem
   beendet, bleiben Plätze und Abendpunkte erhalten, das laufende Spiel aber nicht.
-- Mehr als 4 Plätze gibt es nicht; ein fünfter Gast kann nur einen getrennten Platz übernehmen.
+- Mehr als 4 Plätze gibt es nicht; ein fünfter Gast bekommt einen getrennten Platz ohne Punkte oder kann einen getrennten Platz übernehmen.

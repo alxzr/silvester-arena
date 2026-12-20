@@ -119,6 +119,7 @@ export const COURSES = [
   },
   {
     name: 'Mitternachts-Finale',
+    neutral: 'Finale bei Nacht', // Name außerhalb der Silvesterzeit
     world: 3,
     level: 3,
     par: 4,

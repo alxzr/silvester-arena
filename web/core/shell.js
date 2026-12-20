@@ -86,7 +86,7 @@ export class GameClock {
  *         finish(ranking|null), onError(err), onPauseChange(reasons:Set), onBegin?() }
  */
 export class GameShell {
-  constructor(def, { players, stage, options, host, intro = null, clock = new GameClock(), raf = globalThis.requestAnimationFrame ? (f) => globalThis.requestAnimationFrame(f) : null, perf = null }) {
+  constructor(def, { players, stage, options, host, intro = null, clock = new GameClock(), raf = globalThis.requestAnimationFrame ? (f) => globalThis.requestAnimationFrame(f) : null, perf = null, season = false, seasonMode = 'auto' }) {
     this.def = def;
     /** Regelkarte vor dem Spiel: { ms, html (TV-Overlay), view (Handy-Ansicht) } oder null */
     this.intro = intro;
@@ -106,6 +106,10 @@ export class GameShell {
       players,
       stage,
       options,
+      /** Silvester-Optik/-Inhalte aktiv (Saison bzw. Einstellung der Spielleitung) – beim Spielstart festgelegt */
+      season: !!season,
+      /** Einstellung der Spielleitung: 'auto' | 'on' | 'off' (bei 'off' keine Silvester-Inhalte einstreuen) */
+      seasonMode: ['auto', 'on', 'off'].includes(seasonMode) ? seasonMode : 'auto',
       send: (id, data) => host.send(id, data),
       sound: host.sound,
       toast: host.toast,
@@ -208,6 +212,7 @@ export class GameShell {
 
   message(id, msg) {
     if (this.clock.paused || this.inIntro) return; // Eingaben während der Pause / Regelkarte verwerfen
+    if (!this.hasPlayer(id)) return; // Zuschauer (später dazugekommen) spielen nicht mit
     this.guard(() => this.game?.onMessage(id, msg));
   }
 
@@ -262,6 +267,7 @@ export class GameShell {
 
   /** Zu wenige verbundene Mitspieler → Pause statt das Spiel „durchlaufen“ zu lassen. */
   checkPlayers() {
+    if (this.dead) return; // z. B. in onPlayerLeft abgestürzt – keine Pause mehr melden
     const online = this.playerIds.filter((id) => this.host.isConnected(id)).length;
     if (online < Math.max(1, this.def.minPlayers)) this.pause('players');
     else this.resume('players');

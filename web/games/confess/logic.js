@@ -1,4 +1,5 @@
 // Hand aufs Herz – Wertung und Auswahl (ohne DOM, testbar).
+import { silvesterQuota } from '../kit/season.js';
 import { shuffle } from '../../shared/util.js';
 
 /** Punkte für einen exakten Tipp bzw. für „knapp daneben“ (nur ab 3 Spielern). */
@@ -50,14 +51,15 @@ export function scoreRound(answers, n, double = false) {
  * Aussagen für eine Partie auswählen.
  * @param {{t:string, spicy:boolean, s?:boolean}[]} bank
  * @param {number} count
- * @param {{spicy:boolean, season:boolean, rng?:() => number}} opts
+ * @param {{spicy:boolean, season:boolean|'season'|'auto'|'off', rng?:() => number}} opts
+ *   season: true/false oder Stufe aus kit/season.js ('off' = Silvester-Modus „Aus“: keine Silvester-Aussagen)
  */
 export function pickStatements(bank, count, { spicy, season, rng = Math.random }) {
-  const pool = bank.filter((x) => spicy || !x.spicy);
+  const pool = bank.filter((x) => (spicy || !x.spicy) && !(season === 'off' && x.s));
   const sil = shuffle(pool.filter((x) => x.s), rng);
   const rest = shuffle(pool.filter((x) => !x.s), rng);
   // In der Silvesterzeit gut ein Drittel Silvester-Aussagen, sonst höchstens eine.
-  const want = season ? Math.ceil(count / 3) : rng() < 0.4 ? 1 : 0;
+  const want = silvesterQuota(season, Math.ceil(count / 3), 0.4, rng);
   const nSil = Math.min(want, sil.length);
   const picked = [...sil.slice(0, nSil), ...rest.slice(0, count - nSil)];
   return shuffle(picked, rng);

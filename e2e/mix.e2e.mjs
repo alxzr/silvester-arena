@@ -58,17 +58,51 @@ test('Party-Mix mit drei Spielen bis zur Siegerehrung', async () => {
   assert.deepEqual(errors, []);
 });
 
-test('Party-Mix: Abbruch beendet den ganzen Mix', async () => {
+test('Party-Mix: Abbruch bietet „nur dieses Spiel überspringen“ und „Mix beenden → Siegerehrung“ (Review F, 2)', async () => {
   const errors = [];
   const tv = await openTv(browser, server.base, '?debug=1', errors);
   const anna = await openPhone(browser, server.base, 'Zoe', errors);
-  await tv.waitForSelector('.slot.filled');
+  const ben = await openPhone(browser, server.base, 'Yan', errors);
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await anna.locator('.mix-card button', { hasText: /^5$/ }).click();
   await anna.locator('.mix-card button', { hasText: 'Party starten' }).click();
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
+  // erstes Spiel mit Wertung, damit es Abendpunkte gibt
+  assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
+  await anna.click('text=Nächstes Spiel');
+  await tv.waitForFunction(() => window.__arena?.mode === 'game');
+  const plan = await tv.evaluate(() => window.__arena.mixPlan);
+  // nur dieses Spiel überspringen → das nächste Mix-Spiel startet, ohne Wertung
   await anna.click('text=☰ Menü');
   await anna.click('.sheet >> text=Spiel beenden');
-  await anna.click('.modal-buttons >> text=Beenden');
-  await tv.waitForSelector('.lobby');
-  assert.equal(await tv.evaluate(() => window.__arena.mode), 'lobby');
+  await anna.click('.sheet >> text=Nur dieses Spiel überspringen');
+  await tv.waitForFunction((g) => window.__arena.mode === 'game' && window.__arena.game === g, plan[2]);
+  assert.equal(await tv.evaluate(() => window.__arena.booked), 1);
+  // Mix beenden → Siegerehrung statt Lobby
+  await anna.click('text=☰ Menü');
+  await anna.click('.sheet >> text=Spiel beenden');
+  await shot(anna, 'mix-abort-choice');
+  await anna.click('.sheet >> text=Party-Mix beenden');
+  await tv.waitForSelector('.finale');
+  assert.equal(await tv.evaluate(() => window.__arena.booked), 1);
   assert.deepEqual(errors, []);
+  for (const p of [tv, anna, ben]) await p.context().close();
+});
+
+test('Party-Mix: auf dem Zwischenstand vorzeitig zur Siegerehrung (Review F, 2)', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?debug=1', errors);
+  const anna = await openPhone(browser, server.base, 'Zoe', errors);
+  const ben = await openPhone(browser, server.base, 'Yan', errors);
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await anna.locator('.mix-card button', { hasText: 'Party starten' }).click();
+  await tv.waitForFunction(() => window.__arena?.mode === 'game');
+  assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
+  await anna.click('#endmix');
+  await anna.click('.modal-buttons >> text=Zur Siegerehrung');
+  await tv.waitForSelector('.finale');
+  await ben.waitForSelector('.finale-phone');
+  assert.equal(await tv.evaluate(() => window.__arena.mixPlan), null);
+  assert.deepEqual(errors, []);
+  for (const p of [tv, anna, ben]) await p.context().close();
 });

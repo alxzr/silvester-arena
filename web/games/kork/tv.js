@@ -4,7 +4,7 @@ import { KorkGame, W, H, DURATIONS, RELOAD, JAM, LUCKY_TIME, muzzle } from './lo
 import { paintScene, sprites, bottleSprite, drawTarget, drawTray, drawCork, drawBottle, Fx, SkyFireworks, BALLOON_COLORS, roundRect } from './render.js';
 import { topOf } from '../../core/highlights.js';
 import { avatarHtml } from '../../tv/avatar.js';
-import { isSilvesterSeason } from '../../tv/midnight.js';
+import { seasonInfo } from '../kit/season.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
 
 const READY_MS = 3200;
@@ -42,7 +42,7 @@ class KorkTv {
     this.ctx = ctx;
     this.logic = new KorkGame({ players: ctx.players, duration: Number(ctx.options.time) || 60 });
     this.byId = Object.fromEntries(ctx.players.map((p) => [p.id, p]));
-    this.season = isSilvesterSeason(new Date());
+    this.season = seasonInfo(ctx).season;
     this.stage = 'ready'; // ready | play | over | done
     this.fx = new Fx();
     this.sky = this.season ? new SkyFireworks() : null;

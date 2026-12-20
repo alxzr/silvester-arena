@@ -100,6 +100,8 @@ export async function handOver(leader, name) {
 
 export async function leaderMenu(leader, item) {
   await leader.click('text=☰ Menü');
+  // Rundenspiele heißen „Überspringen“, Spiele mit Zügen (Minigolf, Malen & Raten) „Zug überspringen“
+  if (item === 'Zug überspringen') return leader.click('.sheet >> text=/^⏭️ (Zug überspringen|Überspringen)$/');
   await leader.click(`.sheet >> text=${item}`);
 }
 
@@ -112,6 +114,6 @@ export async function golfShot(phone, angle = 0, power = 0.5) {
   const len = power * Math.min(pad.width, pad.height) * 0.45;
   await phone.mouse.move(x0, y0);
   await phone.mouse.down();
-  await phone.mouse.move(x0 - Math.cos(angle) * len, y0 - Math.sin(angle) * len, { steps: 6 });
+  await phone.mouse.move(x0 + Math.cos(angle) * len, y0 + Math.sin(angle) * len, { steps: 6 });
   await phone.mouse.up();
 }

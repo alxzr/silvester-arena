@@ -24,6 +24,7 @@
 //   - Elemente mit data-gain-for="<id>" schicken ihre Punkte beim Verbuchen als „fliegende Punkte“
 //     in die Anzeigetafel oben, die dann hochzählt und sich neu sortiert.
 //   - Mit revealDelayMs werden die Punkte erst nach der Animation verbucht (Handys warten so lange).
+import { plural } from './plural.js';
 import { markUsed } from '../../core/used-store.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
@@ -255,7 +256,7 @@ export class RoundGame {
     const ranking = sorted.map((p, i) => {
       if (this.scores[p.id] !== lastScore) place = i + 1;
       lastScore = this.scores[p.id];
-      return { id: p.id, place, scoreLabel: `${this.scores[p.id]} Punkte`, score: this.scores[p.id] }; // score: für Rekorde (Ruhmeshalle)
+      return { id: p.id, place, scoreLabel: plural(this.scores[p.id], 'Punkt', 'Punkte'), score: this.scores[p.id] }; // score: für Rekorde (Ruhmeshalle)
     });
     this.ctx.finish(ranking, this.highlights?.() ?? []);
   }

@@ -96,6 +96,7 @@ test('Je TV-Zustand das passende Stück, Pause duckt, Einstellungen am Handy', a
   await waitMusic(tv, 'fanfare', 'fanfare', 12000);
 
   // Lautstärke am Handy: Musik leise → normal → aus, Effekte aus; im TV gespeichert
+  await tv.waitForFunction(() => window.__arena.finaleReady, null, { timeout: 15_000 }); // OK wirkt erst 1,5 s nach dem Sieger-Moment
   await tv.keyboard.press('Enter');
   await tv.waitForSelector('.lobby');
   await setting(anna, 'Musik', 'Normal');

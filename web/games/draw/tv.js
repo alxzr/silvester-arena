@@ -1,8 +1,10 @@
 // Malen & Raten – TV-Seite.
 import { rememberDrawing } from '../../tv/gallery.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
-import { DrawGame, DEFAULTS } from './logic.js';
-import { DEFAULT_WORDS, PARTY_WORDS, ADULT } from './words.js';
+import { DrawGame, DEFAULTS, ORDER_BONUS } from './logic.js';
+import { DEFAULT_WORDS, NEUTRAL_WORDS, PARTY_WORDS, ADULT } from './words.js';
+import { seasonInfo } from '../kit/season.js';
+import { plural } from '../kit/plural.js';
 import { LEVELS } from './levels.js';
 import { BOARD_W, BOARD_H, INKS, RUBBER, MAX_OPS, MAX_STROKE_VALUES, MAX_TOTAL_VALUES, totalValues, hintTiles, paperGrain } from './shared.js';
 import { Painter } from './board.js';
@@ -34,9 +36,9 @@ export default {
   icon: '🎨',
   blurb: 'Einer malt auf dem Handy, alle anderen raten auf ihrem.',
   rules: [
-    'Reihum malt jemand am Handy – die Zeichnung erscheint live hier. Keine Buchstaben malen!',
+    'Reihum malt jemand am Handy – die Zeichnung erscheint live auf dem Fernseher. Keine Buchstaben malen!',
     'Wer malt, wählt einen von drei Begriffen: leicht ×1, mittel ×1,25 oder schwer ×1,5 Punkte.',
-    'Alle anderen tippen ihre Tipps ins Handy. Erraten: 50 + bis zu 250 Punkte je nach Restzeit, wer zuerst rät +50.',
+    `Alle anderen tippen ihre Tipps ins Handy. Erraten: 50 + bis zu 250 Punkte je nach Restzeit, erster Treffer +${ORDER_BONUS[0]}, zweiter +${ORDER_BONUS[1]}.`,
     'Wer malt, bekommt je Treffer 25 + bis zu 75 Punkte – schnell erkannte Bilder zahlen sich aus.',
   ],
   minPlayers: 2,
@@ -67,7 +69,8 @@ class DrawTv {
     const rounds = [1, 2, 3].includes(o.rounds) ? o.rounds : 2;
     const seconds = [60, 80, 100].includes(o.time) ? o.time : 80;
     const custom = ctx.customWords();
-    const standard = DEFAULT_WORDS.map((word) => ({ word }));
+    // Silvester-Modus „Aus“: Standard ohne Silvester-Begriffe („Silvester & Party“ bleibt bewusste Wahl)
+    const standard = (seasonInfo(ctx).level === 'off' ? NEUTRAL_WORDS : DEFAULT_WORDS).map((word) => ({ word }));
     let pool;
     if (o.words === 'custom' && custom.length >= MIN_CUSTOM) pool = custom;
     else if (o.words === 'standard') pool = standard;
@@ -135,6 +138,7 @@ class DrawTv {
     this.turnGain = {};
     this.tips = {};
     this.dropping = false;
+    this.lostStroke = false;
     this.awayUntil = null;
     this.chooseDeadline = this.now() + CHOOSE_MS;
     this.refs.easel.classList.remove('revealing');
@@ -147,7 +151,7 @@ class DrawTv {
 
   finish() {
     const l = this.logic;
-    const ranking = l.ranking().map((r) => ({ id: r.id, place: r.place, scoreLabel: `${r.score} Punkte`, score: r.score })); // score: Rekorde der Ruhmeshalle
+    const ranking = l.ranking().map((r) => ({ id: r.id, place: r.place, scoreLabel: plural(r.score, 'Punkt', 'Punkte'), score: r.score })); // score: Rekorde der Ruhmeshalle
     return this.ctx.finish(ranking, this.highlights());
   }
 
@@ -280,7 +284,8 @@ class DrawTv {
       const gap = n !== null && n > this.ack + 1;
       if (n !== null && n > this.ack) this.ack = n;
       // Punkte, deren Strichanfang verloren ging, nicht an einen fremden Strich hängen
-      if (gap && msg.action === 'pts') this.dropping = true;
+      // … und merken, dass der neueste Strich hier fehlt: ein folgendes „Rückgängig“ gilt ihm, nicht dem davor
+      if (gap && msg.action === 'pts') this.dropping = this.lostStroke = true;
       this.onPaint(msg);
       if (gap || msg.action === 'sync') this.syncPlayer(id);
       return;
@@ -292,6 +297,7 @@ class DrawTv {
     switch (msg.action) {
       case 'stroke': {
         // Obergrenze gegen Datenfluten; die Punkte eines abgelehnten Strichs ebenfalls verwerfen
+        this.lostStroke = false;
         this.dropping = this.ops.length >= MAX_OPS || totalValues(this.ops) >= MAX_TOTAL_VALUES;
         if (this.dropping) return;
         const c = msg.c === RUBBER || INKS.includes(msg.c) ? msg.c : INKS[0];
@@ -321,16 +327,18 @@ class DrawTv {
         if (this.ops.length >= MAX_OPS || !INKS.includes(msg.c)) return;
         const [x, y] = cleanPts([msg.x, msg.y]);
         if (x === undefined) return;
-        this.dropping = false;
+        this.dropping = this.lostStroke = false;
         this.painter.push({ k: 'f', c: msg.c, x, y });
         break;
       }
       case 'undo':
         this.dropping = false;
-        if (this.ops.length) this.painter.pop();
+        // Der zurückgenommene Strich kam nie an (Funkloch, Review E N2) → nichts entfernen
+        if (this.lostStroke) this.lostStroke = false;
+        else if (this.ops.length) this.painter.pop();
         break;
       case 'clear':
-        this.dropping = false;
+        this.dropping = this.lostStroke = false;
         this.painter.clear();
         break;
     }

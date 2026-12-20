@@ -1,7 +1,7 @@
 // Handy-Lobby: Einstellungsblatt der Spielleitung und Spielauswahl für den Party-Mix.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, openSettings, setting } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, openSettings, setting, leaderMenu } from './harness.mjs';
 
 let server;
 let browser;
@@ -123,4 +123,108 @@ test('Party-Mix: abgewählte Spiele kommen im Plan nicht vor, mindestens zwei bl
   for (let i = 1; i < plan.length; i++) assert.notEqual(plan[i], plan[i - 1]);
   assert.deepEqual(errors, []);
   for (const p of [tv, anna, ben]) await p.context().close();
+});
+
+test('Start, während ein Platz gerade getrennt ist → Rückfrage an die Spielleitung (Review F, 3)', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?debug=1&season=off', errors);
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  const tom = await openPhone(browser, server.base, 'Tom', errors);
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await tom.context().close(); // Handy gesperrt / WhatsApp
+  await tv.waitForFunction(() => window.__arena.players.some((p) => p.name === 'Tom' && !p.connected), null, { timeout: 15_000 });
+  const card = anna.locator('.catalog .game-card', { hasText: 'Schätzeisen' });
+  await card.locator('.head').click();
+  await card.locator('button', { hasText: 'Los geht' }).click();
+  await anna.waitForSelector('.modal >> text=Tom ist gerade nicht verbunden – trotzdem starten?');
+  await shot(anna, 'lobby-start-away');
+  await anna.click('.modal-buttons >> text=Abbrechen');
+  await anna.waitForTimeout(300);
+  assert.equal(await tv.evaluate(() => window.__arena.mode), 'lobby');
+  await card.locator('button', { hasText: 'Los geht' }).click();
+  await anna.click('.modal-buttons >> text=Trotzdem starten');
+  await tv.waitForFunction(() => window.__arena.mode === 'game');
+  assert.deepEqual(errors, []);
+  for (const p of [tv, anna]) await p.context().close();
+});
+
+test('Ruhmeshalle am TV: OK schließt sie, ohne verbundene Handys schließt sie von selbst (Review F, 8)', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?debug=1&season=off', errors);
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  await tv.waitForSelector('.slot.filled');
+  await anna.click('#fame-open');
+  await tv.waitForSelector('.fame');
+  await tv.keyboard.press('Enter');
+  await tv.waitForSelector('.fame', { state: 'detached' });
+  await anna.waitForSelector('#fame-open:has-text("🏆 Ruhmeshalle")');
+  await anna.click('#fame-open');
+  await tv.waitForSelector('.fame');
+  await anna.context().close(); // Spielleitung sperrt das Handy
+  await tv.waitForSelector('.fame', { state: 'detached', timeout: 20_000 });
+  await tv.waitForSelector('.lobby');
+  assert.deepEqual(errors, []);
+  await tv.context().close();
+});
+
+test('Ton am TV aus: 🔇 sichtbar, im Einstellungsblatt, Doppeltipp ändert nichts, nach Neustart wieder an (Review F, 6)', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?debug=1&season=off', errors);
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  await tv.waitForSelector('.slot.filled');
+  await anna.goto(`${server.base}/?debug=1`); // Test-Haken; meldet sich mit gespeichertem Namen wieder an
+  await anna.waitForFunction(() => window.__phone?.view === 'lobby');
+  assert.equal(await tv.isHidden('#mute-mark'), true);
+  await leaderMenu(anna, 'Ton am TV aus');
+  await tv.waitForSelector('#mute-mark:not([hidden])');
+  // nachgeschickter gleicher Wunsch schaltet nicht zurück
+  await anna.evaluate(() => window.__phone.send({ type: 'mute', on: true }));
+  await tv.waitForTimeout(300);
+  assert.equal(await tv.isVisible('#mute-mark'), true);
+  const sheet = await openSettings(anna);
+  await sheet.locator('.set-muted:not([hidden])').waitFor();
+  await shot(anna, 'lobby-settings-muted');
+  await shot(tv, 'lobby-muted');
+  await sheet.locator('.set-muted').click();
+  await tv.waitForSelector('#mute-mark[hidden]', { state: 'attached' });
+  await sheet.locator('.set-muted[hidden]').waitFor({ state: 'attached' });
+  await anna.click('.set-close');
+  // wieder aus, dann TV neu starten → Ton ist wieder an
+  await leaderMenu(anna, 'Ton am TV aus');
+  await tv.waitForSelector('#mute-mark:not([hidden])');
+  await tv.reload();
+  await tv.waitForSelector('.slot.filled');
+  assert.equal(await tv.isHidden('#mute-mark'), true);
+  assert.deepEqual(errors, []);
+  for (const p of [tv, anna]) await p.context().close();
+});
+
+test('Abendwertung zurücksetzen: Regelkarten gibt es wieder (Review F, 5)', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?debug=1&season=off', errors);
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  await tv.waitForSelector('.slot.filled');
+  const start = async () => {
+    const card = anna.locator('.catalog .game-card', { hasText: 'Zeitgefühl' });
+    if (await card.locator('.head').getAttribute('aria-expanded') !== 'true') await card.locator('.head').click();
+    await card.locator('button', { hasText: 'Los geht' }).click();
+    await tv.waitForFunction(() => window.__arena.mode === 'game');
+  };
+  await start();
+  assert.equal(await tv.evaluate(() => window.__arena.intro), true, 'erstes Mal: Regelkarte');
+  await anna.click('.rules-phone #go');
+  await tv.waitForFunction(() => !window.__arena.intro);
+  await tv.waitForTimeout(700);
+  assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
+  await anna.click('text=Weiter');
+  await tv.waitForFunction(() => window.__arena.mode === 'lobby');
+  const sheet = await openSettings(anna);
+  await sheet.locator('button', { hasText: 'Abendwertung zurücksetzen' }).click();
+  await anna.click('.modal-buttons >> text=Zurücksetzen');
+  await tv.waitForFunction(() => !localStorage.getItem('silvester-arena.rules'));
+  await anna.click('.set-close');
+  await start();
+  assert.equal(await tv.evaluate(() => window.__arena.intro), true, 'nach dem Zurücksetzen wieder mit Regelkarte');
+  assert.deepEqual(errors, []);
+  for (const p of [tv, anna]) await p.context().close();
 });

@@ -97,7 +97,7 @@ try {
   const y0 = pad.y + pad.height / 2;
   await next.mouse.move(x0, y0);
   await next.mouse.down();
-  await next.mouse.move(x0 - pad.width * 0.22, y0 + pad.height * 0.12, { steps: 8 });
+  await next.mouse.move(x0 + pad.width * 0.22, y0 - pad.height * 0.12, { steps: 8 });
   await wait(600);
   await snap(tv, 'tv-golf');
   await snap(next, 'phone-golf');

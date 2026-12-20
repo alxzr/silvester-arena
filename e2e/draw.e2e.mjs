@@ -559,3 +559,66 @@ test('Malen & Raten: Obergrenze 600 Operationen gilt auf Handy und TV gleich –
   for (const p of [tv, anna, ben]) await p.context().close();
   assert.deepEqual(errors, []);
 });
+
+test('Malen & Raten: Striche in der Pause verworfen – nach „Weiter“ holt das Handy den TV-Stand sofort (Review E N1)', async () => {
+  const errors = [];
+  const { tv, anna, ben } = await duo(errors);
+  await startDrawing(anna);
+  await stroke(anna, [[0.1, 0.1], [0.3, 0.1]]);
+  await tv.waitForFunction(() => {
+    const c = document.querySelector('.draw .board canvas.ink-layer');
+    return c.getContext('2d').getImageData(Math.floor(c.width * 0.2), Math.floor(c.height * 0.1), 1, 1).data[3] > 200;
+  });
+  await anna.evaluate(() => window.__phone.send({ type: 'pause', on: true }));
+  await anna.waitForFunction(() => window.__phone.paused);
+  // Ein Strich, den der TV in der Pause verwirft (das Handy malt ihn, weil die Sperre hier ausgetrickst wird)
+  await anna.evaluate(() => document.body.classList.remove('is-paused'));
+  await stroke(anna, [[0.2, 0.6], [0.5, 0.6], [0.8, 0.6]]);
+  await anna.evaluate(() => document.body.classList.add('is-paused'));
+  assert.ok(await phoneInk(anna, 0.5, 0.6), 'Handy zeigt den verworfenen Strich');
+  // Noch eine Ansicht in der Pause → das Handy fragt nach dem TV-Stand, die Anfrage wird verworfen
+  await anna.evaluate(() => window.__phone.send({ type: 'pause', on: true }));
+  await anna.waitForTimeout(400);
+  assert.ok(await phoneInk(anna, 0.5, 0.6), 'in der Pause keine Antwort');
+  // Weiter: das Handy darf sofort neu fragen (vorher erst nach 3 s – und dann kam nichts mehr)
+  await anna.evaluate(() => window.__phone.send({ type: 'pause', on: false }));
+  await anna.waitForFunction(() => !window.__phone.paused);
+  const until = Date.now() + 2000;
+  while (await phoneInk(anna, 0.5, 0.6) && Date.now() < until) await anna.waitForTimeout(100);
+  assert.ok(!(await phoneInk(anna, 0.5, 0.6)), 'Handy zeigt nach „Weiter“ den TV-Stand');
+  assert.ok(!(await tvInk(tv, 0.5, 0.6)), 'TV hat ihn nie bekommen');
+  assert.ok(await phoneInk(anna, 0.2, 0.1), 'Strich 1 bleibt');
+  for (const p of [tv, anna, ben]) await p.context().close();
+  assert.deepEqual(errors, []);
+});
+
+test('Malen & Raten: Rückgängig nach Pufferüberlauf nimmt nicht den älteren Strich weg (Review E N2)', async () => {
+  const errors = [];
+  const { tv, anna, ben } = await duo(errors);
+  await startDrawing(anna);
+  await stroke(anna, [[0.1, 0.1], [0.3, 0.1]]);
+  await tv.waitForFunction(() => {
+    const c = document.querySelector('.draw .board canvas.ink-layer');
+    return c.getContext('2d').getImageData(Math.floor(c.width * 0.2), Math.floor(c.height * 0.1), 1, 1).data[3] > 200;
+  });
+  await anna.evaluate(() => window.__cut());
+  await anna.waitForTimeout(200);
+  // Langer Strich offline: der Strichanfang fällt aus dem Nachsende-Puffer
+  const c = await anna.locator('.board canvas').boundingBox();
+  const at = (x, y) => [c.x + x * c.width, c.y + y * c.height];
+  await anna.mouse.move(...at(0.9, 0.55));
+  await anna.mouse.down();
+  for (let i = 0; i <= 60; i++) {
+    await anna.mouse.move(...at(i % 2 ? 0.3 : 0.9, 0.55 + i * 0.006), { steps: 3 });
+    await anna.waitForTimeout(50);
+  }
+  await anna.mouse.up();
+  await anna.click('#undo'); // nimmt den langen Strich zurück – den der TV nie vollständig bekam
+  await online(anna);
+  await anna.waitForTimeout(1500);
+  assert.ok(await tvInk(tv, 0.2, 0.1), 'Strich 1 bleibt am TV');
+  assert.ok(await phoneInk(anna, 0.2, 0.1), 'Strich 1 bleibt am Handy');
+  assert.deepEqual(await inkOnRow(tv, '.draw .board canvas.ink-layer', 0.7), [], 'langer Strich ist weg (TV)');
+  for (const p of [tv, anna, ben]) await p.context().close();
+  assert.deepEqual(errors, []);
+});

@@ -24,6 +24,26 @@ const barRight = document.getElementById('bar-right');
 let me = null;
 let ctl = null;
 let current = null; // { name, inst }
+// Silvester-Optik am TV an? (Silvester-Modus „Aus“ bzw. außerhalb der Saison: „Party-Arena“ 🎉)
+let season = store.get('season') !== '0';
+const brand = () => (season ? 'Silvester-Arena' : 'Party-Arena');
+const brandIcon = () => (season ? '🎆' : '🎉');
+function setSeason(on) {
+  on = !!on;
+  if (on === season) return;
+  season = on;
+  store.set('season', on ? '1' : '0');
+  document.title = brand();
+  if (!me) meHtml = null; // Kopfzeile ohne Platz zeigt die Marke
+  setMe(me, ctl);
+  // Beitrittsseite zeigt die Marke groß – neu aufbauen (getippter Name bleibt über store/Eingabe erhalten)
+  const kicker = root.querySelector('.hero-kicker');
+  if (kicker) kicker.textContent = brand();
+  const mark = root.querySelector('.hero-mark span');
+  if (mark) mark.textContent = brandIcon();
+}
+document.title = brand();
+if (!season) meEl.querySelector('.name').textContent = brand();
 
 // Verbindungsbanner: erst „wird wiederhergestellt“, nach 15 s konkrete Hilfe
 const connEl = document.getElementById('conn');
@@ -92,6 +112,7 @@ function join() {
 
 function onMessage(msg) {
   if (msg.type === 'hb') return;
+  if (msg.season !== undefined) setSeason(msg.season);
   if (msg.me !== undefined) setMe(msg.me, msg.ctl);
   if (msg.paused !== undefined) setPaused(msg.paused);
   if (msg.react !== undefined) reactBar.setEnabled(msg.react);
@@ -113,7 +134,7 @@ function setMe(m, c) {
   if (m?.name && store.get('name') !== m.name) store.set('name', m.name);
   if (m) document.documentElement.style.setProperty('--me', m.color);
   const html = !m
-    ? '<span class="dot"></span><span class="name">Silvester-Arena</span>'
+    ? `<span class="dot"></span><span class="name">${brand()}</span>`
     : `${portrait ? `<img class="portrait" src="${esc(portrait)}" alt="">` : '<span class="dot"></span>'}<span class="name">${esc(m.name)}</span>${m.leader ? '<span class="badge">★ Spielleitung</span>' : ''}`;
   if (html !== meHtml) {
     meHtml = html;
@@ -199,7 +220,8 @@ async function openLeaderMenu() {
   const buttons = [];
   if (inGame) {
     buttons.push({ label: ctl.paused ? '▶️ Weiter' : '⏸️ Pause', value: ctl.paused ? 'resume' : 'pause' });
-    if (ctl.canSkip) buttons.push({ label: current?.name === 'rules' ? '⏭️ Regeln überspringen' : '⏭️ Zug überspringen', value: 'skip' });
+    // „Zug“ nur in Spielen mit Zügen (Minigolf, Malen & Raten); Rundenspiele überspringen die Runde
+    if (ctl.canSkip) buttons.push({ label: current?.name === 'rules' ? '⏭️ Regeln überspringen' : /^(golf|draw)\./.test(current?.name ?? '') ? '⏭️ Zug überspringen' : '⏭️ Überspringen', value: 'skip' });
   }
   buttons.push({ label: ctl.muted ? '🔊 Ton am TV an' : '🔇 Ton am TV aus', value: 'mute' });
   if (current?.name === 'lobby' && lobbyData) buttons.push({ label: '⚙️ Einstellungen', value: 'settings' });
@@ -209,10 +231,21 @@ async function openLeaderMenu() {
   if (!choice) return;
   if (choice === 'settings') return openSettings();
   if (choice === 'abort') {
+    if (ctl?.mix) {
+      // Party-Mix: nur dieses Spiel auslassen oder den ganzen Mix beenden (dann gleich die Siegerehrung)
+      const then = await menuModal('Spiel beenden?', [
+        { label: '⏭️ Nur dieses Spiel überspringen', value: 'next' },
+        { label: '🏆 Party-Mix beenden → Siegerehrung', value: 'finale', kind: 'danger' },
+        { label: 'Abbrechen', value: null, kind: 'secondary' },
+      ]);
+      if (then) net.send({ type: 'abortGame', then });
+      return;
+    }
     if (await confirmModal('Spiel beenden?', 'Für dieses Spiel gibt es dann keine Abendpunkte.', 'Beenden')) net.send({ type: 'abortGame' });
     return;
   }
   if (choice === 'pause' || choice === 'resume') return net.send({ type: 'pause', on: choice === 'pause' });
+  if (choice === 'mute') return net.send({ type: 'mute', on: !ctl?.muted });
   net.send({ type: choice });
 }
 
@@ -251,8 +284,8 @@ const CORE_VIEWS = {
     let claim = null;
     const wrap = h(`
       <div class="center join-hero">
-        <div class="hero-mark"><span>🎆</span></div>
-        <div class="hero-kicker">Silvester-Arena</div>
+        <div class="hero-mark"><span>${brandIcon()}</span></div>
+        <div class="hero-kicker">${brand()}</div>
         <h1>Willkommen!</h1>
         <p class="muted">Wie heißt du?</p>
         <input type="text" id="name" maxlength="12" placeholder="Dein Name" autocomplete="off" enterkeyhint="go">
@@ -285,7 +318,7 @@ const CORE_VIEWS = {
 
   full(el, d) {
     const wrap = h(`<div class="center"><div class="big-emoji">🙈</div><h1>Alle Plätze belegt</h1>
-      <p class="muted">Es können maximal 4 Leute mitspielen.</p></div>`);
+      <p class="muted">Mehr als vier passen leider nicht rein.</p></div>`);
     el.append(wrap);
     const claim = claimButtons(d.claimable);
     if (claim) wrap.append(claim);
@@ -313,7 +346,7 @@ const CORE_VIEWS = {
     // anderes Handy hat den Platz übernommen → nicht automatisch neu beitreten
     store.set('name', '');
     const wrap = h(`<div class="center"><div class="big-emoji">📱➡️📱</div><h1>Platz übernommen</h1>
-      <p class="muted">Dein Platz wird jetzt von einem anderen Handy gespielt.</p></div>`);
+      <p class="muted">Auf deinem Platz spielt jetzt ein anderes Handy.</p></div>`);
     const again = h('<button class="secondary">Neu mitspielen</button>');
     again.onclick = () => show({ view: 'join', claimable: [] });
     wrap.append(again);
@@ -338,8 +371,10 @@ const CORE_VIEWS = {
     </div>`));
     el.querySelector('#go')?.addEventListener('click', (e) => {
       if (e.currentTarget.disabled) return;
-      e.currentTarget.disabled = true; // Doppeltipp schickt nur ein „Los“
+      const btn = e.currentTarget;
+      btn.disabled = true; // Doppeltipp schickt nur ein „Los“
       net.send({ type: 'skip' });
+      setTimeout(() => { btn.disabled = false; }, 1500); // vom TV verworfen (Pause)? Dann wieder antippbar
     });
     // Sync-Welle mit derselben Regelkarte → stehen lassen (Knopf nicht unter dem Finger tauschen)
     return { update: (nd) => nd.gameId === d.gameId && nd.game === d.game && !!me?.leader === leader };
@@ -351,13 +386,17 @@ const CORE_VIEWS = {
       <div class="medal-orb"><span class="big-emoji">${medal}</span></div>
       <h1>${d.place ? `Platz ${d.place}` : 'Spiel beendet'}</h1>
       <p class="muted">${esc(d.scoreLabel)}</p>
-      <p class="pts-line"><b class="gold">+${d.award}</b> Abendpunkte · gesamt <b>${d.total}</b></p>
+      <p class="pts-line"><b class="gold">+${d.award}</b> ${d.award === 1 ? 'Abendpunkt' : 'Abendpunkte'} · gesamt <b>${d.total}</b></p>
       ${(d.highlights ?? []).map((x) => `<p class="award-pill">🏅 ${esc(x)}</p>`).join('')}
       ${d.mix ? `<p class="muted">🎉 Party-Mix · Spiel ${d.mix.index}/${d.mix.total}<br>${d.mix.next ? `Als Nächstes: <b>${esc(d.mix.next)}</b>` : 'Gleich: 🏆 Siegerehrung'}<br><span id="mixcount"></span></p>` : ''}
       ${me?.leader ? `<button id="next" style="width:100%">${d.mix ? (d.mix.next ? 'Nächstes Spiel' : 'Zur Siegerehrung') : 'Weiter'}</button>` : '<p class="muted">Gleich geht’s weiter …</p>'}
       ${me?.leader && d.mix ? `<button id="hold" class="secondary small">${d.mix.hold ? '▶️ Automatisch weiter' : '⏸️ Kurz anhalten'}</button>` : ''}
+      ${me?.leader && d.mix?.next ? '<button id="endmix" class="secondary small">🏆 Party-Mix beenden</button>' : ''}
     </div>`));
-    el.querySelector('#next')?.addEventListener('click', () => net.send({ type: 'continue' }));
+    once(el.querySelector('#next'), () => net.send({ type: 'continue', from: 'results' }));
+    el.querySelector('#endmix')?.addEventListener('click', async () => {
+      if (await confirmModal('Party-Mix beenden?', 'Die übrigen Spiele fallen weg – es geht direkt zur Siegerehrung.', 'Zur Siegerehrung')) net.send({ type: 'finale' });
+    });
     el.querySelector('#hold')?.addEventListener('click', () => net.send({ type: 'pause', on: !d.mix.hold }));
     if (me?.leader && d.away?.length) {
       const box = h(`<div class="card" style="margin-top:16px;text-align:left"><div class="opt-label">Nicht mehr da?</div></div>`);
@@ -375,6 +414,7 @@ const CORE_VIEWS = {
     if (mc && d.mix) {
       if (d.mix.hold) mc.textContent = 'angehalten ⏸️';
       else if (d.mix.blocked === 'midnight') mc.textContent = 'nach Mitternacht geht’s weiter 🎆';
+      else if (d.mix.blocked === 'away') mc.textContent = 'wartet, bis alle zurück sind 📱';
       else if (d.mix.waiting?.length) mc.textContent = `warte auf ${d.mix.waiting.join(', ')} …`;
       else if (d.mix.remaining) stop = countdown(d.mix.remaining, 0, (left) => { mc.textContent = left ? `weiter in ${Math.ceil(left / 1000)} s` : ''; });
     }
@@ -384,16 +424,16 @@ const CORE_VIEWS = {
 
   finale(el, d) {
     const medal = ['🥇', '🥈', '🥉', '🎗️'][d.place - 1] ?? '🎉';
-    const text = d.place === 1 ? 'Du gewinnst den Abend!' : d.place ? `Platz ${d.place} von ${d.count}` : 'Siegerehrung';
+    const text = d.place === 1 ? (d.winners > 1 ? 'Ihr teilt euch den Sieg!' : 'Du gewinnst den Abend!') : d.place ? `Platz ${d.place} von ${d.count}` : 'Siegerehrung';
     el.append(h(`<div class="center result-phone finale-phone place-${d.place ?? 0}">
       <div class="medal-orb big"><span class="big-emoji">${medal}</span></div>
       <h1>${esc(text)}</h1>
-      <p class="pts-line"><b class="gold">${d.total}</b> Abendpunkte</p>
+      <p class="pts-line"><b class="gold">${d.total}</b> ${d.total === 1 ? 'Abendpunkt' : 'Abendpunkte'}</p>
       ${(d.awards ?? []).map((x) => `<p class="award-pill">🏅 ${esc(x)}</p>`).join('')}
-      <p class="muted">Schau auf den Fernseher! 🎆</p>
+      <p class="muted">Schau auf den Fernseher! ${brandIcon()}</p>
       ${me?.leader ? '<button id="next" style="width:100%">Zurück zur Lobby</button>' : ''}
     </div>`));
-    el.querySelector('#next')?.addEventListener('click', () => net.send({ type: 'continue' }));
+    once(el.querySelector('#next'), () => net.send({ type: 'continue', from: 'finale' }));
     if (d.place === 1 && celebrateOnce(`finale-${d.total}`)) { vibrate([100, 60, 100, 60, 400]); attention(); }
   },
 
@@ -417,7 +457,7 @@ const CORE_VIEWS = {
       } else {
         el.append(h(`<div class="center midnight-phone"><div class="big-emoji pulse">⏳</div><h1>Gleich ist Mitternacht!</h1>
           <div class="big-count gold" id="count"></div>
-          <p class="muted">Schau auf den Fernseher und zählt gemeinsam runter.</p></div>`));
+          <p class="muted">Schau auf den Fernseher und zähl laut mit!</p></div>`));
       }
     };
     render(d);
@@ -438,6 +478,15 @@ const CORE_VIEWS = {
   },
 };
 
+/** Knopf nach dem ersten Tipp sperren (Doppeltipp, Nachschicken nach Funkloch); die nächste Ansicht baut ihn neu. */
+function once(btn, fn) {
+  btn?.addEventListener('click', () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    fn();
+  });
+}
+
 /** Jubel (Vibration, Ton) nur einmal je Anlass – nicht bei jeder Neusynchronisation wieder. */
 const celebrated = new Set();
 function celebrateOnce(key) {
@@ -454,9 +503,9 @@ let settings = null; // offenes Einstellungsblatt { update(d), close() }
 const MUSIC_LEVELS = [['off', 'Aus'], ['quiet', 'Leise'], ['normal', 'Normal']];
 const SEASON_MODES = [['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']];
 const SEASON_NOTE = {
-  auto: 'Vom 26. Dezember bis Neujahr mit Countdown, Mitternachts-Feuerwerk und Silvester-Musik – sonst als Party-Arena.',
-  on: 'Immer Silvester: Countdown bis Mitternacht, Feuerwerk und Silvester-Musik – auch an jedem anderen Abend.',
-  off: 'Ganzjährige Party-Arena ohne Countdown und Mitternachts-Feuerwerk.',
+  auto: 'Vom 26. Dezember bis Neujahr im Silvester-Look mit Countdown und Mitternachts-Feuerwerk zum Jahreswechsel – sonst als Party-Arena.',
+  on: 'Silvester-Look das ganze Jahr: Lichterkette, Partyhüte, Silvester-Fragen. Countdown und Feuerwerk gibt es nur zum echten Jahreswechsel.',
+  off: 'Ganzjährige Party-Arena ohne Countdown, Mitternachts-Feuerwerk, Silvester-Deko und Silvester-Fragen.',
 };
 
 /** Segment-Auswahl (eine Option aktiv) mit aria-pressed; onPick(value) beim Antippen. */
@@ -512,12 +561,13 @@ function openSettings() {
     <div class="set-head"><h2 id="set-title">⚙️ Einstellungen</h2><button class="secondary set-close" aria-label="Einstellungen schließen">✕</button></div>
     <div class="settings-body">
       <section class="set-sec"><h3 class="opt-label">🔊 Ton am Fernseher</h3>
+        <button class="set-item set-muted" hidden><span class="set-txt"><b>🔇 Ton am TV ist aus</b><small>Antippen, um den Ton wieder einzuschalten</small></span></button>
         <div class="set-item"><div class="set-txt"><b>Musik</b></div><div data-slot="music"></div></div>
         <button class="set-item set-switch" data-k="fx"><span class="set-txt"><b>Soundeffekte</b><small>Klicks, Jubel und Signale im Spiel</small></span><span class="switch"><span class="sw-state"></span></span></button>
       </section>
       <section class="set-sec"><h3 class="opt-label">📺 Anzeige</h3>
         <button class="set-item set-switch" data-k="eco"><span class="set-txt"><b>Effekte reduzieren</b><small>Weniger Feuerwerk und Glitzer – für langsame Fernseher</small></span><span class="switch"><span class="sw-state"></span></span></button>
-        <button class="set-item set-switch" data-k="oled"><span class="set-txt"><b>TV dimmen</b><small>Dunkelt nach einer Weile ohne Eingabe ab – schont OLED-Bildschirme</small></span><span class="switch"><span class="sw-state"></span></span></button>
+        <button class="set-item set-switch" data-k="oled"><span class="set-txt"><b>TV dimmen, wenn nichts passiert</b><small>Dunkelt nach einer Weile ohne Eingabe ab – schont OLED-Bildschirme</small></span><span class="switch"><span class="sw-state"></span></span></button>
         <button class="set-item set-switch" data-k="react"><span class="set-txt"><b>Reaktionen am TV</b><small>😂 👏 🔥 vom Handy steigen am Fernseher auf</small></span><span class="switch"><span class="sw-state"></span></span></button>
       </section>
       <section class="set-sec"><h3 class="opt-label">🎆 Modus</h3>
@@ -540,6 +590,8 @@ function openSettings() {
   });
   back.querySelector('[data-slot="season"]').replaceWith(season);
   const sw = (k) => back.querySelector(`.set-switch[data-k="${k}"]`);
+  const mutedRow = back.querySelector('.set-muted');
+  mutedRow.onclick = () => net.send({ type: 'mute', on: false });
   sw('fx').onclick = () => {
     const on = sw('fx').getAttribute('aria-pressed') !== 'true';
     setSwitch(sw('fx'), on);
@@ -556,13 +608,14 @@ function openSettings() {
   act('wifi').onclick = () => askWifi(lobbyData);
   act('leader').onclick = () => handOff(lobbyData);
   act('reset').onclick = async () => {
-    if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte werden auf 0 gesetzt und die Galerie wird geleert.', 'Zurücksetzen')) net.send({ type: 'resetTotals' });
+    if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte gehen auf 0, und die Galerie wird geleert.', 'Zurücksetzen')) net.send({ type: 'resetTotals' });
   };
   act('fame').onclick = async () => {
-    if (await confirmModal('Ruhmeshalle zurücksetzen?', 'Alle Siege, Orden und Rekorde aller bisherigen Abende werden gelöscht. Das lässt sich nicht rückgängig machen.', 'Alles löschen')) net.send({ type: 'fameReset' });
+    if (await confirmModal('Ruhmeshalle zurücksetzen?', 'Alle Siege, Orden und Rekorde aller bisherigen Abende sind dann weg – und zwar endgültig.', 'Alles löschen')) net.send({ type: 'fameReset' });
   };
 
   const update = (d) => {
+    mutedRow.hidden = !d.muted;
     setSegment(music, d.audio?.music ?? 'quiet');
     setSwitch(sw('fx'), (d.audio?.fx ?? 'normal') !== 'off');
     setSwitch(sw('eco'), !!d.display?.eco);
@@ -571,7 +624,7 @@ function openSettings() {
     const mode = SEASON_NOTE[d.seasonMode] ? d.seasonMode : 'auto';
     setSegment(season, mode);
     back.querySelector('.set-note').textContent = SEASON_NOTE[mode];
-    act('wifi').querySelector('small').textContent = d.wifiSsid ? `Am TV: „${d.wifiSsid}“ – ändern oder ausblenden` : 'QR-Code am TV, damit Gäste ins WLAN kommen';
+    act('wifi').querySelector('small').textContent = d.wifiSsid ? `Am Fernseher: „${d.wifiSsid}“ – ändern oder ausblenden` : 'QR-Code am Fernseher, damit Gäste ins WLAN kommen';
     const others = otherPlayers(d);
     act('leader').disabled = !others.length;
     act('leader').querySelector('small').textContent = others.length ? `An ${others.map((p) => p.name).join(', ')}` : 'Noch niemand sonst verbunden';
@@ -663,7 +716,7 @@ function mixCard(d) {
     chips.append(b);
   }
   refresh();
-  start.onclick = () => net.send({ type: 'startMix', count });
+  start.onclick = async () => { if (await okToStart(d)) net.send({ type: 'startMix', count }); };
   card.append(start);
   if (d.hasPoints) {
     const fin = h('<button class="secondary">🏆 Siegerehrung jetzt zeigen</button>');
@@ -671,6 +724,14 @@ function mixCard(d) {
     card.append(fin);
   }
   return card;
+}
+
+/** Ist ein Platz erst kurz getrennt (Handy gesperrt?), vor dem Start nachfragen – sonst schaut er das ganze Spiel nur zu. */
+async function okToStart(d) {
+  const away = d.players.filter((p) => !p.connected && p.recent).map((p) => p.name);
+  if (!away.length) return true;
+  const who = away.length === 1 ? `${away[0]} ist` : `${away.slice(0, -1).join(', ')} und ${away[away.length - 1]} sind`;
+  return confirmModal(`${who} gerade nicht verbunden – trotzdem starten?`, 'Wer nicht verbunden ist, schaut bei diesem Spiel nur zu.', 'Trotzdem starten');
 }
 
 /** Warteansicht für Mitspieler: wer leitet, was gerade ausgewählt wird. */
@@ -767,7 +828,7 @@ function lobbyView(el, data) {
           card.append(seg);
         }
         const start = h(`<button ${g.playable ? '' : 'disabled'}>${g.playable ? 'Los geht’s!' : `Spielbar ${esc(g.reason)}`}</button>`);
-        start.onclick = () => net.send({ type: 'startGame', game: g.id, options: opts });
+        start.onclick = async () => { if (await okToStart(d)) net.send({ type: 'startGame', game: g.id, options: opts }); };
         card.append(start);
         card.classList.toggle('open', selected === g.id);
         card.querySelector('.head').onclick = () => {
@@ -823,11 +884,11 @@ function lobbyView(el, data) {
     const wrap = h(`<div class="scroll">
       <div class="card">
         <h2>Eigene Begriffe</h2>
-        <p class="muted" style="font-size:15px">Werden im Fernseher gespeichert. Deine eigenen Begriffe bekommst du nur zum Malen, nie zum Raten. Mehrere mit Komma trennen.</p>
+        <p class="muted" style="font-size:15px">Bleiben auf dem Fernseher gespeichert. Deine eigenen Begriffe bekommst du nur zum Malen, nie zum Raten. Mehrere mit Komma trennen.</p>
         <div class="row"><input type="text" id="w" maxlength="200" placeholder="z. B. Onkel Herberts Toupet" autocomplete="off" enterkeyhint="send"><button id="add">+</button></div>
       </div>
       <div class="card"><div class="opt-label">Deine Begriffe (${d.myWords.length})</div><div class="wordlist" id="list"></div></div>
-      <p class="muted" style="text-align:center;font-size:14px">Insgesamt ${d.customCount} eigene Begriffe von allen</p>
+      <p class="muted" style="text-align:center;font-size:14px">Insgesamt ${d.customCount} ${d.customCount === 1 ? 'eigener Begriff' : 'eigene Begriffe'} von allen</p>
       <button class="secondary" id="back">Fertig</button>
     </div>`);
     const list = wrap.querySelector('#list');
@@ -891,7 +952,7 @@ function lobbyView(el, data) {
     },
     destroy() {
       // Ansicht wechselt mitten im Malen (Spielstart, Mitternacht) → Avatar nicht wegwerfen, sondern speichern
-      if (sub === 'avatar') sketch?.keep?.();
+      if (sub === 'avatar' && me) sketch?.keep?.(); // ohne Platz (übernommen) nichts mehr schicken
       sketch?.destroy();
       settings?.close();
       lobbyData = null;

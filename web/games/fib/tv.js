@@ -3,7 +3,7 @@
 import { RoundGame, ROW_STEP } from '../kit/rounds.js';
 import { FACTS, CATEGORIES } from './facts.js';
 import { scoreRound, chooseFacts, validTip, BETS, FAST_BONUS } from './logic.js';
-import { isSilvesterSeason } from '../../tv/midnight.js';
+import { seasonInfo } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
@@ -20,8 +20,8 @@ export default {
   blurb: 'Verblüffende Behauptungen – wahr oder gelogen? Tippen, Einsatz wählen, und wer schnell richtig liegt, kriegt extra.',
   rules: [
     'Der Fernseher zeigt eine Behauptung – am Handy tippen: WAHR oder GELOGEN?',
-    'Einsatz wählen: 🛡️ vorsichtig (richtig +1) oder 🔥 sicher (richtig +3, falsch −1).',
-    'Wer als Schnellste:r richtig liegt, bekommt +1 Tempo-Bonus.',
+    `Einsatz wählen: 🛡️ vorsichtig (richtig +${BETS.safe.right}) oder 🔥 sicher (richtig +${BETS.sure.right}, falsch −${-BETS.sure.wrong}).`,
+    `Ab 2 Spielern: Wer als Schnellster richtig liegt, kriegt +${FAST_BONUS} Tempo-Bonus.`,
   ],
   minPlayers: 1,
   maxPlayers: 4,
@@ -43,7 +43,7 @@ class FibTv extends RoundGame {
   }
 
   buildRounds() {
-    return chooseFacts(FACTS, this.count, { season: isSilvesterSeason(new Date()) });
+    return chooseFacts(FACTS, this.count, { season: seasonInfo(this.ctx).level });
   }
 
   category(f) {

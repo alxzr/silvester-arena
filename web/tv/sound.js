@@ -143,7 +143,7 @@ const fx = (name, fn) => {
   const gain = 10 ** (db / 20);
   return (...args) => {
     if (target) duckChain(target, depth);
-    else if (!audio.fxAudible) return;
+    else if (!fxOut()) return; // stumm, Hintergrund oder angehaltener AudioContext: auch kein Absenken einplanen
     else audio.duck(depth);
     level = gain;
     try {

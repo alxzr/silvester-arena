@@ -96,13 +96,14 @@ export class PerfGovernor {
     return () => this.listeners.delete(fn);
   }
 
-  /** Abstufen unter / Hochstufen ab so vielen FPS (relativ zur Bildwiederholrate). */
+  /** Abstufen unter / Hochstufen ab so vielen FPS (relativ zur Bildwiederholrate, höchstens 60 Hz als Maßstab –
+   *  ein 120-Hz-Ausgang darf ein flüssiges 80-FPS-Spiel nicht abstufen). */
   get downFps() {
-    return this.refresh * DOWN_RATIO;
+    return Math.min(this.refresh, 60) * DOWN_RATIO;
   }
 
   get upFps() {
-    return this.refresh * UP_RATIO;
+    return Math.min(this.refresh, 60) * UP_RATIO;
   }
 
   /** Gemessene Bildwiederholrate des Ausgangs (Hz, aus refreshFromIntervals); ungültig → bleibt. */
@@ -297,6 +298,14 @@ function browserGovernor() {
 export const perf = browserGovernor();
 
 /**
+ * Selbst gemessene Rate (nicht vom Gerät gemeldet) nach unten bei 50 Hz begrenzen: ein ausgelasteter
+ * Browser zeichnet gleichmäßig mit 30 FPS und sähe sonst aus wie ein 30-Hz-Ausgang – er stufte dann nie ab.
+ */
+export function measuredRefresh(hz) {
+  return hz ? Math.max(50, hz) : null;
+}
+
+/**
  * Bildwiederholrate messen (Median der rAF-Abstände über ~1 s) – nur außerhalb der Spiele, damit die
  * Spiellast die Messung nicht verfälscht. Beim Start und nach jeder Rückkehr aus dem Hintergrund.
  * Die Android-App meldet die Rate des Display-Modus direkt (window.__arenaRefresh) – die gilt dann.
@@ -306,7 +315,7 @@ function measureRefresh(governor) {
   let running = false;
   let fromDevice = false;
   globalThis.__arenaRefresh = (hz) => {
-    if (!(Number(hz) >= 20)) return;
+    if (!(Number.isFinite(Number(hz)) && Number(hz) >= 20)) return;
     fromDevice = true;
     governor.setRefresh(Math.round(Number(hz) * 100) / 100);
   };
@@ -329,7 +338,7 @@ function measureRefresh(governor) {
       }
       if (t - start < 1200) return void requestAnimationFrame(step);
       running = false;
-      const hz = refreshFromIntervals(gaps, busy);
+      const hz = measuredRefresh(refreshFromIntervals(gaps, busy));
       if (hz) governor.setRefresh(hz);
     };
     requestAnimationFrame(step);

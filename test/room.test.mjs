@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, PLAYER_COLORS, OFFER_MS } from '../web/core/room.js';
+import { Room, PLAYER_COLORS, OFFER_MS, SPARE_MIN_OFFLINE_MS, STALE_ROOM_MS } from '../web/core/room.js';
 
 test('Spieler bekommen Sitzplätze und unterschiedliche Farben, max. 4', () => {
   const room = new Room();
@@ -157,41 +157,18 @@ test('Kaputte Speicherdaten ergeben einen leeren Raum', () => {
   assert.equal(Room.fromJSON({ v: 99 }).players.length, 0);
 });
 
-test('Lobby-Aufräumen entfernt nur getrennte Plätze ohne Punkte', () => {
-  const room = new Room();
-  room.join('a', 'A');
-  room.join('b', 'B');
-  room.get('s2').total = 3;
-  room.setConnected('s1', false);
-  room.setConnected('s2', false);
-  room.removeDisconnected();
-  assert.deepEqual(room.players.map((p) => p.id), ['s2']);
-});
-
-test('Lobby: gesperrtes Handy behält seinen Platz eine Weile', () => {
+test('Voller Raum: getrennter Platz ohne Punkte macht Neuen Platz, mit Punkten nicht', () => {
   const room = new Room();
   let t = 1000;
   room.now = () => t;
-  room.join('a', 'A');
-  room.join('b', 'B');
-  room.setConnected('s1', false);
-  t += 60_000;
-  assert.equal(room.removeDisconnected(5 * 60_000), false);
-  assert.equal(room.players.length, 2);
-  assert.equal(room.leaderId, 's1');
-  t += 5 * 60_000;
-  assert.equal(room.removeDisconnected(5 * 60_000), true);
-  assert.deepEqual(room.players.map((p) => p.id), ['s2']);
-  assert.equal(room.leader.id, 's2');
-});
-
-test('Voller Raum: getrennter Platz ohne Punkte macht Neuen Platz, mit Punkten nicht', () => {
-  const room = new Room();
   room.canEvict = () => true;
   ['a', 'b', 'c', 'd'].forEach((d) => room.join(d, d.toUpperCase()));
   for (const p of room.players) p.total = 1;
   room.get('s3').total = 0;
   room.setConnected('s3', false);
+  t += 13_000;
+  assert.equal(room.join('e', 'Eva').reason, 'full', 'erst seit Sekunden weg → bleibt');
+  t += SPARE_MIN_OFFLINE_MS;
   const res = room.join('e', 'Eva');
   assert.equal(res.ok, true);
   assert.equal(room.get('s3'), undefined);
@@ -251,4 +228,58 @@ test('Gespeicherte Avatare werden beim Laden wie neu gemalte geprüft', () => {
   const good = { strokes: [{ c: '#ff0000', w: 0.02, p: [0.1, 0.2, 0.3, 0.4] }], bg: '#ffffff', hat: true };
   data.players[0].avatar = good;
   assert.deepEqual(Room.fromJSON(data, { now }).get('s1').avatar, good, 'gültiger Avatar bleibt unverändert');
+});
+
+test('Lobby: getrennte Plätze (Avatar, Spielleitung) bleiben ohne Zeitlimit stehen', () => {
+  // Früher räumte die Lobby nach 5 Minuten auf – vor dem ersten Spiel waren dann alle weg.
+  assert.equal(typeof new Room().removeDisconnected, 'undefined');
+});
+
+test('Gleicher Vorname übernimmt getrennten Platz → altes Gerät wird benachrichtigt', () => {
+  const room = new Room();
+  room.join('max1', 'Max');
+  room.setConnected('s1', false);
+  const res = room.join('max2', 'Max');
+  assert.equal(res.ok, true);
+  assert.equal(res.replaced, 'max1');
+});
+
+test('Abgelaufenes Übernahme-Angebot: neue Rückfrage statt „belegt“; alte Angebote werden aufgeräumt', () => {
+  let t = 0;
+  const room = new Room();
+  room.now = () => t;
+  room.join('alt', 'Max');
+  assert.equal(room.join('neu', 'Max').reason, 'nameTaken');
+  t += OFFER_MS + 1;
+  const again = room.claim('neu', 's1', { force: true });
+  assert.equal(again.reason, 'nameTaken');
+  assert.equal(again.seat.id, 's1');
+  assert.equal(room.claim('neu', 's1', { force: true }).ok, true, 'frisches Angebot gilt');
+  for (let i = 0; i < 20; i++) room.join(`x${i}`, 'Max');
+  t += OFFER_MS + 1;
+  room.join('y', 'Yvonne');
+  assert.equal(room.offers.size, 0);
+});
+
+test('Neuer Abend im laufenden Betrieb: niemand verbunden und lange keine Änderung', () => {
+  let t = 0;
+  const room = new Room();
+  room.now = () => t;
+  room.join('a', 'Anna');
+  room.get('s1').total = 5;
+  t += STALE_ROOM_MS + 1;
+  assert.equal(room.isStale(), false, 'Anna ist noch verbunden');
+  room.setConnected('s1', false);
+  t += STALE_ROOM_MS - 1;
+  assert.equal(room.isStale(), false);
+  t += 2;
+  assert.equal(room.isStale(), true);
+  room.clear();
+  assert.equal(room.players.length, 0);
+  assert.equal(room.leaderId, null);
+  assert.equal(room.isStale(), false);
+  // geladener Stand zählt ab dem Speicherzeitpunkt
+  const data = { v: 1, savedAt: 1000, seatCounter: 1, leaderId: 's1', players: [{ id: 's1', name: 'A', color: PLAYER_COLORS[0], total: 3 }] };
+  const loaded = Room.fromJSON(data, { now: 2000 });
+  assert.equal(loaded.isStale(1000 + STALE_ROOM_MS), true);
 });

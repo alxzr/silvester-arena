@@ -1,4 +1,5 @@
 // Neujahrs-Minigolf – TV-Seite (Darstellung, Ablauf, Handy-Steuerung).
+import { seasonInfo } from '../kit/season.js';
 import { GolfGame } from './logic.js';
 import { COURSES, WORLDS, HOLE_COUNTS, pickHoles } from './courses.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
@@ -21,7 +22,7 @@ export default {
   icon: '⛳',
   mood: 'groove', // Musik: dezenter Groove
   blurb: 'Zurückziehen, zielen, loslassen – wer braucht die wenigsten Schläge?',
-  rules: ["Wer dran ist, zieht am Handy zurück wie eine Steinschleuder – loslassen schlägt.", "Je weiter zurück, desto fester. Eis rutscht, Schnee bremst, Kamine beamen, Bänder und Wind schieben.", "Wer die wenigsten Schläge braucht, gewinnt."],
+  rules: ["Wer dran ist, zieht am Handy in die Richtung, in die der Ball soll – loslassen schlägt.", "Je weiter du ziehst, desto fester. Eis rutscht, Schnee bremst, Kamine beamen, Bänder und Wind schieben.", "Wer die wenigsten Schläge braucht, gewinnt."],
   minPlayers: 1,
   maxPlayers: 4,
   options: [
@@ -44,6 +45,7 @@ export default {
 class GolfTv {
   constructor(ctx) {
     this.ctx = ctx;
+    this.season = seasonInfo(ctx).season;
     const n = HOLE_COUNTS.includes(ctx.options.holes) ? ctx.options.holes : 6;
     const name = (i) => COURSES[i].name;
     const set = pickHoles(n, Math.random, (group, need) => {
@@ -64,6 +66,11 @@ class GolfTv {
 
   hasPlayer(id) {
     return id in this.logic.strokes;
+  }
+
+  /** Bahnname – außerhalb der Silvesterzeit ohne Mitternacht (course.neutral). */
+  courseName(c) {
+    return (!this.season && c.neutral) || c.name;
   }
 
   start() {
@@ -339,7 +346,7 @@ class GolfTv {
       return this.ctx.send(id, { ...base, view: 'golf.aim', turn: this.turnSeq, remaining: this.turnDeadline - this.ctx.now(), turnMs: TURN_MS });
     }
     let text;
-    if (this.stage === 'intro') text = `Bahn ${base.hole}: ${l.course.name}${worldName(l.course) ? ` · ${worldName(l.course)}` : ''}`;
+    if (this.stage === 'intro') text = `Bahn ${base.hole}: ${this.courseName(l.course)}${worldName(l.course) ? ` · ${worldName(l.course)}` : ''}`;
     else if (this.stage === 'card') text = 'Zwischenstand auf dem Fernseher';
     else if (l.current === id) text = 'Der Ball rollt …';
     else if (l.pickedUp?.has(id)) text = 'Ball aufgehoben – warte auf die anderen …';
@@ -374,7 +381,7 @@ class GolfTv {
     const l = this.logic;
     const c = l.course;
     if (!c) return;
-    this.refs.hole.textContent = `Bahn ${l.holeIndex + 1}/${l.courses.length} · ${c.name} · Par ${c.par}`;
+    this.refs.hole.textContent = `Bahn ${l.holeIndex + 1}/${l.courses.length} · ${this.courseName(c)} · Par ${c.par}`;
     const parSoFar = l.courses.slice(0, l.holeIndex).reduce((s, x) => s + x.par, 0);
     this.refs.players.innerHTML = l.players.map((p) => {
       const done = l.strokes[p.id].slice(0, l.holeIndex).reduce((s, v) => s + v, 0);

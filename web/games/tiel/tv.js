@@ -1,4 +1,5 @@
 // Haubenalarm – TV-Seite: Nymphensittiche fangen Futter (Echtzeit), danach das Pfeif-Finale.
+import { plural } from '../kit/plural.js';
 import { TielGame, BIRD_SCALE, W, H, DURATIONS, MELODY_LENGTHS, WHISTLE_POINTS, ARENAS, ARENA_IDS, BOTS, makeMelody, growMelody, matchMelody, melodyMs, resolveArena, botCount } from './logic.js';
 import { drawBird, drawItem, drawSay, textSprite, Fx, WindowFireworks, NOTE_COLORS, NOTE_ICONS, POWER_COLORS } from './render.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
@@ -6,7 +7,7 @@ import { paintArena, ArenaFx } from './scenes.js';
 import { topOf } from '../../core/highlights.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
-import { isSilvesterSeason } from '../../tv/midnight.js';
+import { seasonInfo } from '../kit/season.js';
 
 const READY_MS = 3200;
 const BREAK_MS = 2600;
@@ -55,7 +56,7 @@ class TielTv {
       const p = this.byId[b.id] ?? BOTS.find((x) => x.id === b.id);
       return [b.id, { name: p.name, color: p.color, variant: i, bot: b.bot }];
     }));
-    this.season = isSilvesterSeason(new Date());
+    this.season = seasonInfo(ctx).season;
     this.stage = 'ready'; // ready | play | break | finaleIntro | listen | repeat | judge | done
     this.fx = new Fx();
     this.windowFw = this.season && this.arenaId === 'room' ? new WindowFireworks() : null;
@@ -238,7 +239,7 @@ class TielTv {
     this.refs.finale.hidden = false;
     this.refs.timer.hidden = true;
     this.refs.fTitle.innerHTML = '🎵 Pfeif-Finale';
-    this.refs.fSub.innerHTML = `<b style="color:${this.byId[this.singer].color}">${esc(this.byId[this.singer].name)}</b> war der Vielfraß und pfeift vor.<br>Hört gut zu und tippt die Melodie am Handy nach – jede richtige bringt <b class="gold">+${WHISTLE_POINTS}</b>. Ein Fehler, und man ist raus.`;
+    this.refs.fSub.innerHTML = `<b style="color:${this.byId[this.singer].color}">${esc(this.byId[this.singer].name)}</b> war der Vielfraß und pfeift vor.<br>Hört gut zu und tippt die Melodie am Handy nach – jede richtige bringt <b class="gold">+${WHISTLE_POINTS}</b>. Wer sich verpfeift, fliegt raus.`;
     this.renderPads(-1);
     this.renderStatus();
     this.ctx.sound.chirp?.();
@@ -342,7 +343,7 @@ class TielTv {
     if (this.stage === 'done') return;
     this.stage = 'done';
     // Computer-Sittiche zählen nicht für die Abendwertung
-    const ranking = this.logic.ranking(this.bonus, { humans: true }).map((r) => ({ id: r.id, place: r.place, score: r.score, scoreLabel: `${r.score} Körner` }));
+    const ranking = this.logic.ranking(this.bonus, { humans: true }).map((r) => ({ id: r.id, place: r.place, score: r.score, scoreLabel: plural(r.score, 'Korn', 'Körner') }));
     this.ctx.finish(ranking, this.highlights());
   }
 
@@ -370,9 +371,10 @@ class TielTv {
       return this.ctx.send(id, { ...base, view: 'tiel.pad', left: Math.round(this.logic.left * 1000), total: this.logic.duration * 1000, ready: this.stage === 'ready', arena: this.arena.name });
     }
     if (this.stage === 'break' || this.stage === 'finaleIntro' || this.stage === 'done') {
-      const all = this.logic.ranking();
+      // Platz unter Menschen – wie auf dem Ergebnisbildschirm (Computer-Sittiche zählen nicht)
+      const all = this.logic.ranking(this.bonus, { humans: true });
       const place = all.find((r) => r.id === id)?.place;
-      const text = this.stage === 'break' ? `Zeit um! ${b.score} Körner – Platz ${place}${all.length > 1 ? ` von ${all.length}` : ''}` : `Pfeif-Finale! ${this.byId[this.singer]?.name ?? ''} pfeift gleich vor – hör gut zu.`;
+      const text = this.stage === 'break' ? `Zeit um! ${plural(b.score, 'Korn', 'Körner')} – Platz ${place}${all.length > 1 ? ` von ${all.length}` : ''}` : `Pfeif-Finale! ${this.byId[this.singer]?.name ?? ''} pfeift gleich vor – hör gut zu.`;
       return this.ctx.send(id, { ...base, view: 'tiel.wait', text });
     }
     // Wer in einer früheren Runde rausflog, hat in dieser Runde keine Antwort

@@ -1,7 +1,7 @@
 // Ruhmeshalle am TV: Speichern im localStorage und die Seite „🏆 Ruhmeshalle“ (Logik: fame.js).
 import {
   FAME_KEY, parseFame, serializeFame, emptyFame, recordGame, recordMixWin, recordReaction,
-  leaderboard, masters, titles, normName, awardCount,
+  leaderboard, masters, titles, normName, awardCount, optionsKey,
 } from './fame.js';
 import { avatarHtml } from './avatar.js';
 import { badge } from '../shared/art.js';
@@ -70,7 +70,7 @@ export class FameHall {
     const top = leaderboard(d, 8);
     const tl = titles(d);
     const titleOf = new Map(games.map((g) => [g.id, g]));
-    const tiles = masters(d, games.map((g) => g.id));
+    const tiles = masters(d, games.map((g) => g.id), Object.fromEntries(games.map((g) => [g.id, `${g.id}|${optionsKey(g)}`])));
     const since = d.since ? new Date(d.since).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     const row = (p, i) => {
       const live = here.get(p.key);
@@ -105,7 +105,7 @@ export class FameHall {
         <div class="fame-masters"><h2>Meister je Spiel</h2>
           ${tiles.length ? `<div class="fame-tiles">${tiles.map(tile).join('')}</div>` : '<p class="fame-none">Noch kein Spiel gewonnen.</p>'}</div>
       </div>`}
-      <p class="fame-foot">Die Spielleitung schließt die Ruhmeshalle am Handy.</p>
+      <p class="fame-foot">Schließen: Spielleitung am Handy oder OK auf der Fernbedienung.</p>
     </section>`;
   }
 }

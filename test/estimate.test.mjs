@@ -47,7 +47,8 @@ test('Fragenkatalog ist sauber', () => {
     assert.ok(!q.u || q.u.length <= 18, `Einheit zu lang: ${q.u}`);
     assert.ok(!/\u00c3|  /.test(q.q + (q.n ?? '')), `Kodierung/Leerzeichen: ${q.q}`);
   }
-  assert.ok(QUESTIONS.filter((q) => q.s).length >= 20);
+  // Kalender-, Sekt- und Schmelzpunkt-Fragen sind allgemein (kein s) – Silvester bleibt trotzdem gut bestückt
+  assert.ok(QUESTIONS.filter((q) => q.s).length >= 15);
   // genug normale Fragen für viele Abende ohne Wiederholung
   assert.ok(QUESTIONS.filter((q) => !q.s).length >= 150);
   // Mischung: nicht nur Jahreszahlen

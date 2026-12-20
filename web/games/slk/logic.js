@@ -20,6 +20,7 @@ export const LETTERS = 'ABDEFGHIJKLMNOPRSTUVWZ'.split('');
 export const KNALL_MS = 10_000;
 
 const ARTICLE = /^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines)\s+/i;
+const ARTICLE_ONLY = /^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines)[.!?…]*$/i;
 
 /** Eingabe aufräumen: Steuerzeichen raus, Leerraum zusammenfassen, auf MAX_LEN kürzen. */
 export function cleanAnswer(value) {
@@ -52,10 +53,11 @@ export function startsWithLetter(text, letter) {
   return [stripArticle(text), cleanAnswer(text)].some((t) => normalizeGuess(t)[0] === l);
 }
 
-/** Automatische Prüfung: 'empty' | 'letter' (falscher Anfangsbuchstabe) | null (zur Abstimmung). */
+/** Automatische Prüfung: 'empty' | 'article' (nur „Der“) | 'letter' (falscher Anfangsbuchstabe) | null (zur Abstimmung). */
 export function autoCheck(text, letter) {
   const t = cleanAnswer(text);
   if (!t) return 'empty';
+  if (ARTICLE_ONLY.test(t)) return 'article';
   if (!startsWithLetter(t, letter)) return 'letter';
   return null;
 }
@@ -79,7 +81,7 @@ export const allFilled = (texts) => Array.isArray(texts) && texts.length === SLO
  * Stimmzettel einer Kategorie.
  * @param {Record<string,string>} texts  Spieler-id → Antwort
  * @param {string} letter
- * @returns {{ items: {key:string, norm:string, text:string, authors:string[]}[], invalid: Record<string,'empty'|'letter'>, itemOf: Record<string,string> }}
+ * @returns {{ items: {key:string, norm:string, text:string, authors:string[]}[], invalid: Record<string,'empty'|'article'|'letter'>, itemOf: Record<string,string> }}
  *   items: zur Abstimmung (gleiche zusammengelegt); invalid: automatisch ungültig; itemOf: id → item-key
  */
 export function buildBallot(texts, letter) {
@@ -147,7 +149,7 @@ export function judge(ballot, votes, funny) {
     if (funny && v.lol != null && Object.hasOwn(byKey, v.lol) && !byKey[v.lol].authors.includes(voter)) byKey[v.lol].lols.push(voter);
   }
   // Mitautor:innen zählen als stilles 👍 (eine:r davon ist die Antwort selbst)
-  for (const it of items) it.valid = it.downs.length <= it.ups.length + it.authors.length - 1;
+  for (const it of items) it.valid = it.downs.length <= upCount(it);
   const valid = items.filter((it) => it.valid);
   const gains = {};
   const add = (id, pts) => { gains[id] = (gains[id] ?? 0) + pts; };
@@ -214,3 +216,6 @@ export function drumStrip(letter, length = 18, rng = Math.random) {
   out.push(letter);
   return out;
 }
+
+/** Sichtbare 👍 einer Antwort: echte Stimmen plus Mitautoren (wer dasselbe schrieb, hält es für gültig). */
+export const upCount = (item) => item.ups.length + Math.max(0, item.authors.length - 1);

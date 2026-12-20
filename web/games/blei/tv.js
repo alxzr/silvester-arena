@@ -1,6 +1,7 @@
 // Bleigießen – jede Person bekommt eine gegossene Figur, alle deuten sie, dann wird abgestimmt (TV-Seite).
 //
 // Je Figur zwei Kit-Runden: „write“ (Deutung schreiben) und „vote“ (anonym abstimmen).
+import { seasonInfo } from '../kit/season.js';
 import { RoundGame } from '../kit/rounds.js';
 import { shapeSvg } from './shape.js';
 import { ORACLE_TEXTS } from './oracle.js';
@@ -17,11 +18,11 @@ export default {
   id: 'blei',
   title: 'Bleigießen',
   icon: '🥄',
-  blurb: 'Jede:r bekommt eine gegossene Figur – alle deuten sie fürs neue Jahr, das Orakel schummelt mit. Welche Deutung gewinnt?',
+  blurb: 'Jeder bekommt eine gegossene Figur – alle deuten sie fürs neue Jahr, das Orakel schummelt mit. Welche Deutung gewinnt?',
   rules: [
-    'Jede Figur gehört einer Person. Alle schreiben am Handy: Was bedeutet sie für deren Jahr?',
-    'Das Orakel mischt eine eigene Deutung darunter. Dann anonym abstimmen – nicht für sich selbst.',
-    `Jede Stimme: ${VOTE_POINTS} Punkte. Die Stimme der Figur-Besitzerin zählt ${OWNER_POINTS}. 👑`,
+    'Jede Figur gehört einem von euch – alle deuten am Handy, was sie für ihren Besitzer bedeutet.',
+    'Das Orakel mischt eine eigene Deutung darunter. Dann anonym abstimmen – die eigene Deutung ist tabu.',
+    `Jede Stimme: ${VOTE_POINTS} Punkte. Die Stimme vom Besitzer der Figur zählt ${OWNER_POINTS}. 👑`,
   ],
   minPlayers: 2,
   maxPlayers: 4,
@@ -108,7 +109,7 @@ class BleiTv extends RoundGame {
         <div class="blei-fig">${shapeSvg(r.fig.seed, { size: 560 })}</div>
         <div class="blei-side">
           <div class="blei-for">${avatarHtml(o, 90)}<span>${esc(genitive(o.name))} Figur</span></div>
-          <div class="q">Was siehst du – und was bedeutet es für ${esc(genitive(o.name))} neues Jahr?</div>
+          <div class="q">Was siehst du – und was bedeutet es für ${esc(genitive(o.name))} ${seasonInfo(this.ctx).season ? 'neues Jahr' : 'Zukunft'}?</div>
           <div class="hint">Am Handy deuten – frech, lustig, liebevoll. Das Orakel mischt&nbsp;mit&nbsp;🔮</div>
         </div></div>`;
     }
@@ -194,7 +195,7 @@ class BleiTv extends RoundGame {
       if (answers[p.id]?.auto) parts.push('Diesmal haben die anderen abgestimmt.');
       else if (!picked) parts.push('Du hast nicht abgestimmt.');
       else if (!picked.authors.length) parts.push(fooled.includes(p.id) ? 'Du hast fürs Orakel gestimmt – reingefallen! 🔮' : 'Deine Stimme ging ans Orakel 🔮');
-      else parts.push(`Du hast für die Deutung von ${picked.authors.map((id) => this.byId[id].name).join(' & ')} gestimmt${p.id === fig.owner ? ' (👑 3 Punkte)' : ''}.`);
+      else parts.push(`Du hast für die Deutung von ${picked.authors.map((id) => this.byId[id].name).join(' & ')} gestimmt${p.id === fig.owner ? ' (👑 ${OWNER_POINTS} Punkte)' : ''}.`);
       lines[p.id] = parts.join(' ');
     }
     const late = `style="animation-delay:${revealDelayMs / 1000}s"`;
@@ -214,8 +215,8 @@ class BleiTv extends RoundGame {
   }
 
   highlights() {
-    const out = topOf(this.votesFor, { min: 2 }).map((id) => ({ id, icon: '🥄', title: 'Meisterdeuter:in', text: `${this.byId[id].name} bekam ${this.votesFor[id]} Stimmen für Deutungen` }));
-    for (const id of topOf(this.fooled, { min: 2 })) out.push({ id, icon: '🙈', title: 'Orakel-Gläubig', text: `${this.byId[id].name} ist ${this.fooled[id]}× aufs Orakel hereingefallen` });
+    const out = topOf(this.votesFor, { min: 2 }).map((id) => ({ id, icon: '🥄', title: 'Meisterdeuter', text: `${this.byId[id].name} bekam ${this.votesFor[id]} Stimmen für Deutungen` }));
+    for (const id of topOf(this.fooled, { min: 2 })) out.push({ id, icon: '🙈', title: 'Orakelgläubig', text: `${this.byId[id].name} ist ${this.fooled[id]}× aufs Orakel hereingefallen` });
     return out;
   }
 }

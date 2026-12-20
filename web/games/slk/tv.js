@@ -4,8 +4,9 @@
 // zündet den Knall → die anderen haben nur noch 10 s) und dreimal „judge“ (eine Kategorie: alle Antworten
 // nebeneinander, die Handys stimmen 👍/👎 ab und vergeben 😂, dann knallen die Stempel GILT / GILT NICHT).
 import { RoundGame } from '../kit/rounds.js';
-import { CLASSIC, FUNNY } from './categories.js';
-import { buildBallot, choicesFor, cleanTexts, cleanVote, allFilled, judge, pickLetters, pickCategories, drumStrip, POINTS, MAX_LEN, KNALL_MS, SLOTS } from './logic.js';
+import { CLASSIC, FUNNY, SILVESTER_CATS, XMAS_CATS } from './categories.js';
+import { seasonInfo, seasonPool } from '../kit/season.js';
+import { buildBallot, choicesFor, cleanTexts, cleanVote, allFilled, judge, upCount, pickLetters, pickCategories, drumStrip, POINTS, MAX_LEN, KNALL_MS, SLOTS } from './logic.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
@@ -15,18 +16,18 @@ const ROUNDS = [3, 4, 5];
 const TIMES = [45, 60];
 const DRUM_MS = 2600; // so lange rollt die Trommel
 const STAMP_STEP = 0.6; // s zwischen zwei Stempeln
-const REASON = { empty: 'leer', letter: 'falscher Buchstabe' };
+const REASON = { empty: 'leer', article: 'nur ein Artikel', letter: 'falscher Buchstabe' };
 const KEY = (s) => s;
 
 export default {
   id: 'slk',
   title: 'Stadt, Land, Knall',
   icon: '🧨',
-  blurb: 'Stadt-Land-Fluss als Partyknaller: Buchstabe, drei schräge Kategorien – wer zuerst fertig ist, zündet den Knall. Dann wird gnadenlos abgestimmt.',
+  blurb: 'Stadt-Land-Fluss als Partyknaller: Buchstabe, eine klassische und zwei schräge Kategorien – wer zuerst fertig ist, zündet den Knall. Dann wird gnadenlos abgestimmt.',
   rules: [
     'Der TV würfelt einen Buchstaben und drei Kategorien – am Handy alle drei Antworten tippen.',
     'Wer zuerst alles ausgefüllt hat, drückt 🧨 KNALL! – dann haben die anderen nur noch 10 Sekunden.',
-    `Dann stimmt ihr 👍/👎 ab. Einzigartig ${POINTS.unique}, doppelt ${POINTS.double}, als Einzige:r gültig ${POINTS.solo}. 😂 für die witzigste: +${POINTS.lol}.`,
+    `Dann stimmt ihr 👍/👎 ab. Einzigartig ${POINTS.unique}, doppelt ${POINTS.double}, als Einziger gültig ${POINTS.solo}. 😂 für die witzigste: +${POINTS.lol}.`,
   ],
   minPlayers: 2,
   maxPlayers: 4,
@@ -52,7 +53,8 @@ class SlkTv extends RoundGame {
   // ---- Aufbau ----
   buildRounds() {
     const classic = freshPool('slk', CLASSIC, KEY, this.count);
-    const funny = freshPool('slk', FUNNY, KEY, this.count * 2);
+    const funnyAll = seasonPool(FUNNY, seasonInfo(this.ctx), (c) => SILVESTER_CATS.has(c), (c) => XMAS_CATS.has(c));
+    const funny = freshPool('slk', funnyAll, KEY, this.count * 2);
     const letters = pickLetters(this.count);
     const cats = pickCategories(this.count, classic, funny);
     this.games = letters.map((letter, n) => ({ n, letter, cats: cats[n], strip: drumStrip(letter), texts: {}, knaller: null }));
@@ -177,7 +179,7 @@ class SlkTv extends RoundGame {
     g.knaller = id;
     this.stats.knall[id] = (this.stats.knall[id] ?? 0) + 1;
     this.ctx.sound.boom?.();
-    if (phase !== 'answer' || this.phase !== 'answer') return; // war ohnehin der/die Letzte
+    if (phase !== 'answer' || this.phase !== 'answer') return; // war ohnehin der Letzte
     this.deadline = Math.min(this.deadline, this.ctx.now() + KNALL_MS);
     if (!this.tense) {
       this.tense = true;
@@ -300,9 +302,10 @@ class SlkTv extends RoundGame {
     if (bad) {
       stamp = `<span class="slk-stamp no ${reveal ? 'hit' : 'pre'}" style="--at:${at}s"><b>GILT NICHT</b><small>${REASON[bad]}</small></span>`;
     } else if (res) {
-      const kind = res.kind === 'solo' ? '⭐ als Einzige:r!' : res.kind === 'unique' ? 'einzigartig' : res.kind === 'double' ? 'doppelt' : '';
+      const kind = res.kind === 'solo' ? '⭐ als Einziger!' : res.kind === 'unique' ? 'einzigartig' : res.kind === 'double' ? 'doppelt' : '';
       stamp = `<span class="slk-stamp ${res.valid ? 'ok' : 'no'} hit" style="--at:${at}s"><b>${res.valid ? 'GILT' : 'GILT NICHT'}</b>${kind ? `<small>${kind}</small>` : ''}</span>`;
-      const tally = [res.ups.length ? `<span>👍 ${res.ups.length}</span>` : '', res.downs.length ? `<span>👎 ${res.downs.length}</span>` : ''].join('');
+      const ups = upCount(res); // Mitautoren zählen als 👍 (sonst „👎 1“ unter GILT)
+      const tally = [ups ? `<span>👍 ${ups}</span>` : '', res.downs.length ? `<span>👎 ${res.downs.length}</span>` : ''].join('');
       const lols = res.lols.length ? `<span class="slk-lol">😂${res.lols.length > 1 ? `×${res.lols.length}` : ''} +${res.lolPts}</span>` : '';
       foot = `<span class="slk-tally" style="--at:${(at + 0.3).toFixed(2)}s">${tally}${lols}</span>`;
       const pts = res.pts + res.lolPts;
@@ -344,7 +347,7 @@ class SlkTv extends RoundGame {
         continue;
       }
       const it = byItem[b.itemOf[id]];
-      const parts = [it.valid ? `„${text}“ gilt${it.kind === 'solo' ? ' – als Einzige:r!' : it.kind === 'double' ? ' – aber doppelt.' : ' – einzigartig!'}` : `„${text}“ wurde abgelehnt (👎 ${it.downs.length} : 👍 ${it.ups.length}).`];
+      const parts = [it.valid ? `„${text}“ gilt${it.kind === 'solo' ? ' – als Einziger!' : it.kind === 'double' ? ' – aber doppelt.' : ' – einzigartig!'}` : `„${text}“ wurde abgelehnt (👎 ${it.downs.length} : 👍 ${upCount(it)}).`];
       if (it.lols.length) parts.push(`😂 ×${it.lols.length}`);
       lines[id] = parts.join(' ');
     }

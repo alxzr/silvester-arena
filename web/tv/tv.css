@@ -1563,3 +1563,6 @@ body.eco .react-bubble { animation-duration: 2.6s; }
 @keyframes plateIn { from { opacity: 0; transform: translateY(60px) scale(0.9); } }
 /* ---------- Grafik-Stufe (nur ?debug=1): kleine FPS-Anzeige in der Ecke ---------- */
 #perf-badge { position: absolute; right: 12px; bottom: 8px; z-index: 101; padding: 4px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.6); color: #cfe8ff; font: 600 18px/1.3 "Segoe UI", Roboto, sans-serif; pointer-events: none; }
+
+/* Ton am TV aus: 🔇 neben der Uhr */
+#mute-mark { font-size: 30px; }

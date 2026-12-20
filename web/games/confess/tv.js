@@ -5,7 +5,7 @@ import { RoundGame, ROW_STEP } from '../kit/rounds.js';
 import { STATEMENTS } from './statements.js';
 import { validAnswer, scoreRound, pickStatements, isDoubleRound } from './logic.js';
 import { shuffle } from '../../shared/util.js';
-import { isSilvesterSeason } from '../../tv/midnight.js';
+import { seasonInfo, seasonPool } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { topOf } from '../../core/highlights.js';
 
@@ -37,10 +37,10 @@ class ConfessTv extends RoundGame {
   }
 
   buildRounds() {
-    const season = isSilvesterSeason(new Date());
-    const all = STATEMENTS.filter((x) => this.spicy || !x.spicy);
+    const info = seasonInfo(this.ctx);
+    const all = seasonPool(STATEMENTS.filter((x) => this.spicy || !x.spicy), info); // Modus „Aus“: ohne Silvester
     const bank = freshPool('confess', all, (x) => x.t, this.count);
-    return topUp(pickStatements(bank, this.count, { spicy: this.spicy, season }), this.count, bank, all).map((st, i) => ({ ...st, double: isDoubleRound(i) }));
+    return topUp(pickStatements(bank, this.count, { spicy: this.spicy, season: info.level }), this.count, bank, all).map((st, i) => ({ ...st, double: isDoubleRound(i) }));
   }
 
   introHtml(r) {

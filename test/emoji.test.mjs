@@ -115,10 +115,17 @@ test('Rätselsammlung ist sauber', () => {
     assert.ok(!/[A-Za-zÄÖÜäöüß]/.test(p.e), `Text in Emojis: ${p.e}`);
   }
   const sil = PUZZLES.filter((p) => p.s);
-  assert.ok(sil.length >= 30);
+  // Raclette, Fondue, Konfetti & Co. sind allgemeine Party-Rätsel (kein s) – Review D Nr. 10
+  assert.ok(sil.length >= 25);
   assert.ok(sil.every((p) => p.c === 'Silvester'));
+  assert.ok(PUZZLES.filter((p) => p.c === 'Silvester').every((p) => p.s));
+  for (const a of ['Raclette', 'Fondue', 'Konfetti', 'Polonaise']) assert.ok(!PUZZLES.find((p) => p.a === a).s, a);
+  // Weihnachten eigenes Kennzeichen, nie zugleich Silvester
+  const xmas = PUZZLES.filter((p) => p.xmas);
+  assert.ok(xmas.length >= 8 && xmas.every((p) => !p.s));
+  for (const p of PUZZLES) assert.ok(p.xmas || !/🎄|Christmas|Weihnacht|Navidad|Jingle/.test(p.e + p.a), `Weihnachten ohne Kennzeichen: ${p.a}`);
   for (const c of ['Film', 'Song', 'Sprichwort']) assert.ok(PUZZLES.filter((p) => p.c === c).length >= 40, c);
-  for (const c of Object.keys(CATEGORIES)) if (c !== 'Filmfigur') assert.ok(PUZZLES.filter((p) => p.c === c).length >= 20, c);
+  for (const c of Object.keys(CATEGORIES)) if (c !== 'Party') assert.ok(PUZZLES.filter((p) => p.c === c).length >= 20, c);
   // Lösungen kurz halten: höchstens 4 Wörter (führender Artikel zählt nicht) – lange Sprichwörter dauern zu lange
   const words = (s) => s.replace(/[–,.!?()]/g, ' ').trim().replace(/^(der|die|das|ein|eine|the)\s+/i, '').split(/\s+/).length;
   for (const p of PUZZLES) assert.ok(words(p.a) <= 4, `zu lang: ${p.a}`);

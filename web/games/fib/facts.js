@@ -99,7 +99,7 @@ export const FACTS = [
   { c: 'geschichte', t: true, s: 'Bei den alten Römern begann das Jahr ursprünglich im März.', x: 'Deshalb heißt der Dezember „zehnter Monat“ – von lateinisch „decem“.' },
 
   // ---- Geografie ----
-  { c: 'geo', t: true, s: 'Australien ist von Ost nach West breiter als der Mond.', x: 'Australien misst rund 4000 km, der Mond hat nur etwa 3475 km Durchmesser.' },
+  { c: 'geo', t: true, s: 'Australien ist von Ost nach West breiter als der Mond.', x: 'Australien misst rund 4000 km, der Mond hat nur etwa 3474 km Durchmesser.' },
   { c: 'geo', t: false, s: 'Der Gipfel des Mount Everest ist der Punkt, der am weitesten vom Erdmittelpunkt entfernt ist.', x: 'Das ist der Chimborazo in Ecuador – wegen der Ausbuchtung der Erde am Äquator.' },
   { c: 'geo', t: true, s: 'Istanbul liegt auf zwei Kontinenten.', x: 'Der Bosporus teilt die Stadt in einen europäischen und einen asiatischen Teil.' },
   { c: 'geo', t: false, s: 'Die Hauptstadt von Australien ist Sydney.', x: 'Hauptstadt ist Canberra – eigens als Kompromiss zwischen Sydney und Melbourne gebaut.' },

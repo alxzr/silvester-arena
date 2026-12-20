@@ -27,8 +27,10 @@ test('Hintergrund: keine Effekte einplanen, danach wieder normal', async () => {
   assert.ok(before > 0, 'im Vordergrund klingt der Tick');
   audio.setBackground(true);
   await Promise.resolve();
+  const duckEvents = audio.chain.duck.gain.events.length;
   for (let i = 0; i < 20; i++) { sound.tick(); sound.bigTick(); }
   assert.equal(sources(), before, 'im Hintergrund nichts angelegt');
+  assert.equal(audio.chain.duck.gain.events.length, duckEvents, 'auch kein Absenken der Musik eingeplant');
   audio.setBackground(false);
   await Promise.resolve();
   sound.tick();

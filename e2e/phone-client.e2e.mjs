@@ -211,6 +211,79 @@ test('Kopfzeile, Pausenleiste und Regelkarte bleiben bei Sync-Wellen stehen; Tip
   await p.context().close();
 });
 
+test('Ergebnis und Siegerehrung: Einzahl, Gleichstand, „Weiter“ nur einmal, Mix-Text; Regelkarte gibt „Los“ wieder frei (Review D/F)', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  const p = await phone(errors);
+  await p.fill('#name', 'Anna');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  // Ergebnis: +1 Abendpunkt (Einzahl), Mix wartet auf alle (away)
+  tv.view({ view: 'results', game: 'Zeitgefühl', place: 3, award: 1, scoreLabel: '3 Punkte', total: 1, highlights: [], away: [],
+    mix: { index: 1, total: 3, next: '🎯 Schätzeisen', remaining: 0, hold: false, blocked: 'away', waiting: [] } });
+  await p.waitForSelector('.result-phone');
+  assert.match(await p.innerText('.pts-line'), /\+1 Abendpunkt ·/);
+  assert.match(await p.innerText('#mixcount'), /wartet, bis alle zurück sind/);
+  // „Nächstes Spiel“: Doppeltipp schickt nur ein continue, gebunden an den Ergebnis-Bildschirm
+  await p.locator('#next').evaluate((b) => { b.click(); b.click(); });
+  await sleep(300);
+  assert.deepEqual(tv.inbox.filter((m) => m.type === 'continue'), [{ type: 'continue', from: 'results' }]);
+  // Siegerehrung mit Gleichstand
+  tv.view({ view: 'finale', place: 1, total: 1, count: 3, winners: 2, awards: [] });
+  await p.waitForSelector('.finale-phone');
+  assert.equal(await p.innerText('.finale-phone h1'), 'Ihr teilt euch den Sieg!');
+  assert.match(await p.innerText('.finale-phone .pts-line'), /^1 Abendpunkt$/);
+  tv.view({ view: 'finale', place: 1, total: 12, count: 3, winners: 1, awards: [] });
+  await p.waitForFunction(() => document.querySelector('.finale-phone h1')?.textContent === 'Du gewinnst den Abend!');
+  await p.click('#next');
+  await sleep(200);
+  assert.deepEqual(tv.inbox.filter((m) => m.type === 'continue').at(-1), { type: 'continue', from: 'finale' });
+  // Regelkarte: vom TV verworfenes „Los geht’s!“ ist nach 1,5 s wieder antippbar
+  tv.view({ view: 'rules', gameId: 'timing', game: 'Zeitgefühl', rules: ['Stoppen'] });
+  await p.click('.rules-phone #go');
+  assert.equal(await p.locator('.rules-phone #go').isDisabled(), true);
+  await p.waitForFunction(() => !document.querySelector('.rules-phone #go').disabled, null, { timeout: 2500 });
+  // Menü im Rundenspiel: „Überspringen“ statt „Zug überspringen“; Ton mit Zielzustand
+  tv.view({ view: 'timing.play', theme: null });
+  await p.click('text=☰ Menü');
+  await p.waitForSelector('.sheet >> text=/^⏭️ Überspringen$/');
+  await p.click('.sheet >> text=Ton am TV aus');
+  await sleep(200);
+  assert.deepEqual(tv.inbox.filter((m) => m.type === 'mute').at(-1), { type: 'mute', on: true });
+  // Silvester-Modus aus → Titel und Kopfzeile „Party-Arena“
+  tv.send({ type: 'view', view: 'replaced', me: null, season: false });
+  await p.waitForFunction(() => document.title === 'Party-Arena' && document.querySelector('#me .name')?.textContent === 'Party-Arena');
+  tv.send({ type: 'view', view: 'join', claimable: [], me: null, season: true });
+  await p.waitForFunction(() => document.title === 'Silvester-Arena' && document.querySelector('.hero-kicker')?.textContent === 'Silvester-Arena');
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
+
+test('Avatar wird nach Verlust des Platzes nicht mehr automatisch gespeichert (Review E, N3)', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  const p = await phone(errors);
+  await p.fill('#name', 'Anna');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  tv.view(LOBBY);
+  await p.click('.avatar-nudge');
+  const c = await box(p, '.avatar-board canvas');
+  await p.mouse.move(c.x + 30, c.y + 30);
+  await p.mouse.down();
+  await p.mouse.move(c.x + 120, c.y + 90, { steps: 5 });
+  await p.mouse.up();
+  // anderes Handy übernimmt den Platz
+  tv.send({ type: 'view', view: 'replaced', me: null });
+  await p.waitForSelector('text=Platz übernommen');
+  await sleep(300);
+  assert.equal(tv.inbox.filter((m) => m.type === 'avatar').length, 0);
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
+
 test('Verbindungsbanner und Hinweise fangen keine Tipps ab; Ton wird auch beim Loslassen entsperrt', async () => {
   const errors = [];
   const tv = await fakeTv();

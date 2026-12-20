@@ -115,7 +115,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
       ${lights(season)}<div class="join-card panel">${partyWindow()}
         <div class="join-kicker">Mitspielen</div>
         ${offlineTv(phoneUrl)
-          ? `<div class="qr no-net">📡<div>Der Fernseher ist nicht im WLAN.</div><div class="small">In den TV-Einstellungen mit dem WLAN verbinden – die Adresse erscheint dann hier.</div></div>`
+          ? `<div class="qr no-net">📡<div>Der Fernseher ist nicht im WLAN.</div><div class="small">Fernseher in seinen Einstellungen mit dem WLAN verbinden – die Adresse erscheint dann hier.</div></div>`
           : wifi
             ? `<div class="qr-pair">
                 <div><div class="step">① WLAN</div><div class="qr" id="qr-wifi"></div><div class="cap">${esc(wifi.ssid)}</div></div>
@@ -255,7 +255,7 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
             ${mix.next ? `Als Nächstes: <b>${esc(mix.next)}</b>` : 'Gleich: <b>🏆 die große Siegerehrung</b>'}
             ${mix.hold ? '<span class="mix-count">· angehalten ⏸️</span>'
               : mix.blocked === 'midnight' ? '<span class="mix-count">· nach Mitternacht geht’s weiter 🎆</span>'
-              : mix.blocked === 'away' ? '<span class="mix-count">· wartet, bis ihr zurück seid</span>'
+              : mix.blocked === 'away' ? '<span class="mix-count">· wartet, bis alle zurück sind</span>'
               : mix.waiting?.length ? `<span class="mix-count">· warte auf ${esc(mix.waiting.join(', '))} …</span>`
               : `<span class="mix-count" data-deadline="${mix.deadline}"></span>`}</div>`
         : `<div class="status-line">${room.leader ? `<b>${esc(room.leader.name)}</b> geht mit „Weiter“ zurück zur Lobby.` : ''}</div>`}

@@ -1,4 +1,5 @@
 // Zeitgefühl – wer stoppt die unsichtbare Uhr am genauesten? (TV-Seite)
+import { seasonInfo } from '../kit/season.js';
 import { RoundGame, ROW_STEP, scaleHtml } from '../kit/rounds.js';
 import { scoreTimes, planRounds, fmtSec, precisionLabel } from './logic.js';
 import { lowestOf } from '../../core/highlights.js';
@@ -10,7 +11,7 @@ export default {
   title: 'Zeitgefühl',
   icon: '⏱️',
   blurb: 'Stoppuhr starten, sie verschwindet – und genau bei der Zielzeit stoppen. Wer hat die beste innere Uhr?',
-  rules: ["Am Handy auf START tippen – die Uhr läuft und verschwindet nach ein paar Sekunden.", "Bei der Zielzeit (oder bei 0 im Countdown) auf STOPP tippen – im Kopf mitzählen!", "Je genauer, desto mehr Punkte – unter 0,05 s: Punktlandung! Die Genauesten (max. 1 s daneben) kriegen +1."],
+  rules: ["Am Handy auf START tippen – die Uhr läuft und verschwindet nach ein paar Sekunden, später ist sie von Anfang an unsichtbar.", "Bei der Zielzeit (oder bei 0 im Countdown) auf STOPP tippen – im Kopf mitzählen!", "Je genauer, desto mehr Punkte – bis 0,05\u00a0s: Punktlandung! Ab 2 Spielern kriegen die Genauesten (max. 1\u00a0s daneben) +1."],
   minPlayers: 1,
   maxPlayers: 4,
   options: [
@@ -23,6 +24,7 @@ class TimingTv extends RoundGame {
   constructor(ctx) {
     super(ctx, { title: 'Zeitgefühl', icon: '⏱️', answerMs: 30000, revealMs: 8000, className: 'timing' });
     this.count = ROUNDS.includes(ctx.options.rounds) ? ctx.options.rounds : 8;
+    this.season = seasonInfo(ctx).season; // Countdown-Runde nur in der Saison mit Mitternacht/🎆
     this.errors = {}; // id → Summe der Abweichungen
     this.played = {}; // id → Anzahl Runden mit Zeit
     this.running = new Set(); // Stoppuhr läuft, noch nicht gestoppt
@@ -79,12 +81,12 @@ class TimingTv extends RoundGame {
   }
 
   introHtml(r) {
-    return `<div class="sub">${r.mode === 'down' ? '🎆 Countdown-Runde' : r.visible ? `Die Uhr verschwindet nach ${r.visible} s` : '🙈 Blind – die Uhr ist von Anfang an unsichtbar'}</div>`;
+    return `<div class="sub">${r.mode === 'down' ? (this.season ? '🎆 Countdown-Runde' : '⏳ Countdown-Runde') : r.visible ? `Die Uhr verschwindet nach ${r.visible} s` : '🙈 Blind – die Uhr ist von Anfang an unsichtbar'}</div>`;
   }
 
   promptHtml(r) {
     const goal = r.mode === 'down'
-      ? `<div class="tm-goal">Countdown ab <b class="gold">${r.target}</b></div><div class="tm-sub">Tippe genau bei <b>0</b> – Mitternacht!</div>`
+      ? `<div class="tm-goal">Countdown ab <b class="gold">${r.target}</b></div><div class="tm-sub">Tippe genau bei <b>0</b>${this.season ? ' – Mitternacht' : ''}!</div>`
       : `<div class="tm-goal">Stoppe bei <b class="gold">${fmtSec(r.target)} s</b></div>`;
     const hide = r.visible ? `🙈 Die Uhr verschwindet nach ${r.visible} s` : '🙈 Die Uhr ist unsichtbar – nur zählen!';
     return `<div class="clockwork" aria-hidden="true"><i>⚙︎</i><i>⚙︎</i></div><div class="tm-stage">${stopwatchSvg(r)}<div class="tm-text">${goal}<div class="tm-hide">${hide}</div></div></div><div class="hint">Am Handy START tippen, wenn du bereit bist</div>`;

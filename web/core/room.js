@@ -6,8 +6,8 @@
 import { rankBy } from '../shared/util.js';
 
 export const MAX_PLAYERS = 4;
-/** So lange bleibt ein getrennter Platz ohne Punkte in der Lobby stehen (Handy gesperrt, WLAN-Hilfe …). */
-export const LOBBY_KEEP_MS = 5 * 60_000;
+/** So lange muss ein Platz ohne Punkte getrennt sein, bevor er bei vollem Raum für Neue weichen darf. */
+export const SPARE_MIN_OFFLINE_MS = 60_000;
 /** Gespeicherter Raum älter als das → neuer Abend (Testlauf vom Vortag blockiert keine Plätze). */
 export const STALE_ROOM_MS = 8 * 3600_000;
 /** So lange gilt das Angebot „Platz übernehmen“ (nameTaken) für ein Gerät. */
@@ -36,6 +36,8 @@ export class Room {
     this.isBusy = () => false;
     /** Gerät → angebotener verbundener Platz (nach nameTaken); nur dieser darf per force übernommen werden. */
     this.offers = new Map();
+    /** Letzte Änderung daran, wer verbunden ist (für „neuer Abend“, siehe isStale). */
+    this.activeAt = this.now();
   }
 
   /** Sitzplatz per ID */
@@ -55,6 +57,7 @@ export class Room {
    */
   join(device, rawName, { asNew = false } = {}) {
     const name = cleanName(rawName);
+    for (const [d, o] of this.offers) if (this.now() - o.at > OFFER_MS) this.offers.delete(d); // abgelaufene Angebote
     const existing = this.byDevice(device);
     if (existing) {
       // Wiedereinstieg behält den Namen (sonst springt z. B. „Anna 2“ zurück auf „Anna“) – umbenennen nur über rename()
@@ -71,7 +74,7 @@ export class Room {
     }
     if (this.players.length >= MAX_PLAYERS) {
       // Voll – aber ein getrennter Platz ohne Punkte darf für Neue weichen
-      const spare = this.players.filter((p) => !p.connected && p.total <= 0 && this.canEvict(p)).sort((a, b) => (a.offlineSince ?? 0) - (b.offlineSince ?? 0))[0];
+      const spare = this.players.filter((p) => !p.connected && p.total <= 0 && this.canEvict(p) && this.now() - (p.offlineSince ?? 0) >= SPARE_MIN_OFFLINE_MS).sort((a, b) => (a.offlineSince ?? 0) - (b.offlineSince ?? 0))[0];
       if (!spare) return { ok: false, reason: 'full', claimable: this.claimable() };
       this.remove(spare.id);
     }
@@ -98,8 +101,13 @@ export class Room {
     // Verbundenen Platz übernehmen nur, wenn er diesem Gerät gerade per nameTaken angeboten wurde –
     // sonst könnte jedes Gerät mit einer Platz-ID aus der Lobby z. B. die Spielleitung an sich reißen.
     const offer = this.offers.get(device);
-    if (force && !(offer?.seat === seatId && this.now() - offer.at <= OFFER_MS)) force = false;
     const seat = this.get(seatId);
+    if (force && offer?.seat === seatId && this.now() - offer.at > OFFER_MS && seat?.connected && seat.device !== device) {
+      // Angebot abgelaufen (Dialog lange offen): nicht „Alle Plätze belegt“, sondern frisch nachfragen
+      this.offers.set(device, { seat: seat.id, at: this.now() });
+      return { ok: false, reason: 'nameTaken', seat: { id: seat.id, name: seat.name, color: seat.color } };
+    }
+    if (force && !(offer?.seat === seatId && this.now() - offer.at <= OFFER_MS)) force = false;
     if (!seat || (seat.connected && !force && seat.device !== device)) return { ok: false, reason: 'taken', claimable: this.claimable() };
     const previous = this.byDevice(device);
     if (previous && previous !== seat) {
@@ -109,7 +117,8 @@ export class Room {
         this.setConnected(previous.id, false);
       } else this.remove(previous.id);
     }
-    const replaced = seat.connected && seat.device !== device ? seat.device : null;
+    // Bisheriges Gerät erfährt es (auch wenn es gerade als getrennt gilt – z. B. gleicher Vorname übernimmt)
+    const replaced = seat.device && seat.device !== device ? seat.device : null;
     this.offers.delete(device);
     seat.device = device;
     this.setConnected(seat.id, true);
@@ -145,18 +154,23 @@ export class Room {
     if (p.connected && !connected) p.offlineSince = this.now();
     if (connected) p.offlineSince = null;
     p.connected = connected;
+    this.activeAt = this.now();
   }
 
   /**
-   * In der Lobby: getrennte Plätze ohne Punkte freigeben – erst nach `keepMs`, damit ein gesperrtes
-   * Handy nicht gleich seinen Platz (und die Spielleitung) verliert. Liefert true, wenn sich etwas geändert hat.
+   * Neuer Abend, ohne dass der TV neu geladen wurde (App lief im Standby weiter): niemand verbunden und
+   * seit STALE_ROOM_MS hat sich niemand an- oder abgemeldet.
    */
-  removeDisconnected(keepMs = 0) {
-    const now = this.now();
-    const before = this.players.length;
-    this.players = this.players.filter((p) => p.connected || p.total > 0 || now - (p.offlineSince ?? 0) < keepMs);
-    if (!this.get(this.leaderId)) this.leaderId = this.connected()[0]?.id ?? this.players[0]?.id ?? null;
-    return this.players.length !== before;
+  isStale(now = this.now()) {
+    return this.players.length > 0 && !this.connected().length && now - this.activeAt >= STALE_ROOM_MS;
+  }
+
+  /** Alle Plätze freigeben (neuer Abend). */
+  clear() {
+    this.players = [];
+    this.leaderId = null;
+    this.offers.clear();
+    this.activeAt = this.now();
   }
 
   remove(id) {
@@ -238,6 +252,7 @@ export class Room {
       offlineSince: now,
     }));
     room.leaderId = room.get(data.leaderId) ? String(data.leaderId) : room.players[0]?.id ?? null;
+    room.activeAt = Number(data.savedAt);
     return room;
   }
 }

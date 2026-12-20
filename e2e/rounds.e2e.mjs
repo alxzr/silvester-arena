@@ -47,7 +47,7 @@ test('Schätzeisen: zwei Runden mit Antworten, Überspringen, Ergebnis', async (
   for (let i = 0; i < 20; i++) {
     if (await tv.locator('.results, .result-screen, h1:has-text("Ergebnis")').count()) break;
     await anna.click('text=☰ Menü');
-    const skip = anna.locator('.sheet >> text=Zug überspringen');
+    const skip = anna.locator('.sheet >> text=/^⏭️ (Zug überspringen|Überspringen)$/');
     if (await skip.count()) await skip.click();
     else { await anna.click('.sheet >> text=Schließen'); break; }
     await tv.waitForTimeout(750); // Überspringen hat eine Doppeltipp-Sperre

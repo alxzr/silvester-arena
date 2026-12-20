@@ -45,5 +45,12 @@ export function scoreRound(q, guesses) {
 export function fmt(n, year = false) {
   if (!Number.isFinite(n)) return '–';
   if (year) return String(Math.round(n));
-  return n.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+  return n.toLocaleString('de-DE', { maximumFractionDigits: 3 }); // wie die große Zahl auf dem TV (bis 3 Stellen)
+}
+
+/** Einheit für den Abstand: bei Uhrzeiten zählt der Abstand in Stunden („2 Stunden“ statt „2 Uhr“). */
+export function distUnit(q, dist) {
+  if (q.year) return '';
+  if (q.u === 'Uhr') return dist === 1 ? 'Stunde' : 'Stunden';
+  return q.u ?? '';
 }

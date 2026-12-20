@@ -978,3 +978,7 @@ button.small { min-height: 44px; }
   .tw-pad { background: var(--c); }
   .avatar-board { background: var(--me); }
 }
+
+/* Einstellungsblatt: Hinweis „Ton am TV ist aus“ (gelber Knopf) – Untertitel dunkel statt hellviolett */
+.set-muted .set-txt small { color: rgba(26, 20, 0, 0.72); }
+.set-muted[hidden] { display: none; }

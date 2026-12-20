@@ -12,9 +12,9 @@ const { GameClock } = await import('../web/core/shell.js');
  * @param {{create:(ctx)=>any}} def
  * @param {{id:string,name:string}[]} players
  * @param {object} [options]
- * @param {{connected?:(id:string)=>boolean, sound?:object, patch?:(game:any)=>void}} [opts]
+ * @param {{connected?:(id:string)=>boolean, sound?:object, patch?:(game:any)=>void, ctx?:object}} [opts]  ctx: Zusatzfelder (z. B. season, seasonMode)
  */
-export function run(def, players, options = {}, { connected = () => true, sound = {}, patch } = {}) {
+export function run(def, players, options = {}, { connected = () => true, sound = {}, patch, ctx: extra = {} } = {}) {
   let real = 0;
   const clock = new GameClock(() => real);
   const sent = [];
@@ -26,6 +26,7 @@ export function run(def, players, options = {}, { connected = () => true, sound 
     send: (id, d) => sent.push([id, d]), toast: (t) => out.toasts.push(t),
     now: () => clock.now(), after: (ms, fn) => clock.after(ms, () => guard(fn)), every: (ms, fn) => clock.every(ms, () => guard(fn)), loop: () => () => {},
     finish: (r, h) => { out.finished = { ranking: r, highlights: h }; },
+    ...extra,
   };
   const game = def.create(ctx);
   if (game.buildDom) game.buildDom = function () { this.refs = new Proxy({}, { get: () => stub }); };

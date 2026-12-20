@@ -2,24 +2,25 @@ import { gallery, showGallery } from './gallery.js';
 import { badge } from '../shared/art.js';
 // TV-Seite: Sitzplätze, Lobby, Spielablauf, Abendwertung, Mitternacht.
 import { HostConnection } from '../shared/net.js';
-import { Room, LOBBY_KEEP_MS, STALE_ROOM_MS, sanitizeAvatar } from '../core/room.js';
+import { Room, STALE_ROOM_MS, sanitizeAvatar } from '../core/room.js';
 import { GameShell } from '../core/shell.js';
 import { GAMES, gameById } from '../games/tv-registry.js';
 import { WordStore } from './words-store.js';
-import { CELEBRATE_MS, MidnightClock, formatLeft, clockCorrection, isSilvesterSeason, setSeasonMode } from './midnight.js';
+import { CELEBRATE_MS, MidnightClock, formatLeft, clockCorrection, isSilvesterSeason, setSeasonMode, addOffsetSample, deviceOffset } from './midnight.js';
 import { Fireworks } from './fireworks.js';
 import { sound, setMusicHook } from './sound.js';
 import { audio } from './audio.js';
 import { MusicDirector, GAME_MOODS, MOODS } from './music.js';
 import { esc } from './dom.js';
 import { renderLobby, renderResults, renderFinale, stopScreenFx } from './screens.js';
-import { Mix, planMix, cleanMixOff, MIX_LABELS } from '../core/mix.js';
+import { Mix, planMix, cleanMixOff, MIX_LABELS, mixWinners } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
 import { initDebug, logError } from './debug.js';
 import { perf, showPerfBadge } from './perf.js';
 import { setAvatarFestive, avatarThumb } from './avatar.js';
 import { ReactionHub } from './reactions.js';
 import { FameHall } from './fame-page.js';
+import { optionsKey } from './fame.js';
 import { REACT_GAP_MS } from '../core/reactions.js';
 
 const ROOM_KEY = 'silvester-arena.room';
@@ -34,6 +35,9 @@ const ZOMBIE_MS = 12000; // kein Herzschlag mehr → getrennt
 const MIX_NEXT_MS = 20000; // Party-Mix: nach so langer Ergebnisanzeige geht es automatisch weiter
 const MIX_WAIT_MAX_MS = 45000; // so lange wartet der Mix höchstens auf Fehlende, dann geht es ohne sie weiter
 const SKIP_GAP_MS = 600; // „Überspringen“ höchstens alle 0,6 s, auch nicht direkt nach Spielbeginn (Doppeltipp)
+const FINALE_LOCK_MS = 1500; // Siegerehrung: so lange nach dem Sieger-Moment kein „Zurück zur Lobby“
+const PAGE_OPEN_MS = 120_000; // Ruhmeshalle/Galerie am TV schließen sich nach 2 Minuten ohne Bedienung
+const AWAY_RECENT_MS = 10 * 60_000; // „gerade nicht verbunden“ (Rückfrage beim Spielstart)
 
 // ---- Bildschirm auf 1920×1080 skalieren ----------------------------------------
 const app = document.getElementById('app');
@@ -122,6 +126,10 @@ const state = {
 };
 
 const music = new MusicDirector(); // Hintergrundmusik je TV-Zustand (siehe syncMusic)
+// 🔇 neben der Uhr, solange der Ton am TV aus ist
+const showMute = () => { document.getElementById('mute-mark').hidden = !sound.muted; };
+audio.onLevels(showMute);
+showMute();
 // Reaktionen (😂 👏 …) vom Handy – laufen neben der Spiel-Shell, auch während Pause/Regelkarte
 const reactions = new ReactionHub(app, { sound, eco: () => perf.eco });
 const fame = new FameHall(); // Ruhmeshalle über alle Abende
@@ -173,7 +181,7 @@ const net = new HostConnection(onNetEvent, (online) => {
 });
 
 const lastSeen = new Map(); // device → Zeitpunkt
-const clockOffsets = new Map(); // device → Handyzeit − TV-Zeit
+const clockOffsets = new Map(); // device → letzte Werte (Handyzeit − TV-Zeit), siehe deviceOffset
 const leaveTimers = new Map(); // seat → Timer
 
 function onNetEvent(ev) {
@@ -223,16 +231,44 @@ setInterval(() => {
     const seen = lastSeen.get(p.device) ?? 0;
     if (now - seen > ZOMBIE_MS && !leaveTimers.has(p.id)) markOffline(p.id);
   }
-  // Lobby: lange getrennte Plätze ohne Punkte freigeben
-  if (state.mode === 'lobby' && room.removeDisconnected(LOBBY_KEEP_MS)) {
-    render();
-    syncAll();
-  }
+  // Kein Zeit-Aufräumen der Lobby mehr (Plätze samt Avatar und Spielleitung bleiben; bei vollem Raum
+  // weicht ein länger getrennter Platz ohne Punkte für Neue, siehe Room.join).
+  // TV lief im Standby durch (kein Neuladen): niemand da und lange nichts passiert → neuer Abend
+  if (state.mode === 'lobby' && !state.midnight && room.isStale(now)) newEvening();
+  // Ruhmeshalle/Galerie nicht ewig über dem QR-Code stehen lassen
+  if (state.mode === 'lobby' && (state.fame || state.page != null) && (!room.connected().length || now - (state.pageAt ?? 0) > PAGE_OPEN_MS)) closePages();
 }, 2000);
+
+/** Ruhmeshalle bzw. Galerie am TV schließen (zurück zur Lobby mit QR-Code). */
+function closePages() {
+  state.fame = false;
+  state.page = null;
+  render();
+  syncAll();
+}
+
+/** Neuer Abend: Plätze, Punkte, Galerie, Auszeichnungen und „Regeln schon gesehen“ zurücksetzen, Ton wieder an. */
+function newEvening() {
+  room.clear();
+  gallery.length = 0;
+  state.page = null;
+  state.fame = false;
+  state.selection = null;
+  state.awards = [];
+  saveAwards();
+  sound.setMuted(false);
+  try { localStorage.removeItem(RULES_KEY); localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
+  persist();
+  render();
+  toast('✨ Neuer Abend – die Plätze vom letzten Mal sind frei.');
+}
 
 function onMessage(device, msg) {
   if (msg.type === 'hb') {
-    if (Number.isFinite(msg.t)) clockOffsets.set(device, msg.t - Date.now());
+    if (Number.isFinite(msg.t)) {
+      // Je Gerät die letzten Herzschläge merken: Verzögerung macht den Abstand nur kleiner → Maximum zählt
+      clockOffsets.set(device, addOffsetSample(clockOffsets.get(device), msg.t - Date.now()));
+    }
     net.send(device, { type: 'hb' });
     // Als getrennt markiert (Handy schwieg > 12 s), aber der Socket lebt noch und es meldet sich wieder:
     // neu anmelden lassen – sonst bleibt der Platz „weg“, während das Handy weiterspielt.
@@ -245,7 +281,9 @@ function onMessage(device, msg) {
   if (msg.type === 'claim') return onClaim(device, msg.seat, !!msg.force);
 
   const player = room.byDevice(device);
-  if (!player || !player.connected) return sendJoinView(device);
+  // Bekanntes Gerät, nur als getrennt markiert (schwieg > 12 s): neu anmelden lassen statt Beitrittsseite zu zeigen
+  if (player && !player.connected) return net.send(device, { type: 'rejoin' });
+  if (!player) return sendJoinView(device);
   const seat = player.id;
   const isLeader = room.leader?.id === seat;
 
@@ -297,6 +335,7 @@ function onMessage(device, msg) {
       // Ruhmeshalle öffnen/schließen (wie die Galerie, nur in der Lobby)
       if (state.mode === 'lobby') {
         state.fame = msg.open === true;
+        state.pageAt = Date.now();
         if (state.fame) state.page = null;
         render();
         syncAll();
@@ -313,6 +352,7 @@ function onMessage(device, msg) {
     case 'gallery':
       if (state.mode === 'lobby') {
         state.fame = false;
+        state.pageAt = Date.now();
         state.page = Number.isInteger(msg.page) && msg.page >= 0 && msg.page*6 < gallery.length ? msg.page : null;
         render();
         syncAll();
@@ -368,9 +408,22 @@ function onMessage(device, msg) {
       return;
     case 'finale':
       if (state.mode === 'lobby' && room.players.some((x) => x.total > 0)) showFinale();
+      // Party-Mix vorzeitig beenden (Zwischenstand) → gleich zur Siegerehrung
+      else if (state.mode === 'results' && state.mix) showFinale();
       return;
     case 'abortGame':
-      if (state.mode === 'game') endGame(null, 'Spiel abgebrochen');
+      if (state.mode !== 'game') return;
+      // Im Party-Mix: nur dieses Spiel überspringen (then = 'next') oder den Mix beenden (then = 'finale')
+      if (state.mix && msg.then === 'next') {
+        killShell();
+        toast('⏭️ Spiel übersprungen – weiter mit dem nächsten!');
+        return advanceMix();
+      }
+      if (state.mix && msg.then === 'finale') {
+        killShell();
+        return room.players.some((x) => x.total > 0) ? showFinale() : endGame(null, 'Spiel abgebrochen');
+      }
+      endGame(null, 'Spiel abgebrochen');
       return;
     case 'pause': {
       // `on` = gewünschter Zustand: ein Doppeltipp oder nachgeschicktes „Weiter“ ändert dann nichts mehr
@@ -402,8 +455,14 @@ function onMessage(device, msg) {
       return;
     }
     case 'continue':
+      // An den Bildschirm gebunden, von dem aus getippt wurde: ein Doppeltipp oder nachgeschicktes „Weiter“
+      // (Funkloch) überspringt sonst die Siegerehrung, die gerade erst erschienen ist.
+      if (msg.from != null && msg.from !== state.mode) return syncPlayer(seat);
       if (state.mode === 'results') continueFromResults();
-      else if (state.mode === 'finale') toLobby();
+      else if (state.mode === 'finale') {
+        if (Date.now() < (state.finaleReadyAt ?? 0)) return syncPlayer(seat);
+        toLobby();
+      }
       return;
     case 'resetTotals':
       if (state.mode === 'lobby') {
@@ -412,6 +471,7 @@ function onMessage(device, msg) {
         room.resetTotals();
         state.awards = [];
         saveAwards();
+        try { localStorage.removeItem(RULES_KEY); } catch { /* egal */ } // Regelkarten gibt es dann wieder
         persist();
         render();
         syncAll();
@@ -441,7 +501,8 @@ function onMessage(device, msg) {
       }
       return;
     case 'mute':
-      sound.setMuted(!sound.muted);
+      // `on` = gewünschter Zustand (Doppeltipp/Nachschicken ändert nichts); ohne `on` umschalten
+      sound.setMuted(typeof msg.on === 'boolean' ? msg.on : !sound.muted);
       return syncAll();
     case 'setWifi': {
       const ssid = String(msg.ssid ?? '').trim().slice(0, 32);
@@ -466,15 +527,17 @@ function onJoin(device, name, asNew) {
 function onClaim(device, seatId, force) {
   const res = room.claim(device, seatId, { force });
   if (!res.ok) return sendJoinView(device, res);
-  if (res.replaced) {
-    lastSeen.delete(res.replaced);
-    net.send(res.replaced, { type: 'view', view: 'replaced', me: null });
-  }
   afterSeatTaken(res);
 }
 
 function afterSeatTaken(res) {
   const seat = res.player.id;
+  if (res.replaced) {
+    // Voriges Gerät dieses Platzes erfährt es (Handywechsel oder gleicher Vorname)
+    lastSeen.delete(res.replaced);
+    clockOffsets.delete(res.replaced);
+    net.send(res.replaced, { type: 'view', view: 'replaced', me: null, season: state.season });
+  }
   clearTimeout(leaveTimers.get(seat));
   leaveTimers.delete(seat);
   if (!res.rejoined) {
@@ -488,12 +551,13 @@ function afterSeatTaken(res) {
 }
 
 function sendJoinView(device, res = null) {
-  if (res?.reason === 'nameTaken') return net.send(device, { type: 'view', view: 'nameTaken', seat: res.seat, me: null });
+  if (res?.reason === 'nameTaken') return net.send(device, { type: 'view', view: 'nameTaken', seat: res.seat, me: null, season: state.season });
   net.send(device, {
     type: 'view',
     view: res?.reason === 'full' || res?.reason === 'taken' ? 'full' : 'join',
     claimable: res?.claimable ?? room.claimable(),
     me: null,
+    season: state.season,
   });
 }
 
@@ -504,9 +568,10 @@ function send(seatId, data) {
   const leader = room.leader?.id === seatId;
   const me = { name: p.name, color: p.color, leader, hasAvatar: !!p.avatar };
   const ctl = leader && state.mode === 'game'
-    ? { paused: state.shell?.pauseReasons.has('leader') ?? false, canSkip: state.shell?.canSkip ?? false, muted: sound.muted }
+    ? { paused: state.shell?.pauseReasons.has('leader') ?? false, canSkip: state.shell?.canSkip ?? false, muted: sound.muted, mix: !!state.mix }
     : leader ? { muted: sound.muted } : null;
-  net.send(p.device, { ...data, me, ctl, paused: pauseText(), react: reactOn() });
+  // season: Silvester-Optik an (Handy zeigt „Silvester-Arena“ 🎆, sonst „Party-Arena“)
+  net.send(p.device, { ...data, me, ctl, paused: pauseText(), react: reactOn(), season: state.season });
 }
 
 // ---- Handys synchronisieren ----------------------------------------------------
@@ -534,20 +599,24 @@ function syncPlayer(seat) {
     });
   }
   if (state.mode === 'finale') {
-    const st = room.standings().find((x) => x.id === seat);
+    const standings = room.standings();
+    const st = standings.find((x) => x.id === seat);
     return send(seat, {
       type: 'view', view: 'finale', place: st?.place ?? null, total: p.total, count: room.players.length,
+      winners: standings.filter((x) => x.place === 1).length, // > 1: geteilter Sieg
       awards: state.awards.filter((x) => x.id === seat).map((x) => `${x.icon} ${x.title}`),
     });
   }
   const count = room.connected().length;
+  const now = Date.now();
   send(seat, {
     type: 'view',
-    view: 'lobby', pages: Math.ceil(gallery.length/6), page: state.page, fame: !!state.fame, display, seasonMode, audio: audio.levels, selection: state.selection,
+    view: 'lobby', pages: Math.ceil(gallery.length/6), page: state.page, fame: !!state.fame, display, seasonMode, audio: audio.levels, muted: sound.muted, selection: state.selection,
     leaderName: room.leader?.name ?? '',
     leaderId: room.leader?.id ?? null,
     myId: seat,
-    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected, thumb: avatarThumb(x) })),
+    // recent: erst kurz getrennt (Handy gesperrt?) → Rückfrage beim Spielstart
+    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected, recent: !x.connected && now - (x.offlineSince ?? 0) < AWAY_RECENT_MS, thumb: avatarThumb(x) })),
     games: GAMES.map((g) => ({
       id: g.id,
       title: g.title,
@@ -592,6 +661,8 @@ function startGame(gameId, options) {
     options,
     intro,
     perf,
+    season: seasonNow(clock.now()),
+    seasonMode,
     host: {
       send,
       sound,
@@ -603,11 +674,7 @@ function startGame(gameId, options) {
         logError(err, `Spiel ${def.id}`);
         if (state.mix) {
           // Im Party-Mix nicht alles abbrechen – einfach mit dem nächsten Spiel weitermachen
-          const dead = state.shell;
-          state.shell = null;
-          dead?.destroy();
-          document.body.classList.remove('game-paused');
-          renderPause();
+          killShell();
           toast('Hoppla – das Spiel ist abgestürzt. Weiter mit dem nächsten!');
           return advanceMix();
         }
@@ -641,6 +708,15 @@ function startGame(gameId, options) {
   syncMusic();
   syncAll();
   return true;
+}
+
+/** Laufendes Spiel ohne Wertung wegräumen (Absturz oder Überspringen im Party-Mix). */
+function killShell() {
+  const dead = state.shell;
+  state.shell = null;
+  dead?.destroy();
+  document.body.classList.remove('game-paused');
+  renderPause();
 }
 
 /** Regelkarte – nur beim ersten Mal pro Spiel und Abend. */
@@ -679,6 +755,7 @@ function startMix(count) {
   if (!plan.length) return toast('Von den ausgewählten Spielen passt gerade keins zur Spielerzahl.');
   state.mix = new Mix(plan, pick);
   state.mixPlayers = new Set(); // wer im Mix mitgespielt hat (Ruhmeshalle: allein ist kein Mix-Sieg)
+  state.mixStart = new Map(room.players.map((p) => [p.id, p.total])); // Abendpunkte vor dem Mix
   try { localStorage.setItem(MIX_KEY, '1'); } catch { /* egal */ }
   toast(`🎉 Party-Mix: ${plan.length} Spiele – los geht’s!`);
   advanceMix();
@@ -774,8 +851,14 @@ function mixInfo() {
   };
 }
 
+function clearFinaleTimers() {
+  for (const t of state.finaleTimers ?? []) clearTimeout(t);
+  state.finaleTimers = [];
+}
+
 function showFinale() {
   clearMixTimer();
+  clearFinaleTimers();
   const afterMix = !!state.mix;
   state.mix = null;
   try { localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
@@ -788,19 +871,23 @@ function showFinale() {
   render();
   syncAll();
   const winnerAt = Number(screen.querySelector('.finale')?.dataset.winnerAt) || 0;
+  state.finaleReadyAt = Date.now() + winnerAt + FINALE_LOCK_MS; // vorher kein „Zurück zur Lobby“ (Doppeltipp)
+  const timers = state.finaleTimers;
   if (afterMix && (state.mixPlayers?.size ?? 0) >= 2) {
-    const news = fame.recordMixWin(room.standings().filter((x) => x.place === 1 && x.total > 0).map((x) => room.get(x.id)?.name).filter(Boolean));
-    if (news.length) setTimeout(() => { if (state.mode === 'finale') toast(esc(news.join(' · '))); }, winnerAt + 2500);
+    // Mix-Sieg: wer im Mix die meisten Abendpunkte geholt hat – nur Mitspieler des Mix
+    const ids = mixWinners(room.players, state.mixStart, state.mixPlayers);
+    const news = fame.recordMixWin(ids.map((id) => room.get(id)?.name).filter(Boolean));
+    if (news.length) timers.push(setTimeout(() => { if (state.mode === 'finale') toast(esc(news.join(' · '))); }, winnerAt + 2500));
   }
-  setTimeout(() => {
+  timers.push(setTimeout(() => {
     if (state.mode !== 'finale') return;
     state.finaleWinner = true;
     syncMusic();
     if (!audio.musicAudible) sound.fanfare(); // sonst spielt die Musik die Siegerfanfare
     bgFireworks.intensity = 2.4;
-    for (let i = 0; i < 7; i++) setTimeout(() => bgFireworks.launch(1920 * (0.12 + (i / 6) * 0.76), null, i % 2 ? 'willow' : null), i * 160);
-    setTimeout(() => sound.boom(), 500);
-  }, winnerAt);
+    for (let i = 0; i < 7; i++) timers.push(setTimeout(() => bgFireworks.launch(1920 * (0.12 + (i / 6) * 0.76), null, i % 2 ? 'willow' : null), i * 160));
+    timers.push(setTimeout(() => sound.boom(), 500));
+  }, winnerAt));
 }
 
 /** ranking: [{id, place, scoreLabel}] oder null (abgebrochen) */
@@ -840,6 +927,7 @@ function endGame(ranking, message, highlights = []) {
 
 function toLobby() {
   clearMixTimer();
+  clearFinaleTimers();
   state.mix = null;
   state.mixHold = false;
   try { localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
@@ -850,7 +938,6 @@ function toLobby() {
   wakeDisplay();
   state.results = null;
   bgFireworks.intensity = 0.35;
-  room.removeDisconnected(LOBBY_KEEP_MS);
   render();
   syncAll();
 }
@@ -913,7 +1000,7 @@ function renderPause() {
   const text = pauseText();
   pauseEl.hidden = !text;
   if (text) pauseEl.innerHTML = `<div class="pause-box">⏸️ ${esc(text)}<div class="small">${
-    state.shell?.pauseReasons.has('players') ? 'Handy entsperren oder neu öffnen – mit gleichem Namen landet man wieder auf seinem Platz.'
+    state.shell?.pauseReasons.has('players') ? 'Handy entsperren oder neu öffnen – mit gleichem Namen geht’s zurück auf den alten Platz.'
       : state.newYearHold ? 'Weiter, wenn alle zurück sind – Spielleitung am Handy oder OK auf der Fernbedienung.'
       : 'Weiter mit dem Handy der Spielleitung oder OK auf der Fernbedienung.'}</div></div>`;
 }
@@ -947,9 +1034,8 @@ function recordFame(ranking, highlights) {
     const def = state.gameDef;
     const opts = state.gameOptions ?? {};
     // Rekorde nur unter gleichen Bedingungen vergleichen (z. B. gleiche Rundenzahl)
-    const optionsKey = (def.options ?? []).map((o) => `${o.key}=${o.choices?.some((c) => c.value === opts[o.key]) ? opts[o.key] : o.default}`).join('&');
     const players = ranking.map((r) => room.get(r.id)).filter(Boolean).map((p) => ({ id: p.id, name: p.name }));
-    const news = fame.recordGame({ game: def.id, optionsKey, players, ranking, highlights }).slice(0, 2);
+    const news = fame.recordGame({ game: def.id, optionsKey: optionsKey(def, opts), players, ranking, highlights }).slice(0, 2);
     if (news.length) setTimeout(() => { if (state.mode === 'results') toast(esc(news.join(' · '))); }, 2500);
   } catch (err) {
     logError(err, 'ruhmeshalle');
@@ -1077,11 +1163,14 @@ const clock = new MidnightClock({
       state.newYearsDay = newYearsDay;
       if (state.mode === 'lobby') render();
     }
-    document.getElementById('clock-left').textContent = !state.season ? ''
+    // Saison gerade zu Ende (2. Januar 0:00 im Modus „Automatisch“)? Nicht bis zur nächsten Minute warten.
+    const seasonOn = state.season && seasonNow(now);
+    if (seasonOn !== state.season) setTimeout(refreshSeason, 0);
+    document.getElementById('clock-left').textContent = !seasonOn ? ''
       : newYearsDay ? `Frohes ${d.getFullYear()}! 🥂`
       : left > 0 ? `noch ${formatLeft(left)} bis ${year}` : '';
     // Vorwarnungen vor Mitternacht
-    if (state.season && left > 0) {
+    if (seasonOn && left > 0) {
       for (const [min, text] of [[10, '⏰ Noch 10 Minuten bis Mitternacht!'], [3, '🥂 Noch 3 Minuten – Sekt bereitstellen!']]) {
         const key = `${year}-${min}`;
         if (left <= min * 60_000 && left > (min * 60_000 - 5000) && !warned.has(key)) {
@@ -1113,7 +1202,7 @@ const clock = new MidnightClock({
 
 // Uhr des TV mit den Handys abgleichen (TV-Uhren gehen manchmal falsch)
 setInterval(() => {
-  const active = room.connected().map((p) => clockOffsets.get(p.device)).filter((o) => o !== undefined);
+  const active = room.connected().map((p) => deviceOffset(clockOffsets.get(p.device))).filter((o) => o !== undefined);
   // Weniger als zwei Handys (z. B. alle gesperrt um 23:59) oder uneinig: letzte Korrektur behalten statt
   // zurückspringen. Während Countdown und Feier nie verstellen (sonst springt die Phase zurück).
   if (clock.phase !== 'normal') return;
@@ -1201,7 +1290,14 @@ function setBackground(on) {
     audioBackground?.(on);
     setBackground(on);
   };
+  // Android: Zurück-Nachfrage („Arena beenden?“) offen → laufendes Spiel anhalten
+  globalThis.__arenaPause = () => {
+    if (state.mode !== 'game' || !state.shell || state.midnight || state.shell.pauseReasons.has('leader')) return;
+    state.shell.pause('leader');
+    syncAll();
+  };
   document.addEventListener('visibilitychange', () => setBackground(document.visibilityState === 'hidden'));
+  setBackground(document.visibilityState === 'hidden'); // Seite lädt evtl. schon im Hintergrund neu
 }
 
 // ---- Fernbedienung: OK = weiter bzw. Pause, Play/Pause = Pause, Menü-Taste = Ton ----
@@ -1221,8 +1317,9 @@ addEventListener('keydown', (e) => {
   const now = Date.now();
   if (now - lastRemoteAction < 1200) return;
   lastRemoteAction = now;
-  if (state.mode === 'results' && ok) continueFromResults();
-  else if (state.mode === 'finale' && ok) toLobby();
+  if (state.mode === 'lobby' && ok && (state.fame || state.page != null)) closePages();
+  else if (state.mode === 'results' && ok) continueFromResults();
+  else if (state.mode === 'finale' && ok) { if (now >= (state.finaleReadyAt ?? 0)) toLobby(); }
   else if (state.mode === 'game' && state.shell?.inIntro && ok && !state.shell.pauseReasons.size) state.shell.skip();
   else if (state.mode === 'game' && state.shell) {
     const reasons = state.shell.pauseReasons;
@@ -1252,6 +1349,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     get mode() { return state.mode; },
     get music() { return music.info; },
     get mixHold() { return state.mixHold; },
+    get finaleReady() { return state.mode === 'finale' && Date.now() >= (state.finaleReadyAt ?? 0); }, // „Zurück zur Lobby“ wirkt
     get mixPlan() { return state.mix?.plan.map((e) => e.game) ?? null; },
     get bubbles() { return reactions.count; },
     // Störungstests (e2e/chaos-kit.mjs)
@@ -1287,6 +1385,6 @@ try {
     setTimeout(() => toast('✨ Neuer Abend – die Plätze vom letzten Mal sind frei.'), 1500);
   } else if (localStorage.getItem(MIX_KEY)) {
     localStorage.removeItem(MIX_KEY);
-    setTimeout(() => toast('Der Party-Mix wurde durch einen Neustart unterbrochen – die Abendpunkte sind gespeichert.'), 1500);
+    setTimeout(() => toast('Der Party-Mix ist durch einen Neustart abgebrochen – eure Abendpunkte sind aber gespeichert.'), 1500);
   }
 } catch { /* egal */ }

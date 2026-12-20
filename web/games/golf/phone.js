@@ -1,4 +1,4 @@
-// Neujahrs-Minigolf – Handy-Ansichten (Zielpad „Steinschleuder“).
+// Neujahrs-Minigolf – Handy-Ansichten (Zielpad: in Schlagrichtung ziehen).
 import { esc, h, countdown } from '../../phone/ui.js';
 
 function stats(d) {
@@ -29,7 +29,7 @@ export const views = {
 function aimView(el, d, api) {
   el.append(h(stats(d)));
   const pad = h(`<div class="pad"><canvas></canvas>
-    <div class="help">Irgendwo antippen, <b>nach hinten ziehen</b><br>wie eine Steinschleuder – loslassen zum Schlagen</div></div>`);
+    <div class="help">Irgendwo antippen und <b>in Schlagrichtung ziehen</b><br>je weiter, desto fester – loslassen zum Schlagen</div></div>`);
   el.append(pad);
   const title = h(`<div><h2 style="text-align:center">Du bist dran! <span class="muted" id="secs"></span></h2><div class="timerbar" style="margin-top:8px"><div></div></div></div>`);
   el.insertBefore(title, pad);
@@ -67,14 +67,14 @@ function aimView(el, d, api) {
     paint();
   }
 
-  /** Ziehweg → Winkel (Schlagrichtung = entgegen der Ziehrichtung) und Kraft 0..1 */
+  /** Ziehweg → Winkel (Schlagrichtung = Ziehrichtung, wie ein Schlägerschwung) und Kraft 0..1 */
   function shot() {
     if (!start || !cur) return null;
     const dx = cur[0] - start[0];
     const dy = cur[1] - start[1];
     const maxDrag = Math.min(pad.clientWidth, pad.clientHeight) * 0.45;
     const power = Math.min(1, Math.hypot(dx, dy) / maxDrag);
-    return { angle: Math.atan2(-dy, -dx), power };
+    return { angle: Math.atan2(dy, dx), power };
   }
 
   function paint() {
@@ -108,28 +108,6 @@ function aimView(el, d, api) {
       g.lineTo(sx + Math.cos(a) * 53, sy + Math.sin(a) * 53);
       g.stroke();
     }
-
-    // Gummiband: zwei Stränge vom Ball zum Finger, dünner je stärker gespannt
-    const [px, py] = cur;
-    const nx = -(py - sy);
-    const ny = px - sx;
-    const nl = Math.hypot(nx, ny) || 1;
-    const o = 10 / nl;
-    g.strokeStyle = 'rgba(190, 120, 70, 0.9)';
-    g.lineWidth = Math.max(2, 6 - s.power * 4);
-    g.beginPath();
-    g.moveTo(sx + nx * o, sy + ny * o);
-    g.lineTo(px, py);
-    g.lineTo(sx - nx * o, sy - ny * o);
-    g.stroke();
-    // Fingerpunkt (Lederschlaufe)
-    g.fillStyle = '#7a4a2a';
-    g.beginPath();
-    g.arc(px, py, 12, 0, TAU);
-    g.fill();
-    g.strokeStyle = 'rgba(255,255,255,0.35)';
-    g.lineWidth = 2;
-    g.stroke();
 
     // Schlagpfeil – zeigt in Schlagrichtung, bleibt innerhalb des Pads; Punkte statt Linie
     let len = 60 + s.power * Math.min(w, hgt) * 0.3;
@@ -238,7 +216,7 @@ function aimView(el, d, api) {
     } else {
       api.gameVolatile({ action: 'aim', angle: 0, power: 0 });
       help.hidden = false;
-      help.innerHTML = cancel ? 'Abgebrochen – nochmal zielen' : 'Zu wenig Kraft – nochmal weiter nach hinten ziehen';
+      help.innerHTML = cancel ? 'Abgebrochen – nochmal zielen' : 'Zu wenig Kraft – nochmal weiter ziehen';
     }
   };
   pad.addEventListener('pointerup', (e) => release(e, false));
@@ -257,7 +235,7 @@ function aimView(el, d, api) {
         turn = nd.turn;
         done = false;
         help.hidden = false;
-        help.innerHTML = 'Irgendwo antippen, <b>nach hinten ziehen</b><br>wie eine Steinschleuder – loslassen zum Schlagen';
+        help.innerHTML = 'Irgendwo antippen und <b>in Schlagrichtung ziehen</b><br>je weiter, desto fester – loslassen zum Schlagen';
       }
     },
     destroy: () => {

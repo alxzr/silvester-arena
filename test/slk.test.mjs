@@ -58,6 +58,12 @@ test('Anfangsbuchstabe: ohne Groß/Klein, Artikel, Umlaute zählen als Grundbuch
   assert.equal(autoCheck('   ', 'B'), 'empty');
   assert.equal(autoCheck('Köln', 'B'), 'letter');
   assert.equal(autoCheck('Bonn', 'B'), null);
+  // Nur ein Artikel ist keine Antwort (Review E S3), „Den Haag“ geht weiter zur Abstimmung
+  assert.equal(autoCheck('Der', 'D'), 'article');
+  assert.equal(autoCheck('die.', 'D'), 'article');
+  assert.equal(autoCheck('Eine', 'E'), 'article');
+  assert.equal(autoCheck('Den Haag', 'D'), null);
+  assert.equal(autoCheck('Dera', 'D'), null);
 });
 
 test('Drei Antworten vom Handy prüfen', () => {
@@ -94,7 +100,7 @@ test('Stimmzettel vom Handy: nur fremde Einträge, nur boolesche Stimmen, 😂 n
   assert.equal(cleanVote('0', items, 'c', true), null);
 });
 
-test('Punkte: einzigartig 10, doppelt 5, als Einzige:r gültig 20', () => {
+test('Punkte: einzigartig 10, doppelt 5, als Einziger gültig 20', () => {
   const b = buildBallot({ a: 'Bremen', b: 'Bremen', c: 'Bonn', d: 'Köln' }, 'B');
   const r = judge(b, {}, false);
   assert.deepEqual(r.gains, { a: POINTS.double, b: POINTS.double, c: POINTS.unique });

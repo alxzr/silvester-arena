@@ -1,4 +1,5 @@
 // Flunkerfakten – Wertung und Auswahl (ohne DOM, testbar).
+import { levelOf, silvesterQuota } from '../kit/season.js';
 import { shuffle } from '../../shared/util.js';
 import { freshPool, topUp } from '../../core/used-store.js';
 
@@ -54,17 +55,19 @@ export function scoreRound(fact, answers, playerCount) {
  * @returns {F[]}
  */
 export function pickFacts(pool, count, { season = false, rng = Math.random } = {}) {
-  const sil = shuffle(pool.filter((f) => f.c === 'silvester'), rng);
-  const rest = shuffle(pool.filter((f) => f.c !== 'silvester'), rng);
-  const nSil = Math.min(sil.length, season ? Math.max(1, Math.round(count / 4)) : rng() < 0.4 ? 1 : 0);
+  const level = levelOf(season); // true/false oder 'season' | 'auto' | 'off' (kit/season.js)
+  const sil = level === 'off' ? [] : shuffle(pool.filter(isSil), rng);
+  const rest = shuffle(pool.filter((f) => !isSil(f)), rng);
+  const nSil = Math.min(sil.length, silvesterQuota(level, silvesterWant(count), 0.4, rng));
   const chosen = [...sil.slice(0, nSil)];
   // Wahr und gelogen möglichst ausgewogen (nie mehr als ~60 % einer Sorte)
   const maxSide = Math.ceil(count * 0.6);
   const fits = (f) => chosen.length < count && !chosen.includes(f) && chosen.filter((c) => c.t === f.t).length < maxSide;
   for (const f of rest) if (fits(f)) chosen.push(f);
-  // Reicht der Rest nicht ausgewogen (z. B. weil fast alles schon dran war): lieber noch einen Brauch mehr
-  for (const f of sil) if (fits(f)) chosen.push(f);
-  for (const f of [...rest, ...sil]) if (chosen.length < count && !chosen.includes(f)) chosen.push(f);
+  // Reicht der Rest nicht ausgewogen (z. B. weil fast alles schon dran war): in der Saison lieber noch
+  // einen Brauch mehr – außerhalb bleibt es bei höchstens einem (Review E, S2)
+  if (level === 'season') for (const f of sil) if (fits(f)) chosen.push(f);
+  for (const f of level === 'season' ? [...rest, ...sil] : rest) if (chosen.length < count && !chosen.includes(f)) chosen.push(f);
   return breakStreaks(shuffle(chosen, rng), 3, rng);
 }
 
@@ -77,9 +80,19 @@ export function pickFacts(pool, count, { season = false, rng = Math.random } = {
  * @returns {F[]}
  */
 export function chooseFacts(all, count, opts = {}) {
-  const fresh = freshPool('fib', all, (f) => f.s, count * 2);
-  return topUp(pickFacts(fresh, count, opts), count, fresh, all, opts.rng);
+  // Frische je Gruppe: sonst sammeln sich die selten gespielten Silvester-Fakten im „frischen“ Pool
+  // und füllen außerhalb der Saison ganze Partien (Review E, S2).
+  const level = levelOf(opts.season);
+  const key = (f) => f.s;
+  const nonSil = all.filter((f) => !isSil(f));
+  const rest = freshPool('fib', nonSil, key, count * 2);
+  const sil = level === 'off' ? [] : freshPool('fib', all.filter(isSil), key, level === 'season' ? silvesterWant(count) : 1);
+  const fresh = [...rest, ...sil];
+  return topUp(pickFacts(fresh, count, opts), count, rest, nonSil, opts.rng);
 }
+
+const isSil = (f) => f.c === 'silvester';
+const silvesterWant = (count) => Math.max(1, Math.round(count / 4));
 
 /**
  * Höchstens `max` gleiche Antworten hintereinander – sonst rät man das Muster. Reihenfolge innerhalb

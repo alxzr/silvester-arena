@@ -5,7 +5,8 @@ import { RoundGame, ROW_STEP } from '../kit/rounds.js';
 import { PUZZLES, CATEGORIES } from './puzzles.js';
 import { matchGuess, FEEDBACK, hintStage, hintPattern, scoreRound } from './logic.js';
 import { shuffle } from '../../shared/util.js';
-import { isSilvesterSeason } from '../../tv/midnight.js';
+import { seasonInfo, seasonPool, silvesterQuota, levelOf } from '../kit/season.js';
+import { plural } from '../kit/plural.js';
 import { esc } from '../../tv/dom.js';
 import { lowestOf } from '../../core/highlights.js';
 
@@ -13,7 +14,7 @@ const ROUNDS = [6, 10, 15];
 const FINISH_MS = 20_000; // Restzeit nach der ersten richtigen Lösung
 const FILTERS = {
   all: null,
-  film: ['Film', 'Filmfigur', 'Serie'],
+  film: ['Film', 'Serie'],
   music: ['Song'],
   saying: ['Sprichwort'],
 };
@@ -22,8 +23,8 @@ export default {
   id: 'emoji',
   title: 'Emoji-Orakel',
   icon: '🔮',
-  blurb: 'Film, Song oder Sprichwort? Entschlüsselt die Emojis – wer zuerst rät, kriegt am meisten.',
-  rules: ["Was steckt hinter den Emojis? Film, Song, Sprichwort … – Lösung ins Handy tippen.", "Beliebig viele Versuche, kleine Tippfehler verzeiht das Orakel.", "Wer zuerst richtig liegt, bekommt am meisten."],
+  blurb: 'Film, Serie, Song, Sprichwort, Ort, Beruf oder Märchen? Entschlüsselt die Emojis – wer zuerst rät, kriegt am meisten.',
+  rules: ["Was steckt hinter den Emojis? Film, Song, Sprichwort … – Lösung ins Handy tippen.", "Beliebig viele Versuche, kleine Tippfehler verzeiht das Orakel.", "Wer zuerst richtig liegt, bekommt am meisten – danach bleiben höchstens noch 20 Sekunden."],
   minPlayers: 1,
   maxPlayers: 4,
   options: [
@@ -43,13 +44,17 @@ export default {
   create: (ctx) => new EmojiTv(ctx),
 };
 
-/** Rätselauswahl (auch für Tests): Silvester-Rätsel in der Saison öfter, sonst selten. */
+/**
+ * Rätselauswahl (auch für Tests): Silvester-Rätsel in der Saison öfter, sonst selten, bei Modus „Aus“ nie.
+ * season: true / false oder Stufe 'season' | 'auto' | 'off' (kit/season.js).
+ */
 export function pickPuzzles(count, cat = 'all', season = false, rng = Math.random, puzzles = PUZZLES) {
   const cats = FILTERS[cat] ?? null;
   if (cats) return shuffle(puzzles.filter((p) => cats.includes(p.c)), rng).slice(0, count);
+  const level = levelOf(season);
   const silvester = shuffle(puzzles.filter((p) => p.s), rng);
   const rest = shuffle(puzzles.filter((p) => !p.s), rng);
-  const nSil = Math.min(silvester.length, season ? Math.min(4, Math.ceil(count / 3)) : rng() < 0.25 ? 1 : 0);
+  const nSil = Math.min(silvester.length, silvesterQuota(level, Math.min(4, Math.ceil(count / 3)), 0.25, rng));
   return shuffle([...silvester.slice(0, nSil), ...rest.slice(0, count - nSil)], rng);
 }
 
@@ -63,9 +68,11 @@ class EmojiTv extends RoundGame {
 
   buildRounds() {
     const cats = FILTERS[this.cat] ?? null;
-    const base = cats ? PUZZLES.filter((p) => cats.includes(p.c)) : PUZZLES;
+    const info = seasonInfo(this.ctx);
+    const all = seasonPool(PUZZLES, info); // Modus „Aus“: ohne Silvester; Weihnachten nur in Saison/Dezember
+    const base = cats ? all.filter((p) => cats.includes(p.c)) : all;
     const fresh = freshPool('emoji', base, (p) => p.e, this.count);
-    return topUp(pickPuzzles(this.count, this.cat, isSilvesterSeason(new Date()), Math.random, fresh), this.count, fresh, base);
+    return topUp(pickPuzzles(this.count, this.cat, info.level, Math.random, fresh), this.count, fresh, base);
   }
 
   openAnswers() {
@@ -145,12 +152,12 @@ class EmojiTv extends RoundGame {
     this.fastest ??= {};
     for (const o of order) this.fastest[o.id] = Math.min(this.fastest[o.id] ?? Infinity, o.at);
     const sec = (ms) => `${(ms / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} s`;
-    const tries = (n) => (n > 1 ? ` · ${n} Versuche` : '');
+    const tries = (n) => (n > 1 ? ` · ${plural(n, 'Versuch', 'Versuche')}` : '');
     const rows = order.map((o) => this.resultRow(o.id, `<b>${o.place}.</b> nach ${sec(o.at)}${tries(o.tries)}`, o.points));
     const missed = this.players.filter((pl) => !order.some((o) => o.id === pl.id));
     for (const pl of missed) {
       const a = answers[pl.id];
-      rows.push(this.resultRow(pl.id, `<span class="muted">${a ? `nicht gelöst (${a.tries} Versuche)` : 'kein Versuch'}</span>`, 0));
+      rows.push(this.resultRow(pl.id, `<span class="muted">${a ? `nicht gelöst (${plural(a.tries, 'Versuch', 'Versuche')})` : 'kein Versuch'}</span>`, 0));
     }
     const lines = {};
     for (const pl of this.players) {

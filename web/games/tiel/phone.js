@@ -1,5 +1,6 @@
 // Haubenalarm – Handy: Steuerkreuz (◀ ▶ + HÜPF) und Pfeif-Tasten fürs Finale.
 import { esc, h, countdown, vibrate, beep } from '../../phone/ui.js';
+import { plural, pluralWord } from '../kit/plural.js';
 
 const NOTE_COLORS = ['#ff5f6d', '#ffd34d', '#5fd88a', '#5fb6ff'];
 const NOTE_ICONS = ['♪', '♫', '♩', '♬'];
@@ -26,7 +27,7 @@ export const views = {
       el.innerHTML = '';
       el.append(h(`<div class="center tiel-wait"><div class="big-emoji">🐦</div>
         <h2>${esc(x.text ?? '')}</h2>
-        <p class="muted">${x.score} Körner${x.bonus ? ` · +${x.bonus} Pfeif-Bonus` : ''}</p></div>`));
+        <p class="muted">${plural(x.score, 'Korn', 'Körner')}${x.bonus ? ` · +${x.bonus} Pfeif-Bonus` : ''}</p></div>`));
     };
     render(d);
     return { update: render };
@@ -43,7 +44,7 @@ function capture(el, id) {
 
 function padView(el, d, api) {
   const wrap = h(`<div class="tiel-ph">
-    <div class="tp-top"><span class="tp-score"><b>${d.score}</b> Körner</span>${d.arena ? `<span class="tp-arena">${esc(d.arena)}</span>` : ''}<span class="tp-time"></span></div>
+    <div class="tp-top"><span class="tp-score"><b>${d.score}</b> <span class="tp-unit">${pluralWord(d.score, 'Korn', 'Körner')}</span></span>${d.arena ? `<span class="tp-arena">${esc(d.arena)}</span>` : ''}<span class="tp-time"></span></div>
     <div class="timerbar"><div></div></div>
     <div class="tp-status">${d.ready ? 'Gleich geht’s los …' : 'Lauf mit ◀ ▶ · HÜPF springt'}</div>
     <div class="tp-ctrl">
@@ -150,16 +151,20 @@ function padView(el, d, api) {
   let flashTimer = 0;
   const status = $('.tp-status');
   const baseText = () => 'Lauf mit ◀ ▶ · HÜPF springt';
+  const setScore = (n) => {
+    $('.tp-score b').textContent = n;
+    $('.tp-score .tp-unit').textContent = pluralWord(n, 'Korn', 'Körner');
+  };
   return {
     update(x) {
-      $('.tp-score b').textContent = x.score;
+      setScore(x.score);
       status.textContent = x.ready ? 'Gleich geht’s los …' : baseText();
       timer(x);
       send(true); // TV hat Eingaben evtl. verworfen (Pause, kurz weg) → aktuellen Stand neu melden
     },
     event(msg) {
       if (msg.event !== 'tiel') return;
-      if (Number.isFinite(msg.score)) $('.tp-score b').textContent = msg.score;
+      if (Number.isFinite(msg.score)) setScore(msg.score);
       const f = FLASH[msg.what];
       if (msg.what === 'eat') vibrate(12);
       if (!f) return;
@@ -223,7 +228,7 @@ function whistleView(el, d, api) {
       bad: 'Verpfiffen! 🙊',
     }[x.status] ?? (x.phase === 'listen' ? '👂 Hör gut zu …' : x.phase === 'repeat' ? 'Jetzt nachtippen!' : '');
     const wrap = h(`<div class="kit tiel-wh ${x.status}" data-melody="${Array.isArray(x.melody) ? x.melody.join(',') : ''}">
-      <div class="tw-head"><span>🎵 Melodie ${x.round + 1}/${x.rounds}</span><span>${x.score + x.bonus} Körner</span></div>
+      <div class="tw-head"><span>🎵 Melodie ${x.round + 1}/${x.rounds}</span><span>${plural(x.score + x.bonus, 'Korn', 'Körner')}</span></div>
       <div class="timerbar" ${x.phase === 'repeat' ? '' : 'style="visibility:hidden"'}><div></div></div>
       <h2 class="tw-msg">${msg}</h2>
       <div class="tw-dots">${Array.from({ length: x.len }, (_, i) => `<i class="${i < entered.length || x.status === 'ok' ? 'on' : ''}"></i>`).join('')}</div>

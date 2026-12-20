@@ -121,6 +121,11 @@ test('Stadt, Land, Knall: drei Handys, Knall, Reconnect, Abstimmung, Spieler geh
   await tv.waitForSelector('.rounds-reveal .slk-stamp.hit', { timeout: 10000 });
   await tv.waitForTimeout(2600);
   await shot(tv, 'slk-6-reveal-1');
+  // Mitautorin zählt als 👍 (sonst stand unter GILT nur „👍 1“ bzw. bei Gegenstimme nur „👎 1“) – Review E S3
+  // (Annas und Bens Karte – beide haben dieselbe Antwort)
+  const tallies = await tv.locator(`.rounds-reveal .slk-card:has-text("${A[0]}") .slk-tally`).allTextContents();
+  assert.equal(tallies.length, 2);
+  for (const t of tallies) assert.match(t, /👍 2/);
   const exp = { Anna: 5, Ben: 5, Cleo: 0 };
   if (funny1) { exp.Anna += 5; exp.Ben += 5; }
   await tv.waitForTimeout(1200);

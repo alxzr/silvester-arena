@@ -135,7 +135,9 @@ export function duckChain(chain, depth = 0.6, hold = DUCK.hold) {
 // ---- Laufzeit im TV ---------------------------------------------------------------
 const storage = globalThis.localStorage;
 let levels = parseLevels(safe(() => storage?.getItem(AUDIO_KEY)));
-let muted = safe(() => storage?.getItem(MUTED_KEY) === '1') ?? false;
+// Stummschaltung gilt nur bis zum Neustart (früher gespeichert – dann war der TV am nächsten Abend still)
+let muted = false;
+safe(() => storage?.removeItem(MUTED_KEY));
 let chain = null;
 let background = false;
 const readyHandlers = [];
@@ -207,7 +209,6 @@ export const audio = {
   get muted() { return muted; },
   setMuted(v) {
     muted = !!v;
-    safe(() => storage?.setItem(MUTED_KEY, muted ? '1' : '0'));
     applyLevels();
     for (const fn of levelHandlers) fn(levels);
   },

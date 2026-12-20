@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.DialogInterface
 import android.graphics.Color
+import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -209,7 +210,7 @@ class MainActivity : Activity() {
         Toast.makeText(
             this,
             "Port ${server.preferredPort} ist belegt (andere App?) – die Arena läuft auf Port ${server.port}.\n" +
-                "Handys bitte neu per QR-Code verbinden. Gespeicherte Plätze und Einstellungen fehlen dann.",
+                "Verbindet die Handys einfach neu per QR-Code. Gespeicherte Plätze und Einstellungen fehlen dann.",
             Toast.LENGTH_LONG,
         ).show()
     }
@@ -221,8 +222,15 @@ class MainActivity : Activity() {
             val d = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
             d?.refreshRate
         }.getOrNull() ?: return
-        if (hz < 20f) return
+        if (!hz.isFinite() || hz < 20f) return
         webView?.evaluateJavascript("window.__arenaRefresh && window.__arenaRefresh($hz)", null)
+    }
+
+    /** Display-Modus wechselt im Vordergrund (z. B. 50 ↔ 60 Hz je nach Inhalt) → Rate neu melden. */
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) = pushRefreshRate()
     }
 
     /** Netzwerk gewechselt (anderes WLAN, neue IP, Kabel) → die TV-Seite holt sich Adresse und QR-Code neu. */
@@ -237,6 +245,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        runCatching { getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayListener, handler) }
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = post()
@@ -248,6 +257,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        runCatching { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener) }
         networkCallback?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         networkCallback = null
         super.onStop()
@@ -267,7 +277,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        // Musik anhalten, solange die App nicht sichtbar ist (die Spiellogik im WebView läuft weiter)
+        // Musik anhalten und ein laufendes Spiel pausieren, solange die App nicht sichtbar ist (web/tv/main.js setBackground)
         setPageBackground(true)
         releaseWifiLock()
         super.onPause()
@@ -340,7 +350,11 @@ class MainActivity : Activity() {
             .setNegativeButton("Weiterspielen", null)
             .setPositiveButton("Beenden") { _, _ -> quit() }
             .create()
-        dialog.setOnShowListener { dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.requestFocus() }
+        dialog.setOnShowListener {
+            dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.requestFocus()
+            // Laufendes Spiel anhalten, solange die Nachfrage offen ist (weiter mit OK bzw. Spielleitung)
+            webView?.evaluateJavascript("window.__arenaPause && window.__arenaPause()", null)
+        }
         dialog.setOnDismissListener { hideSystemUi(); webView?.requestFocus() }
         quitDialog = dialog
         dialog.show()

@@ -54,7 +54,8 @@ export function phaseAt(now, target) {
  * (≤ 0,5 s) gegenüber der bisherigen Korrektur werden ignoriert (kein Flattern).
  */
 export function clockCorrection(offsets, current = 0) {
-  if (offsets.length < 2) return current;
+  // Ein einzelnes Handy darf eine alte Korrektur aufheben (Uhren stimmen jetzt), aber nie eine neue setzen
+  if (offsets.length < 2) return offsets.length === 1 && Math.abs(offsets[0]) < 1000 ? 0 : current;
   const sorted = [...offsets].sort((a, b) => a - b);
   const mid = sorted.length / 2;
   const median = sorted.length % 2 ? sorted[Math.floor(mid)] : (sorted[mid - 1] + sorted[mid]) / 2;
@@ -65,13 +66,24 @@ export function clockCorrection(offsets, current = 0) {
   return Math.abs(next - current) <= 500 ? current : next;
 }
 
+/**
+ * Abstand eines Handys aus seinen letzten Herzschlägen (je Gerät gemerkt, höchstens `keep`): Ein verspäteter
+ * Herzschlag macht (Handyzeit − TV-Zeit) nur kleiner, darum zählt das Maximum – kein Hin- und Herspringen.
+ */
+export function addOffsetSample(samples, value, keep = 4) {
+  return [...(samples ?? []), value].slice(-keep);
+}
+export function deviceOffset(samples) {
+  return samples?.length ? Math.max(...samples) : undefined;
+}
+
 export function formatLeft(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
   const pad = (n) => String(n).padStart(2, '0');
-  if (h >= 24) return `${Math.floor(h / 24)} Tage`;
+  if (h >= 24) return Math.floor(h / 24) === 1 ? '1 Tag' : `${Math.floor(h / 24)} Tage`;
   return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
 }
 

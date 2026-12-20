@@ -1,7 +1,7 @@
 // Stadt, Land, Knall – Handy: drei Antworten tippen (und zünden), danach fremde Antworten bewerten.
 import { esc, h } from '../../phone/ui.js';
 import { liveInput, header, remember } from '../../phone/kit.js';
-import { autoCheck, cleanAnswer, MAX_LEN } from './logic.js';
+import { autoCheck, cleanAnswer, MAX_LEN, POINTS } from './logic.js';
 
 const store = {
   get(k) { try { return JSON.parse(sessionStorage.getItem(k) ?? 'null'); } catch { return null; } },
@@ -37,10 +37,11 @@ export const views = {
     const refresh = () => {
       const t = texts();
       inputs.forEach((inp, i) => {
-        const bad = autoCheck(t[i], d.letter) === 'letter';
+        const why = autoCheck(t[i], d.letter);
+        const bad = why === 'letter' || why === 'article';
         inp.classList.toggle('bad', bad);
         inp.classList.toggle('ok', !!t[i] && !bad);
-        inp.parentElement.querySelector('.slk-warn').textContent = bad ? `Beginnt nicht mit ${d.letter} – zählt so nicht` : '';
+        inp.parentElement.querySelector('.slk-warn').textContent = why === 'article' ? 'Nur ein Artikel – zählt so nicht' : bad ? `Beginnt nicht mit ${d.letter} – zählt so nicht` : '';
       });
       const missing = t.filter((x) => !x).length;
       banner.hidden = !knaller;
@@ -141,7 +142,7 @@ export const views = {
     const mine = d.mine ? `Deine Antwort: <b>${esc(d.mine)}</b>${d.mineBad ? ` <span class="slk-mbad">(${esc(d.mineBad)})</span>` : ''}` : 'Du hast hier nichts eingetragen.';
     const wrap = h(`<div class="kit slk-phone slk-judge">${header(d)}<div class="timerbar"><div></div></div>
       <div class="slk-jtop"><span class="slk-pl">${esc(d.letter)}</span><b>${esc(d.cat)}</b></div>
-      <p class="slk-jhint">Gilt das? 👍 oder 👎${d.funny ? '<br>😂 = witzigste Antwort (+5)' : ''}</p>
+      <p class="slk-jhint">Gilt das? 👍 oder 👎${d.funny ? '<br>😂 = witzigste Antwort (+${POINTS.lol})' : ''}</p>
       <div class="slk-items">${rows}</div>
       <p class="slk-mine">${mine}</p>
       <button class="kit-send slk-vsend"></button></div>`);
