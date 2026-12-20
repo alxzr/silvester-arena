@@ -24,8 +24,9 @@ test('Vorschau, Anzeigeoptionen, Galerie und Lobby auf kleinem TV', async () => 
   await title.click();
   await tv.waitForSelector('.gp.chosen',{state:'detached'});
   assert.ok(await tv.evaluate(() => {
+    // Ganzjahr: keine Nacht-Skyline (nur in der Silvester-Saison), Hinweis bleibt im Bild
     const rect = s => document.querySelector(s).getBoundingClientRect();
-    return rect('.hint').bottom < rect('.party-window').top && rect('.party-window').bottom <= innerHeight;
+    return !document.querySelector('.party-window') && rect('.hint').bottom <= innerHeight;
   }));
   await tv.evaluate(async () => {
     const {rememberDrawing} = await import('/tv/gallery.js');
@@ -38,10 +39,10 @@ test('Vorschau, Anzeigeoptionen, Galerie und Lobby auf kleinem TV', async () => 
   await tv.waitForFunction(() => JSON.parse(localStorage.getItem('arena.display')).oled);
   await phone.click('.set-close');
   await sheet.waitFor({state:'detached'});
-  await phone.getByText('🖼 Galerie des Abends').click();
+  await phone.getByText('Galerie des Abends').click();
   await tv.waitForSelector('.exhibition');
   assert.equal(await tv.locator('.exhibition figure').count(),6);
-  await phone.getByText('→',{exact:true}).click();
+  await phone.getByLabel('Nächste Seite').click();
   await tv.waitForFunction(() => document.querySelectorAll('.exhibition figure').length === 1);
   assert.match(await tv.innerText('figcaption'),/<Bild 0>/);
   await phone.getByText('Galerie schließen').click();
@@ -74,19 +75,19 @@ test('Alle Minigolf-Bahnen lassen sich mit ihrer Themenwelt zeichnen', async () 
   const tv = await openTv(browser,server.base,'?season=off');
   const worlds = await tv.evaluate(async () => {
     const { COURSES } = await import('/games/golf/courses.js');
-    const { paintCourse, winterSky } = await import('/games/golf/render.js');
+    const { paintCourse, paintBackdrop, fitView } = await import('/games/golf/render.js');
     const canvas = document.createElement('canvas');
     canvas.width=1600;
     canvas.height=900;
     const g=canvas.getContext('2d');
     return COURSES.map((course,i) => {
-      const scene=paintCourse(g,course,i+1);
-      winterSky(g,scene,1);
-      return [scene.world, course.world];
+      const back=paintBackdrop(g,course,i+1,fitView(course,1600,900),{season:i%2===1});
+      const scene=paintCourse(g,course,i+1,{season:i%2===1});
+      return [scene.world, course.world, back.world];
     });
   });
   assert.equal(worlds.length, 24);
-  for (const [painted, world] of worlds) assert.equal(painted, world);
+  for (const [painted, world, back] of worlds) { assert.equal(painted, world); assert.equal(back, world); }
   await tv.context().close();
 });
 
@@ -106,7 +107,7 @@ test('Silvester-Modus: Automatisch, An, Aus', async () => {
   // Handy zieht mit: Titel und Beitrittsseite zeigen die Party-Arena
   await phone.waitForFunction(() => document.title === 'Party-Arena');
   const guest = await openPhone(browser, server.base, '', errors);
-  await guest.waitForFunction(() => document.querySelector('.hero-kicker')?.textContent === 'Party-Arena' && document.querySelector('.hero-mark span')?.textContent === '🎉');
+  await guest.waitForFunction(() => document.querySelector('.hero-kicker')?.textContent === 'Party-Arena');
   await guest.context().close();
   assert.equal(await tv.evaluate(() => localStorage.getItem('arena.season')), 'off');
   assert.match(await phone.innerText('.set-note'), /ohne Countdown/);

@@ -1,4 +1,6 @@
 // Kleine Helfer für die Handy-Seite.
+import { avatarThumb } from '../tv/avatar.js';
+import { icon } from '../shared/icons.js';
 
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -47,7 +49,8 @@ export function countdown(remainingMs, totalMs, onFrame) {
  */
 export function modal({ title, text = '', input = null, buttons = [{ label: 'OK', value: 'ok' }] }) {
   return new Promise((resolve) => {
-    const back = h(`<div class="modal-back"><div class="modal card">
+    const back = h(`<div class="modal-back"><div class="modal card" role="dialog" aria-modal="true">
+      <i class="grip" aria-hidden="true"></i>
       <h2>${esc(title)}</h2>
       ${text ? `<p class="muted">${esc(text)}</p>` : ''}
       ${input ? `<input type="text" maxlength="${input.maxLength ?? 40}" placeholder="${esc(input.placeholder ?? '')}" autocomplete="off"${input.plain ? ' autocapitalize="off" autocorrect="off" spellcheck="false"' : ''}>` : ''}
@@ -60,7 +63,7 @@ export function modal({ title, text = '', input = null, buttons = [{ label: 'OK'
       resolve(v);
     };
     for (const b of buttons) {
-      const btn = h(`<button class="${b.kind ?? ''}">${esc(b.label)}</button>`);
+      const btn = h(`<button class="${b.kind ?? 'pbtn'}">${esc(b.label)}</button>`);
       btn.onclick = () => done(b.value === null ? null : field ? field.value.trim() : b.value);
       back.querySelector('.modal-buttons').append(btn);
     }
@@ -130,7 +133,59 @@ export function attention(pattern = [60, 40, 60]) {
   vibrate(pattern);
   beep(880);
   setTimeout(() => beep(1320), 120);
+  // Blitz nur als Ersatz, wo das Handy nicht vibrieren kann – sonst läge bei jeder neuen Ansicht ein Farbrahmen im Bild
+  if (navigator.vibrate) return;
   document.body.classList.remove('flash');
   void document.body.offsetWidth;
   document.body.classList.add('flash');
 }
+
+// ---- Leute am Tisch: Name, Farbe, Avatar-Bild ----
+// Die Lobby schickt alle Plätze samt Vorschaubild; im Spiel kommen nur id/Name/Farbe. Deshalb merkt sich das Handy
+// die Bilder und zeigt überall, wo Personen gemeint sind, das gemalte Gesicht (Rückfall: gezeichnete Standard-Figur).
+export const people = new Map(); // id → { id, name, color, thumb }
+
+/** Plätze aus Lobby/Ergebnis merken (thumb nur, wenn mitgeschickt). */
+export function rememberPeople(list = []) {
+  for (const p of list) {
+    if (!p?.id) continue;
+    const old = people.get(p.id) ?? {};
+    people.set(p.id, { ...old, id: p.id, name: p.name ?? old.name, color: p.color ?? old.color, thumb: p.thumb?.startsWith?.('data:image/') ? p.thumb : old.thumb });
+  }
+}
+
+/** Person (id und/oder Name) mit allem, was das Handy über sie weiß. */
+export function personOf(p = {}) {
+  const hit = (p.id && people.get(p.id)) || [...people.values()].find((x) => x.name === p.name);
+  return { ...hit, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v != null)), thumb: p.thumb ?? hit?.thumb };
+}
+
+/** Eigenes, großes Bild (z. B. Ergebnis, Finale) – setzt main.js aus dem gespeicherten Avatar. */
+let selfFace = null;
+export function setSelfFace(fn) { selfFace = fn; }
+
+/**
+ * Gesicht einer Person: rundes Bild mit Ring in ihrer Farbe.
+ * @param {{id?:string,name?:string,color?:string,thumb?:string}} p
+ * @param {number} size Kantenlänge in px
+ * @param {{self?:boolean, cls?:string}} [o] self = das eigene Gesicht (schärferes Bild, falls vorhanden)
+ */
+export function face(p, size = 36, o = {}) {
+  const q = personOf(p);
+  const color = q.color || 'var(--me)';
+  let src = (o.self && selfFace?.(size)) || q.thumb || '';
+  if (!src && q.name && q.color) {
+    try { src = avatarThumb({ name: q.name, color: q.color }, size > 64 ? 128 : 64) || ''; } catch { src = ''; }
+  }
+  const inner = src ? `<img src="${esc(src)}" alt="">` : `<i>${esc(String(q.name ?? '?').trim()[0]?.toUpperCase() ?? '?')}</i>`;
+  return `<span class="face ${o.cls ?? ''}" style="--pc:${esc(color)};--fs:${size}px" aria-hidden="true">${inner}</span>`;
+}
+
+/** Name in der Farbe der Person (z. B. „Anna ist dran“). */
+export const nameTag = (p) => {
+  const q = personOf(p);
+  return `<b class="who" style="--pc:${esc(q.color || 'var(--text)')}">${esc(q.name ?? '')}</b>`;
+};
+
+/** Knopf-Inhalt mit Bedienzeichen: ico('lock') + Text */
+export const ico = (name) => icon(name);

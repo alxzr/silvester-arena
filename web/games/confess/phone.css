@@ -1,0 +1,49 @@
+/* Hand aufs Herz – Stile am Handy (Bastelparty). Wird nach web/phone/phone.css geladen.
+   Ansicht: web/games/confess/phone.js (zwei nummerierte Schritte, geheime Antwort + Tipp). */
+
+body[data-theme="confess"] {
+  --tbl: #3A0C22;
+  background-color: var(--tbl);
+  --motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 56C14 44 6 34 6 22a13 13 0 0 1 26-4 13 13 0 0 1 26 4c0 12-8 22-26 34z' fill='%23FF5F8A' stroke='%231B1630' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M16 22a7 7 0 0 1 7-7' fill='none' stroke='%23FFF4DC' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+body[data-theme="confess"]::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cpath transform='translate(10 14) scale(1.1)' d='M0 6 C0 -2 10 -4 12 3 C14 -4 24 -2 24 6 C24 14 12 20 12 22 C12 20 0 14 0 6 Z' fill='%23ff8fb0' fill-opacity='0.08'/%3E%3Cpath transform='translate(92 86) scale(1.5)' d='M0 6 C0 -2 10 -4 12 3 C14 -4 24 -2 24 6 C24 14 12 20 12 22 C12 20 0 14 0 6 Z' fill='%23ff8fb0' fill-opacity='0.06'/%3E%3C/svg%3E") 0 0 / 120px 120px repeat;
+}
+
+/* Doppelte Punkte: Sticker an der Ecke der Aussage */
+.cf-x2 { position: absolute; z-index: 3; left: -8px; top: -20px; display: grid; place-items: center; width: 46px; height: 46px; border: 3px solid var(--ink); border-radius: 50%; background: var(--g-confess); color: var(--ink); font-family: var(--font-display); font-size: 19px; font-weight: 800; transform: rotate(-12deg); box-shadow: var(--hard-sm); }
+
+.kit-q .cf-stmt { font-family: var(--font-text); font-size: 22px; font-weight: 800; line-height: 1.3; }
+.kit-q.long .cf-stmt { font-size: 19px; }
+.cf-q:has(.cf-x2) { padding-left: 30px; }
+
+/* Schritt 1: zwei Karten mit gezeichneter Hand */
+.cf-yn { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 0 4px; }
+.cf-opt { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 104px; padding: 12px 8px; font-family: var(--font-text); font-size: var(--ph-text); font-weight: 800; line-height: 1.2; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); transition: transform var(--t-fast), box-shadow var(--t-fast); }
+.cf-opt:nth-child(1) { transform: rotate(-.8deg); }
+.cf-opt:nth-child(2) { transform: rotate(.8deg); }
+.cf-opt > .ico { width: 44px; height: 44px; }
+/* Ja/Nein groß, darunter dieselbe Beschriftung wie am TV („Hab ich schon gemacht“ / „Noch nie“) */
+.cf-opt b { display: block; font-family: var(--font-display); font-size: var(--ph-answer); line-height: 1.1; text-align: inherit; }
+.cf-opt > span { text-align: center; }
+.cf-opt:active:not(:disabled) { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--shadow-ink); }
+.cf-opt.on, .cf-opt.on:disabled, .cf-g.on, .cf-g.on:disabled { background: var(--accent); color: var(--ink); }
+.cf-opt.on::after { content: ''; position: absolute; right: -9px; top: -11px; width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--ink); transform: rotate(-8deg);
+  background: var(--good) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%231B1630' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 20px no-repeat; }
+.cf-secret { display: flex; align-items: center; gap: 8px; margin-top: -4px; padding: 0 6px; font-size: var(--ph-small); color: var(--muted); }
+.cf-secret .ico { flex: none; width: 18px; height: 18px; color: var(--g-confess); }
+
+/* Schritt 2: Zahlenreihe 0 … n */
+.cf-guess { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 10px; padding: 0 4px; }
+.cf-g { min-height: 56px; padding: 0; font-family: var(--font-display); font-size: 28px; font-weight: 800; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); }
+.cf-g:active:not(:disabled) { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--shadow-ink); }
+.kit.cf.sent .cf-opt:not(.on), .kit.cf.sent .cf-g:not(.on) { background: var(--paper-locked); color: #6E6680; border-color: #8A8298; box-shadow: none; }
+
+@media (max-height: 720px) {
+  .cf-stmt { font-size: 19px; }
+  .kit-q .cf-stmt, .kit-q.long .cf-stmt { font-size: 18px; }
+  .cf-opt { min-height: 60px; flex-direction: row; text-align: left; padding: 8px; }
+  .cf-opt > .ico { width: 34px; height: 34px; }
+  .cf-opt > span { text-align: left; }
+  .cf-g { min-height: 50px; }
+}

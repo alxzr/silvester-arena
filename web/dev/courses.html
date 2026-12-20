@@ -23,7 +23,7 @@
       fig.innerHTML = `<figcaption>${i + 1}. ${COURSES[i].name} · Par ${COURSES[i].par} · ${WORLDS[COURSES[i].world]} · Level ${COURSES[i].level}</figcaption>`;
       fig.append(stage);
       document.body.append(fig);
-      const g = golf.create({ players: [{ id: 'a', name: 'Test', color: '#ffcc33' }], options: { holes: 12 }, stage, send() {}, toast() {}, sound: {}, isConnected: () => true, finish() {} });
+      const g = golf.create({ players: [{ id: 'a', name: 'Test', color: '#FF7A3D' }], options: { holes: 12 }, stage, send() {}, toast() {}, sound: {}, isConnected: () => true, finish() {} });
       g.logic.courses = COURSES; // Originalreihenfolge
       g.buildDom();
       g.logic.holeIndex = i - 1;

@@ -176,7 +176,7 @@ test('Bleigießen: fünf lange Deutungen stehen nicht hinter der Kerze und passe
       maxRight: Math.max(...opts.map((o) => (main.right - o.right) / scale)),
       minGap: Math.min(...opts.map((o) => (main.right - o.right) / scale)),
       bottom: Math.max(...opts.map((o) => o.bottom)),
-      hint: document.querySelector('.rounds-prompt .hint').getBoundingClientRect().bottom,
+      hint: document.querySelector('.rounds-prompt .blei-hint').getBoundingClientRect().bottom,
       mainBottom: main.bottom,
     };
   });
@@ -206,7 +206,7 @@ test('Ruhmeshalle: Party-Mix allein ist kein Mix-Sieg, zu zweit schon', async ()
   async function playMix(leader) {
     const card = leader.locator('.mix-card');
     await card.locator('button', { hasText: /^3$/ }).click();
-    await card.locator('button', { hasText: 'Party starten' }).click();
+    await leader.locator('#party-start').click();
     for (let i = 1; i <= 3; i++) {
       const mode = await tv.waitForFunction(() => ['game', 'finale'].includes(window.__arena.mode) && window.__arena.mode, null, { timeout: 8000 }).then((h) => h.jsonValue());
       if (mode !== 'game') break;
@@ -254,14 +254,14 @@ test('Stadt, Land, Knall: während der Pause getippter Entwurf kommt nach „Wei
   await tv.waitForSelector('.slk-drum');
   await leaderMenu(anna, 'Zug überspringen');
   await ben.waitForSelector('.slk-write input');
-  await leaderMenu(anna, '⏸️ Pause');
+  await leaderMenu(anna, 'Pause');
   await tv.waitForFunction(() => !document.getElementById('pause').hidden);
   // Ben tippt weiter – der Entwurf geht in der Pause verloren (Shell verwirft Eingaben)
   const L = (await tv.locator('.slk-letter b').textContent()).trim();
   await ben.locator('.slk-write input').nth(0).fill(L + 'erlin');
   await ben.locator('.slk-write input').nth(1).fill(L + 'olland');
   await ben.waitForTimeout(800);
-  await leaderMenu(anna, '▶️ Weiter');
+  await leaderMenu(anna, 'Weiter');
   await tv.waitForFunction(() => document.getElementById('pause').hidden);
   await tv.waitForFunction(() => [...document.querySelectorAll('.rs-player')].find((e) => e.querySelector('.nm').textContent === 'Ben')?.querySelector('.rs-mark').textContent === '2/3', null, { timeout: 5000 });
   assert.deepEqual(errors, []);

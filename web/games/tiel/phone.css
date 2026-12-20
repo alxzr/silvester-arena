@@ -1,0 +1,135 @@
+/* Haubenalarm – Stile am Handy (Bastelparty). Wird nach web/phone/phone.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Alles unter .tiel-ph / .tiel-wh / .tiel-wait (web/games/tiel/phone.js). */
+
+.tiel-ph { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; height: 100%; user-select: none; -webkit-user-select: none; touch-action: none; }
+
+/* Körner · Arena · Zeit-Kapsel */
+.tiel-ph .tp-top { display: flex; align-items: center; gap: 10px; }
+.tiel-ph .tp-score {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 14px 6px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--ink-w) solid var(--ink);
+  border-radius: var(--r-card);
+  box-shadow: var(--hard-sm);
+  transform: rotate(-1deg);
+}
+.tiel-ph .tp-score b { font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1; color: var(--me); -webkit-text-stroke: 1.5px var(--ink); font-variant-numeric: tabular-nums; }
+.tiel-ph .tp-unit { font-weight: 800; font-size: var(--ph-text); }
+.tiel-ph .tp-arena { flex: none; max-width: 30%; padding: 6px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--card-dark); border: 2px solid var(--card-dark-line); border-radius: var(--r-pill); font-size: var(--ph-small); font-weight: 800; color: var(--muted); }
+.tiel-ph .tp-time { flex: none; font-size: 24px; }
+
+/* Eine Statuszeile; Meldungen erscheinen als Papierstreifen */
+.tiel-ph .tp-status {
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 4px 12px;
+  text-align: center;
+  font-weight: 800;
+  font-size: var(--ph-text);
+  color: var(--muted);
+}
+.tiel-ph .tp-status.flash {
+  background: var(--paper);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: var(--r-card);
+  box-shadow: var(--hard-sm);
+  transform: rotate(-1deg);
+  animation: tp-flash .3s cubic-bezier(.3, 1.6, .5, 1);
+}
+.tiel-ph .tp-status.flash.good { background: var(--g-tiel); }
+.tiel-ph .tp-status.flash.bad { background: var(--bad); color: var(--paper); }
+.tiel-ph .tp-status.flash.warn { background: var(--bad); color: var(--paper); font-size: var(--ph-answer); animation: tp-flash .3s cubic-bezier(.3, 1.6, .5, 1), tp-warn 0.35s 0.3s infinite alternate; }
+@keyframes tp-flash { from { transform: rotate(-1deg) scale(.75); } }
+@keyframes tp-warn { to { transform: rotate(1deg) scale(1.03); } }
+
+/* Steuerung: ◀ ▶ | HÜPF (1fr 1fr 1.2fr) als dicke Papptasten */
+.tiel-ph .tp-ctrl { flex: 1; display: grid; grid-template-columns: 2fr 1.2fr; gap: 12px; min-height: 240px; }
+.tiel-ph .tp-dirs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; touch-action: none; }
+.tiel-ph .tp-btn {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: 96px;
+  color: var(--paper);
+  background: var(--card-dark-2);
+  border: var(--ink-w) solid var(--ink);
+  border-radius: 22px;
+  box-shadow: var(--hard);
+  touch-action: none;
+  transition: transform 0.05s, box-shadow 0.05s, background-color 0.05s;
+}
+.tiel-ph .tp-arrow { width: 56px; height: 56px; fill: currentColor; stroke: var(--ink); stroke-width: 4; stroke-linejoin: round; }
+.tiel-ph .tp-btn.on { transform: translate(4px, 6px); box-shadow: 0 0 0 var(--shadow-ink); background: var(--card-dark-line); color: var(--me); }
+.tiel-ph .tp-j { font-family: var(--font-display); font-weight: 800; font-size: 34px; color: var(--ink); background: var(--g-tiel); }
+.tiel-ph .tp-j small { display: block; margin-top: 4px; font-family: var(--font-text); font-size: var(--ph-label); font-weight: 800; opacity: 0.8; }
+.tiel-ph .tp-j.on { background: #FFE27A; color: var(--ink); }
+
+/* Pfeif-Finale: vier Ton-Tasten als Pappe mit gezeichneten Noten */
+.tiel-wh { gap: 12px; }
+.tiel-wh .tw-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 800; color: var(--muted); }
+.tiel-wh .tw-round { padding: 4px 12px; background: var(--g-tiel); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-pill); font-family: var(--font-display); }
+.tiel-wh .timerbar { height: 16px; background: var(--card-dark); border: 3px solid var(--ink); }
+.tiel-wh .timerbar > div { background: var(--g-tiel); }
+.tiel-wh .tw-msg { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; margin: 0; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: var(--ph-title); line-height: 1.05; }
+.tiel-wh .tw-msg .ico { font-size: 0.9em; }
+.tiel-wh.ok .tw-msg { color: var(--good); }
+.tiel-wh.bad .tw-msg, .tiel-wh.out .tw-msg { color: var(--bad); }
+.tiel-wh.out .tw-msg { font-size: var(--ph-answer); }
+.tiel-wh .tw-dots { display: flex; justify-content: center; gap: 10px; }
+.tiel-wh .tw-dots i { width: 18px; height: 18px; border-radius: 50%; background: var(--card-dark); border: 3px solid var(--ink); }
+.tiel-wh .tw-dots i.on { background: var(--g-tiel); }
+.tiel-wh .tw-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; flex: 1; min-height: 280px; padding: 4px 6px 10px 2px; }
+.tiel-wh .tw-pad {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  color: var(--ink);
+  background: var(--c);
+  border: var(--ink-w) solid var(--ink);
+  border-radius: 24px;
+  box-shadow: var(--hard);
+  transition: transform 0.06s, box-shadow 0.06s, opacity 0.06s;
+  touch-action: manipulation;
+}
+.tiel-wh .tw-pad:nth-child(1), .tiel-wh .tw-pad:nth-child(4) { transform: rotate(-1.5deg); }
+.tiel-wh .tw-pad:nth-child(2), .tiel-wh .tw-pad:nth-child(3) { transform: rotate(1.5deg); }
+.tiel-wh .tw-pad .note-ic { width: 72px; height: 72px; }
+.tiel-wh .tw-pad:disabled { opacity: 0.45; }
+.tiel-wh .tw-pad.lit { opacity: 1; transform: translateY(-6px) scale(1.05); box-shadow: 0 0 0 5px var(--paper), var(--hard-lg); }
+
+/* Warten / Zwischenstand: Papierkarte */
+.tiel-wait {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: auto 6px;
+  padding: 24px 18px;
+  text-align: center;
+}
+.tiel-wait .emblem { --emblem: 72px; }
+.tiel-wait h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: var(--ph-q); line-height: 1.15; overflow-wrap: anywhere; }
+.tiel-wait .tw-score { margin: 0; font-size: var(--ph-answer); font-weight: 800; }
+.tiel-wait .tw-score b { font-family: var(--font-display); font-size: 56px; line-height: 1; color: var(--me); -webkit-text-stroke: 2px var(--ink); }
+.tiel-wait .tw-score .plus { display: block; font-size: var(--ph-text); color: var(--good); }
+
+body.eco .tiel-ph .tp-status.flash,
+body.eco .tiel-ph .tp-status.flash.warn { animation: none; }
+
+@media (max-height: 680px) {
+  .tiel-ph { gap: 8px; }
+  .tiel-ph .tp-score b { font-size: 32px; }
+  .tiel-ph .tp-ctrl { min-height: 200px; }
+  .tiel-wh .tw-pads { min-height: 220px; }
+  .tiel-wh .tw-msg { font-size: var(--ph-q); }
+}

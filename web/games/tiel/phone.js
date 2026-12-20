@@ -1,23 +1,26 @@
 // Haubenalarm – Handy: Steuerkreuz (◀ ▶ + HÜPF) und Pfeif-Tasten fürs Finale.
 import { esc, h, countdown, vibrate, beep } from '../../phone/ui.js';
 import { plural, pluralWord } from '../kit/plural.js';
+import { badge } from '../../shared/art.js';
+import { icon } from '../../shared/icons.js';
+import { NOTE_COLORS, noteSvg } from './notes.js';
 
-const NOTE_COLORS = ['#ff5f6d', '#ffd34d', '#5fd88a', '#5fb6ff'];
-const NOTE_ICONS = ['♪', '♫', '♩', '♬'];
+const ARROW = (dir) => `<svg class="tp-arrow" viewBox="0 0 64 64" aria-hidden="true"><path d="${dir === 'l' ? 'M44 10L14 32l30 22z' : 'M20 10l30 22-30 22z'}"/></svg>`;
 const NOTE_FREQ = [988, 1175, 1397, 1661];
 const LISTEN_LEAD = 600; // TV pfeift den ersten Ton 600 ms nach Beginn der Hörphase
 
+// [Text, Vibration, Dauer, Ton] – Ton: good | bad | warn
 const FLASH = {
-  gold: ['Goldhirse! 🌟', [30, 40, 30]],
-  stomp: ['Kopfsprung! 🦶', [25]],
-  stunned: ['Autsch – jemand sitzt auf dir! 💫', [140]],
-  boom: ['BUMM! Betäubt 💥', [220]],
-  vac: ['⚠️ Staubsauger! Ab nach oben!', [200, 90, 200, 90, 320], 2800, 'warn'],
-  sucked: ['Eingesaugt! −2 Körner 🌀', [260]],
-  splash: ['Platsch – nass! 💧', [90, 40, 90]],
-  cob: ['Riesenkolben – knabber, knabber! 🌾', [30, 30, 30, 30, 30]],
-  bell: ['Glöckchen: doppelte Körner! 🔔', [40, 60, 40]],
-  feather: ['Feder: dreimal flattern! 🪶', [40, 60, 40]],
+  gold: ['Goldhirse!', [30, 40, 30], 1300, 'good'],
+  stomp: ['Kopfsprung!', [25], 1300, 'good'],
+  stunned: ['Autsch – jemand sitzt auf dir!', [140], 1300, 'bad'],
+  boom: ['BUMM! Betäubt', [220], 1300, 'bad'],
+  vac: ['Staubsauger! Ab nach oben!', [200, 90, 200, 90, 320], 2800, 'warn'],
+  sucked: ['Eingesaugt! −2 Körner', [260], 1300, 'bad'],
+  splash: ['Platsch – nass!', [90, 40, 90], 1300, 'bad'],
+  cob: ['Riesenkolben – knabber, knabber!', [30, 30, 30, 30, 30], 1300, 'good'],
+  bell: ['Glöckchen: doppelte Körner!', [40, 60, 40], 1300, 'good'],
+  feather: ['Feder: dreimal flattern!', [40, 60, 40], 1300, 'good'],
 };
 
 export const views = {
@@ -25,9 +28,9 @@ export const views = {
   'tiel.wait'(el, d) {
     const render = (x) => {
       el.innerHTML = '';
-      el.append(h(`<div class="center tiel-wait"><div class="big-emoji">🐦</div>
+      el.append(h(`<div class="tiel-wait paper ink tilt-r">${badge('tiel')}
         <h2>${esc(x.text ?? '')}</h2>
-        <p class="muted">${plural(x.score, 'Korn', 'Körner')}${x.bonus ? ` · +${x.bonus} Pfeif-Bonus` : ''}</p></div>`));
+        <p class="tw-score"><b>${x.score}</b> ${pluralWord(x.score, 'Korn', 'Körner')}${x.bonus ? ` <span class="plus">+${x.bonus} Pfeif-Bonus</span>` : ''}</p></div>`));
     };
     render(d);
     return { update: render };
@@ -44,11 +47,10 @@ function capture(el, id) {
 
 function padView(el, d, api) {
   const wrap = h(`<div class="tiel-ph">
-    <div class="tp-top"><span class="tp-score"><b>${d.score}</b> <span class="tp-unit">${pluralWord(d.score, 'Korn', 'Körner')}</span></span>${d.arena ? `<span class="tp-arena">${esc(d.arena)}</span>` : ''}<span class="tp-time"></span></div>
-    <div class="timerbar"><div></div></div>
-    <div class="tp-status">${d.ready ? 'Gleich geht’s los …' : 'Lauf mit ◀ ▶ · HÜPF springt'}</div>
+    <div class="tp-top"><span class="tp-score"><b>${d.score}</b> <span class="tp-unit">${pluralWord(d.score, 'Korn', 'Körner')}</span></span>${d.arena ? `<span class="tp-arena">${esc(d.arena)}</span>` : ''}<div class="time-capsule tp-time"><b>–</b><i></i></div></div>
+    <div class="tp-status">${d.ready ? 'Gleich geht’s los …' : 'Laufen mit den Pfeilen · HÜPF springt'}</div>
     <div class="tp-ctrl">
-      <div class="tp-dirs"><div class="tp-btn tp-l">◀</div><div class="tp-btn tp-r">▶</div></div>
+      <div class="tp-dirs"><div class="tp-btn tp-l">${ARROW('l')}</div><div class="tp-btn tp-r">${ARROW('r')}</div></div>
       <div class="tp-btn tp-j">HÜPF<small>in der Luft: flattern</small></div>
     </div>
   </div>`);
@@ -137,12 +139,13 @@ function padView(el, d, api) {
   let stopTimer = () => {};
   const timer = (x) => {
     stopTimer();
-    const bar = $('.timerbar');
-    const secs = $('.tp-time');
+    const cap = $('.tp-time');
+    const secs = cap.firstElementChild;
     stopTimer = countdown(x.ready ? x.total : x.left, x.total, (left, frac) => {
-      bar.firstElementChild.style.width = `${frac * 100}%`;
-      bar.classList.toggle('low', left < 10000);
-      secs.textContent = `${Math.ceil(left / 1000)} s`;
+      cap.style.setProperty('--p', frac.toFixed(3));
+      cap.classList.toggle('warn', left < 10000 && left >= 5000);
+      cap.classList.toggle('hot', left < 5000);
+      secs.textContent = Math.ceil(left / 1000);
     });
   };
   timer(d);
@@ -150,7 +153,7 @@ function padView(el, d, api) {
 
   let flashTimer = 0;
   const status = $('.tp-status');
-  const baseText = () => 'Lauf mit ◀ ▶ · HÜPF springt';
+  const baseText = () => 'Laufen mit den Pfeilen · HÜPF springt';
   const setScore = (n) => {
     $('.tp-score b').textContent = n;
     $('.tp-score .tp-unit').textContent = pluralWord(n, 'Korn', 'Körner');
@@ -170,12 +173,11 @@ function padView(el, d, api) {
       if (!f) return;
       vibrate(f[1]);
       status.textContent = f[0];
-      status.classList.add('flash');
-      status.classList.toggle('warn', f[3] === 'warn');
+      status.className = `tp-status flash ${f[3] ?? ''}`.trim();
       clearTimeout(flashTimer);
       flashTimer = setTimeout(() => {
         status.textContent = baseText();
-        status.classList.remove('flash', 'warn');
+        status.className = 'tp-status';
       }, f[2] ?? 1300);
     },
     paused(on) {
@@ -223,16 +225,16 @@ function whistleView(el, d, api) {
     el.innerHTML = '';
     const canPlay = x.phase === 'repeat' && x.status === 'in' && !sent;
     const msg = {
-      out: 'Du bist raus – schau, wer am längsten durchhält 🙊',
-      ok: 'Richtig gepfiffen! ✓',
-      bad: 'Verpfiffen! 🙊',
-    }[x.status] ?? (x.phase === 'listen' ? '👂 Hör gut zu …' : x.phase === 'repeat' ? 'Jetzt nachtippen!' : '');
+      out: 'Du bist raus – schau, wer am längsten durchhält',
+      ok: 'Richtig gepfiffen!',
+      bad: 'Verpfiffen!',
+    }[x.status] ?? (x.phase === 'listen' ? 'Hör gut zu …' : x.phase === 'repeat' ? 'Jetzt nachtippen!' : '');
     const wrap = h(`<div class="kit tiel-wh ${x.status}" data-melody="${Array.isArray(x.melody) ? x.melody.join(',') : ''}">
-      <div class="tw-head"><span>🎵 Melodie ${x.round + 1}/${x.rounds}</span><span>${plural(x.score + x.bonus, 'Korn', 'Körner')}</span></div>
+      <div class="tw-head"><span class="tw-round">Melodie ${x.round + 1}/${x.rounds}</span><span>${plural(x.score + x.bonus, 'Korn', 'Körner')}</span></div>
       <div class="timerbar" ${x.phase === 'repeat' ? '' : 'style="visibility:hidden"'}><div></div></div>
-      <h2 class="tw-msg">${msg}</h2>
+      <h2 class="tw-msg">${x.status === 'ok' ? icon('check') : x.status === 'bad' ? icon('cross') : ''}${msg}</h2>
       <div class="tw-dots">${Array.from({ length: x.len }, (_, i) => `<i class="${i < entered.length || x.status === 'ok' ? 'on' : ''}"></i>`).join('')}</div>
-      <div class="tw-pads">${NOTE_COLORS.map((c, i) => `<button class="tw-pad" data-n="${i}" style="--c:${c}" ${canPlay ? '' : 'disabled'}>${NOTE_ICONS[i]}</button>`).join('')}</div>
+      <div class="tw-pads">${NOTE_COLORS.map((c, i) => `<button class="tw-pad" data-n="${i}" style="--c:${c}" aria-label="Ton ${i + 1}" ${canPlay ? '' : 'disabled'}>${noteSvg(i)}</button>`).join('')}</div>
     </div>`);
     el.append(wrap);
     pads = [...wrap.querySelectorAll('.tw-pad')];
@@ -254,7 +256,7 @@ function whistleView(el, d, api) {
         if (wrong || entered.length >= cur.len) {
           sent = true;
           pads.forEach((b) => { b.disabled = true; });
-          wrap.querySelector('.tw-msg').textContent = wrong ? 'Verpfiffen! 🙊' : 'Geschafft – mal sehen … ✓';
+          wrap.querySelector('.tw-msg').textContent = wrong ? 'Verpfiffen!' : 'Geschafft – mal sehen …';
           if (wrong) vibrate([120]);
           api.game({ action: 'whistle', round: cur.round, notes: entered });
         }

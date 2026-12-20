@@ -505,3 +505,38 @@ test('Golf-TV: Letzte:r Offene mit gesperrtem Handy – weiter warten statt sofo
     assert.equal(g.error, null);
   }
 });
+
+test('Minigolf-Texte: Abstand zu Par, Einloch-Stempel ohne Emoji, neutrale Namen außerhalb der Saison', async () => {
+  const { relLabel, sunkLabel } = await import('../web/games/golf/tv.js');
+  const { worldName, courseName } = await import('../web/games/golf/courses.js');
+  assert.equal(relLabel(0), '±0');
+  assert.equal(relLabel(2), '+2');
+  assert.equal(relLabel(-3), '−3');
+  assert.equal(sunkLabel(1, 3), 'Hole-in-one!');
+  for (let s = 1; s <= 8; s++) assert.doesNotMatch(sunkLabel(s, 3), /\p{Extended_Pictographic}/u);
+  const wintry = /Winter|Schnee|Silvester|Sekt|Feuerwerk|Rakete|Kamin|Rodel|Zugefroren|Mitternacht|Degorgier|Rüttel/;
+  for (const c of COURSES) {
+    assert.doesNotMatch(courseName(c, false), wintry, c.name);
+    assert.doesNotMatch(worldName(c, false), wintry, c.name);
+    assert.equal(courseName(c, true), c.name);
+  }
+});
+
+// Namensschild am aktiven Ball läuft nie aus dem Bild: links zu wenig Platz → rechts neben dem Fähnchen
+import { drawTag } from '../web/games/golf/render.js';
+
+test('drawTag: Namensschild bleibt zwischen minX und maxX', () => {
+  const calls = [];
+  const g = new Proxy({}, { get: (t, k) => (k === 'drawImage' ? (...a) => calls.push(a) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  const name = { width: 260, height: 50 };
+  const tag = { width: 56, height: 56 };
+  const nameX = (x, o = {}) => {
+    calls.length = 0;
+    drawTag(g, x, 400, tag, { name, minX: 0, maxX: 1600, ...o });
+    return calls.find((c) => c[0] === name)[1];
+  };
+  assert.equal(nameX(600), 600 - 260 + 6); // Normalfall: links vom Ball, wie bisher
+  const left = nameX(60); // Ball an der linken Bande
+  assert.ok(left >= 0 && left > 60, `rechts vom Ball: ${left}`);
+  assert.ok(nameX(1590, { maxX: 1600 }) + 260 <= 1600);
+});

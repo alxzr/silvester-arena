@@ -20,12 +20,15 @@ const NAMES = ['Maximiliana', 'Bartholomäus', 'Chrysanthemu', 'Annegretchen'];
 /** Ist der Text eines Elements vollständig sichtbar (kein Ellipsis-Abschnitt)? */
 const clipped = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
 
-test('Lobby: deckende Spielerkarten, ausgewogenes Spieleraster, Abendwertung passt', async () => {
+test('Lobby: deckende Polaroids, ausgewogenes Sticker-Raster, Abendwertung passt', async () => {
   const errors = [];
   const tv = await openTv(browser, server.base, '?season=off&debug=1', errors);
   const phones = [];
   for (const n of NAMES) phones.push(await openPhone(browser, server.base, n, errors));
   await tv.waitForSelector('.slot.filled >> nth=3');
+  // Ankommen (keine Punkte, kein Spiel im Blick): großer QR-Zettel
+  const qrArrive = await tv.evaluate(() => { const b = document.querySelector('.lobby.arrive .join-card .qr').getBoundingClientRect(); return Math.min(b.width, b.height); });
+  assert.ok(qrArrive >= 400, `QR-Code beim Ankommen groß (${qrArrive}px)`);
   // Punkte holen, damit die Abendwertung gefüllt ist
   await startGame(phones[0], 'Schätzeisen');
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
@@ -37,20 +40,26 @@ test('Lobby: deckende Spielerkarten, ausgewogenes Spieleraster, Abendwertung pas
   const m = await tv.evaluate((clippedSrc) => {
     const clip = new Function(`return (${clippedSrc})`)();
     const r = (el) => el.getBoundingClientRect();
-    const pills = [...document.querySelectorAll('.lobby .gp')].map(r);
-    const rows = [...new Set(pills.map((p) => Math.round(p.top)))];
-    const last = pills.filter((p) => Math.round(p.top) === rows.at(-1));
+    // Sticker sind leicht gekippt: Reihen und Ränder über die Mitte (bleibt beim Drehen gleich) und die ungedrehte Breite
+    const pills = [...document.querySelectorAll('.lobby .gp')].map((el) => {
+      const b = r(el);
+      const cx = (b.left + b.right) / 2;
+      const cy = (b.top + b.bottom) / 2;
+      return { cy: Math.round(cy / 20), left: cx - el.offsetWidth / 2, right: cx + el.offsetWidth / 2, top: cy - el.offsetHeight / 2, bottom: cy + el.offsetHeight / 2 };
+    });
+    const rows = [...new Set(pills.map((p) => p.cy))];
+    const last = pills.filter((p) => p.cy === rows.at(-1));
     const box = r(document.querySelector('.lobby .game-pills'));
     const lobby = r(document.querySelector('.lobby'));
     const standings = r(document.querySelector('.lobby .standings'));
     const lastLi = r(document.querySelector('.lobby .standings li:last-child'));
     const qr = r(document.querySelector('.join-card .qr'));
-    const slotBg = [...document.querySelectorAll('.slot.filled')].map((el) => getComputedStyle(el).backgroundImage);
+    const slotBg = [...document.querySelectorAll('.slot.filled')].map((el) => getComputedStyle(el).backgroundColor);
     const overlap = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
     let pillOverlap = false;
     pills.forEach((a, i) => pills.forEach((b, j) => { if (i < j && overlap(a, b)) pillOverlap = true; }));
     return {
-      count: pills.length, rows: rows.length, perRow: rows.map((t) => pills.filter((p) => Math.round(p.top) === t).length),
+      count: pills.length, rows: rows.length, perRow: rows.map((t) => pills.filter((p) => p.cy === t).length),
       leftGap: last[0].left - box.left, rightGap: box.right - last.at(-1).right,
       pillOverflow: pills.some((p) => p.right > box.right + 1 || p.left < box.left - 1),
       pillOverlap,
@@ -66,9 +75,10 @@ test('Lobby: deckende Spielerkarten, ausgewogenes Spieleraster, Abendwertung pas
   assert.ok(!m.pillOverflow && !m.pillOverlap, 'Kacheln liegen im Raster ohne Überlappung');
   assert.ok(m.standingsInside, 'Abendwertung wird nicht abgeschnitten');
   assert.deepEqual(m.clippedNames, [], 'Namen (12 Zeichen) passen in die Abendwertung');
-  assert.ok(m.qr >= 400, `QR-Code bleibt groß (${m.qr}px)`);
-  // Feuerwerk liegt hinter den Karten: unterste Hintergrundschicht der Karten ist deckend (rgb, nicht rgba)
-  for (const bg of m.slotBg) assert.match(bg, /linear-gradient\(rgb\([^)]*\), rgb\([^)]*\)\)$/, `deckende Spielerkarte: ${bg}`);
+  // Auswahl-Zustand (es gibt Punkte): kleiner QR-Zettel links – beim Ankommen ist er groß (eigener Test unten)
+  assert.ok(m.qr >= 200, `QR-Code bleibt scannbar (${m.qr}px)`);
+  // Feuerwerk liegt hinter den Karten: Polaroids sind deckendes Papier (rgb, nicht rgba)
+  for (const bg of m.slotBg) assert.match(bg, /^rgb\(/, `deckendes Polaroid: ${bg}`);
   assert.deepEqual(errors, []);
   for (const p of [...phones, tv]) await p.context().close();
 });

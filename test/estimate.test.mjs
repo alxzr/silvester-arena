@@ -65,3 +65,29 @@ test('Alle tippen 0 bei einer Größenfrage → niemand „am nächsten“', asy
   assert.ok(order.every((o) => !o.closest));
   assert.deepEqual(gains, { a: 0, b: 0 });
 });
+
+test('Zollstock: Fähnchen weit außerhalb, vier gleiche Tipps – nichts liegt übereinander', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const { default: def } = await import('../web/games/estimate/tv.js');
+  const { game } = run(def, players(4));
+  const place = (guesses) => {
+    const order = guesses.map((g, i) => ({ id: `p${i + 1}`, guess: g, closest: false }));
+    const html = game.ruler({ a: 8891, u: 'km' }, order);
+    return [...html.matchAll(/left:(-?\d+)px;--c:[^;]+;--row:(\d+)/g)].map((m) => ({ x: Number(m[1]), row: Number(m[2]) }));
+  };
+  const apart = (flags) => {
+    for (const [i, a] of flags.entries()) {
+      for (const b of flags.slice(i + 1)) assert.ok(a.row !== b.row || Math.abs(a.x - b.x) >= 176, `${JSON.stringify(a)} ↔ ${JSON.stringify(b)}`);
+    }
+  };
+  // alle drei weit zu wenig: nebeneinander am linken Rand, eine Reihe
+  const low = place([42, 120, 300]);
+  apart(low);
+  assert.deepEqual(new Set(low.map((f) => f.row)), new Set([0]));
+  // vier weit zu viel auf derselben Seite
+  apart(place([1e9, 5e9, 1e10, 9e11]));
+  // vier identische Tipps im Bereich: höchstens drei Reihen, die vierte rückt daneben
+  const same = place([9000, 9000, 9000, 9000]);
+  apart(same);
+  assert.ok(same.every((f) => f.row <= 2));
+});

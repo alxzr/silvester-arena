@@ -1,0 +1,60 @@
+/* Korkenknall – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
+   Aufbau: gemeinsame Kopfleiste 88 px (web/tv/stage.js, Stile in web/tv/tv.css) +
+   Bühne mit zwei Canvas-Ebenen (Kulisse statisch, Bewegtes pro Bild; 1920×992 = ganze Bühne, das
+   Spielfeld 1920×900 liegt unten, darüber 92 px Kulisse) +
+   Ansagen als Papierkarten darüber. */
+
+.kork { position: relative; height: 100%; display: flex; flex-direction: column; }
+.kork .kork-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #161B4A; }
+/* Ganze Bühne 1920×992, unten bündig: ist die Bühne niedriger, fehlt oben etwas Himmel */
+.kork canvas.kork-bg, .kork canvas.kork-fg { position: absolute; left: 0; bottom: 0; width: 1920px; height: 992px; }
+
+/* ---------- Ansagen: 3 – 2 – 1 – Knall!, Schluss-Sprint, Zeit um, Rekord ---------- */
+.kork .kork-banners { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.kork .kork-call {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: 1500px;
+  padding: 24px 60px 28px;
+  --rot: -2deg;
+  transform: translate(-50%, -50%) rotate(var(--rot));
+  box-shadow: var(--hard-lg);
+  animation: kork-call 1.9s var(--ease-out) both;
+}
+.kork .kork-call .display { font-size: var(--tv-answer); line-height: 1; white-space: nowrap; }
+.kork .kork-call .hand { font-size: 48px; color: var(--muted-paper); line-height: 1; }
+/* Countdown-Ziffer: runder Papier-Sticker, Ziffer in Pink mit Tintenkontur */
+.kork .kork-call.count {
+  justify-content: center;
+  width: 300px;
+  height: 300px;
+  padding: 0;
+  border-radius: 50%;
+  animation: kork-count 0.95s var(--ease-out) both;
+}
+.kork .kork-call.count .display { font-size: 220px; color: var(--g-kork); -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; margin-top: -12px; }
+.kork .kork-call.go { --rot: 3deg; background: var(--accent); }
+.kork .kork-call.go .display { font-size: var(--tv-hero); }
+.kork .kork-call.rush .display { color: var(--stamp-red); }
+.kork .kork-call.record { background: var(--accent); }
+.kork .kork-call.record .hand { color: var(--ink); }
+@keyframes kork-call {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--rot)) scale(1.35); }
+  10% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(0.96); }
+  16%, 84% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -60%) rotate(var(--rot)) scale(1); }
+}
+@keyframes kork-count {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--rot)) scale(1.3); }
+  18%, 80% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--rot)) scale(0.9); }
+}
+
+
+body.eco .kork .kork-call { animation: none; }

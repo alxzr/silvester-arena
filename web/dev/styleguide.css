@@ -1,0 +1,96 @@
+/* Nur für web/dev/styleguide.html – Seitengerüst. Alle Bausteine selbst kommen aus web/shared/theme.css. */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { color: var(--text); font-family: var(--font-text); font-weight: 600; font-size: 22px; min-height: 100vh; position: relative; overflow-x: hidden; }
+code { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 0.72em; font-weight: 500; opacity: 0.85; }
+h1, h2, h3 { margin: 0; }
+
+.sg-top { display: flex; align-items: center; gap: 36px; flex-wrap: wrap; padding: 48px 64px 8px; }
+.sg-title { display: inline-block; background: var(--accent); padding: 6px 26px 12px; }
+.sg-title h1 { font-size: 84px; }
+.sg-sub { font-size: 38px; color: var(--muted); flex: 1; min-width: 300px; }
+.sg-switch { display: flex; gap: 14px; font-size: 26px; }
+#bunting { margin: -10px 0 0; height: 110px; overflow: hidden; }
+
+.sg { max-width: 1720px; margin: 0 auto; padding: 12px 64px 120px; display: flex; flex-direction: column; gap: 84px; }
+.sg-h { font-family: var(--font-display); font-weight: 800; font-size: 64px; letter-spacing: -0.02em; display: flex; align-items: baseline; gap: 20px; margin-bottom: 28px; }
+.sg-h .kicker { font-size: 28px; }
+.sg-h code { font-size: 26px; color: var(--muted); }
+.sg-h3 { font-family: var(--font-display); font-weight: 800; font-size: 36px; margin: 44px 0 22px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.sg-h3 code { color: var(--muted); font-size: 22px; }
+.sg-h3 .hand { font-weight: 400; font-size: 32px; color: var(--muted); }
+
+.sg-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 22px; }
+.sg-swatches.small { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.sg-sw { padding: 10px 10px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 18px; }
+.sg-sw span { height: 70px; border: 3px solid var(--ink); border-radius: 4px; margin-bottom: 6px; }
+.sg-sw b { font-weight: 800; }
+.sg-sw code { color: var(--muted-paper); }
+
+.sg-fonts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
+.sg-font { padding: 26px 30px; }
+.sg-font .kicker { font-size: 18px; }
+.sg-font p { margin: 8px 0 0; color: var(--muted-paper); font-size: 20px; }
+.sg-specimen { font-size: 62px; line-height: 1.05; margin-top: 6px; }
+.sg-glyphs { margin-top: 36px; padding: 22px 30px; display: grid; grid-template-columns: 1fr auto; gap: 8px 40px; font-size: 34px; }
+.sg-glyphs .display { font-size: 44px; }
+.sg-glyphs .hand { font-size: 44px; }
+.sg-tnum { grid-column: 2; grid-row: 1 / span 3; font-size: 60px !important; line-height: 1; align-self: center; border-left: 3px dashed var(--paper-shade); padding-left: 30px; }
+
+.sg-ladder { display: flex; flex-direction: column; gap: 14px; }
+.sg-step { display: grid; grid-template-columns: 220px 1fr; align-items: baseline; gap: 24px; border-bottom: 2px dashed var(--card-dark-2); padding-bottom: 10px; }
+.sg-step code { color: var(--muted); font-size: 16px; }
+.sg-step > span { line-height: 1.02; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sg-phone { width: 390px; padding: 22px 16px; border: 6px solid var(--ink); border-radius: 34px; box-shadow: var(--hard-lg); }
+.sg-phone .sg-step { grid-template-columns: 1fr; gap: 2px; }
+.sg-phone .sg-step code { font-size: 12px; }
+
+.sg-row { display: flex; flex-wrap: wrap; gap: 48px 44px; align-items: flex-start; padding: 18px 8px; }
+.sg-center { align-items: center; }
+.sg-card { width: 290px; padding: 26px 24px; font-size: 22px; }
+.sg-card p { margin: 6px 0 0; }
+.sg-stamps { display: flex; flex-wrap: wrap; gap: 26px 34px; align-items: center; padding: 30px 34px; font-size: 34px; max-width: 640px; }
+.sg-mini { font-size: 18px; }
+.sg-st { width: 110px; height: 110px; font-size: 48px; }
+.sg-st.wide { width: 120px; height: 120px; font-size: 40px; }
+.sg-polas { gap: 40px; align-items: flex-end; }
+.sg-polas .polaroid { width: 250px; }
+.sg-polas .polaroid.empty .photo { aspect-ratio: 4 / 3; }
+.sg-pola-phone { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sg-pola-phone .polaroid { width: 120px; }
+.sg-pola-phone p { margin: 0; color: var(--muted); font-size: 24px; }
+.sg-btns { font-size: 34px; gap: 30px; }
+.sg-phone-btns { display: flex; flex-direction: column; gap: 14px; font-size: 18px; margin-top: 12px; }
+.sg-phone-btns .btn { width: 100%; }
+.sg-misc { gap: 60px; }
+.sg-timers { display: flex; gap: 30px; }
+.sg-prog { display: flex; flex-direction: column; gap: 26px; width: 360px; }
+
+.sg-emblems { display: flex; flex-wrap: wrap; gap: 26px; margin-bottom: 34px; }
+.sg-emblems figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.sg-emblems figcaption { font-family: var(--font-display); font-weight: 800; font-size: 22px; text-align: center; }
+.sg-emblems.mid { gap: 30px 42px; }
+.sg-emblems.big { display: grid; grid-template-columns: repeat(4, 1fr); gap: 46px 20px; }
+.sg-emblems.big figcaption { font-size: 34px; }
+
+.sg-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 24px; }
+.sg-icons figure { margin: 0; padding: 18px 18px 14px; display: flex; flex-direction: column; gap: 10px; }
+.sg-ico-row { display: flex; align-items: flex-end; gap: 18px; }
+.sg-icons figcaption { display: flex; flex-direction: column; font-size: 20px; }
+.sg-icons figcaption code { color: var(--muted-paper); }
+
+@media (max-width: 900px) {
+  .sg, .sg-top { padding-left: 16px; padding-right: 16px; }
+  .sg-fonts { grid-template-columns: 1fr; }
+  .sg-emblems.big { grid-template-columns: repeat(2, 1fr); }
+  .sg-step { grid-template-columns: 1fr; }
+}
+
+/* Live-Bausteine (blocks.html im iframe): TV verkleinert, Handy in Originalgröße */
+.sg-note { max-width: 70ch; margin: -8px 0 22px; color: var(--muted); }
+.sg-frame { overflow: hidden; border: 4px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); background: var(--table); }
+.sg-frame iframe { display: block; border: 0; }
+.sg-frame.tv { width: 1592px; max-width: 100%; }
+.sg-frame.tv iframe { width: 1920px; height: 700px; zoom: 0.829; }
+.sg-frame.phone { width: 390px; }
+.sg-frame.phone iframe { width: 390px; height: 900px; }

@@ -2,8 +2,10 @@
 //
 // Je Runde vier Kit-Schritte: „write“ (Buchstabe würfeln, alle tippen drei Antworten; wer zuerst alles hat,
 // zündet den Knall → die anderen haben nur noch 10 s) und dreimal „judge“ (eine Kategorie: alle Antworten
-// nebeneinander, die Handys stimmen 👍/👎 ab und vergeben 😂, dann knallen die Stempel GILT / GILT NICHT).
+// nebeneinander, die Handys stimmen dafür/dagegen ab und vergeben Lacher, dann knallen die Stempel GILT / GILT NICHT).
+// Am TV: eine Schultafel. Die Zündschnur unten ist die einzige Zeitanzeige (die Zeit-Kapsel bleibt aus).
 import { RoundGame } from '../kit/rounds.js';
+import { resultLines } from '../kit/result-lines.js';
 import { CLASSIC, FUNNY, SILVESTER_CATS, XMAS_CATS } from './categories.js';
 import { seasonInfo, seasonPool } from '../kit/season.js';
 import { buildBallot, choicesFor, cleanTexts, cleanVote, allFilled, judge, upCount, pickLetters, pickCategories, drumStrip, POINTS, MAX_LEN, KNALL_MS, SLOTS } from './logic.js';
@@ -11,6 +13,7 @@ import { freshPool, markUsed } from '../../core/used-store.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
+import { icon } from '../../shared/icons.js';
 
 const ROUNDS = [3, 4, 5];
 const TIMES = [45, 60];
@@ -22,12 +25,11 @@ const KEY = (s) => s;
 export default {
   id: 'slk',
   title: 'Stadt, Land, Knall',
-  icon: '🧨',
   blurb: 'Stadt-Land-Fluss als Partyknaller: Buchstabe, eine klassische und zwei schräge Kategorien – wer zuerst fertig ist, zündet den Knall. Dann wird gnadenlos abgestimmt.',
   rules: [
     'Der TV würfelt einen Buchstaben und drei Kategorien – am Handy alle drei Antworten tippen.',
-    'Wer zuerst alles ausgefüllt hat, drückt 🧨 KNALL! – dann haben die anderen nur noch 10 Sekunden.',
-    `Dann stimmt ihr 👍/👎 ab. Einzigartig ${POINTS.unique}, doppelt ${POINTS.double}, als Einziger gültig ${POINTS.solo}. 😂 für die witzigste: +${POINTS.lol}.`,
+    'Wer zuerst alles ausgefüllt hat, drückt KNALL! – dann haben die anderen nur noch 10 Sekunden.',
+    `Dann stimmt ihr ab: gilt oder gilt nicht. Einzigartig ${POINTS.unique}, doppelt ${POINTS.double}, als Einziger gültig ${POINTS.solo}. Lacher für die witzigste: +${POINTS.lol}.`,
   ],
   minPlayers: 2,
   maxPlayers: 4,
@@ -41,7 +43,7 @@ export default {
 class SlkTv extends RoundGame {
   constructor(ctx) {
     const seconds = TIMES.includes(ctx.options.time) ? ctx.options.time : 60;
-    super(ctx, { title: 'Stadt, Land, Knall', icon: '🧨', answerMs: seconds * 1000, revealMs: 6000, introMs: DRUM_MS + 1900, className: 'slk' });
+    super(ctx, { title: 'Stadt, Land, Knall', answerMs: seconds * 1000, revealMs: 6000, introMs: DRUM_MS + 1900, className: 'slk' });
     const n = Number(ctx.options.rounds);
     this.count = Number.isInteger(n) && n >= 1 && n <= 8 ? n : 3; // Party-Mix spielt kürzer
     this.stats = { knall: {}, lol: {}, unique: {} };
@@ -51,6 +53,12 @@ class SlkTv extends RoundGame {
   }
 
   // ---- Aufbau ----
+  /** Schultafel mit Holzrahmen und Kreideablage: einmal gebaut, bleibt über alle Phasen. */
+  buildDom() {
+    super.buildDom();
+    this.refs.root.insertAdjacentHTML('afterbegin', boardHtml(seasonInfo(this.ctx).season));
+  }
+
   buildRounds() {
     const classic = freshPool('slk', CLASSIC, KEY, this.count);
     const funnyAll = seasonPool(FUNNY, seasonInfo(this.ctx), (c) => SILVESTER_CATS.has(c), (c) => XMAS_CATS.has(c));
@@ -94,9 +102,9 @@ class SlkTv extends RoundGame {
         </div>
         <div class="sub slk-drum-sub">Der Buchstabe ist …</div>`;
     }
-    const first = r.k === 0 ? `<div class="slk-pens">${r.g.knaller ? `💥 Knall von ${this.name(r.g.knaller)}!` : '✋ Stifte weg!'}</div>` : '';
-    return `${first}<div class="slk-icat ${r.cat.funny ? 'funny' : ''}"><span class="slk-l">${r.g.letter}</span>${esc(r.cat.label)}</div>
-      <div class="sub">Gilt das? Am Handy abstimmen 👍 👎${r.cat.funny ? ' · 😂 für die witzigste' : ''}</div>`;
+    const first = r.k === 0 ? `<div class="slk-pens">${r.g.knaller ? `${icon('bolt')}Knall von ${this.name(r.g.knaller)}!` : 'Stifte weg!'}</div>` : '';
+    return `${first}<div class="slk-icat ${r.cat.funny ? 'funny' : ''}"><span class="slk-l">${r.g.letter}</span><span>${esc(r.cat.label)}</span></div>
+      <div class="sub slk-isub">Gilt das? Am Handy abstimmen${r.cat.funny ? ' – und Lacher verteilen' : ''}</div>`;
   }
 
   next() {
@@ -188,26 +196,38 @@ class SlkTv extends RoundGame {
     const root = this.refs.root;
     root.classList.add('knalled');
     const fuse = this.refs.main.querySelector('.slk-fuse');
-    if (fuse) fuse.querySelector('.slk-fuse-who').innerHTML = `${avatarHtml(this.byId[id], 48)}<span>${this.name(id)} hat gezündet!</span>`;
+    if (fuse) fuse.querySelector('.slk-fuse-who').innerHTML = this.fuseWho(this.round);
     const boom = document.createElement('div');
     boom.className = 'slk-boom';
-    boom.innerHTML = `<span class="slk-boom-burst"></span><span class="slk-boom-word">KNALL!</span><span class="slk-boom-who">${avatarHtml(this.byId[id], 72)}${this.name(id)}</span>`;
+    boom.innerHTML = `<span class="slk-boom-burst">${BURST}</span><span class="slk-boom-word">KNALL!</span><span class="slk-boom-who">${avatarHtml(this.byId[id], 96)}<span>${this.name(id)}</span></span>`;
     this.refs.main.append(boom);
     this.ctx.after(1900, () => boom.remove());
-    this.renderFuse();
+    this.renderTimer(this.deadline - this.ctx.now());
     this.syncEveryone();
   }
 
-  tick() {
-    super.tick();
-    if (this.phase === 'answer' && this.round?.kind === 'write' && this.round.g.knaller) this.renderFuse();
+  /** Keine Zeit-Kapsel: die Zündschnur brennt ab, die Sekunden stehen erst ab 10 s am Funken. */
+  renderTimer(left) {
+    this.head.setTime(null);
+    const fuse = this.refs?.main.querySelector('.slk-fuse');
+    if (!fuse || this.phase !== 'answer') return;
+    const frac = Math.max(0, Math.min(1, left / this.answerMs(this.round)));
+    fuse.style.setProperty('--burn', frac.toFixed(3));
+    const secs = Math.max(0, Math.ceil(left / 1000));
+    const box = fuse.querySelector('.slk-fuse-secs');
+    box.textContent = String(secs);
+    box.hidden = secs > 10;
+    fuse.classList.toggle('hot', secs <= 10);
   }
 
-  renderFuse() {
-    const fuse = this.refs.main.querySelector('.slk-fuse');
-    if (!fuse) return;
-    const frac = Math.max(0, Math.min(1, (this.deadline - this.ctx.now()) / KNALL_MS));
-    fuse.style.setProperty('--burn', frac.toFixed(3));
+  /** Rampe wie im Kit – dazu an der Tafel je Kategorie ein Kreidekringel pro Spieler, sobald etwas drinsteht. */
+  renderStatus() {
+    super.renderStatus();
+    if (this.round?.kind !== 'write' || !this.refs) return;
+    for (const el of this.refs.main.querySelectorAll('.slk-dots')) {
+      const k = Number(el.dataset.k);
+      el.innerHTML = this.players.map((p) => `<i class="${this.drafts[p.id]?.[k] ? 'on' : ''}" style="--pc:${p.color}"></i>`).join('');
+    }
   }
 
   /** Schreibrunde: keine Auflösung – Antworten (auch nicht abgeschickte Entwürfe) einsammeln und abstimmen. */
@@ -262,57 +282,83 @@ class SlkTv extends RoundGame {
     const r = this.round;
     if (r?.kind === 'judge' && (this.phase === 'answer' || this.phase === 'closing') && this.answers[id]?.auto) {
       return this.ctx.send(id, {
-        type: 'view', view: 'kit.wait', kind: 'idle', round: this.index, rounds: this.rounds.length, label: this.roundLabel(), score: this.scores[id], theme: 'slk',
-        emoji: '🍿', title: 'Nichts abzustimmen', text: 'Die anderen entscheiden über deine Antwort.',
+        type: 'view', view: 'kit.wait', kind: 'idle', round: this.index, rounds: this.rounds.length, label: this.roundLabel(), score: this.scores[id], theme: 'slk', game: this.cfg.title ?? null,
+        title: 'Nichts abzustimmen', text: 'Die anderen entscheiden über deine Antwort.',
       });
     }
     return super.syncPlayer(id);
   }
 
   // ---- TV ----
+  fuseWho(r) {
+    if (r.kind === 'judge') return `<span>Am Handy: ${icon('handYes')} gilt · ${icon('handNo')} gilt nicht${r.cat.funny ? ` · ${icon('party')} Lacher` : ''}</span>`;
+    const g = r.g;
+    return g.knaller ? `${avatarHtml(this.byId[g.knaller], 52)}<span><b>${this.name(g.knaller)}</b> hat gezündet!</span>` : '<span>Wer zuerst alle drei hat, zündet den Knall!</span>';
+  }
+
+  fuseHtml(r) {
+    return `<div class="slk-fuse" style="--burn:1"><span class="slk-fuse-who">${this.fuseWho(r)}</span>
+      <span class="slk-rope"><i></i><span class="slk-spark"><b class="slk-fuse-secs" hidden></b></span></span>
+      <span class="slk-cracker"><i></i></span></div>`;
+  }
+
   promptHtml(r) {
     const g = r.g;
     if (r.kind === 'write') {
-      const cards = g.cats.map((c, i) => `<div class="slk-cat ${c.funny ? 'funny' : ''}" style="--k:${i}"><span class="slk-tag">${c.funny ? '🎉 Party' : '📚 Klassiker'}</span><span class="slk-ct">${esc(c.label)}</span></div>`).join('');
-      const who = g.knaller ? `${avatarHtml(this.byId[g.knaller], 48)}<span>${this.name(g.knaller)} hat gezündet!</span>` : '<span>Wer zuerst alle drei hat, zündet den Knall!</span>';
+      const cards = g.cats.map((c, i) => `<div class="slk-cat ${c.funny ? 'funny' : ''}" style="--k:${i}"><span class="slk-tag">${tagText(c.funny)}</span><span class="slk-ct">${esc(c.label)}</span><span class="slk-dots" data-k="${i}"></span></div>`).join('');
       return `<div class="slk-board">
           <div class="slk-letter"><small>Buchstabe</small><b>${g.letter}</b></div>
           <div class="slk-cats">${cards}</div>
-        </div>
-        <div class="slk-fuse" style="--burn:1"><span class="slk-cracker">🧨</span><span class="slk-rope"><i></i><span class="slk-spark"></span></span><span class="slk-fuse-who">${who}</span></div>`;
+        </div>${this.fuseHtml(r)}`;
     }
-    return `${this.judgeHead(r)}<div class="slk-cards n${this.players.length}">${this.players.map((p, i) => this.card(r, p.id, i)).join('')}</div>
-      <div class="hint">Am Handy: 👍 gilt · 👎 gilt nicht${r.cat.funny ? ' · 😂 witzigste' : ''}</div>`;
+    return `${this.table(r, this.players.map((p, i) => this.card(r, p.id, i)).join(''))}${this.fuseHtml(r)}`;
   }
 
   judgeHead(r) {
-    return `<div class="slk-jhead"><span class="slk-l">${r.g.letter}</span><span class="slk-jcat">${esc(r.cat.label)}</span><span class="slk-tag">${r.cat.funny ? '🎉 Party' : '📚 Klassiker'}</span></div>`;
+    return `<div class="slk-jhead"><span class="slk-jcat">${esc(r.cat.label)}</span><span class="slk-tag">${tagText(r.cat.funny)}</span></div>`;
   }
 
-  /** Antwortkarte in Spielerfarbe; res = ausgewertetes Item, reveal = Auflösung (Stempel knallen ab `at` s). */
+  /** Tafel-Tabelle: Kategorien × Spieler. Erledigte Kategorien zeigen ihr Ergebnis, die aktuelle die Karten. */
+  table(r, cards) {
+    const g = r.g;
+    const n = this.players.length;
+    const head = `<div class="slk-th"><span class="slk-l">${g.letter}</span>${this.players.map((p) => `<span class="slk-pl" style="--pc:${p.color}">${avatarHtml(p, 56)}<span class="nm">${esc(p.name)}</span></span>`).join('')}</div>`;
+    const rows = g.cats.map((c, k) => {
+      if (k === r.k) return `<div class="slk-row now">${this.judgeHead(r)}<div class="slk-cards n${n}">${cards}</div></div>`;
+      const step = this.rounds.find((x) => x.kind === 'judge' && x.g === g && x.k === k);
+      const cells = this.players.map((p) => {
+        const res = k < r.k ? step?.res?.[p.id] : null;
+        if (!res) return `<span class="slk-cell ${k < r.k ? 'past' : 'later'}">${k < r.k ? '–' : '?'}</span>`;
+        return `<span class="slk-cell past ${res.ok ? 'ok' : 'no'}"><span class="t">${res.text ? esc(res.text) : '–'}</span><b>${res.ok ? `+${res.pts}` : icon('cross')}</b></span>`;
+      }).join('');
+      return `<div class="slk-row ${k < r.k ? 'past' : 'later'}"><span class="slk-rcat">${esc(c.label)}</span>${cells}</div>`;
+    }).join('');
+    return `<div class="slk-table n${n}">${head}${rows}</div>`;
+  }
+
+  /** Antwort-Zelle; res = ausgewertetes Item, reveal = Auflösung (Stempel knallen ab `at` s). */
   card(r, id, i, { reveal = false, res = null, at = 0 } = {}) {
     const p = this.byId[id];
     const b = r.ballot;
     const text = r.g.texts[id]?.[r.k] ?? '';
     const bad = b.invalid[id];
-    const shown = text ? `<span class="slk-ans">${esc(text)}</span>` : '<span class="slk-ans none">— nichts —</span>';
+    const shown = text ? `<span class="slk-ans">${esc(text)}</span>` : '<span class="slk-ans none">– nichts –</span>';
     let stamp = '';
     let foot = '';
     let gain = '';
     if (bad) {
       stamp = `<span class="slk-stamp no ${reveal ? 'hit' : 'pre'}" style="--at:${at}s"><b>GILT NICHT</b><small>${REASON[bad]}</small></span>`;
     } else if (res) {
-      const kind = res.kind === 'solo' ? '⭐ als Einziger!' : res.kind === 'unique' ? 'einzigartig' : res.kind === 'double' ? 'doppelt' : '';
+      const kind = res.kind === 'solo' ? 'als Einziger!' : res.kind === 'unique' ? 'einzigartig' : res.kind === 'double' ? 'doppelt' : '';
       stamp = `<span class="slk-stamp ${res.valid ? 'ok' : 'no'} hit" style="--at:${at}s"><b>${res.valid ? 'GILT' : 'GILT NICHT'}</b>${kind ? `<small>${kind}</small>` : ''}</span>`;
-      const ups = upCount(res); // Mitautoren zählen als 👍 (sonst „👎 1“ unter GILT)
-      const tally = [ups ? `<span>👍 ${ups}</span>` : '', res.downs.length ? `<span>👎 ${res.downs.length}</span>` : ''].join('');
-      const lols = res.lols.length ? `<span class="slk-lol">😂${res.lols.length > 1 ? `×${res.lols.length}` : ''} +${res.lolPts}</span>` : '';
+      const ups = upCount(res); // Mitautoren zählen als Ja-Stimme (sonst stünde unter GILT nur eine Gegenstimme)
+      const tally = [ups ? `<span class="up">${icon('handYes')}<b>${ups}</b></span>` : '', res.downs.length ? `<span class="down">${icon('handNo')}<b>${res.downs.length}</b></span>` : ''].join('');
+      const lols = res.lols.length ? `<span class="slk-lol">${icon('party')}<b>+${res.lolPts}</b></span>` : '';
       foot = `<span class="slk-tally" style="--at:${(at + 0.3).toFixed(2)}s">${tally}${lols}</span>`;
       const pts = res.pts + res.lolPts;
       if (pts) gain = `<span class="slk-gain" style="--at:${(at + 0.35).toFixed(2)}s" data-gain-for="${esc(id)}" data-gain-pts="${pts}">+${pts}</span>`;
     }
     return `<div class="slk-card ${reveal ? 'res' : ''} ${bad ? 'bad' : ''}" style="--pc:${p.color};--i:${i}">
-        <div class="slk-who">${avatarHtml(p, 56)}<span class="nm">${esc(p.name)}</span></div>
         ${shown}<span class="slk-mid">${stamp}</span><span class="slk-foot">${foot}${gain}</span>
       </div>`;
   }
@@ -343,18 +389,22 @@ class SlkTv extends RoundGame {
     for (const id of order) {
       const text = r.g.texts[id]?.[r.k] ?? '';
       if (b.invalid[id]) {
-        lines[id] = text ? `„${text}“ gilt nicht – ${REASON[b.invalid[id]]}.` : 'Keine Antwort – keine Punkte.';
+        lines[id] = resultLines(text ? [['Deine Antwort', text]] : [], text ? `Gilt nicht – ${REASON[b.invalid[id]]}.` : 'Keine Antwort – keine Punkte.');
         continue;
       }
       const it = byItem[b.itemOf[id]];
-      const parts = [it.valid ? `„${text}“ gilt${it.kind === 'solo' ? ' – als Einziger!' : it.kind === 'double' ? ' – aber doppelt.' : ' – einzigartig!'}` : `„${text}“ wurde abgelehnt (👎 ${it.downs.length} : 👍 ${upCount(it)}).`];
-      if (it.lols.length) parts.push(`😂 ×${it.lols.length}`);
-      lines[id] = parts.join(' ');
+      lines[id] = resultLines([['Deine Antwort', text], it.lols.length && ['Lacher', `×${it.lols.length}`]],
+        it.valid ? `Gilt${it.kind === 'solo' ? ' – als Einziger!' : it.kind === 'double' ? ' – aber doppelt.' : ' – einzigartig!'}` : `Abgelehnt (${it.downs.length} dagegen, ${upCount(it)} dafür).`);
     }
     const revealDelayMs = Math.round((stampAt(order.length) + 0.4) * 1000);
     const nobody = !res.items.some((it) => it.valid);
-    const html = `${this.judgeHead(r)}<div class="slk-cards n${order.length}">${cards}</div>
-      ${nobody ? `<div class="note slk-late" style="--at:${(revealDelayMs / 1000).toFixed(2)}s">Niemand punktet hier 🙈</div>` : ''}`;
+    r.res = Object.fromEntries(order.map((id) => {
+      const it = byItem[b.itemOf[id]];
+      const ok = !b.invalid[id] && !!it?.valid;
+      return [id, { text: r.g.texts[id]?.[r.k] ?? '', ok, pts: ok ? (res.gains[id] ?? 0) : 0 }];
+    }));
+    const html = `${this.table(r, cards)}
+      ${nobody ? `<div class="note slk-late" style="--at:${(revealDelayMs / 1000).toFixed(2)}s">Niemand punktet hier</div>` : ''}`;
     this.cfg.revealMs = r.k === SLOTS - 1 ? 7000 : 5500;
     return { gains: res.gains, html, lines, revealDelayMs };
   }
@@ -363,9 +413,33 @@ class SlkTv extends RoundGame {
     const { knall, lol, unique } = this.stats;
     const n = (id) => this.byId[id].name;
     return [
-      ...topOf(knall, { min: 2 }).map((id) => ({ id, icon: '🧨', title: 'Schnellzünder', text: `${n(id)} hat ${knall[id]}× den Knall gezündet` })),
-      ...topOf(lol, { min: 2 }).map((id) => ({ id, icon: '😂', title: 'Spaßvogel', text: `${n(id)} bekam ${lol[id]}× 😂 für die witzigste Antwort` })),
-      ...topOf(unique, { min: 3 }).map((id) => ({ id, icon: '🦄', title: 'Einzelgänger', text: `${n(id)} hatte ${unique[id]} Antworten, auf die sonst niemand kam` })),
+      ...topOf(knall, { min: 2 }).map((id) => ({ id, icon: 'flame', title: 'Schnellzünder', text: `${n(id)} hat ${knall[id]}× den Knall gezündet` })),
+      ...topOf(lol, { min: 2 }).map((id) => ({ id, icon: 'party', title: 'Spaßvogel', text: `${n(id)} bekam ${lol[id]} Lacher für die witzigste Antwort` })),
+      ...topOf(unique, { min: 3 }).map((id) => ({ id, icon: 'star', title: 'Einzelgänger', text: `${n(id)} hatte ${unique[id]} Antworten, auf die sonst niemand kam` })),
     ];
   }
+}
+
+function tagText(funny) {
+  return funny ? `${icon('party')}Party` : 'Klassiker';
+}
+
+/** Papier-Stern für den Knall (flach, harte Tinte). */
+const BURST = (() => {
+  const pts = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2 - Math.PI / 2;
+    const r = i % 2 ? 128 : 250;
+    pts.push(`${(260 + Math.cos(a) * r).toFixed(1)},${(260 + Math.sin(a) * r).toFixed(1)}`);
+  }
+  return `<svg viewBox="0 0 520 520" focusable="false"><polygon points="${pts.join(' ')}" fill="#FFD34D" stroke="#1B1630" stroke-width="10" stroke-linejoin="round"/><polygon points="${pts.join(' ')}" fill="#FF6A3D" stroke="#1B1630" stroke-width="8" stroke-linejoin="round" transform="translate(260 260) scale(.62) rotate(7.5) translate(-260 -260)"/></svg>`;
+})();
+
+/** Kulisse: Klassenzimmer-Wand, Tafel mit Holzrahmen, Kreideablage mit Kreide und Schwamm. */
+function boardHtml(season) {
+  return `<div class="slk-scene" aria-hidden="true">
+    <div class="slk-slate"><i class="smudge a"></i><i class="smudge b"></i><i class="smudge c"></i></div>
+    <div class="slk-tray"><i class="chalk w"></i><i class="chalk y"></i><i class="chalk p"></i><i class="sponge"></i></div>
+    ${season ? '<div class="confetti-bits"></div>' : ''}
+  </div>`;
 }

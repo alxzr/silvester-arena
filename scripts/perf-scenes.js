@@ -26,7 +26,7 @@ function seed(n) {
 const PLAYERS = [
   { id: 'p1', name: 'Anna', color: '#ff5f8a', avatar: { emoji: '🦊' } },
   { id: 'p2', name: 'Ben', color: '#5fd0ff', avatar: { emoji: '🐼' } },
-  { id: 'p3', name: 'Cleo', color: '#7be35a', avatar: { emoji: '🐸' } },
+  { id: 'p3', name: 'Cleo', color: '#B38CFF', avatar: { emoji: '🐸' } },
   { id: 'p4', name: 'Dario', color: '#ffd34d', avatar: { emoji: '🦁' } },
 ];
 
@@ -100,6 +100,7 @@ async function tielScene(arena) {
     logicOnly(game, DT, t);
   }
   game.fx.list = [];
+  game.fx.bits?.clear();
   // Staubsauger fährt während der Messung quer durchs Bild
   Object.assign(game.logic.vac, { state: 'sweep', t: VAC_SWEEP, dir: 1, x: -220, hit: new Set() });
   let n = 0;
@@ -171,7 +172,8 @@ async function golfScene(pick) {
   const { COURSES } = await import('/games/golf/courses.js');
   const def = (await import('/games/golf/tv.js')).default;
   const index = COURSES.findIndex(pick);
-  const ctx = fakeCtx(freshStage(), { holes: 3, level: 'mixed' });
+  // Silvesterfassung fest einstellen (mit Schneefall = teuerster Fall), sonst hinge das Bild vom Datum ab
+  const ctx = { ...fakeCtx(freshStage(), { holes: 3, level: 'mixed' }), season: true, seasonMode: 'on' };
   const game = def.create(ctx);
   game.logic.courses = [COURSES[index]];
   game.start();
@@ -321,7 +323,16 @@ export async function measure(name, { frames = 150 } = {}) {
 
 // Einzelschritte für die CPU-Zeit-Messung (perf-report --cpu misst zwischen den Aufrufen per CDP)
 let current = null;
+// Webschriften vorab laden: sonst malen Text-Sprites (Namensschilder) je nach Ladezeitpunkt mal in der
+// Ersatzschrift, mal in der echten – Pixelvergleich und Messung wären nicht reproduzierbar.
+async function loadFonts() {
+  if (!document.fonts) return;
+  await Promise.all([...document.fonts].map((f) => f.load().catch(() => {})));
+  await document.fonts.ready;
+}
+
 export async function prepare(name) {
+  await loadFonts();
   patchCounting();
   current = await SCENES[name]();
 }
@@ -353,6 +364,7 @@ export function finishPrepared() {
  * scale: Bildgröße relativ zur Anzeigegröße der Ebenen (0.5 → halbe Auflösung, kleine Referenzdateien).
  */
 export async function snapshot(name, { frames = 40, scale = 0.5 } = {}) {
+  await loadFonts();
   const sc = await SCENES[name]();
   for (let i = 0; i < frames; i++) {
     sc.step();

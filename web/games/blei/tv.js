@@ -3,6 +3,7 @@
 // Je Figur zwei Kit-Runden: „write“ (Deutung schreiben) und „vote“ (anonym abstimmen).
 import { seasonInfo } from '../kit/season.js';
 import { RoundGame } from '../kit/rounds.js';
+import { resultLines, namesOf } from '../kit/result-lines.js';
 import { shapeSvg } from './shape.js';
 import { ORACLE_TEXTS } from './oracle.js';
 import { genitive, buildBallot, choicesFor, scoreBallot, cleanText, planFigures, VOTE_POINTS, OWNER_POINTS, MAX_LEN } from './logic.js';
@@ -11,18 +12,18 @@ import { shuffle } from '../../shared/util.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
+import { icon } from '../../shared/icons.js';
 
 const PER = [1, 2];
 
 export default {
   id: 'blei',
   title: 'Bleigießen',
-  icon: '🥄',
   blurb: 'Jeder bekommt eine gegossene Figur – alle deuten sie fürs neue Jahr, das Orakel schummelt mit. Welche Deutung gewinnt?',
   rules: [
     'Jede Figur gehört einem von euch – alle deuten am Handy, was sie für ihren Besitzer bedeutet.',
     'Das Orakel mischt eine eigene Deutung darunter. Dann anonym abstimmen – die eigene Deutung ist tabu.',
-    `Jede Stimme: ${VOTE_POINTS} Punkte. Die Stimme vom Besitzer der Figur zählt ${OWNER_POINTS}. 👑`,
+    `Jede Stimme: ${VOTE_POINTS} Punkte. Die Stimme vom Besitzer der Figur zählt ${OWNER_POINTS}.`,
   ],
   minPlayers: 2,
   maxPlayers: 4,
@@ -34,7 +35,7 @@ export default {
 
 class BleiTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Bleigießen', icon: '🥄', answerMs: 80000, revealMs: 10000, className: 'blei' });
+    super(ctx, { title: 'Bleigießen', answerMs: 80000, revealMs: 10000, className: 'blei' });
     this.per = PER.includes(ctx.options.per) ? ctx.options.per : 1;
     this.votesFor = {}; // id → erhaltene Stimmen insgesamt
     this.fooled = {}; // id → aufs Orakel hereingefallen
@@ -48,6 +49,23 @@ class BleiTv extends RoundGame {
       return;
     }
     super.onMessage(id, msg);
+  }
+
+  /** Küchentisch bei Kerzenlicht: einmal gebaut, bleibt über alle Phasen. */
+  buildDom() {
+    super.buildDom();
+    this.refs.root.insertAdjacentHTML('afterbegin', tableHtml(seasonInfo(this.ctx).season));
+  }
+
+  /** Rampe wie im Kit – dazu in der Schreibrunde die gefalteten Zettel (wie viele Deutungen schon da sind). */
+  renderStatus() {
+    super.renderStatus();
+    const box = this.refs?.main.querySelector('.blei-notes');
+    if (!box) return;
+    const n = Object.values(this.answers).filter((a) => a.final).length;
+    if (box.childElementCount !== n) box.innerHTML = Array.from({ length: n }, (_, i) => `<i style="--r:${(i % 2 ? 4 : -5) + i}deg"></i>`).join('');
+    const label = this.refs.main.querySelector('.blei-ncount');
+    if (label) label.textContent = n ? `${n} ${n === 1 ? 'Deutung ist' : 'Deutungen sind'} schon da` : 'Noch keine Deutung da';
   }
 
   openAnswers() {
@@ -98,26 +116,32 @@ class BleiTv extends RoundGame {
   }
 
   introHtml(r) {
-    if (r.kind === 'vote') return '<div class="sub">Welche Deutung trifft es am besten?</div>';
-    return `<div class="foundry"><div class="basin"></div><div class="ladle"></div><div class="molten"></div><div class="steam"></div><div class="blei-pour">${shapeSvg(r.fig.seed, { size: 420 })}</div></div><div class="sub">Das Metall zischt ins kalte Wasser … 💦</div>`;
+    if (r.kind === 'vote') return '<div class="sub blei-isub">Welche Deutung trifft es am besten?</div>';
+    return `<div class="foundry"><div class="bowl"><i class="ring"></i></div><div class="ladle"><i class="lead"></i></div><div class="drip"></div><div class="steam"><i></i><i></i><i></i></div><div class="blei-pour">${shapeSvg(r.fig.seed, { size: 420 })}</div></div><div class="sub blei-isub">Das Metall zischt ins kalte Wasser …</div>`;
   }
 
   promptHtml(r) {
     const o = this.owner(r);
     if (r.kind === 'write') {
+      const year = `für ${esc(genitive(o.name))} ${seasonInfo(this.ctx).season ? 'neues Jahr' : 'Zukunft'}`;
       return `<div class="blei-write">
-        <div class="blei-fig">${shapeSvg(r.fig.seed, { size: 560 })}</div>
+        <div class="blei-fig big"><div class="blei-disc">${shapeSvg(r.fig.seed, { size: 560 })}</div></div>
         <div class="blei-side">
-          <div class="blei-for">${avatarHtml(o, 90)}<span>${esc(genitive(o.name))} Figur</span></div>
-          <div class="q">Was siehst du – und was bedeutet es für ${esc(genitive(o.name))} ${seasonInfo(this.ctx).season ? 'neues Jahr' : 'Zukunft'}?</div>
-          <div class="hint">Am Handy deuten – frech, lustig, liebevoll. Das Orakel mischt&nbsp;mit&nbsp;🔮</div>
+          <div class="blei-for">${avatarHtml(o, 84)}<span><b class="blei-own" style="--pc:${o.color}">${esc(genitive(o.name))}</b> Figur</span></div>
+          <div class="q">Was siehst du darin?</div>
+          <div class="blei-q2">… und was heißt das ${year}?</div>
+          <div class="blei-paper"><div class="blei-notes"></div><div><b class="blei-ncount">Noch keine Deutung da</b><span>Am Handy deuten – frech, lustig, liebevoll. Das Orakel mischt mit.</span></div></div>
         </div></div>`;
     }
-    const opts = r.fig.ballot.map((b) => `<div class="blei-opt"><span class="k">${b.key}</span><span class="t">${esc(b.text)}</span></div>`).join('');
-    return `<div class="blei-vote">
-      <div class="blei-fig small">${shapeSvg(r.fig.seed, { size: 300 })}<div class="blei-for">${avatarHtml(o, 56)}<span>${esc(genitive(o.name))} Figur</span></div></div>
-      <div class="blei-opts">${opts}</div></div>
-      <div class="hint">Am Handy abstimmen – ${esc(genitive(o.name))} Stimme zählt ${OWNER_POINTS} Punkte 👑</div>`;
+    const opts = r.fig.ballot.map((b, i) => `<div class="blei-opt" style="--i:${i}"><span class="k">${b.key}</span><span class="t">${esc(b.text)}</span></div>`).join('');
+    // Grob geschätzte Höhe der Zettel (≈ 40 Zeichen je Zeile bei 42 px): bei langen Deutungen enger setzen,
+    // sonst rutschen Frage und Hinweis aus dem Spielbereich
+    const estH = r.fig.ballot.reduce((h, b) => h + Math.ceil(b.text.length / 40) * 48 + 24, 0) + (r.fig.ballot.length - 1) * 16;
+    const dense = estH > 680;
+    return `<div class="blei-vote n${r.fig.ballot.length}${dense ? ' dense' : ''}">
+      <div class="blei-fig mid"><div class="blei-disc">${shapeSvg(r.fig.seed, { size: dense ? 300 : 380 })}</div><div class="blei-for">${avatarHtml(o, 56)}<span>${esc(genitive(o.name))} Figur</span></div></div>
+      <div class="blei-col"><div class="blei-ask">Welche Deutung trifft’s?</div><div class="blei-opts">${opts}</div>
+      <div class="blei-hint">${icon('crown')} ${esc(genitive(o.name))} Stimme zählt ${OWNER_POINTS} Punkte</div></div></div>`;
   }
 
   inputView(r, id) {
@@ -156,7 +180,7 @@ class BleiTv extends RoundGame {
     r.fig.ballot = buildBallot(r.fig.texts, r.fig.oracle);
     markUsed('blei', [r.fig.oracle]);
     if (!Object.keys(r.fig.texts).length) {
-      this.ctx.toast('🔮 Niemand hat gedeutet – nächste Figur');
+      this.ctx.toast('Niemand hat gedeutet – nächste Figur');
       this.index++; // Abstimmung überspringen
     }
     this.next();
@@ -171,52 +195,81 @@ class BleiTv extends RoundGame {
       for (const a of opt.authors) this.votesFor[a] = (this.votesFor[a] ?? 0) + list.length;
     }
     for (const id of fooled) this.fooled[id] = (this.fooled[id] ?? 0) + 1;
-    // Spannung: von wenig nach viel Stimmen aufdecken, Autor:innen kommen mit
+    // Spannung: von wenig nach viel Stimmen aufdecken, wer die Deutung geschrieben hat, kommt mit
     const order = [...fig.ballot].sort((a, b) => counts[a.key] - counts[b.key]);
     const step = 0.7;
+    const oracleMark = `<span class="blei-oracle">${icon('star')}</span>`;
     const rows = order.map((b, i) => {
       const who = b.authors.length
-        ? b.authors.map((id) => `${avatarHtml(this.byId[id], 46)}<span class="nm">${this.name(id)}</span>`).join('')
-        : '<span class="oracle">🔮 <span class="nm">Orakel</span></span>';
-      const dots = voters[b.key].map((v, j) => `<span class="vdot ${v === fig.owner ? 'king' : ''}" style="--j:${j}" title="${this.name(v)}">${avatarHtml(this.byId[v], 40)}${v === fig.owner ? '<i>👑</i>' : ''}</span>`).join('');
+        ? b.authors.map((id) => `<span class="blei-au">${avatarHtml(this.byId[id], 50)}<span class="nm">${this.name(id)}</span></span>`).join('')
+        : `<span class="blei-au oracle">${oracleMark}<span class="nm">Orakel</span></span>`;
+      const pins = voters[b.key].map((v, j) => `<span class="vdot ${v === fig.owner ? 'king' : ''}" style="--j:${j}" title="${this.name(v)}">${avatarHtml(this.byId[v], 44)}${v === fig.owner ? `<i>${icon('crown')}</i>` : ''}</span>`).join('');
       const pts = b.authors.length ? (gains[b.authors[0]] ?? 0) : 0;
       const d = 0.3 + i * step;
-      return `<div class="blei-res ${top.includes(b.key) ? 'top' : ''}" style="animation-delay:${d}s;--d:${d}s">
+      return `<div class="blei-res ${top.includes(b.key) ? 'top' : ''} n${b.authors.length > 1 ? 'm' : ''}" style="--d:${d}s;--i:${i}">
         <span class="k">${b.key}</span><span class="t">${esc(b.text)}</span>
-        <span class="who">${who}</span><span class="votes">${dots}</span><span class="gain" ${pts ? `data-gain-for="${esc(b.authors[0])}"` : ''}>${pts ? `+${pts}` : ''}</span></div>`;
+        <span class="who">${who}</span><span class="votes">${pins}</span>
+        ${pts ? `<span class="gain" data-gain-for="${esc(b.authors[0])}">+${pts}</span>` : ''}
+        ${top.includes(b.key) ? `<span class="stamp slam blei-best">Beste Deutung</span>` : ''}</div>`;
     }).join('');
     const revealDelayMs = Math.round((0.3 + order.length * step + 0.3) * 1000);
     const lines = {};
     for (const p of this.players) {
-      const parts = [];
+      const notes = [];
       const mine = fig.ballot.find((b) => b.authors.includes(p.id));
-      if (mine) parts.push(counts[mine.key] ? `Deine Deutung bekam ${counts[mine.key]} ${counts[mine.key] === 1 ? 'Stimme' : 'Stimmen'}${voters[mine.key].includes(fig.owner) && fig.owner !== p.id ? ' – inklusive Königsstimme 👑' : ''}.` : 'Für deine Deutung hat niemand gestimmt.');
+      if (mine) notes.push(counts[mine.key] ? `Deine Deutung bekam ${counts[mine.key]} ${counts[mine.key] === 1 ? 'Stimme' : 'Stimmen'}${voters[mine.key].includes(fig.owner) && fig.owner !== p.id ? ' – inklusive Königsstimme' : ''}.` : 'Für deine Deutung hat niemand gestimmt.');
       const picked = fig.ballot.find((b) => b.key === votes[p.id]);
-      if (answers[p.id]?.auto) parts.push('Diesmal haben die anderen abgestimmt.');
-      else if (!picked) parts.push('Du hast nicht abgestimmt.');
-      else if (!picked.authors.length) parts.push(fooled.includes(p.id) ? 'Du hast fürs Orakel gestimmt – reingefallen! 🔮' : 'Deine Stimme ging ans Orakel 🔮');
-      else parts.push(`Du hast für die Deutung von ${picked.authors.map((id) => this.byId[id].name).join(' & ')} gestimmt${p.id === fig.owner ? ' (👑 ${OWNER_POINTS} Punkte)' : ''}.`);
-      lines[p.id] = parts.join(' ');
+      if (answers[p.id]?.auto) notes.push('Diesmal haben die anderen abgestimmt.');
+      else if (!picked) notes.push('Du hast nicht abgestimmt.');
+      else if (!picked.authors.length) notes.push(fooled.includes(p.id) ? 'Du hast fürs Orakel gestimmt – reingefallen!' : 'Deine Stimme ging ans Orakel.');
+      else notes.push(['Du hast für die Deutung von ', ...namesOf(picked.authors.map((id) => this.byId[id])), ` gestimmt${p.id === fig.owner ? ` (Königsstimme: ${OWNER_POINTS} Punkte)` : ''}.`]);
+      lines[p.id] = resultLines([], ...notes);
     }
-    const late = `style="animation-delay:${revealDelayMs / 1000}s"`;
+    const late = `style="--d:${(revealDelayMs / 1000).toFixed(2)}s"`;
     const isOracle = (k) => !fig.ballot.find((b) => b.key === k).authors.length;
     const winners = [...new Set(top.filter((k) => !isOracle(k)).flatMap((k) => fig.ballot.find((b) => b.key === k).authors))];
     const headline = !top.length ? 'Keine Stimmen – das Orakel schweigt.'
-      : top.every(isOracle) ? 'Das Orakel gewinnt! 🔮'
-      : `Beste Deutung: <b class="gold">${winners.map((id) => this.name(id)).join(' & ')}</b>${top.some(isOracle) ? ' – gleichauf mit dem Orakel 🔮' : ''}`;
+      : top.every(isOracle) ? 'Das Orakel gewinnt!'
+      : `Beste Deutung: <b>${winners.map((id) => this.name(id)).join(' & ')}</b>${top.some(isOracle) ? ' – gleichauf mit dem Orakel' : ''}`;
     const o = this.owner(r);
-    const html = `<div class="blei-head ww-late" ${late}>${headline}</div>
-      <div class="blei-reveal">
-        <div class="blei-fig small">${shapeSvg(fig.seed, { size: 220 })}<div class="blei-for">${avatarHtml(o, 44)}<span>${esc(o.name)}</span></div></div>
-        <div class="blei-results">${rows}</div>
-      </div>
-      ${fooled.length ? `<div class="note ww-late" ${late}>Aufs Orakel hereingefallen: ${fooled.map((id) => this.name(id)).join(', ')} 🔮</div>` : ''}`;
+    // Viele lange Deutungen passen in voller Größe nicht untereinander: grob die Zeilen schätzen
+    // (≈ 44 Zeichen pro Zeile bei 42 px, erste Zeile kürzer wegen des Autor-Etiketts) und dann enger setzen.
+    const estH = fig.ballot.reduce((h, b) => h + Math.ceil((b.text.length + 9) / 44) * 48 + 48, 0) + (fig.ballot.length - 1) * 30;
+    const dense = estH > 740;
+    const html = `<div class="blei-reveal n${fig.ballot.length}${dense ? ' dense' : ''}">
+        <div class="blei-fig mid"><div class="blei-head" ${late}>${headline}</div><div class="blei-disc">${shapeSvg(fig.seed, { size: dense ? 300 : 360 })}</div><div class="blei-for">${avatarHtml(o, 56)}<span>${esc(genitive(o.name))} Figur</span></div>
+        ${fooled.length ? `<div class="blei-fooled" ${late}>${icon('star')}<span>Aufs Orakel reingefallen: <b>${fooled.map((id) => this.name(id)).join(', ')}</b></span></div>` : ''}</div>
+        <div class="blei-col"><div class="blei-results">${rows}</div></div>
+      </div>`;
     return { gains, html, lines, revealDelayMs };
   }
 
   highlights() {
-    const out = topOf(this.votesFor, { min: 2 }).map((id) => ({ id, icon: '🥄', title: 'Meisterdeuter', text: `${this.byId[id].name} bekam ${this.votesFor[id]} Stimmen für Deutungen` }));
-    for (const id of topOf(this.fooled, { min: 2 })) out.push({ id, icon: '🙈', title: 'Orakelgläubig', text: `${this.byId[id].name} ist ${this.fooled[id]}× aufs Orakel hereingefallen` });
+    const out = topOf(this.votesFor, { min: 2 }).map((id) => ({ id, icon: 'star', title: 'Meisterdeuter', text: `${this.byId[id].name} bekam ${this.votesFor[id]} Stimmen für Deutungen` }));
+    for (const id of topOf(this.fooled, { min: 2 })) out.push({ id, icon: 'hidden', title: 'Orakelgläubig', text: `${this.byId[id].name} ist ${this.fooled[id]}× aufs Orakel hereingefallen` });
     return out;
   }
+}
+
+const INK = '#1B1630';
+
+/** Kulisse: dunkler Küchentisch, Kerze links mit flachem Lichtkreis (Papierformen, kein Leuchten), Wasserschale. */
+function tableHtml(season) {
+  const planks = [0, 1, 2, 3].map((i) => `<path d="M0 ${640 + i * 92}H1920" stroke="${INK}" stroke-width="4" opacity=".5"/>`).join('');
+  const joints = [[310, 640], [1180, 640], [720, 732], [1560, 732], [210, 824], [1020, 824], [1700, 824], [560, 916], [1380, 916]]
+    .map(([x, y]) => `<path d="M${x} ${y}l-24 92" stroke="${INK}" stroke-width="4" opacity=".45"/>`).join('');
+  return `<div class="blei-scene" aria-hidden="true">
+    <svg viewBox="0 0 1920 992" preserveAspectRatio="none" focusable="false">
+      <rect width="1920" height="992" fill="#120C10"/>
+      <circle cx="1790" cy="330" r="760" fill="#24140F"/>
+      <circle cx="1790" cy="330" r="500" fill="#331D14"/>
+      <circle cx="1790" cy="330" r="270" fill="#45281A"/>
+      <path d="M0 620H1920V992H0z" fill="#3B2416"/>
+      <path d="M1920 620H700Q1200 700 1920 720z" fill="#4E301C"/>
+      <path d="M0 620H1920" stroke="${INK}" stroke-width="6"/>
+      ${planks}${joints}
+    </svg>
+    <div class="blei-candle"><i class="flame"></i><i class="wick"></i><i class="wax"></i><i class="drip"></i><i class="plate"></i></div>
+    ${season ? '<div class="confetti-bits"></div>' : ''}
+  </div>`;
 }

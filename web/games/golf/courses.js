@@ -1,9 +1,22 @@
-// Die 24 Bahnen des Neujahrs-Minigolfs (Spielfeld 1600 × 900) in sechs Themenwelten.
+// Die 24 Bahnen des Minigolfs (Spielfeld 1600 × 900) in sechs Themenwelten – je eine Winter-/Silvester-
+// und eine Ganzjahres-Fassung (WORLDS / WORLDS_NEUTRAL, Bahnnamen ggf. über neutral).
 // world: Kulisse (siehe WORLDS), level: 1 leicht · 2 mittel · 3 knifflig (für Auswahl und Reihenfolge).
 // Die ersten zwölf Bahnen sind die Originale – ihre Geometrie bleibt unverändert (Regressionstest).
 // Jede Welt hat Bahnen aus mehreren Leveln, damit auch kurze Partien die Kulisse wechseln.
 
 export const WORLDS = ['Schneegarten', 'Winterdorf', 'Bergsee', 'Stadt bei Nacht', 'Sektkeller', 'Feuerwerksfabrik'];
+/** Ganzjahres-Fassung der Welten (gleiche Bahnen, andere Kulisse – ohne Schnee, Sekt und Feuerwerk). */
+export const WORLDS_NEUTRAL = ['Garten bei Nacht', 'Dorfplatz', 'Bergsee', 'Stadt bei Nacht', 'Weinkeller', 'Werkstatt'];
+
+/** Name der Themenwelt – in der Silvesterzeit die Winter-/Silvesterfassung. */
+export function worldName(c, season) {
+  return (season ? WORLDS : WORLDS_NEUTRAL)[c?.world] ?? '';
+}
+
+/** Bahnname – außerhalb der Silvesterzeit der neutrale Name (course.neutral), sonst der Originalname. */
+export function courseName(c, season) {
+  return (!season && c?.neutral) || c?.name || '';
+}
 
 const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 const box = (x, y, w, h) => ({ points: rect(x, y, w, h), closed: true });
@@ -26,6 +39,7 @@ export const COURSES = [
   },
   {
     name: 'Sektflaschen-Slalom',
+    neutral: 'Flaschen-Slalom',
     world: 3,
     level: 1,
     par: 3,
@@ -50,6 +64,7 @@ export const COURSES = [
   },
   {
     name: 'Zugefrorener See',
+    neutral: 'Spiegelglatter Teich',
     world: 2,
     level: 2,
     par: 3,
@@ -78,6 +93,7 @@ export const COURSES = [
   },
   {
     name: 'Schneeschanze',
+    neutral: 'Sandschanze',
     world: 0,
     level: 2,
     par: 3,
@@ -142,6 +158,7 @@ export const COURSES = [
   },
   {
     name: 'Durch den Kamin',
+    neutral: 'Durch die Röhre',
     world: 1,
     level: 1,
     par: 2,
@@ -156,6 +173,7 @@ export const COURSES = [
   },
   {
     name: 'Raketenrampe',
+    neutral: 'Startrampe',
     world: 3,
     level: 2,
     par: 3,
@@ -171,6 +189,7 @@ export const COURSES = [
   },
   {
     name: 'Feuerwerks-Finale',
+    neutral: 'Dorffest-Finale',
     world: 1,
     level: 3,
     par: 3,
@@ -185,6 +204,7 @@ export const COURSES = [
   // ---------- Neue Bahnen 13–24 ----------
   {
     name: 'Rodelbahn',
+    neutral: 'Talfahrt',
     world: 0,
     level: 1,
     par: 2,
@@ -261,6 +281,7 @@ export const COURSES = [
   },
   {
     name: 'Rüttelpult',
+    neutral: 'Flaschenband',
     world: 4,
     level: 2,
     par: 3,
@@ -291,6 +312,7 @@ export const COURSES = [
   },
   {
     name: 'Degorgier-Labyrinth',
+    neutral: 'Gewölbe-Labyrinth',
     world: 4,
     level: 3,
     par: 3,
@@ -335,6 +357,7 @@ export const COURSES = [
   },
   {
     name: 'Raketenprüfstand',
+    neutral: 'Pendelprüfstand',
     world: 5,
     level: 3,
     par: 4,

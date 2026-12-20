@@ -100,7 +100,7 @@ function cleanPlayer(p) {
     const title = text(a?.title, 40).trim();
     if (!title || awards.some((x) => x.title === title)) continue;
     const n = count(a.n);
-    if (n) awards.push({ title, icon: text(a.icon, 8) || '🏅', n });
+    if (n) awards.push({ title, icon: text(a.icon, 8) || 'star', n });
   }
   const games = count(p.games);
   return {
@@ -161,7 +161,7 @@ export function entryFor(data, name, now = Date.now()) {
 function addAward(e, title, icon, n = 1) {
   const a = e.awards.find((x) => x.title === title);
   if (a) a.n = Math.min(NUM_MAX, a.n + n);
-  else e.awards.push({ title, icon: icon || '🏅', n });
+  else e.awards.push({ title, icon: icon || 'star', n });
   if (e.awards.length > MAX_AWARDS) {
     e.awards.sort((x, y) => y.n - x.n);
     e.awards.length = MAX_AWARDS;
@@ -200,7 +200,7 @@ export function recordGame(data, res, now = Date.now()) {
     if (contest && r.place === 1) {
       e.wins++;
       g.wins++;
-      if (WIN_MILESTONES.includes(e.wins)) news.push(`🏆 ${e.wins}. Sieg für ${e.name}!`);
+      if (WIN_MILESTONES.includes(e.wins)) news.push(`${e.wins}. Sieg für ${e.name}!`);
     }
   }
   for (const h of res.highlights ?? []) {
@@ -215,7 +215,7 @@ export function recordGame(data, res, now = Date.now()) {
     const old = data.records.find((x) => x.key === rec.key);
     const beats = !old || (rec.better === 'high' ? rec.value > old.value : rec.value < old.value);
     if (beats) {
-      if (old) news.push(`⭐ Neuer Rekord: ${rec.name} schafft ${rec.label || rec.value}!`);
+      if (old) news.push(`Neuer Rekord: ${rec.name} schafft ${rec.label || rec.value}!`);
       data.records = [...data.records.filter((x) => x.key !== rec.key), { ...rec, at: now }].slice(-MAX_RECORDS);
     }
   }
@@ -243,7 +243,7 @@ export function recordMixWin(data, names, now = Date.now()) {
     const e = entryFor(data, name, now);
     if (!e) continue;
     e.mixWins++;
-    news.push(e.mixWins === 1 ? `🎉 Erster Party-Mix-Sieg für ${e.name}!` : `🎉 ${e.mixWins}. Party-Mix-Sieg für ${e.name}!`);
+    news.push(e.mixWins === 1 ? `Erster Party-Mix-Sieg für ${e.name}!` : `${e.mixWins}. Party-Mix-Sieg für ${e.name}!`);
   }
   prune(data);
   return news;
@@ -326,14 +326,14 @@ export function masters(data, gameIds, defaultKeys = {}) {
 
 /** Lustige Titel: key → [{icon, title}]. Bei Gleichstand bekommen alle Besten den Titel. */
 export const TITLES = [
-  { icon: '🏆', title: 'Seriensieger', value: (p) => p.wins, min: 3 },
-  { icon: '🛋️', title: 'Dauergast', value: (p) => p.evenings, min: 2 },
-  { icon: '🎮', title: 'Spielefresser', value: (p) => p.games, min: 8 },
-  { icon: '🎯', title: 'Allrounder', value: (p) => Object.values(p.byGame).filter((g) => g.wins).length, min: 3 },
-  { icon: '🎉', title: 'Mix-Meister', value: (p) => p.mixWins, min: 1 },
-  { icon: '🎖️', title: 'Ordenssammler', value: awardCount, min: 4 },
-  { icon: '👏', title: 'Applausmagnet', value: (p) => p.cheered, min: 5 },
-  { icon: '😂', title: 'Emoji-Schleuder', value: (p) => p.sent, min: 25 },
+  { icon: 'trophy', title: 'Seriensieger', value: (p) => p.wins, min: 3 },
+  { icon: 'heart', title: 'Dauergast', value: (p) => p.evenings, min: 2 },
+  { icon: 'dice', title: 'Spielefresser', value: (p) => p.games, min: 8 },
+  { icon: 'target', title: 'Allrounder', value: (p) => Object.values(p.byGame).filter((g) => g.wins).length, min: 3 },
+  { icon: 'party', title: 'Mix-Meister', value: (p) => p.mixWins, min: 1 },
+  { icon: 'medal1', title: 'Ordenssammler', value: awardCount, min: 4 },
+  { icon: 'heart', title: 'Applausmagnet', value: (p) => p.cheered, min: 5 },
+  { icon: 'bubble', title: 'Emoji-Schleuder', value: (p) => p.sent, min: 25 },
 ];
 
 export function titles(data) {

@@ -23,7 +23,7 @@ test('Party-Mix mit drei Spielen bis zur Siegerehrung', async () => {
   await shot(anna, 'mix-0-phone-lobby');
   const card = anna.locator('.mix-card');
   await card.locator('button', { hasText: /^3$/ }).click();
-  await card.locator('button', { hasText: 'Party starten' }).click();
+  await anna.locator('#party-start').click();
 
   for (let i = 1; i <= 3; i++) {
     await tv.waitForFunction(() => window.__arena?.mode === 'game', null, { timeout: 8000 });
@@ -65,7 +65,7 @@ test('Party-Mix: Abbruch bietet „nur dieses Spiel überspringen“ und „Mix 
   const ben = await openPhone(browser, server.base, 'Yan', errors);
   await tv.waitForSelector('.slot.filled >> nth=1');
   await anna.locator('.mix-card button', { hasText: /^5$/ }).click();
-  await anna.locator('.mix-card button', { hasText: 'Party starten' }).click();
+  await anna.locator('#party-start').click();
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
   // erstes Spiel mit Wertung, damit es Abendpunkte gibt
   assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
@@ -73,13 +73,13 @@ test('Party-Mix: Abbruch bietet „nur dieses Spiel überspringen“ und „Mix 
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
   const plan = await tv.evaluate(() => window.__arena.mixPlan);
   // nur dieses Spiel überspringen → das nächste Mix-Spiel startet, ohne Wertung
-  await anna.click('text=☰ Menü');
+  await anna.click('#menu-btn');
   await anna.click('.sheet >> text=Spiel beenden');
   await anna.click('.sheet >> text=Nur dieses Spiel überspringen');
   await tv.waitForFunction((g) => window.__arena.mode === 'game' && window.__arena.game === g, plan[2]);
   assert.equal(await tv.evaluate(() => window.__arena.booked), 1);
   // Mix beenden → Siegerehrung statt Lobby
-  await anna.click('text=☰ Menü');
+  await anna.click('#menu-btn');
   await anna.click('.sheet >> text=Spiel beenden');
   await shot(anna, 'mix-abort-choice');
   await anna.click('.sheet >> text=Party-Mix beenden');
@@ -95,7 +95,7 @@ test('Party-Mix: auf dem Zwischenstand vorzeitig zur Siegerehrung (Review F, 2)'
   const anna = await openPhone(browser, server.base, 'Zoe', errors);
   const ben = await openPhone(browser, server.base, 'Yan', errors);
   await tv.waitForSelector('.slot.filled >> nth=1');
-  await anna.locator('.mix-card button', { hasText: 'Party starten' }).click();
+  await anna.locator('#party-start').click();
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
   assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
   await anna.click('#endmix');

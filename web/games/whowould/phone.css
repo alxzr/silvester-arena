@@ -1,0 +1,12 @@
+/* Wer von uns …? – Stile am Handy (Bastelparty). Wird nach web/phone/phone.css geladen.
+   Ansichten aus dem Kit (web/phone/kit.js: kit.choice mit Polaroids der Mitspieler, kit.wait, kit.result). */
+
+body[data-theme="whowould"] {
+  --tbl: #251829;
+  background-color: var(--tbl);
+  /* Motiv: Zeigefinger („Wer war’s?“) */
+  --motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M6 26h28a5 5 0 0 1 0 10h-4a5 5 0 0 1 0 10h-2a5 5 0 0 1 0 10H18c-8 0-12-6-12-14z' fill='%23FFF4DC' stroke='%231B1630' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M30 26h26a5 5 0 0 1 0 10H34' fill='%23C8352D' stroke='%231B1630' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* Polaroids etwas kräftiger verdreht – wie an die Wand gepinnt */
+body[data-theme="whowould"] .kit-choices.faces .kit-choice:nth-child(odd) { --rot: -1.5deg; }
+body[data-theme="whowould"] .kit-choices.faces .kit-choice:nth-child(even) { --rot: 1.2deg; }

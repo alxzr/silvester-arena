@@ -1,13 +1,20 @@
-// Neujahrs-Minigolf – TV-Seite (Darstellung, Ablauf, Handy-Steuerung).
+// Minigolf (in der Silvesterzeit „Neujahrs-Minigolf“) – TV-Seite (Darstellung, Ablauf, Handy-Steuerung).
+import { stageHeadHtml, StageHead } from '../../tv/stage.js';
+import { icon } from '../../shared/icons.js';
 import { seasonInfo } from '../kit/season.js';
+import { isSilvesterSeason } from '../../tv/midnight.js';
 import { GolfGame } from './logic.js';
-import { COURSES, WORLDS, HOLE_COUNTS, pickHoles } from './courses.js';
+import { COURSES, HOLE_COUNTS, pickHoles, worldName, courseName } from './courses.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { topOf } from '../../core/highlights.js';
-import { zoneAt, FIELD, BALL_R, HOLE_R, PORTAL_R } from './physics.js';
-import { winterSky, paintCourse, drawLights, drawBoost, drawBelt, drawWind, drawMover, drawPortal, drawSpinner, drawRipples, drawBall, drawTrail, drawFlag, drawSnow, PORTAL_COLORS } from './render.js';
+import { zoneAt, HOLE_R, PORTAL_R } from './physics.js';
+import {
+  fitView, paintBackdrop, paintCourse, drawBelt, drawWind, drawMover, drawPortal, drawSpinner, drawRipples,
+  drawBall, drawTrail, drawFlag, drawSnow, drawAim, drawTag, makeTag, makeNameTag, makeConfetti, drawConfetti,
+  PORTAL_COLORS, BALL_SCREEN_R,
+} from './render.js';
 import { esc } from '../../tv/dom.js';
-import { avatarHtml } from '../../tv/avatar.js';
+import { avatarHtml, avatarThumb } from '../../tv/avatar.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
 
 const INTRO_MS = 2200;
@@ -15,14 +22,23 @@ const CARD_MS = 6000;
 const TURN_MS = 60_000;
 const UNLOCK_GRACE_MS = 15_000; // so lange wartet ein Zug auf ein gesperrtes Handy, bevor übersprungen wird
 const LAST_WAIT_MS = 60_000; // sind alle anderen fertig, wird so lange gewartet (Überspringen hieße: Bahn vorbei)
+const STAGE_W = 1920;
+const STAGE_H = 992; // Bühne unter der 88-px-Kopfleiste (Fallback, gemessen wird die echte Größe)
+
+const season = () => isSilvesterSeason(Date.now());
 
 export default {
   id: 'golf',
-  title: 'Neujahrs-Minigolf',
-  icon: '⛳',
+  get title() { return season() ? 'Neujahrs-Minigolf' : 'Minigolf'; },
   mood: 'groove', // Musik: dezenter Groove
   blurb: 'Zurückziehen, zielen, loslassen – wer braucht die wenigsten Schläge?',
-  rules: ["Wer dran ist, zieht am Handy in die Richtung, in die der Ball soll – loslassen schlägt.", "Je weiter du ziehst, desto fester. Eis rutscht, Schnee bremst, Kamine beamen, Bänder und Wind schieben.", "Wer die wenigsten Schläge braucht, gewinnt."],
+  get rules() {
+    return ['Wer dran ist, zieht am Handy in die Richtung, in die der Ball soll – loslassen schlägt.',
+      season()
+        ? 'Je weiter du ziehst, desto fester. Eis rutscht, Schnee bremst, Kamine beamen, Bänder und Wind schieben.'
+        : 'Je weiter du ziehst, desto fester. Fliesen rutschen, Sand bremst, Röhren beamen, Bänder und Wind schieben.',
+      'Wer die wenigsten Schläge braucht, gewinnt.'];
+  },
   minPlayers: 1,
   maxPlayers: 4,
   options: [
@@ -41,6 +57,22 @@ export default {
   ],
   create: (ctx) => new GolfTv(ctx),
 };
+
+/** „+2“, „±0“, „−1“ (Stand zu Par). */
+export function relLabel(rel) {
+  return rel > 0 ? `+${rel}` : rel < 0 ? `−${-rel}` : '±0';
+}
+
+/** Kurzwort für das Ergebnis einer Bahn. */
+export function sunkLabel(strokes, par) {
+  if (strokes === 1) return 'Hole-in-one!';
+  const d = strokes - par;
+  if (d <= -2) return 'Eagle!';
+  if (d === -1) return 'Birdie!';
+  if (d === 0) return 'Par';
+  if (d === 1) return 'Bogey';
+  return `+${d}`;
+}
 
 class GolfTv {
   constructor(ctx) {
@@ -62,19 +94,30 @@ class GolfTv {
     this.stage = 'intro'; // intro | play | card
     this.trails = {};
     this.fx = [];
+    this.confetti = [];
+    this.images = {};
+  }
+
+  get title() {
+    return this.season ? 'Neujahrs-Minigolf' : 'Minigolf';
   }
 
   hasPlayer(id) {
     return id in this.logic.strokes;
   }
 
-  /** Bahnname – außerhalb der Silvesterzeit ohne Mitternacht (course.neutral). */
+  /** Bahnname – außerhalb der Silvesterzeit ohne Mitternacht/Schnee/Feuerwerk (course.neutral). */
   courseName(c) {
-    return (!this.season && c.neutral) || c.name;
+    return courseName(c, this.season);
+  }
+
+  worldName(c) {
+    return worldName(c, this.season);
   }
 
   start() {
     this.buildDom();
+    this.loadAvatars();
     this.ctx.loop((dt, now) => {
       this.update(dt);
       this.draw(now / 1000);
@@ -82,7 +125,9 @@ class GolfTv {
     this.nextHole();
   }
 
-  destroy() {}
+  destroy() {
+    this.resizeObs?.disconnect();
+  }
 
   /** Zwischenbildschirm-Timer (Bahn-Intro, Scorekarte) über die pausierbare Spieluhr. */
   later(ms, fn) {
@@ -103,7 +148,7 @@ class GolfTv {
     const id = l.current;
     if (this.stage !== 'play' || l.phase !== 'aim' || !id) return;
     if (l.skipTurn(id)) {
-      this.ctx.toast(`${esc(this.names[id])} ${why} – +1 Schlag`);
+      this.note(`${this.names[id]} ${why} – +1 Schlag`);
       this.ctx.sound.wrong();
       this.onTurnChange();
     }
@@ -120,8 +165,8 @@ class GolfTv {
       birdies[p.id] = s.filter((n, i) => n > 0 && l.courses[i] && n < l.courses[i].par).length;
     }
     const name = (id) => l.players.find((p) => p.id === id)?.name ?? '?';
-    const out = topOf(aces).map((id) => ({ id, icon: '⛳', title: 'Ass!', text: `${name(id)} lochte mit dem ersten Schlag ein${aces[id] > 1 ? ` – ${aces[id]}×` : ''}` }));
-    if (!out.length) out.push(...topOf(birdies).map((id) => ({ id, icon: '🐦', title: 'Birdie-König', text: `${name(id)}: ${birdies[id]}× unter Par` })));
+    const out = topOf(aces).map((id) => ({ id, icon: 'flag', title: 'Hole-in-one!', text: `${name(id)} lochte mit dem ersten Schlag ein${aces[id] > 1 ? ` – ${aces[id]}×` : ''}` }));
+    if (!out.length) out.push(...topOf(birdies).map((id) => ({ id, icon: 'star', title: 'Birdie-König', text: `${name(id)}: ${birdies[id]}× unter Par` })));
     return out;
   }
 
@@ -135,8 +180,7 @@ class GolfTv {
     }
     this.renderStatic();
     this.stage = 'intro';
-    const c = this.logic.course;
-    this.banner(`Bahn ${this.logic.holeIndex + 1} · ${worldName(c) ? `${worldName(c)} · ` : ''}Par ${c.par}`);
+    this.introBanner();
     this.renderHead();
     this.syncEveryone();
     this.later(INTRO_MS, () => this.beginPlay());
@@ -148,6 +192,7 @@ class GolfTv {
     this.stage = 'play';
     this.rolling = false; // vom letzten Schlag der vorigen Bahn übrig → sonst doppelter Zugwechsel
     this.lastCurrent = null;
+    this.clearBanners?.();
     this.onTurnChange();
   }
 
@@ -160,7 +205,8 @@ class GolfTv {
     this.cancelGrace?.();
     this.waitingFor = id;
     this.waitSince = this.ctx.now();
-    this.showWait(`📱 ${this.names[id]}, du bist dran – Handy entsperren!`);
+    this.waitLimit = UNLOCK_GRACE_MS;
+    this.showWait(`${this.names[id]}, du bist dran – Handy entsperren!`);
     this.cancelGrace = this.ctx.after(UNLOCK_GRACE_MS, () => this.giveUpWaiting());
   }
 
@@ -171,7 +217,9 @@ class GolfTv {
     const last = this.logic.isLastOpen(id);
     const waited = this.ctx.now() - (this.waitSince ?? 0);
     if (last && !force && waited < LAST_WAIT_MS) {
-      // Alle anderen sind fertig: Überspringen hieße Bahnende mit Maximum → weiter warten (begrenzt)
+      // Alle anderen sind fertig: Überspringen hieße Bahnende mit Maximum → weiter warten (begrenzt);
+      // die Zeit-Kapsel zählt dann bis LAST_WAIT_MS weiter statt auf 0 stehen zu bleiben
+      this.waitLimit = LAST_WAIT_MS;
       this.cancelGrace = this.ctx.after(Math.min(UNLOCK_GRACE_MS, LAST_WAIT_MS - waited), () => this.giveUpWaiting());
       return;
     }
@@ -193,11 +241,11 @@ class GolfTv {
   showWait(text) {
     if (!this.waitEl) {
       this.waitEl = document.createElement('div');
-      this.waitEl.className = 'golf-wait';
-      this.refs.banners.parentNode.appendChild(this.waitEl);
+      this.waitEl.className = 'golf-wait paper ink';
+      this.refs.scene.appendChild(this.waitEl);
     }
     this.waitEl.hidden = !text;
-    if (text) this.waitEl.textContent = text;
+    if (text) this.waitEl.innerHTML = `${icon('phone')}<span>${esc(text)}</span>`;
   }
 
   update(dt) {
@@ -210,22 +258,27 @@ class GolfTv {
       if (e === 'portal') this.ctx.sound.whistle();
       if (e === 'stopped' && l.balls?.[this.sunkPlayer]?.moved) {
         l.balls[this.sunkPlayer].moved = false;
-        this.ctx.toast('Ball lag im Weg – an die nächste freie Stelle gelegt');
+        this.note('Ball lag im Weg – an die nächste freie Stelle gelegt');
       }
       if (e === 'water') {
         this.ctx.sound.splash();
         const tr = this.trails?.[this.sunkPlayer];
         const at = tr?.[tr.length - 1];
-        if (at) this.ripple(at[0], at[1], 'rgba(170, 220, 255, 0.9)');
-        this.banner('Platsch! 💦 +1');
+        if (at) this.ripple(at[0], at[1], '#DDEBFA');
+        this.stamp('Platsch!', '+1 Schlag', 'water', at);
       }
       if (e === 'sunk') {
-        this.zoomAt = this.clock;
+        this.zoomPending = true;
         this.ctx.sound.sunk();
         const id = this.sunkPlayer;
-        this.ripple(l.course.hole[0], l.course.hole[1], '#ffd34d');
+        const [hx, hy] = l.course.hole;
+        this.ripple(hx, hy, '#FFF4DC');
+        this.burst(hx, hy, this.colors[id]);
         const strokes = l.strokes[id][l.holeIndex];
-        this.banner(sunkLabel(strokes, l.course.par), this.colors[id]);
+        const label = sunkLabel(strokes, l.course.par);
+        const ace = strokes === 1;
+        this.stamp(ace ? 'Hole-in-one!' : 'Eingelocht!', ace ? this.names[id] : `${this.names[id]} · ${label}`, ace ? 'ace' : strokes < l.course.par ? 'good' : 'neutral', l.course.hole);
+        this.renderHead();
       }
     }
     if (this.stage === 'play') {
@@ -242,7 +295,7 @@ class GolfTv {
     const l = this.logic;
     // vor dem Bahnende melden – sonst käme der Hinweis erst auf der nächsten Bahn (mit deren Maximum)
     if (l.lastPickup) {
-      this.ctx.toast(`${esc(this.names[l.lastPickup])} hebt den Ball auf (max. ${l.maxStrokes} Schläge)`);
+      this.note(`${this.names[l.lastPickup]} hebt den Ball auf (max. ${l.maxStrokes} Schläge)`);
       l.lastPickup = null;
     }
     if (l.phase === 'holeDone') return this.showCard();
@@ -252,6 +305,7 @@ class GolfTv {
     this.turnSeq++;
     this.stopWaiting();
     if (l.current && !this.ctx.isConnected(l.current) && this.anyoneOnline()) {
+      this.turnDeadline = null;
       this.renderHead();
       this.syncEveryone();
       return this.waitForPlayer(l.current);
@@ -259,6 +313,7 @@ class GolfTv {
     // Wer nicht schlägt, verliert nach TURN_MS einen Schlag (niemand blockiert das Spiel)
     this.cancelTurn?.();
     this.turnDeadline = this.ctx.now() + TURN_MS;
+    this.frozenLeft = null;
     this.cancelTurn = this.ctx.after(TURN_MS, () => this.timeoutTurn());
     this.renderHead();
     this.syncEveryone();
@@ -268,9 +323,11 @@ class GolfTv {
     if (this.stage === 'card') return;
     this.stopWaiting();
     this.stage = 'card';
+    this.cardUntil = this.ctx.now() + CARD_MS;
     this.renderCard();
     this.refs.card.hidden = false;
     this.cancelTurn?.();
+    this.renderHead();
     this.syncEveryone();
     this.later(CARD_MS, () => this.nextHole());
   }
@@ -289,6 +346,7 @@ class GolfTv {
         this.aim = null;
         this.sunkPlayer = id;
         this.rolling = true;
+        this.frozenLeft = Math.max(0, (this.turnDeadline ?? 0) - this.ctx.now());
         this.cancelTurn?.();
         this.renderHead();
         this.syncPlayer(id);
@@ -341,107 +399,304 @@ class GolfTv {
       par: l.course?.par,
       strokes: l.strokes[id][l.holeIndex] ?? 0,
       total: l.total(id),
+      rel: relLabel(this.relToPar(id)),
     };
     if (this.stage === 'play' && l.current === id && l.phase === 'aim') {
       return this.ctx.send(id, { ...base, view: 'golf.aim', turn: this.turnSeq, remaining: this.turnDeadline - this.ctx.now(), turnMs: TURN_MS });
     }
     let text;
-    if (this.stage === 'intro') text = `Bahn ${base.hole}: ${this.courseName(l.course)}${worldName(l.course) ? ` · ${worldName(l.course)}` : ''}`;
-    else if (this.stage === 'card') text = 'Zwischenstand auf dem Fernseher';
-    else if (l.current === id) text = 'Der Ball rollt …';
-    else if (l.pickedUp?.has(id)) text = 'Ball aufgehoben – warte auf die anderen …';
-    else if (l.finished?.has(id)) text = 'Eingelocht! Warte auf die anderen …';
-    else text = `${this.names[l.current] ?? '…'} ist dran`;
-    return this.ctx.send(id, { ...base, view: 'golf.wait', text, color: this.colors[l.current] ?? null });
+    let state = 'other';
+    if (this.stage === 'intro') {
+      state = 'intro';
+      text = `Bahn ${base.hole}: ${this.courseName(l.course)}${this.worldName(l.course) ? ` · ${this.worldName(l.course)}` : ''}`;
+    } else if (this.stage === 'card') {
+      state = 'card';
+      text = 'Zwischenstand auf dem Fernseher';
+    } else if (l.current === id) {
+      state = 'rolling';
+      text = 'Der Ball rollt …';
+    } else if (l.pickedUp?.has(id)) {
+      state = 'picked';
+      text = 'Ball aufgehoben – warte auf die anderen …';
+    } else if (l.finished?.has(id)) {
+      state = 'done';
+      text = 'Eingelocht! Warte auf die anderen …';
+    } else text = `${this.names[l.current] ?? '…'} ist dran`;
+    return this.ctx.send(id, { ...base, view: 'golf.wait', text, state, who: this.names[l.current] ?? null, color: this.colors[l.current] ?? null });
   }
 
   // ---- Darstellung ----
   buildDom() {
+    // Kopfleiste: kurzer Titel auch in der Saison – sonst reicht der Platz links nicht für „Bahn 1/3 · Par 3“
+    // neben „Maximilianus ist dran“ (Saison-Titel steht auf Lobbykarte, Regeln und Ergebnis)
     this.ctx.stage.innerHTML = `
       <div class="golf">
-        <div class="game-head">
-          <span class="title">⛳ Neujahrs-Minigolf</span>
-          <span class="sub" data-ref="hole"></span>
-          <span class="right" data-ref="players"></span>
+        ${stageHeadHtml({ gameId: 'golf', title: 'Minigolf', players: this.logic.players.map((p) => this.byId[p.id] ?? p) })}
+        <div class="golf-scene" data-ref="scene">
+          <div class="golf-world" data-ref="world">
+            <canvas class="course bg" data-ref="bg"></canvas>
+            <canvas class="course fg" data-ref="fg"></canvas>
+          </div>
+          <div class="golf-label" data-ref="label"></div>
+          <div class="golf-note" data-ref="note" hidden></div>
+          <div class="golf-banners" data-ref="banners"></div>
+          <div class="golf-card" data-ref="card" hidden></div>
         </div>
-        <canvas class="course" width="${FIELD.w}" height="${FIELD.h}"></canvas>
-        <div class="card panel" data-ref="card" hidden></div>
-        <div data-ref="banners"></div>
       </div>`;
     this.refs = {};
     this.ctx.stage.querySelectorAll('[data-ref]').forEach((n) => { this.refs[n.dataset.ref] = n; });
-    this.canvas = this.ctx.stage.querySelector('canvas.course');
+    this.canvas = this.refs.fg;
     this.g = this.canvas.getContext('2d');
-    this.staticLayer = document.createElement('canvas');
-    this.staticLayer.width = FIELD.w;
-    this.staticLayer.height = FIELD.h;
+    this.staticLayer = this.refs.bg;
+    // Kulisse ist deckend → ohne Alpha-Kanal (der Compositor muss darunter nichts mischen)
+    this.staticG = this.staticLayer.getContext('2d', { alpha: false });
+    // Bühnengröße merken statt jedes Bild clientWidth zu lesen (das erzwänge nach DOM-Änderungen ein Layout)
+    this.sceneSize = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObs = new ResizeObserver(() => { this.sceneSize = null; });
+      this.resizeObs.observe(this.refs.scene);
+    }
+    this.head = new StageHead(this.ctx.stage.querySelector('.stage-head'), this.logic.players.map((p) => this.byId[p.id] ?? p));
+    document.fonts?.ready?.then(() => { this.tagK = null; });
+  }
+
+  /** Avatare als Bilder für die Fähnchen an den Bällen laden (einmal; bis dahin Anfangsbuchstabe). */
+  loadAvatars() {
+    if (typeof Image === 'undefined') return;
+    for (const p of this.ctx.players) {
+      let url = null;
+      try { url = avatarThumb(p, 96); } catch { url = null; }
+      if (!url) continue;
+      const img = new Image();
+      img.onload = () => { this.images[p.id] = img; this.tagK = null; };
+      img.src = url;
+    }
+  }
+
+  /** Fähnchen/Namensschilder je Spieler in der aktuellen Auflösung (neu bei Stufenwechsel/Schrift/Avatar). */
+  ensureTags(k) {
+    if (this.tagK === k) return;
+    this.tagK = k;
+    this.tags = {};
+    for (const p of this.logic.players) {
+      const img = this.images[p.id] ?? null;
+      const letter = (p.name?.[0] ?? '?').toUpperCase();
+      this.tags[p.id] = {
+        big: makeTag(img, this.colors[p.id], letter, k, 22),
+        small: makeTag(img, this.colors[p.id], letter, k, 17),
+        name: makeNameTag(p.name, this.colors[p.id], k),
+      };
+    }
+  }
+
+  /** Stand zu Par über alle fertigen Bahnen (aktuelle zählt, sobald eingelocht/aufgehoben). */
+  relToPar(id) {
+    const l = this.logic;
+    let rel = 0;
+    for (let i = 0; i <= l.holeIndex && i < l.courses.length; i++) {
+      const done = i < l.holeIndex || l.finished?.has(id) || l.pickedUp?.has(id) || l.phase === 'holeDone';
+      if (done && l.strokes[id][i] != null) rel += l.strokes[id][i] - l.courses[i].par;
+    }
+    return rel;
   }
 
   renderHead() {
     const l = this.logic;
     const c = l.course;
     if (!c) return;
-    this.refs.hole.textContent = `Bahn ${l.holeIndex + 1}/${l.courses.length} · ${this.courseName(c)} · Par ${c.par}`;
-    const parSoFar = l.courses.slice(0, l.holeIndex).reduce((s, x) => s + x.par, 0);
-    this.refs.players.innerHTML = l.players.map((p) => {
-      const done = l.strokes[p.id].slice(0, l.holeIndex).reduce((s, v) => s + v, 0);
-      const rel = done - parSoFar;
-      const relTxt = l.holeIndex === 0 ? '' : ` (${rel > 0 ? '+' : ''}${rel === 0 ? '±0' : rel})`;
-      const cur = p.id === l.current && this.stage === 'play';
-      const now = l.strokes[p.id][l.holeIndex] ?? 0;
-      const style = cur ? `border-color:${this.colors[p.id]}; box-shadow: 0 0 0 3px ${this.colors[p.id]}` : '';
-      const off = this.ctx.isConnected(p.id) ? '' : 'opacity:.45;';
-      return `<span class="chip" style="${style};${off}">${avatarHtml(this.byId[p.id], 34, { turn: cur })}${esc(p.name)} · ${now}${relTxt}</span>`;
-    }).join('');
+    const holes = l.courses.length;
+    const rels = Object.fromEntries(l.players.map((p) => [p.id, this.relToPar(p.id)]));
+    const anyDone = l.holeIndex > 0 || l.players.some((p) => l.finished?.has(p.id));
+    const best = Math.min(...Object.values(rels));
+    const leaders = l.players.filter((p) => rels[p.id] === best);
+    const cur = this.stage === 'play' ? l.current : null;
+    let call = null;
+    if (this.stage === 'intro') call = { html: esc(this.courseName(c)), sub: this.worldName(c) };
+    else if (this.stage === 'card') {
+      const last = l.holeIndex >= holes - 1;
+      call = { html: last ? 'Endstand' : `Gleich Bahn ${l.holeIndex + 2}`, sub: last ? 'Gleich: Siegerehrung' : `Par ${l.courses[l.holeIndex + 1].par}` };
+    } else if (cur) {
+      const n = (l.strokes[cur][l.holeIndex] ?? 0) + (l.phase === 'aim' ? 1 : 0);
+      call = {
+        html: `<em>${esc(this.names[cur])}</em> ist dran`,
+        sub: l.phase === 'aim' ? `Schlag ${n}` : `Schlag ${n} · rollt …`,
+        color: this.colors[cur],
+        avatar: avatarHtml(this.byId[cur], 56),
+      };
+    }
+    const h = this.head;
+    h.setSub(this.stage === 'card' ? `Bahn ${l.holeIndex + 1}/${holes} · Zwischenstand` : `Bahn ${l.holeIndex + 1}/${holes} · Par ${c.par}`);
+    // keine Runden-Punkte: „Bahn x/y“ steht schon im Untertitel (bei 18 Bahnen wären es zu viele Punkte)
+    h.setCall(call);
+    h.setSeats(l.players.map((p) => ({
+      id: p.id,
+      score: relLabel(rels[p.id]),
+      dots: l.strokes[p.id][l.holeIndex] ?? 0,
+      lead: anyDone && leaders.length === 1 && leaders[0].id === p.id,
+      active: p.id === cur,
+      off: !this.ctx.isConnected(p.id),
+      done: !!(l.finished?.has(p.id) || l.pickedUp?.has(p.id)),
+    })));
+    this.refs.label.innerHTML = `<b>${esc(this.worldName(c))}</b><span>${esc(this.courseName(c))}</span>`;
+    if (this.stage === 'intro') h.setTime(null);
+    this.tickCapsule();
+  }
+
+  /** Zeit-Kapsel höchstens einmal pro Sekunde anfassen (Zug-Uhr bzw. Restzeit der Zählkarte). */
+  tickCapsule() {
+    if (!this.head || this.stage === 'intro') return;
+    let left;
+    let total;
+    if (this.stage === 'card') { left = (this.cardUntil ?? 0) - this.ctx.now(); total = CARD_MS; }
+    else if (this.waitingFor) { total = this.waitLimit ?? UNLOCK_GRACE_MS; left = total - (this.ctx.now() - (this.waitSince ?? 0)); }
+    else if (this.frozenLeft != null && this.logic.phase !== 'aim') { left = this.frozenLeft; total = TURN_MS; }
+    else if (this.turnDeadline) { left = this.turnDeadline - this.ctx.now(); total = TURN_MS; }
+    else return;
+    this.head.setTime(Math.max(0, left), total, { keep: true, warnAt: this.stage === 'play' ? 10 : 0 });
   }
 
   renderCard() {
     const l = this.logic;
     const holes = l.courses;
-    const head = holes.map((_, i) => `<th>${i + 1}</th>`).join('');
-    const pars = holes.map((c) => `<td>${c.par}</td>`).join('');
+    const isLast = l.holeIndex === l.courses.length - 1;
+    const parTo = holes.slice(0, l.holeIndex + 1).reduce((s, c) => s + c.par, 0);
+    const rels = Object.fromEntries(l.players.map((p) => [p.id, this.relToPar(p.id)]));
+    const best = Math.min(...Object.values(rels));
+    const leaders = l.players.filter((p) => rels[p.id] === best);
+    const many = holes.length > 9;
+    const head = holes.map((c, i) => `<th class="${i > l.holeIndex ? 'later' : ''}${i === l.holeIndex ? ' now' : ''}">${many ? i + 1 : `Bahn ${i + 1}`}<small>Par ${c.par}</small></th>`).join('');
+    const aces = [];
     const rows = l.players.map((p) => {
       const cells = holes.map((c, i) => {
         const v = l.strokes[p.id][i];
-        if (v == null) return '<td class="muted">–</td>';
-        const cls = v < c.par ? 'under' : v > c.par ? 'over' : '';
-        return `<td class="${cls} ${i === l.holeIndex ? 'current' : ''}">${v}</td>`;
+        if (v == null || i > l.holeIndex) return `<td class="later">${i > l.holeIndex ? '<i class="dash"></i>' : '–'}</td>`;
+        if (v === 1) aces.push(`${p.name} auf Bahn ${i + 1}`);
+        const cls = v === 1 ? 'ace' : v < c.par ? 'under' : v > c.par ? 'over' : '';
+        return `<td class="${cls}${i === l.holeIndex ? ' now' : ''}"><span>${v}</span></td>`;
       }).join('');
-      return `<tr><td><span class="dot" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:${this.colors[p.id]};margin-right:12px"></span>${esc(p.name)}</td>${cells}<td class="total">${l.total(p.id)}</td></tr>`;
+      const lead = leaders.length === 1 && leaders[0].id === p.id;
+      return `<tr class="${lead ? 'best' : ''}" style="--c:${this.colors[p.id]}">
+        <td class="who"><span class="av">${lead ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(this.byId[p.id], many ? 44 : 56)}</span><span class="nm">${esc(p.name)}</span>${lead ? `<span class="stamp slam best-stamp">${isLast ? 'Sieg!' : 'Bester Stand'}</span>` : ''}</td>${cells}
+        <td class="total tnum">${l.total(p.id)}</td><td class="rel tnum"><span>${relLabel(rels[p.id])}</span></td></tr>`;
     }).join('');
-    const isLast = l.holeIndex === l.courses.length - 1;
+    const foot = aces.length
+      ? `<span class="hand ace-note">Hole-in-one: ${esc(aces.join(', '))}</span>`
+      : `<span class="hand">${isLast ? 'Gleich gibt es die Siegerehrung …' : 'Nächste Bahn kommt gleich …'}</span>`;
     this.refs.card.innerHTML = `
-      <h2>${isLast ? '🏁 Endstand' : `Zwischenstand nach Bahn ${l.holeIndex + 1}`}</h2>
-      <table>
-        <tr><th>Bahn</th>${head}<th>Σ</th></tr>
-        <tr class="muted"><td>Par</td>${pars}<td>${holes.slice(0, l.holeIndex + 1).reduce((s, c) => s + c.par, 0)}</td></tr>
-        ${rows}
-      </table>
-      <p class="muted" style="font-size:26px">${isLast ? 'Gleich gibt es die Siegerehrung …' : 'Nächste Bahn kommt gleich …'}</p>`;
+      <div class="clipboard${many ? ' many' : ''}">
+        <div class="clip"></div>
+        <div class="sheet">
+          <div class="sheet-head"><h2>Zählkarte</h2><span class="hand">${esc(this.worldName(holes[l.holeIndex]))} · ${isLast ? 'Endstand' : `nach Bahn ${l.holeIndex + 1}`}</span></div>
+          <table>
+            <thead><tr><th class="who">Spieler</th>${head}<th class="sum">Schläge<small>gesamt</small></th><th class="sum">zu Par<small>Stand</small></th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+          <div class="sheet-foot">${foot}<b>Par gesamt ${parTo}</b></div>
+        </div>
+      </div>`;
   }
 
-  banner(text, color = null) {
+  /** Bahn-Ansage: zweizeilig auf Papier, lange Namen werden kleiner statt aus dem Bild zu laufen. */
+  introBanner() {
+    const l = this.logic;
+    const c = l.course;
+    const name = this.courseName(c);
     const b = document.createElement('div');
-    b.className = 'banner';
-    b.textContent = text;
-    if (color) b.style.color = color;
+    b.className = 'banner golf-intro paper ink';
+    b.innerHTML = `<span class="tape top"></span><span class="kicker">Bahn ${l.holeIndex + 1} von ${l.courses.length} · Par ${c.par}</span>
+      <span class="name display">${esc(name)}</span><span class="world hand">${esc(this.worldName(c))}</span>`;
+    // Schriftgröße nach Länge (max. 110 px, Karte max. 1500 px breit)
+    const size = Math.max(56, Math.min(110, Math.floor(1300 / (Math.max(6, name.length) * 0.56))));
+    b.style.setProperty('--fs', `${size}px`);
+    this.clearBanners();
     this.refs.banners.appendChild(b);
-    setTimeout(() => b.remove(), 1900);
+    this.ctx.after(INTRO_MS + 200, () => b.remove?.());
   }
 
-  /** Statische Ebene der Bahn (Umgebung, Rasen, Zonen, Banden, Hindernisse) einmal vorzeichnen. */
+  clearBanners() {
+    for (const el of [...(this.refs.banners.children ?? [])]) if (el.classList?.contains('golf-intro')) el.remove();
+  }
+
+  /** Stempel am Loch („Eingelocht!“, „Hole-in-one!“, „Platsch!“) – knallt kurz auf, dann weg. */
+  stamp(text, sub, kind, at) {
+    const el = document.createElement('div');
+    el.className = `golf-stamp ${kind}`;
+    const v = this.view;
+    let x = STAGE_W / 2;
+    let y = 300;
+    if (at && v) {
+      x = at[0] * v.s + v.ox;
+      y = Math.max(130, Math.min(v.H - 170, at[1] * v.s + v.oy - 170)); // über Loch und Fahne, nicht darauf
+    }
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.innerHTML = `<span class="stamp slam">${esc(text)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}`;
+    this.refs.banners.appendChild(el);
+    // nie aus dem Bild: nach dem Einfügen messen und einrücken (einmalig, kein Layout pro Bild)
+    const half = (el.offsetWidth || 0) / 2 + 30;
+    if (v && half > 30) el.style.left = `${Math.max(half, Math.min(v.W - half, x))}px`;
+    this.ctx.after(1900, () => el.remove?.());
+  }
+
+  /** Spielhinweis als Papierzettel unten in der Szene (statt allgemeinem Toast). */
+  note(text) {
+    const n = this.refs.note;
+    n.textContent = text;
+    n.hidden = false;
+    this.cancelNote?.();
+    this.cancelNote = this.ctx.after(3200, () => { n.hidden = true; });
+  }
+
+  banner(text) {
+    this.note(text);
+  }
+
+  /** Papier-Konfetti am Loch (Sparmodus: keins). */
+  burst(x, y, color) {
+    if (document.body?.classList?.contains('eco')) return;
+    const cols = [color, '#FFD23F', '#FFF4DC', this.season ? '#F2C14E' : '#3FBF7F'];
+    this.confetti = [...(this.confetti ?? []).filter((p) => this.clock - p.t0 < 1.1), ...makeConfetti(x, y, cols, this.clock ?? 0)].slice(-40);
+  }
+
+  /** Statische Ebenen der Bahn (Kulisse + Bahn) einmal vorzeichnen. */
   renderStatic() {
-    this.zoomAt = null;
+    this.zoomPending = false;
+    this.refs.world.classList?.remove('zoom');
     this.paintStatic();
     this.trails = {};
     this.fx = [];
+    this.confetti = [];
   }
 
-  /** Statische Ebene in der aktuellen internen Auflösung (Grafik-Stufe/Anzeige, web/tv/perf.js) malen. */
+  /**
+   * Gemessene Bühnengröße; ohne Layout (versteckt, Messplatz) die feste TV-Bühne. Gemessen wird nur nach einer
+   * Größenänderung (ResizeObserver), sonst gilt der gemerkte Wert.
+   */
+  stageSize() {
+    if (this.sceneSize && this.resizeObs) return this.sceneSize;
+    const sc = this.refs.scene;
+    const W = sc.clientWidth;
+    const H = sc.clientHeight;
+    const ok = W >= 480 && H >= 270 && W <= 4096 && H <= 4096;
+    // ungültige Messung (noch kein Layout) nicht merken – im nächsten Bild erneut messen
+    if (ok) this.sceneSize = [W, H];
+    return ok ? [W, H] : [STAGE_W, STAGE_H];
+  }
+
+  /** Bühnengröße messen, Bahn einpassen und Kulisse + Bahn in der aktuellen Auflösung malen. */
   paintStatic() {
+    const [W, H] = this.stageSize();
+    const c = this.logic.course;
+    this.view = fitView(c, W, H);
     this.staticK = perf.resolution();
-    const g = sizeCanvas(this.staticLayer, FIELD.w, FIELD.h, this.staticK);
-    this.deco = paintCourse(g, this.logic.course, this.logic.holeIndex + 1);
+    const v = this.view;
+    const g = sizeCanvas(this.staticLayer, W, H, this.staticK, this.staticG);
+    g.clearRect(0, 0, W, H);
+    this.deco = paintBackdrop(g, c, this.logic.holeIndex + 1, v, { season: this.season });
+    g.save();
+    g.transform(v.s, 0, 0, v.s, v.ox, v.oy);
+    paintCourse(g, c, this.logic.holeIndex + 1, { season: this.season, u: 1 / v.s });
+    g.restore();
   }
 
   /** Kurzer Ring-Effekt (Einlochen, Platsch) an einer Stelle. */
@@ -454,39 +709,42 @@ class GolfTv {
     this.clock = t;
     const l = this.logic;
     const c = l.course;
+    if (!c || !this.view) return;
     const k = perf.resolution();
-    const g = sizeCanvas(this.canvas, FIELD.w, FIELD.h, k, this.g);
-    g.clearRect(0, 0, FIELD.w, FIELD.h);
-    if (!c) return;
-    if (k !== this.staticK) this.paintStatic(); // Grafik-Stufe gewechselt → Kulisse passend neu malen
-    g.save();
+    const [W, H] = this.stageSize();
+    if (k !== this.staticK || W !== this.view.W || H !== this.view.H) this.paintStatic(); // Stufe/Größe gewechselt
+    const v = this.view;
+    const g = sizeCanvas(this.canvas, W, H, k, this.g);
+    g.clearRect(0, 0, W, H);
+    this.tickCapsule();
     const eco = document.body.classList.contains('eco');
-    const age = t-this.zoomAt;
-    if (!eco && this.zoomAt != null && age >= 0 && age < .9) {
-      const zoom = 1+.17*Math.sin(Math.PI*age/.9);
-      g.translate(...c.hole);
-      g.scale(zoom,zoom);
-      g.translate(-c.hole[0],-c.hole[1]);
+    // Einloch-Zoom: die ganze Szene (beide Ebenen) per CSS-Transform – kostet kein Neumalen
+    if (this.zoomPending) {
+      this.zoomPending = false;
+      const w = this.refs.world;
+      w.style.transformOrigin = `${c.hole[0] * v.s + v.ox}px ${c.hole[1] * v.s + v.oy}px`;
+      w.classList.remove('zoom');
+      void w.offsetWidth;
+      if (!eco) w.classList.add('zoom');
     }
-    g.drawImage(this.staticLayer, 0, 0, FIELD.w, FIELD.h);
-    if (!eco) winterSky(g, this.deco, t);
-    drawLights(g, this.deco, t);
+    const u = 1 / v.s;
+    g.setTransform(k * v.s, 0, 0, k * v.s, k * v.ox, k * v.oy);
 
     for (const z of c.zones ?? []) {
-      if (z.type === 'boost' && z.look !== 'slope') drawBoost(g, z, t);
-      else if (z.type === 'belt') drawBelt(g, z, l.time);
-      else if (z.type === 'wind') drawWind(g, z, l.time);
+      if (z.type === 'belt') drawBelt(g, z, l.time, u);
+      else if (z.type === 'wind') drawWind(g, z, l.time, u);
     }
     for (const [i, p] of (c.portals ?? []).entries()) {
-      const hue = PORTAL_COLORS[i % PORTAL_COLORS.length];
-      for (const [x, y] of [p.a, p.b]) drawPortal(g, x, y, p.r ?? PORTAL_R, hue, t);
+      const col = PORTAL_COLORS[i % PORTAL_COLORS.length];
+      for (const [x, y] of [p.a, p.b]) drawPortal(g, x, y, p.r ?? PORTAL_R, col, t, u);
     }
-    for (const s of c.spinners ?? []) drawSpinner(g, s, l.time);
-    for (const m of c.movers ?? []) drawMover(g, m, l.time);
-    drawRipples(g, this.fx ?? [], t);
+    for (const s of c.spinners ?? []) drawSpinner(g, s, l.time, u, this.season);
+    for (const m of c.movers ?? []) drawMover(g, m, l.time, u, this.season);
+    drawRipples(g, this.fx ?? [], t, u);
 
     // Bälle (aktueller zuletzt, damit er oben liegt)
     const order = l.players.map((p) => p.id).sort((a) => (a === l.current ? 1 : -1));
+    const shown = [];
     for (const id of order) {
       const b = l.balls?.[id];
       const trail = (this.trails[id] ??= []);
@@ -501,100 +759,55 @@ class GolfTv {
         trail.push([b.x, b.y]);
         if (trail.length > 16) trail.shift();
       } else if (trail.length) trail.splice(0, 2);
-      drawTrail(g, trail, this.colors[id]);
+      drawTrail(g, trail, this.colors[id], u);
       const cur = id === l.current && this.stage === 'play';
       if (cur && !b.moving) {
-        const pulse = (t * 1.5) % 1;
+        const pulse = (t * 0.85) % 1;
         g.strokeStyle = this.colors[id];
         g.globalAlpha = 1 - pulse;
-        g.lineWidth = 4;
+        g.lineWidth = 5 * u;
         g.beginPath();
-        g.arc(b.x, b.y, BALL_R + 6 + pulse * 26, 0, Math.PI * 2);
+        g.arc(b.x, b.y, (BALL_SCREEN_R + 4 + pulse * 26) * u, 0, Math.PI * 2);
         g.stroke();
         g.globalAlpha = 1;
       }
       // nahe am Loch rollt der Ball „über die Kante“ – kleiner zeichnen
       const dh = Math.hypot(b.x - c.hole[0], b.y - c.hole[1]);
-      const scale = dh < HOLE_R ? 0.8 + 0.2 * (dh / HOLE_R) : 1;
-      if (!eco && b.moving && zoneAt(c,b.x,b.y)?.type==='snow') {
-        g.fillStyle='#ffffffaa';
-        for (let j=0;j<9;j++) {
-          const a=t*12+j*4;
-          g.beginPath();g.arc(b.x+Math.cos(a)*18,b.y+Math.sin(a)*14,2+j%3,0,Math.PI*2);g.fill();
+      const scale = dh < HOLE_R ? 0.7 + 0.3 * (dh / HOLE_R) : 1;
+      if (this.season && !eco && b.moving && zoneAt(c, b.x, b.y)?.type === 'snow') {
+        g.fillStyle = '#ffffffaa';
+        for (let j = 0; j < 7; j++) {
+          const a = t * 12 + j * 4;
+          g.beginPath();
+          g.arc(b.x + Math.cos(a) * 18 * u, b.y + Math.sin(a) * 14 * u, (2 + (j % 3)) * u, 0, Math.PI * 2);
+          g.fill();
         }
       }
-      drawBall(g, b.x, b.y, this.colors[id], cur || this.stage !== 'play' ? 1 : 0.6, scale);
-      if (cur) {
-        g.font = 'bold 26px Segoe UI, Roboto, sans-serif';
-        g.textAlign = 'center';
-        g.lineWidth = 5;
-        g.strokeStyle = 'rgba(0,0,0,0.65)';
-        g.lineJoin = 'round';
-        g.strokeText(this.names[id], b.x, b.y - 26);
-        g.fillStyle = '#fff';
-        g.fillText(this.names[id], b.x, b.y - 26);
-      }
+      const dim = this.stage === 'play' && !cur;
+      drawBall(g, b.x, b.y, this.colors[id], { alpha: dim ? 0.55 : 1, scale, u, k });
+      shown.push({ id, b, cur, dim });
     }
 
-    drawFlag(g, c.hole, t, l.holeIndex + 1);
+    drawFlag(g, c.hole, t, l.holeIndex + 1, u);
+
+    // Fähnchen mit Avatar an jedem Ball, Namensschild am Aktiven
+    this.ensureTags(k);
+    for (const { id, b, cur, dim } of shown) {
+      const tag = this.tags?.[id];
+      if (!tag) continue;
+      const flip = b.y * v.s + v.oy < 120;
+      // Bildränder in Feldkoordinaten (8 px Luft), damit das Namensschild nie hinausläuft
+      drawTag(g, b.x, b.y, cur ? tag.big : tag.small, { u, k, alpha: dim ? 0.6 : 1, name: cur ? tag.name : null, flip, minX: (8 - v.ox) / v.s, maxX: (W - 8 - v.ox) / v.s });
+    }
 
     // Zielhilfe
     const cb = l.currentBall;
     if (this.aim && cb && !cb.moving && this.stage === 'play') {
-      const { angle, power } = this.aim;
-      const len = 40 + power * 280;
-      const ex = cb.x + Math.cos(angle) * len;
-      const ey = cb.y + Math.sin(angle) * len;
-      const col = this.colors[l.current];
-      // Punkte werden in Schlagrichtung größer und laufen nach vorn
-      const step = 22;
-      const off = (t * 50) % step;
-      g.fillStyle = col;
-      for (let d = 18 + off; d < len; d += step) {
-        const f = d / len;
-        g.globalAlpha = 0.35 + f * 0.65;
-        g.beginPath();
-        g.arc(cb.x + Math.cos(angle) * d, cb.y + Math.sin(angle) * d, 3 + f * 3.5, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.globalAlpha = 1;
-      // Pfeilspitze mit Kontur
-      g.beginPath();
-      g.moveTo(ex + Math.cos(angle) * 20, ey + Math.sin(angle) * 20);
-      g.lineTo(ex + Math.cos(angle + 2.5) * 17, ey + Math.sin(angle + 2.5) * 17);
-      g.lineTo(ex + Math.cos(angle - 2.5) * 17, ey + Math.sin(angle - 2.5) * 17);
-      g.closePath();
-      g.lineWidth = 3;
-      g.strokeStyle = 'rgba(0,0,0,0.5)';
-      g.stroke();
-      g.fill();
-      // Stärke-Anzeige
-      const px = ex + Math.cos(angle) * 50;
-      const py = ey + Math.sin(angle) * 50;
-      g.font = 'bold 24px Segoe UI, Roboto, sans-serif';
-      g.textAlign = 'center';
-      g.lineWidth = 5;
-      g.strokeStyle = 'rgba(0,0,0,0.65)';
-      g.strokeText(`${Math.round(power * 100)} %`, px, py + 8);
-      g.fillStyle = power > 0.85 ? '#ff8f6b' : '#fff';
-      g.fillText(`${Math.round(power * 100)} %`, px, py + 8);
+      drawAim(g, cb.x, cb.y, this.aim.angle, this.aim.power, this.colors[l.current], t, u);
     }
+    if (this.confetti?.length) this.confetti = drawConfetti(g, this.confetti, t, u);
 
-    g.restore();
-    if (!eco && !this.deco?.indoor) drawSnow(g, t);
+    g.setTransform(k, 0, 0, k, 0, 0);
+    if (!eco && this.deco?.snow) drawSnow(g, t, W, H);
   }
-}
-
-function worldName(c) {
-  return WORLDS[c?.world] ?? '';
-}
-
-function sunkLabel(strokes, par) {
-  if (strokes === 1) return 'ASS! 🎯';
-  const d = strokes - par;
-  if (d <= -2) return 'Eagle! 🦅';
-  if (d === -1) return 'Birdie! 🐦';
-  if (d === 0) return 'Par ✓';
-  if (d === 1) return 'Bogey';
-  return `Eingelocht (+${d})`;
 }

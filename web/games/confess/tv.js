@@ -1,7 +1,10 @@
 // Hand aufs Herz – geheime Beichte am Handy, der TV verrät nur, wie viele „Ja“ gesagt haben.
 // Datenschutz ist der Kern: Einzelantworten erscheinen nie auf dem TV und nie auf fremden Handys.
 import { freshPool, topUp } from '../../core/used-store.js';
-import { RoundGame, ROW_STEP } from '../kit/rounds.js';
+import { RoundGame } from '../kit/rounds.js';
+import { resultLines } from '../kit/result-lines.js';
+import { confessionScene } from './scene.js';
+import { icon } from '../../shared/icons.js';
 import { STATEMENTS } from './statements.js';
 import { validAnswer, scoreRound, pickStatements, isDoubleRound } from './logic.js';
 import { shuffle } from '../../shared/util.js';
@@ -12,11 +15,13 @@ import { topOf } from '../../core/highlights.js';
 const ROUNDS = [6, 10, 15];
 const FLIP_START = 0.5; // s bis zur ersten Hand
 const FLIP_STEP = 0.75; // s zwischen den Händen
+const CARD_W = 196; // Kartenbreite (px, wie tv.css)
+const CARD_GAP = 24;
+const COUNT_W = 320; // Platz für die große Zahl zwischen JA und NEIN
 
 export default {
   id: 'confess',
   title: 'Hand aufs Herz',
-  icon: '🤚',
   blurb: 'Geheim beichten, dann tippen: Wie viele von euch haben das schon mal gemacht?',
   rules: ["Eine Aussage – geheim am Handy: Trifft das auf dich zu? Ja oder Nein.", "Dazu tippen: Wie viele von uns sagen Ja?", "Der Fernseher verrät nur die Anzahl, nie wer. Gut getippt = Punkte."],
   minPlayers: 3, // mit zwei Leuten wäre jede Antwort zuordenbar
@@ -30,7 +35,7 @@ export default {
 
 class ConfessTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Hand aufs Herz', icon: '🤚', answerMs: 30000, revealMs: 11000, className: 'confess', used: 'confess', usedKey: (r) => r.t });
+    super(ctx, { title: 'Hand aufs Herz', answerMs: 30000, revealMs: 11000, className: 'confess', used: 'confess', usedKey: (r) => r.t });
     this.count = ROUNDS.includes(ctx.options.rounds) ? ctx.options.rounds : 10;
     this.spicy = ctx.options.spice !== 'mild';
     this.n = this.players.length;
@@ -43,19 +48,35 @@ class ConfessTv extends RoundGame {
     return topUp(pickStatements(bank, this.count, { spicy: this.spicy, season: info.level }), this.count, bank, all).map((st, i) => ({ ...st, double: isDoubleRound(i) }));
   }
 
+  sceneHtml() {
+    return confessionScene();
+  }
+
   introHtml(r) {
-    if (r.double) return '<div class="cf-double">🔥 Doppelte Punkte! 🔥</div>';
-    return `<div class="sub">${r.s ? '🎆 Silvester-Beichte' : 'Hand aufs Herz …'}</div>`;
+    if (r.double) return '<div class="cf-double sticker gold pop">Doppelte Punkte!</div>';
+    return `<div class="sub">${r.s ? 'Silvester-Beichte' : 'Ganz ehrlich …'}</div>`;
+  }
+
+  /** Die Aussage ist der Witz: groß auf dem Beichtzettel (≥ 64 px, auch in der Auflösung). */
+  statement(r, cls) {
+    const long = r.t.length > 90 ? ' long' : '';
+    return `<div class="q ${cls}${long}">${r.double ? '<span class="cf-x2 sticker gold">×2</span>' : ''}${esc(r.t)}</div>`;
   }
 
   promptHtml(r) {
-    return `${r.double ? '<div class="cf-badge">🔥 Doppelte Punkte</div>' : ''}
-      <div class="q cf-q">${esc(r.t)}</div>
-      <div class="hint">Geheim am Handy: <b>Ja oder Nein?</b> · Und wie viele von euch sagen Ja?</div>`;
+    return `${this.statement(r, 'cf-q')}
+      <div class="hint cf-hint">${icon('phone')}<span>Geheim am Handy: <b>Ja oder Nein?</b> Und wie viele sagen Ja?</span></div>`;
+  }
+
+  /** Rampe in der Auflösung: der eigene Tipp (die Münze zeigt die Punkte). */
+  revealMark(id) {
+    const o = this.lastOrder?.find((x) => x.id === id);
+    if (!o) return null;
+    return `<span class="${o.exact ? 'won' : 'none'}">Tipp ${o.guess}${o.exact ? ' · genau!' : o.points > 0 ? ' · knapp' : ''}</span>`;
   }
 
   highlights() {
-    return topOf(this.exact ?? {}, { min: 2 }).map((id) => ({ id, icon: '🔍', title: 'Menschenkenner', text: `${this.byId[id].name} hat euch ${this.exact[id]}× genau durchschaut` }));
+    return topOf(this.exact ?? {}, { min: 2 }).map((id) => ({ id, icon: 'search', title: 'Menschenkenner', text: `${this.byId[id].name} hat euch ${this.exact[id]}× genau durchschaut` }));
   }
 
   inputView(r) {
@@ -76,53 +97,54 @@ class ConfessTv extends RoundGame {
     this.exact ??= {};
     if (total >= 3) for (const o of order) if (o.exact) this.exact[o.id] = (this.exact[o.id] ?? 0) + 1;
 
-    // Hände in zufälliger Reihenfolge umdrehen – ohne jede Zuordnung zu Spielern.
-    const hands = shuffle([...Array(total)].map((_, i) => i < yes));
-    const handsHtml = hands
-      .map((y, i) => `<div class="cf-hand ${y ? 'yes' : 'no'}" style="animation-delay:${FLIP_START + i * FLIP_STEP}s">
-          <div class="face back">?</div>
-          <div class="face front"><span class="ic">${y ? '✋' : '🙅'}</span><span class="lb">${y ? 'Ja' : 'Nein'}</span></div>
-        </div>`)
-      .join('');
-    const countAt = FLIP_START + total * FLIP_STEP + 0.4;
-
-    const rows = order
-      .map((o) => {
-        const tag = o.exact ? ' <span class="gold">· Volltreffer!</span>' : o.points > 0 ? ' <span class="cf-near">· knapp dran</span>' : '';
-        return this.resultRow(o.id, `tippt <b>${o.guess}</b>${tag}`, o.points);
-      })
-      .join('');
-    const silent = this.players.filter((p) => !(p.id in valid)).map((p) => this.name(p.id));
-
-    let headline = yes === 1 ? 'sagt: Hab ich schon gemacht!' : 'sagen: Hab ich schon gemacht!';
-    if (yes === 0) headline = 'Niemand! Lauter Unschuldslämmer.';
-    else if (yes === total && total > 1) headline = 'Alle! Ihr seid mir welche.';
-    const countHtml = `<span class="big">${yes}</span><span class="of">von ${total}</span><span class="txt">${headline}</span>`;
-
+    this.lastOrder = order;
     const lines = {};
     for (const o of order) {
-      lines[o.id] = `Dein Tipp: ${o.guess} · Ja gesagt: ${yes} von ${total}${o.exact ? ' · Volltreffer!' : o.points > 0 ? ' · knapp dran!' : ''}`;
+      lines[o.id] = resultLines([['Dein Tipp', `${o.guess}× Ja`], ['Ja gesagt', `${yes} von ${total}`]], o.exact ? 'Volltreffer!' : o.points > 0 ? 'knapp dran!' : '');
     }
 
     // Weniger als drei Antworten → Zahl würde Einzelne verraten: nicht auflösen, keine Punkte.
     if (total < 3) {
+      this.lastOrder = [];
       return {
         gains: {},
-        html: `<div class="q cf-rq">${esc(r.t)}</div><div class="cf-count" style="animation:none;opacity:1"><span class="txt">Zu wenige Antworten – Geheimnisse bleiben geheim. 🤐</span></div>`,
+        html: `${this.statement(r, 'cf-rq')}<div class="cf-say">Zu wenige Antworten – Geheimnisse bleiben geheim.</div>`,
         lines: Object.fromEntries(Object.keys(valid).map((id) => [id, 'Zu wenige Antworten – diesmal wird nichts verraten.'])),
       };
     }
-    const html = total
-      ? `<div class="q cf-rq">${esc(r.t)}</div>
-        <div class="cf-hands">${handsHtml}</div>
-        <div class="cf-count" style="animation-delay:${countAt}s">${countHtml}</div>
-        <div class="cf-after" style="animation-delay:${countAt + 0.6}s;--rr-base:${(countAt + 0.7).toFixed(2)}s">
-          ${rows ? `<div class="rr-list cf-rows">${rows}</div>` : ''}
-          ${r.double ? '<div class="note">🔥 Doppelte Punkte in dieser Runde</div>' : ''}
-          ${silent.length ? `<div class="note">Keine Antwort: ${silent.join(', ')}</div>` : ''}
-        </div>`
-      : `<div class="q cf-rq">${esc(r.t)}</div><div class="note">Niemand hat geantwortet – Geheimnisse bleiben Geheimnisse.</div>`;
-    const nRows = order.length;
-    return { gains, html, lines, revealDelayMs: Math.round((countAt + 0.7 + Math.max(0, nRows - 1) * ROW_STEP + 0.6) * 1000) };
+
+    // Karten verdeckt in zufälliger Reihenfolge umdrehen – ohne jede Zuordnung zu Spielern –,
+    // danach rutschen die JA-Karten nach links, die NEIN-Karten nach rechts, die Zahl steht dazwischen.
+    const hands = shuffle([...Array(total)].map((_, i) => i < yes));
+    const step = CARD_W + CARD_GAP;
+    const leftW = yes * step;
+    const rightW = (total - yes) * step;
+    const shift = (rightW - leftW) / 2;
+    let iy = 0;
+    let ino = 0;
+    const handsHtml = hands
+      .map((y, i) => {
+        const x0 = (i - (total - 1) / 2) * step;
+        const x1 = y ? shift - COUNT_W / 2 - CARD_W / 2 - (yes - 1 - iy++) * step : shift + COUNT_W / 2 + CARD_W / 2 + ino++ * step;
+        return `<div class="cf-hand ${y ? 'yes' : 'no'}" style="--x0:${x0.toFixed(0)}px;--x1:${x1.toFixed(0)}px;--d:${(FLIP_START + i * FLIP_STEP).toFixed(2)}s">
+          <div class="cf-inner"><div class="face back">?</div>
+          <div class="face front">${icon(y ? 'handYes' : 'handNo')}<span class="lb">${y ? 'Ja' : 'Nein'}</span></div></div>
+        </div>`;
+      })
+      .join('');
+    const sortAt = FLIP_START + total * FLIP_STEP + 0.15;
+    const countAt = sortAt + 0.45;
+    let say = '';
+    if (yes === 0) say = 'Niemand! Lauter Unschuldslämmer.';
+    else if (yes === total && total > 1) say = 'Alle! Ihr seid mir welche.';
+    const html = `${this.statement(r, 'cf-rq')}
+        <div class="cf-board" style="--sort:${sortAt.toFixed(2)}s;--count:${countAt.toFixed(2)}s">
+          ${yes ? `<div class="cf-side yes" style="--x:${(shift - COUNT_W / 2 - leftW / 2 + CARD_GAP / 2).toFixed(0)}px">Hab ich schon gemacht</div>` : ''}
+          ${yes < total ? `<div class="cf-side no" style="--x:${(shift + COUNT_W / 2 + rightW / 2 - CARD_GAP / 2).toFixed(0)}px">Noch nie</div>` : ''}
+          <div class="cf-hands">${handsHtml}</div>
+          <div class="cf-count" style="--x:${shift.toFixed(0)}px"><span class="big">${yes}</span><span class="of">von ${total}</span><span class="txt">${yes === 1 ? 'sagt' : 'sagen'} Ja</span></div>
+        </div>
+        ${say ? `<div class="cf-say" style="animation-delay:${(countAt + 0.3).toFixed(2)}s">${say}</div>` : ''}`;
+    return { gains, html, lines, revealDelayMs: Math.round((countAt + 0.9) * 1000) };
   }
 }

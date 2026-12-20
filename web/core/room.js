@@ -12,7 +12,11 @@ export const SPARE_MIN_OFFLINE_MS = 60_000;
 export const STALE_ROOM_MS = 8 * 3600_000;
 /** So lange gilt das Angebot „Platz übernehmen“ (nameTaken) für ein Gerät. */
 export const OFFER_MS = 5 * 60_000;
-export const PLAYER_COLORS = ['#ffcc33', '#33d6e0', '#ff5fa2', '#7be35a'];
+// Spieler 1–4 (Bastelparty) – nie gleich Akzent-Gelb oder Status-Grün; siehe --p1…--p4 in web/shared/theme.css
+export const PLAYER_COLORS = ['#ff7a3d', '#2ed3e6', '#ff5fa2', '#b38cff'];
+// Farben vor dem Bastelparty-Umbau (gespeicherte Räume nach einem Update auf denselben Platz abbilden)
+const OLD_PLAYER_COLORS = ['#ffcc33', '#33d6e0', '#ff5fa2', '#7be35a'];
+const playerColor = (c) => (PLAYER_COLORS.includes(c) ? c : PLAYER_COLORS[OLD_PLAYER_COLORS.indexOf(c)] ?? PLAYER_COLORS[0]);
 
 /** Abendpunkte je Platz, abhängig von der Spielerzahl (Solo bringt wenig, volle Runde viel). */
 export const PLACEMENT_TABLE = {
@@ -245,7 +249,7 @@ export class Room {
       id: String(p.id),
       device: p.device ? String(p.device) : null,
       name: cleanName(p.name) || 'Spieler',
-      color: PLAYER_COLORS.includes(p.color) ? p.color : PLAYER_COLORS[0],
+      color: playerColor(p.color),
       connected: false, // Handys melden sich nach dem Neustart wieder
       total: Number(p.total) || 0,
       avatar: p.avatar ? sanitizeAvatar(p.avatar.strokes, p.avatar.bg, p.avatar.hat) : null, // gespeicherter Stand: wie neu gemalt prüfen

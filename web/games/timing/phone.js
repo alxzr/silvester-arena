@@ -1,8 +1,11 @@
 // Zeitgefühl – Handy: Stoppuhr starten, sie verschwindet, im richtigen Moment stoppen.
 // Gemessen wird nur hier (performance.now), deshalb ist die WLAN-Verzögerung egal.
-import { esc, h } from '../../phone/ui.js';
-import { liveInput, header, remember } from '../../phone/kit.js';
+import { h } from '../../phone/ui.js';
+import { liveInput, header, remember, promptHtml } from '../../phone/kit.js';
+import { icon } from '../../shared/icons.js';
 
+// Verdeckte Uhr: ein Tuch liegt über der Anzeige; gestoppt: Uhr-Zeichen
+const COVER = `<span class="tm-cover">${icon('hidden')}<small>verdeckt</small></span>`;
 const fmt = (s) => Math.max(0, s).toFixed(2).replace('.', ',');
 
 export const views = {
@@ -13,9 +16,9 @@ export const views = {
     const wrap = h(`<div class="kit tm">
       ${header(d)}
       <div class="timerbar"><div></div></div>
-      <h2 class="kit-prompt">${down ? `Countdown ab ${target} – tippe genau bei <b class="gold">0</b>!` : `Stoppe bei <b class="gold">${fmt(target)} s</b>`}</h2>
+      ${promptHtml('', { html: down ? `Countdown ab ${target} – tippe genau bei <b>0</b>!` : `Stoppe bei <b>${fmt(target)} s</b>` })}
       <div class="tm-clock">${down ? fmt(target) : '0,00'}</div>
-      <button class="tm-btn">START</button>
+      <div class="tm-stage"><button class="tm-btn">START</button></div>
       <p class="muted tm-note">${visible ? `Die Uhr verschwindet nach ${visible} s.` : 'Die Uhr ist unsichtbar – im Kopf zählen!'}</p>
     </div>`);
     const clock = wrap.querySelector('.tm-clock');
@@ -29,7 +32,7 @@ export const views = {
       if (s < visible) clock.textContent = fmt(down ? target - s : s);
       else if (!clock.classList.contains('hidden')) {
         clock.classList.add('hidden');
-        clock.textContent = '🙈';
+        clock.innerHTML = COVER;
       }
       raf = requestAnimationFrame(frame);
     };
@@ -59,7 +62,7 @@ export const views = {
         note.textContent = visible ? noteText : 'Läuft … im Kopf zählen!';
         if (!visible) {
           clock.classList.add('hidden');
-          clock.textContent = '🙈';
+          clock.innerHTML = COVER;
         }
         raf = requestAnimationFrame(frame);
         api.attention([20]);
@@ -69,17 +72,18 @@ export const views = {
       }
       const s = (performance.now() - t0) / 1000;
       if (s < MIN_S) return;
-      if (s > maxS) return reset('Viel zu spät 😅 – nochmal START!');
+      if (s > maxS) return reset('Viel zu spät – nochmal START!');
       done = true;
       cancelAnimationFrame(raf);
       btn.disabled = true;
       btn.classList.remove('running');
-      btn.textContent = 'Gestoppt ✓';
+      btn.innerHTML = `${icon('check')}<span>Gestoppt</span>`;
       clock.classList.remove('hidden');
-      clock.textContent = '⏱️';
+      clock.classList.add('stopped');
+      clock.innerHTML = `${icon('clock')}<small>gestoppt</small>`;
       note.textContent = 'Wie genau? Die Auflösung kommt auf dem Fernseher.';
       api.attention([60]);
-      remember(d, '⏱️ gestoppt'); // die gemessene Zeit verrät erst der TV
+      remember(d, 'gestoppt'); // die gemessene Zeit verrät erst der TV
       api.game({ action: 'answer', round: d.round, value: Math.round(s * 1000) / 1000 });
     });
     el.append(wrap);

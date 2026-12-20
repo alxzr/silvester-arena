@@ -9,7 +9,7 @@ const rngOf = (seed = 1) => {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 };
-const players = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: '#ffcc33' }));
+const players = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: '#FF7A3D' }));
 const run = (game, secs, fn) => {
   const events = [];
   for (let f = 0, n = Math.round(secs * 60); f < n; f++) {

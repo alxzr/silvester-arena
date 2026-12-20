@@ -1,6 +1,7 @@
 // „Wer von uns …?“ – alle zeigen geheim auf jemanden, wer mit der Mehrheit stimmt, punktet.
 import { freshPool, topUp } from '../../core/used-store.js';
 import { RoundGame } from '../kit/rounds.js';
+import { resultLines, nameOf } from '../kit/result-lines.js';
 import { PROMPTS } from './prompts.js';
 import { scoreVotes } from './logic.js';
 import { shuffle } from '../../shared/util.js';
@@ -8,13 +9,14 @@ import { seasonInfo, seasonPool, levelOf } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
+import { lights } from '../../shared/art.js';
+import { icon } from '../../shared/icons.js';
 
 const ROUNDS = [6, 10, 15];
 
 export default {
   id: 'whowould',
   title: 'Wer von uns …?',
-  icon: '👉',
   blurb: 'Wer würde am ehesten …? Alle zeigen geheim auf jemanden – wer mit der Mehrheit stimmt, punktet.',
   rules: ["„Wer von uns würde am ehesten …?“ – geheim am Handy auf jemanden tippen.", "Wer mit der Mehrheit stimmt, bekommt 2 Punkte (bei Gleichstand 1).", "Wer klar die meisten Stimmen hat – davon mindestens zwei von anderen –, kriegt einen Ehrenpunkt."],
   minPlayers: 3,
@@ -44,7 +46,7 @@ const tail = (r) => r.t.replace(/^…\s*/, '');
 
 class WhoWouldTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Wer von uns …?', icon: '👉', answerMs: 25000, revealMs: 8500, className: 'whowould', used: 'whowould', usedKey: (r) => r.t });
+    super(ctx, { title: 'Wer von uns …?', answerMs: 25000, revealMs: 8500, className: 'whowould', used: 'whowould', usedKey: (r) => r.t });
     this.count = ROUNDS.includes(ctx.options.rounds) ? ctx.options.rounds : 10;
     this.spicy = ctx.options.spice !== 'mild';
     this.picked = {};
@@ -57,13 +59,27 @@ class WhoWouldTv extends RoundGame {
     return topUp(pickPrompts(pool, this.count, { spicy: this.spicy, season: info.level }), this.count, pool, all);
   }
 
+  /** Papiertheater: Rückwand, Bühnenholz, Schabracke und zwei Vorhänge – einmal gebaut, bleibt über alle Phasen. */
+  buildDom() {
+    super.buildDom();
+    this.refs.root.insertAdjacentHTML('afterbegin', theaterHtml(seasonInfo(this.ctx).season));
+    this.refs.spot = this.refs.root.querySelector('.ww-spot');
+  }
+
+  render() {
+    super.render();
+    if (this.refs.spot && this.phase !== 'reveal') this.refs.spot.classList.remove('on');
+  }
+
   introHtml(r) {
-    return `<div class="sub">${r.s ? '🎆 Silvester-Frage' : 'Zeigt mit dem Finger …'}</div>`;
+    return `<div class="sub ww-isub">${r.s ? `${icon('star')} Silvester-Frage` : 'Zeigt mit dem Finger …'}</div>`;
   }
 
   promptHtml(r) {
-    return `<div class="cast">${this.players.map(p => `<div>${avatarHtml(p,108)}<span>${esc(p.name)}</span></div>`).join('')}</div><div class="ww-lead">Wer von uns würde am ehesten</div><div class="q">${esc(r.t)}</div>
-      <div class="hint">Geheim am Handy abstimmen – sich selbst wählen ist erlaubt</div>`;
+    return `<div class="ww-lead">Wer von uns würde am ehesten …</div>
+      <div class="q ww-sign">${esc(tail(r))}</div>
+      <div class="hint">Geheim am Handy abstimmen – dich selbst wählen ist erlaubt</div>
+      <div class="cast">${this.players.map((p) => `<div>${avatarHtml(p, 128)}<span>${esc(p.name)}</span></div>`).join('')}</div>`;
   }
 
   inputView(r, id) {
@@ -83,65 +99,127 @@ class WhoWouldTv extends RoundGame {
     const ids = this.players.map((p) => p.id);
     const { counts, top, gains, total, honor } = scoreVotes(votes, ids);
     if (top.length === 1) this.picked[top[0]] = (this.picked[top[0]] ?? 0) + 1;
-    const max = Math.max(1, ...Object.values(counts));
-    // Spannung: die Balken bauen sich von wenig nach viel auf, Schlagzeile und Punkte kommen zuletzt.
+    // Spannung: Stimm-Klötze stapeln sich von wenig nach viel, Schlagzeile, Krone und Punkte kommen zuletzt.
+    // Die Stimmen bleiben geheim – jeder Klotz ist eine neutrale Marke, nicht die Person, die gezeigt hat.
     const order = [...this.players].sort((a, b) => counts[a.id] - counts[b.id]);
-    const step = 0.45;
-    const bars = order
-      .map((p, i) => {
-        const delay = `${0.3 + i * step}s`;
-        return `<div class="ww-bar ${top.includes(p.id) ? 'top' : ''} ${top.length === 1 && top[0] === p.id ? 'king' : ''}" style="animation-delay:${delay};--late:${(0.3 + order.length * step + 0.4).toFixed(2)}s">
-          ${avatarHtml(p, 64)}<span class="nm">${esc(p.name)}</span>
-          <span class="track"><span class="fill" style="width:${(counts[p.id] / max) * 100}%;background:${p.color};animation-delay:${delay}"></span></span>
-          <span class="n" style="animation-delay:${0.3 + i * step + 0.55}s">${counts[p.id]}</span></div>`;
-      })
-      .join('');
-    const revealDelayMs = Math.round((0.3 + order.length * step + 0.4) * 1000);
-    const late = `style="animation-delay:${(revealDelayMs / 1000 - 0.45).toFixed(2)}s"`;
+    const STEP = 0.24; // s je Klotz
+    let t = 0.5;
+    const at = {};
+    for (const p of order) {
+      at[p.id] = t;
+      t += Math.max(1, counts[p.id]) * STEP + 0.2;
+    }
+    const late = t + 0.2; // Schlagzeile, Krone, Scheinwerfer
+    const king = top.length === 1 ? top[0] : null;
+    const stands = this.players.map((p, i) => {
+      const n = counts[p.id];
+      const blocks = Array.from({ length: n }, (_, k) => `<i class="ww-vote" style="--d:${(at[p.id] + k * STEP).toFixed(2)}s"></i>`).join('');
+      const cls = `${top.includes(p.id) ? 'top' : ''} ${king === p.id ? 'king' : ''}`;
+      return `<div class="ww-stand ${cls}" style="--c:${p.color};--i:${i}">
+          <div class="ww-who">${king === p.id ? `<span class="ww-crown">${icon('crown')}</span>` : ''}${avatarHtml(p, 112)}</div>
+          <div class="ww-stack">${blocks}</div>
+          <div class="ww-base" style="--d:${(at[p.id] + n * STEP).toFixed(2)}s"><b class="tnum">${n}</b> ${n === 1 ? 'Stimme' : 'Stimmen'}</div>
+          <div class="ww-name">${esc(p.name)}</div>
+          ${honor === p.id ? `<span class="sticker pop ww-honor"><span>+1<small>Ehren-<br>punkt</small></span></span>` : ''}
+        </div>`;
+    }).join('');
+    const revealDelayMs = Math.round((late + 0.6) * 1000);
     const names = top.map((id) => this.name(id));
     const headline = !total ? 'Niemand hat abgestimmt.'
       : !top.length ? 'Keine Mehrheit – ihr seid euch völlig uneins!'
-      : top.length === 1 ? `Eindeutig: <b class="gold">${names[0]}</b>!`
+      : top.length === 1 ? `Eindeutig: <b style="color:${this.byId[top[0]].color}">${names[0]}</b>!`
       : `Unentschieden: ${names.join(' & ')}`;
-    const per = top.length === 1 ? 2 : 1;
-    const winners = ids.filter((id) => id in votes && top.includes(votes[id]));
     const lines = {};
     for (const p of this.players) {
-      const parts = [];
-      if (!(p.id in votes)) parts.push('Du hast nicht abgestimmt.');
+      const notes = [];
+      if (!(p.id in votes)) notes.push('Du hast nicht abgestimmt.');
       else {
-        const mine = this.byId[votes[p.id]]?.name ?? '?';
         const self = votes[p.id] === p.id;
-        const who = self ? 'dich selbst' : mine;
-        if (!top.length) parts.push(`Du hast auf ${who} getippt – eine Mehrheit gab es nicht.`);
-        else if (!top.includes(votes[p.id])) parts.push(`Du hast auf ${who} getippt – die Mehrheit sah das anders.`);
-        else if (top.length > 1) parts.push(`Du hast auf ${who} getippt – Gleichstand, halber Treffer!`);
-        else parts.push(`Du hast auf ${who} getippt – wie die Mehrheit!`);
+        const who = self ? 'dich selbst' : nameOf(this.byId[votes[p.id]]);
+        const tail = !top.length ? ' getippt – eine Mehrheit gab es nicht.'
+          : !top.includes(votes[p.id]) ? ' getippt – die Mehrheit sah das anders.'
+            : top.length > 1 ? ' getippt – Gleichstand, halber Treffer!' : ' getippt – wie die Mehrheit!';
+        notes.push(['Du hast auf ', who, tail]);
       }
-      if (honor === p.id) parts.push('Und die Mehrheit zeigt auf dich! 😅 (+1 Ehrenpunkt)');
-      lines[p.id] = parts.join(' ');
+      if (honor === p.id) notes.push('Und die Mehrheit zeigt auf dich! (+1 Ehrenpunkt)');
+      lines[p.id] = resultLines([], ...notes);
     }
-    const html = `<div class="q">Wer von uns würde am ehesten ${esc(tail(r))}</div>
-      <div class="ww-head ww-late" ${late}>${headline}</div>
-      <div class="ww-bars">${bars}</div>
-      ${winners.length || honor ? `<div class="ww-gains ww-late" ${late}>
-        ${winners.length ? `<span class="ww-lbl">Mit der Mehrheit gestimmt:</span>${winners.map((id) => this.gainChip(id, per)).join('')}` : ''}
-        ${honor ? `<span class="ww-lbl">Ehrenpunkt 🏅</span>${this.gainChip(honor, 1)}` : ''}
-      </div>` : ''}`;
+    // Scheinwerfer auf die eindeutig Gewählte (ein Element, nur verschoben – kein Verlauf neu berechnen)
+    if (king && this.refs.spot) {
+      const k = ids.indexOf(king);
+      this.refs.spot.style.setProperty('--x', `${standX(k, ids.length)}px`);
+      this.refs.spot.style.setProperty('--d', `${late.toFixed(2)}s`);
+      this.later(0, () => this.refs.spot.classList.add('on'));
+    }
+    const html = `<div class="ww-top"><div class="ww-lead">Wer von uns würde am ehesten …</div>
+        <div class="q ww-sign">${esc(tail(r))}</div></div>
+      <div class="ww-head" style="--d:${late.toFixed(2)}s">${headline}</div>
+      <div class="ww-bars n${this.players.length}" style="--late:${late.toFixed(2)}s">${stands}</div>`;
     return { gains, html, lines, revealDelayMs };
-  }
-
-  /** Kleiner Punkte-Chip (Avatar, Name, +n) – die Punkte fliegen von hier zur Anzeigetafel. */
-  gainChip(id, pts) {
-    return `<span class="ww-g">${avatarHtml(this.byId[id], 40)}<span>${this.name(id)}</span><b data-gain-for="${esc(id)}" data-gain-pts="${pts}">+${pts}</b></span>`;
   }
 
   highlights() {
     return topOf(this.picked, { min: 2 }).map((id) => ({
       id,
-      icon: '👉',
+      icon: 'crown',
       title: 'Am ehesten …',
       text: `${this.byId[id].name} war ${this.picked[id]}× die klare Wahl`,
     }));
   }
+}
+
+/** x-Mitte des i-ten Sockels in der Bühnenöffnung (1400 px breit, ab x = 260). */
+function standX(i, n) {
+  const w = 1400 / n;
+  return Math.round(260 + w * i + w / 2);
+}
+
+const INK = '#1B1630';
+const RED = '#8F1F2D';
+const RED_L = '#C8352D';
+const RED_D = '#6D1622';
+
+/** Ein Vorhangflügel (980 × 780) als Papier-Collage: Grundton, helle und dunkle Falten, gewellter Saum. */
+function drapeSvg(side) {
+  const W = 980;
+  const H = 780;
+  const folds = Array.from({ length: 14 }, (_, i) => {
+    const x = i * 70;
+    return `<path d="M${x + 10} 0h20l-4 ${H - 46}h-14z" fill="${RED_L}"/><path d="M${x + 48} 0h16l4 ${H - 46}h-22z" fill="${RED_D}"/>`;
+  }).join('');
+  const hem = Array.from({ length: 14 }, (_, i) => `q35 ${i % 2 ? 26 : 34} 70 0`).join('');
+  const flip = side === 'r' ? ` transform="translate(${W} 0) scale(-1 1)"` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" focusable="false"><g${flip}>
+    <path d="M0 0H${W}V${H - 34}${hem.replace(/q35/g, 'q-35').replace(/ 70 0/g, ' -70 0')}Z" fill="${RED}"/>
+    ${folds}
+    <path d="M${W - 2} 0V${H - 30}" stroke="${INK}" stroke-width="8"/>
+    <path d="M0 ${H - 34}${'q35 30 70 0'.repeat(14)}" stroke="${INK}" stroke-width="6" fill="none"/>
+  </g></svg>`;
+}
+
+/** Bühne: Rückwand, Holzboden, Schabracke (oben), zwei Vorhänge (fahren auf/zu), Scheinwerfer (Auflösung). */
+function theaterHtml(season) {
+  const planks = Array.from({ length: 9 }, (_, i) => `<path d="M0 ${790 + i * 24}H1920" stroke="${INK}" stroke-width="3" opacity="${0.25 + i * 0.05}"/>`).join('');
+  const joints = Array.from({ length: 24 }, (_, i) => `<path d="M${(i * 173) % 1920} ${790 + (i % 8) * 24}v24" stroke="${INK}" stroke-width="3" opacity=".45"/>`).join('');
+  const scal = Array.from({ length: 12 }, () => 'q80 46 160 0').join('');
+  return `<div class="ww-scene" aria-hidden="true">
+    <svg class="ww-back" viewBox="0 0 1920 992" preserveAspectRatio="none" focusable="false">
+      <rect width="1920" height="992" fill="#241330"/>
+      <path d="M0 0H1920V770H0z" fill="#2B1838"/>
+      ${Array.from({ length: 12 }, (_, i) => `<rect x="${i * 170 + 40}" y="0" width="60" height="770" fill="#241330"/>`).join('')}
+      <path d="M0 766H1920V992H0z" fill="#7A4B27"/>
+      <path d="M0 766H1920V790H0z" fill="#9C6534" stroke="${INK}" stroke-width="5"/>
+      ${planks}${joints}
+    </svg>
+    <div class="ww-spot"></div>
+    <div class="ww-drape l">${drapeSvg('l')}</div><div class="ww-drape r">${drapeSvg('r')}</div>
+    <svg class="ww-valance" viewBox="0 0 1920 130" preserveAspectRatio="none" focusable="false">
+      <path d="M0 0H1920V84${scal.replace(/q80 46 160 0/g, 'q-80 46 -160 0')}Z" transform="translate(0 0)" fill="${RED}"/>
+      <path d="M0 0H1920V84${scal.replace(/q80 46 160 0/g, 'q-80 46 -160 0')}Z" fill="none" stroke="${INK}" stroke-width="6"/>
+      ${Array.from({ length: 24 }, (_, i) => `<path d="M${i * 80 + 30} 0v${i % 2 ? 70 : 84}" stroke="${RED_D}" stroke-width="14"/>`).join('')}
+      <path d="M0 74${'q80 46 160 0'.repeat(12)}" stroke="var(--accent)" stroke-width="10" fill="none"/>
+      <path d="M0 84${'q80 46 160 0'.repeat(12)}" stroke="${INK}" stroke-width="5" fill="none"/>
+    </svg>
+    ${season ? `<div class="ww-bunting">${lights(true)}</div><div class="confetti-bits"></div>` : ''}
+  </div>`;
 }

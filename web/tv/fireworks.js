@@ -9,7 +9,7 @@
 import { sound } from './sound.js';
 import { perf, sizeCanvas } from './perf.js';
 
-const PALETTE = ['#ffcc33', '#ff5fa2', '#33d6e0', '#7be35a', '#ffffff', '#ff8a3d', '#b48cff', '#ff4d4d', '#5ab0ff'];
+const PALETTE = ['#F2C14E', '#FF5FA2', '#2ED3E6', '#FFF4DC', '#FF7A3D', '#B38CFF', '#E8473F', '#6FB8FF', '#3FBF7F'];
 const GOLD = '#ffc46b';
 const GRAVITY = 150; // px/s² für Funken
 const TAU = Math.PI * 2;
@@ -356,7 +356,7 @@ export function subtractBox(a, b) {
 }
 
 // ---- Konfetti ----------------------------------------------------------------------
-const CONFETTI = ['#ffcc33', '#ff5fa2', '#33d6e0', '#7be35a', '#ffffff', '#b48cff', '#ff8a3d'];
+const CONFETTI = ['#F2C14E', '#FF5FA2', '#2ED3E6', '#FFF4DC', '#B38CFF', '#FF7A3D', '#3FBF7F'];
 
 /** Konfetti-Regen für Ergebnis und Siegerehrung. Läuft nur, solange Teilchen fliegen. */
 export class Confetti {

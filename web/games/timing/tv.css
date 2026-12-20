@@ -1,0 +1,79 @@
+/* Zeitgefühl – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Uhrwerk: Petrol-Bühne mit zwei großen Messing-Zahnrädern (statisch), Stoppuhr als Papier-Objekt.
+   Sobald die Uhr am Handy verschwindet, fällt am TV ein Tuch über die Stoppuhr (.tm-covered).
+   Auflösung: dasselbe Zifferblatt, Zielmarke oben, Zeiger in Spielerfarbe – der Genaueste zuletzt.
+   Die Zeit-Kapsel der Kopfleiste bleibt aus (sie würde die verstrichene Zeit verraten). */
+
+.rounds.timing .rounds-main { padding: 28px 96px 24px; }
+.rounds.timing .rounds-main::after { content: none; }
+
+/* ---------- Kulisse ---------- */
+.tm-scene { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: #12283A; }
+.tm-gear { position: absolute; display: block; }
+.tm-gear.g1 { width: 640px; height: 640px; right: -190px; top: -230px; opacity: 0.55; transform: rotate(8deg); }
+.tm-gear.g2 { width: 420px; height: 420px; left: -150px; bottom: -40px; opacity: 0.5; transform: rotate(-14deg); }
+.tm-gear.g3 { width: 200px; height: 200px; right: 70px; bottom: 150px; opacity: 0.4; }
+
+/* ---------- Einleitung ---------- */
+.tm-isub { display: inline-flex; align-items: center; gap: 16px; }
+.tm-isub .ico { width: 52px; height: 52px; }
+
+/* ---------- Frage: Stoppuhr links, Zielzeit riesig rechts ---------- */
+.tm-stage { display: flex; align-items: center; gap: 72px; width: 100%; }
+.tm-watchbox { position: relative; flex: none; width: 600px; height: 660px; }
+.tm-watch { display: block; width: 600px; height: 660px; }
+.tm-cog { position: absolute; left: 440px; top: 506px; width: 120px; height: 120px; }
+.rounds.timing.tm-ticking .tm-cog { animation: tm-tick 1s steps(1) infinite; }
+@keyframes tm-tick { 0% { transform: rotate(0deg); } 25% { transform: rotate(18deg); } 50% { transform: rotate(36deg); } 75% { transform: rotate(54deg); } }
+/* Tuch: fällt über die Uhr, sobald sie am Handy verschwindet (Klasse am Bühnen-Element) */
+.tm-cloth { position: absolute; left: 50px; top: 46px; width: 500px; height: 632px; transform: translateY(-140%) rotate(-12deg); opacity: 0; transition: transform 0.5s var(--ease-in), opacity 0.2s; }
+.tm-cloth svg { display: block; width: 100%; height: 100%; }
+.rounds.timing.tm-covered .tm-cloth { transform: rotate(-2deg); opacity: 1; transition: transform 0.45s var(--ease-pop), opacity 0.15s; }
+.tm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; }
+.tm-kick { font-family: var(--font-display); font-size: 52px; font-weight: 800; color: var(--paper); }
+.tm-goal { display: flex; align-items: baseline; gap: 26px; font-family: var(--font-display); font-weight: 800; line-height: 0.9; }
+.tm-goal b { font-size: 250px; letter-spacing: -0.04em; color: var(--accent); -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; text-shadow: 8px 10px 0 var(--shadow-ink); }
+.tm-goal span { font-size: 72px; color: var(--paper); }
+.tm-sub { font-family: var(--font-display); font-size: 48px; font-weight: 800; color: var(--paper); }
+.tm-hide { max-width: 880px; margin: 18px 0 6px; font-size: 36px; font-weight: 700; line-height: 1.2; color: var(--muted); }
+.rounds.timing .rounds-prompt .hint { font-size: 30px; }
+.tm-run { display: inline-flex; align-items: center; gap: 8px; color: #8A5A12; }
+
+/* ---------- Auflösung: Zifferblatt mit Zeigern, rechts die Zeiten ---------- */
+.tm-res { display: flex; align-items: center; gap: 56px; width: 100%; text-align: left; }
+.tm-dial { position: relative; flex: none; width: 700px; height: 740px; animation: rp-in 0.5s both; }
+.tm-dial > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tm-goalmark { position: absolute; left: 350px; top: 380px; transform: translate(-50%, 46px); display: flex; flex-direction: column; align-items: center; color: var(--ink); font-family: var(--font-display); font-weight: 800; line-height: 1; }
+.tm-goalmark small { font-size: 28px; color: var(--muted-paper); }
+.tm-goalmark b { font-size: 64px; }
+.tm-hub { position: absolute; left: 350px; top: 380px; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: var(--ink); border: 8px solid #D9A441; box-sizing: content-box; translate: -8px -8px; }
+.tm-hand { position: absolute; left: 350px; top: 380px; width: 0; height: 0; transform: rotate(var(--a)); animation: tm-hand 0.75s cubic-bezier(.2, .9, .25, 1.15) var(--hd) both; }
+@keyframes tm-hand { from { opacity: 0; transform: rotate(0deg); } 25% { opacity: 1; } }
+.tm-hand > i { position: absolute; left: -7px; bottom: 0; width: 14px; height: 200px; background: var(--c); border: 3px solid var(--ink); border-radius: 7px 7px 4px 4px; }
+.tm-hav { position: absolute; left: -32px; top: -322px; transform: rotate(calc(-1 * var(--a))); animation: tm-hav 0.75s cubic-bezier(.2, .9, .25, 1.15) var(--hd) both; }
+.tm-hand.out .tm-hav { top: -392px; }
+.tm-hand.out > i::after { content: ''; position: absolute; left: 2px; bottom: 100%; width: 4px; height: 128px; background: var(--ink); }
+.tm-hand:not(.out) > i::after { content: ''; position: absolute; left: 2px; bottom: 100%; width: 4px; height: 58px; background: var(--ink); }
+@keyframes tm-hav { from { transform: rotate(0deg); } }
+.tm-hand.best { z-index: 2; }
+.tm-scale { position: absolute; z-index: 3; translate: -50% -50%; rotate: -2deg; padding: 0 8px 2px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; font-family: var(--font-display); font-size: 28px; font-weight: 800; line-height: 1.15; white-space: nowrap; animation: ri-fade 0.5s both; }
+.tm-hand.best .tm-hav .avatar { outline: 5px solid var(--accent); outline-offset: 2px; }
+.tm-side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 22px; }
+.tm-target { padding: 6px 30px 12px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-size: 56px; font-weight: 800; rotate: -1.5deg; animation: ans-in 0.6s var(--ease-pop) both; }
+.tm-target b { color: #B04A12; }
+.rounds.timing .rr-list { width: 100%; gap: 14px; }
+.rounds.timing .rr { gap: 16px; padding: 8px 16px 8px 8px; background: #1C3C52; border-color: var(--ink); font-size: 30px; }
+.rounds.timing .rr .nm { width: 200px; font-size: 34px; }
+.rounds.timing .rr .val { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
+.rounds.timing .rr.best { background: #D9A441; color: var(--ink); border-color: var(--ink); }
+.tm-t { font-family: var(--font-display); font-size: 44px; font-weight: 800; }
+.tm-d { font-family: var(--font-display); font-size: 34px; font-weight: 800; }
+.tm-d { color: var(--muted); } /* früh/spät sagt das Vorzeichen – Orange und Türkis sind Spielerfarben */
+.rr.best .tm-d { color: var(--ink); }
+.tm-l { font-size: 28px; font-weight: 800; color: var(--muted); }
+.rr.best .tm-l { color: var(--ink); }
+.rounds.timing .rounds-reveal .note { font-size: 30px; }
+
+body.eco .tm-cog, body.eco .tm-hand, body.eco .tm-hav { animation: none !important; }
+body.eco .tm-cloth { transition: none; }

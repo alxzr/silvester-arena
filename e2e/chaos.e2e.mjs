@@ -70,10 +70,12 @@ test('Handy-Reload im Spiel, Handywechsel per Name, alle weg → Pause → weite
   await ben.context().close();
   await tv.waitForSelector('#pause:not([hidden])', { timeout: 20000 });
   assert.match(await tv.locator('#pause').textContent(), /Warte auf/);
-  const hole = await tv.locator('[data-ref="hole"]').textContent();
+  const holeOf = async () => (await tv.locator('.stage-head [data-sh="sub"]').textContent()).match(/Bahn \d+\/\d+/)?.[0];
+  const hole = await holeOf();
+  assert.ok(hole, 'Kopfleiste zeigt die Bahn');
   const a2 = await openPhone(browser, server.base, 'Anna', errors);
   try { await a2.waitForSelector('.pad', { timeout: 15000 }); } catch (e) { await shot(a2, 'fail-a2'); await shot(tv, 'fail-tv'); throw e; }
-  assert.equal(await tv.locator('[data-ref="hole"]').textContent(), hole, 'noch dieselbe Bahn');
+  assert.equal(await holeOf(), hole, 'noch dieselbe Bahn');
   await shot(tv, 'chaos-2-back');
   await a2.context().close();
   await tv.context().close();

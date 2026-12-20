@@ -99,9 +99,9 @@ export async function handOver(leader, name) {
 }
 
 export async function leaderMenu(leader, item) {
-  await leader.click('text=☰ Menü');
+  await leader.click('#menu-btn');
   // Rundenspiele heißen „Überspringen“, Spiele mit Zügen (Minigolf, Malen & Raten) „Zug überspringen“
-  if (item === 'Zug überspringen') return leader.click('.sheet >> text=/^⏭️ (Zug überspringen|Überspringen)$/');
+  if (item === 'Zug überspringen') return leader.click('.sheet >> text=/^(Zug überspringen|Überspringen)$/');
   await leader.click(`.sheet >> text=${item}`);
 }
 

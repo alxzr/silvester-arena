@@ -16,7 +16,7 @@ Party-Spielesammlung für **Android TV**, gesteuert per **Handy-Browser** im sel
 | 👉 **Wer von uns …?** – alle zeigen geheim auf die Person, die am ehesten …; wer mit der Mehrheit stimmt, punktet | 3–4 | Antippen |
 | ⏱️ **Zeitgefühl** – Stoppuhr starten, sie verschwindet, genau bei der Zielzeit stoppen (auch als Countdown „bei 0“) | 1–4 | Start/Stopp-Knopf |
 | 🥄 **Bleigießen** – jeder bekommt eine frisch gegossene Figur (jedes Mal anders), alle deuten sie fürs neue Jahr, das Orakel schummelt eine eigene Deutung dazu; dann anonym abstimmen – die Stimme des Figur-Besitzers zählt 3 | 2–4 | Deutung eintippen, antippen |
-| 🧨 **Stadt, Land, Knall** – Stadt-Land-Fluss als Party-Variante: die Trommel würfelt einen Buchstaben, dazu eine klassische und zwei schräge Kategorien („Ausrede fürs Fitnessstudio“); wer zuerst alles hat, zündet den Knall – dann bleiben 10 Sekunden. Danach wird 👍/👎 abgestimmt und 😂 für die witzigste Antwort vergeben | 2–4, gleichzeitig | Drei Antworten tippen, dann bewerten |
+| 🧨 **Stadt, Land, Knall** – Stadt-Land-Fluss als Party-Variante: die Trommel würfelt einen Buchstaben, dazu eine klassische und zwei schräge Kategorien („Ausrede fürs Fitnessstudio“); wer zuerst alles hat, zündet den Knall – dann bleiben 10 Sekunden. Danach wird abgestimmt („gilt“ / „gilt nicht“), in Party-Kategorien gibt es zusätzlich einen Lacher für die witzigste Antwort | 2–4, gleichzeitig | Drei Antworten tippen, dann bewerten |
 | 🎉 **Party-Mix** – 3/5/7 kurze Spiele am Stück (einzelne Spiele per Chip ab- und anwählbar), danach die große **Siegerehrung** mit Podest und Feuerwerk | 1–4 | – |
 
 Dazu: Lobby mit QR-Code, **Abendwertung** über alle Spiele (zu viert Platz 1–4 → 10/6/3/1 Punkte, zu dritt 8/4/1, zu zweit 6/2, allein 3),
@@ -125,7 +125,7 @@ Lügendetektor im Detektivbüro – bei der Auflösung knallt der Stempel auf di
 <summary><b>👉 Wer von uns …?</b></summary>
 <br>
 
-<img src="docs/screenshots/tv-whowould.jpg" alt="Auflösung mit Balken" width="100%">
+<img src="docs/screenshots/tv-whowould.jpg" alt="Auflösung: Stimm-Klötze stapeln sich zu Sockeln" width="100%">
 
 <p><img src="docs/screenshots/phone-whowould.jpg" alt="Abstimmen am Handy" width="200"></p>
 
@@ -135,7 +135,7 @@ Lügendetektor im Detektivbüro – bei der Auflösung knallt der Stempel auf di
 <br>
 
 <img src="docs/screenshots/tv-timing-prompt.jpg" alt="Zielzeit auf dem TV" width="100%">
-<img src="docs/screenshots/tv-timing.jpg" alt="Auflösung auf dem Zeitstrahl" width="100%">
+<img src="docs/screenshots/tv-timing.jpg" alt="Auflösung auf dem Zifferblatt" width="100%">
 
 <p><img src="docs/screenshots/phone-timing.jpg" alt="Stoppuhr am Handy" width="200"></p>
 
@@ -186,19 +186,42 @@ Schultafel trifft Silvesterknaller – Buchstaben-Trommel, Zündschnur und Stemp
 
 ## Spielauswahl und Anzeige
 
-Die Spielleitung öffnet am Handy eine der zwölf illustrierten Kacheln. Der Fernseher hebt das Spiel hervor. Erst „Los geht’s!“ startet die Runde. Über **⚙️ Einstellungen** (Knopf oben in der Lobby oder im ☰ Menü) öffnet sie ein Blatt mit Ton, Anzeige, Silvester-Modus und Abend-Aktionen; der Fernseher merkt sich alles.
+Die Spielleitung öffnet am Handy eine der zwölf illustrierten Kacheln. Der Fernseher hebt das Spiel hervor. Erst „Los geht’s!“ startet die Runde. Über **Einstellungen** (Knopf mit Zahnrad in der Lobby oder im Menü oben rechts) öffnet sie ein Blatt mit Ton, Anzeige, Silvester-Modus und Abend-Aktionen; der Fernseher merkt sich alles.
 
 - **Effekte reduzieren** schaltet unter anderem das Hintergrundfeuerwerk, den Schneefall beim Minigolf und einige Daueranimationen ab.
 - **🎆 Silvester-Modus** steht auf *Automatisch* (26.12. bis 1.1.), lässt sich aber fest auf *An* oder *Aus* stellen. *An*: „Silvester-Arena“ mit Lichterkette, Tage-bis-Neujahr-Anzeige, Partyhüten, Silvester-Fragen und Mitternachts-Countdown. *Aus*: neutrale „Party-Arena“ ohne Silvester-Deko und Countdown – Spiele laufen auch um Mitternacht ungestört weiter.
 - **TV bei Inaktivität dimmen** dunkelt Lobby, Spielergebnis und Siegerehrung nach zwei Minuten ohne Eingabe ab. Eine Taste der Fernbedienung oder eine Aktion am Handy weckt die Anzeige. Spiel und Mitternacht bleiben hell.
 
-### 🎵 Musik und Ton
+### Aussehen: „Bastelparty“
 
-Der Fernseher erzeugt Musik und Effekte selbst (WebAudio, keine Audiodateien, läuft offline). Je nach Lage spielt ein eigenes Stück: Lobby, Regelkarte, Rätseln, Action, Minigolf-Groove, Endspurt, Ergebnis-Tusch, Siegerehrung und Mitternacht; in der Pause wird die Musik leiser. Die Spielleitung stellt in der Lobby **🎵 Musik** (*Aus*, *Leise*, *Normal*) und **🔔 Soundeffekte** (*An*/*Aus*) ein; der Fernseher merkt sich beides. Im Spiel schaltet „☰ Menü → Ton“ oder die Menü-Taste der Fernbedienung alles stumm – bis zum nächsten Neustart; solange zeigt der Fernseher 🔇 neben der Uhr.
+Alles sieht aus wie auf einem Tisch gebastelt: dunkler Tisch mit feinem Punktraster, darauf **Papierkarten mit
+Tintenrand**, Klebeband, Stempel und Sticker. Schatten sind **hart** (versetzte Tintenfläche), es gibt keine
+Verläufe, kein Leuchten, keine Glas- oder Weichzeichner-Effekte; bewegt wird nur per `transform`/`opacity`.
+Jedes Spiel hat ein gezeichnetes **Emblem** und eine Akzentfarbe, Spieler erkennt man an Farbe und Avatar
+(Namen auf Papier stehen in Tinte mit Farbstrich darunter).
+
+- **Fernseher:** Jedes der zwölf Spiele hat dieselbe **Kopfleiste** (88 px): links Emblem, Titel, Runde und Uhrzeit,
+  in der Mitte die Zeit-Kapsel und – bei Minigolf & Co. – die Ansage („Ben ist dran · Schlag 2“), rechts die vier
+  Spielerplätze mit Punkten und Krone für die Führung. Darunter liegt die Bühne (1920 × 992). Rundenspiele haben
+  unten die **Spielerrampe** mit „überlegt / abgegeben“ und den Punkte-Münzen der Auflösung.
+- **Handy:** Papierkarten auf dem dunklen Tisch, große Tippflächen (mindestens 44 px), Reaktionsleiste unten.
+- **Ganzjahr und Silvester:** Außerhalb der Silvester-Tage heißt die App „Party-Arena“ und zeigt keinerlei Winter-
+  oder Feuerwerksdeko. Im **Silvester-Modus** kommen Lichterkette, Goldfolie statt Klebeband-Gelb, Partyhüte,
+  Schnee beim Minigolf und der Mitternachts-Countdown dazu (*Einstellungen → Silvester-Modus*, siehe oben).
+- **Effekte reduzieren** (Sparmodus) schaltet Daueranimationen, Partikel und Hintergrundfeuerwerk ab.
+- **Schriften:** Bricolage Grotesque (Überschriften, Zahlen), Nunito (Text) und Caveat Brush (Handschrift) – alle
+  unter der SIL Open Font License 1.1, offline mitgeliefert. Herkunft und Lizenztext: `web/shared/fonts/LICENSES.md`.
+- **Styleguide:** `http://localhost:8080/dev/styleguide.html` (Dev-Server) zeigt Farben, Schriftstufen, Bausteine,
+  Embleme, Systemzeichen und – live aus dem Spielcode – Kopfleiste, Spielerrampe und Handy-Bausteine
+  (`web/dev/blocks.html`), umschaltbar zwischen Ganzjahr, Silvester und Sparmodus.
+
+### Musik und Ton
+
+Der Fernseher erzeugt Musik und Effekte selbst (WebAudio, keine Audiodateien, läuft offline). Je nach Lage spielt ein eigenes Stück: Lobby, Regelkarte, Rätseln, Action, Minigolf-Groove, Endspurt, Ergebnis-Tusch, Siegerehrung und Mitternacht; in der Pause wird die Musik leiser. Die Spielleitung stellt im Blatt **Einstellungen** **Musik** (*Aus*, *Leise*, *Normal*) und **Soundeffekte** (an/aus) ein; der Fernseher merkt sich beides. Im Spiel schaltet „Menü → Ton“ oder die Menü-Taste der Fernbedienung alles stumm – bis zum nächsten Neustart; solange zeigt der Fernseher ein durchgestrichenes Lautsprecher-Zeichen neben der Uhr.
 
 In der Lobby öffnet die Spielleitung die **Galerie des Abends** mit den letzten 24 aufgelösten Zeichnungen. Sie bleiben im Arbeitsspeicher des Fernsehers, bis die Abendwertung zurückgesetzt oder die TV-Seite neu geladen wird. Beim Bleigießen lässt sich die Figur auf dem Handy durch seitliches Wischen drehen. Während des Neujahrsfeuerwerks kann jeder mit dem eigenen Handy eine Rakete in seiner Farbe starten.
 
-**Reaktionen:** Über die schmale Leiste unten am Handy schickt jeder jederzeit 😂 👏 😱 🔥 💩 🥂 – am Fernseher steigt das Emoji als Blase in der eigenen Farbe auf (höchstens eine je 0,7 s, bei Dauerfeuer kurz Pause; abschaltbar unter *Anzeige → Reaktionen am TV*). Wer gerade zeichnet, zielt, steuert oder antwortet, sieht die Leiste nicht. Die **🏆 Ruhmeshalle** (Knopf in der Lobby der Spielleitung) zeigt über alle Abende Siege, Spiele, Abende, Party-Mix-Siege, Orden je Name und Rekorde je Spiel; zurücksetzen lässt sie sich im Einstellungsblatt.
+**Reaktionen:** Über die schmale Leiste unten am Handy schickt jeder jederzeit 😂 👏 😱 🔥 💩 🥂 – am Fernseher steigt das Emoji als Blase in der eigenen Farbe auf (höchstens eine je 0,7 s, bei Dauerfeuer kurz Pause; abschaltbar unter *Anzeige → Reaktionen am TV*). Wer gerade zeichnet, zielt, steuert oder antwortet, sieht die Leiste nicht. Die **Ruhmeshalle** (Knopf mit Pokal in der Lobby der Spielleitung) zeigt über alle Abende Siege, Spiele, Abende, Party-Mix-Siege, Orden je Name und Rekorde je Spiel; zurücksetzen lässt sie sich im Einstellungsblatt.
 
 Das Emoji-Orakel verwendet einen lokalen Auszug aus [Twemoji](https://github.com/jdecked/twemoji) von Twitter und Mitwirkenden, bereitgestellt unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) über `@twemoji/svg` 15.0.0. Die SVGs sind als JavaScript-Tabelle gebündelt.
 
@@ -207,10 +230,10 @@ Das Emoji-Orakel verwendet einen lokalen Auszug aus [Twemoji](https://github.com
 1. App auf dem Fernseher starten.
 2. Handys ins **gleiche WLAN** (kein Gäste-WLAN mit „Client-Isolation“!) und den QR-Code scannen.
 3. Wer zuerst beitritt, hat die **Spielleitung** (★) und wählt auf dem Handy Spiel und Optionen – oder startet
-   einen **Party-Mix**. Über „☰ Menü“ kann sie pausieren, einen Zug überspringen, den Ton am TV stummschalten
+   einen **Party-Mix**. Über das **Menü** (oben rechts) kann sie pausieren, einen Zug überspringen, den Ton am TV stummschalten
    oder das Spiel beenden. In der Lobby kann sie die Spielleitung an jemand anderen **abgeben** und einen
    **WLAN-Code für Gäste** einblenden (der TV zeigt dann ① WLAN-QR und ② Mitspielen-QR).
-   Im Blatt **⚙️ Einstellungen** stellt sie **Musik** (aus/leise/normal) und **Soundeffekte** (an/aus) des TV ein – alles
+   Im Blatt **Einstellungen** stellt sie **Musik** (aus/leise/normal) und **Soundeffekte** (an/aus) des TV ein – alles
    synthetisch erzeugt (WebAudio), je nach Lage passend: Lobby, Regeln, Rätseln, Action, Endspurt, Siegerehrung, Mitternacht.
 4. Handy-Akku leer oder Seite neu geladen? Einfach wieder öffnen – du landest auf deinem alten Platz.
    Neues Handy? Mit demselben Namen beitreten und „Platz übernehmen“ – Punkte und Avatar bleiben.
@@ -229,7 +252,7 @@ Extras: In der Lobby kann sich jeder einen **Avatar malen** – mit Pinseln, Rad
 Brille, Krone, Schnurrbart …) und Hintergrundfarbe. Wer nicht malt, bekommt eine gezeichnete Standard-Figur, im Silvester-Modus
 mit Partyhut. Wer dran ist, dessen Avatar hüpft. Debug-Anzeige am TV mit 5× Pfeil-hoch auf der Fernbedienung.
 
-Eigene Begriffe: In der Lobby „✍️ Eigene Begriffe“. Sie werden auf dem Fernseher gespeichert und bleiben erhalten.
+Eigene Begriffe: In der Lobby „Eigene Begriffe“. Sie werden auf dem Fernseher gespeichert und bleiben erhalten.
 Wer einen Begriff eingetragen hat, bekommt ihn nur zum **Malen**, nie zum Raten.
 
 ## Projektaufbau
@@ -245,11 +268,14 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
   core/reactions.js  Reaktionen (😂 👏 …) und ihre Drossel; TV: tv/reactions.js, Handy: phone/reactions.js
   tv/fame.js         Ruhmeshalle (Logik, getestet); Speicher und TV-Seite: tv/fame-page.js
   core/used-store.js Wiederholungsschutz (Fragen, Rätsel, Begriffe, Bahnen) über Partien und Abende
-  shared/            net.js (WebSocket mit Wiederverbinden, Herzschlag), util.js (Zufall, Vergleich, Mischen)
+  shared/            net.js (WebSocket mit Wiederverbinden, Herzschlag), util.js (Zufall, Vergleich, Mischen),
+                     theme.css (Tokens und Bausteine), art.js (Embleme), icons.js (Systemzeichen), fonts/
+  tv/stage.js        gemeinsame Kopfleiste aller Spiele (StageHead)
   games/kit/rounds.js   Gerüst für Rundenspiele (Frage → Antworten → Auflösung); Handy-Gegenstück phone/kit.js
   games/<spiel>/     logic.js (reine Regeln, getestet) · tv.js (Anzeige) · phone.js (Handy-Ansichten)
   games/tv-registry.js, phone-registry.js   ← neue Spiele hier eintragen
   dev/courses.html   Vorschau aller Minigolf-Bahnen (fürs Level-Design)
+  dev/styleguide.html Styleguide (Tokens, Bausteine, Embleme, Kopfleiste, Handy-Bausteine)
 server/dev-server.mjs  Entwicklungs-Server (gleiches Protokoll wie die App)
 android-tv/          Kotlin-App: eingebauter Ktor-Server + Vollbild-WebView
 test/                node:test – Spiellogik, Physik, Bahnen-Lösbarkeit, Countdown, Inhalte
@@ -274,6 +300,8 @@ node e2e/chaos-explore.mjs all 5 1,2,4 alle   # Störungsläufe mit vielen Seeds
 - Mitternacht testen: `http://localhost:8080/tv/?silvester=75` → Jahreswechsel in 75 Sekunden
   (zusätzlich `&final=5&celebrate=3` verkürzen Countdown-Overlay und Feuerwerk auf Sekunden).
 - Bahnen ansehen: `http://localhost:8080/dev/courses.html`
+- Silvester-Look erzwingen: `http://localhost:8080/tv/?season=on` (bzw. `?season=off` für Ganzjahr).
+- Styleguide: `http://localhost:8080/dev/styleguide.html` (`?season=on` für die Silvester-Schicht).
 
 ## Android-TV-App bauen
 
@@ -289,7 +317,7 @@ cd android-tv
 ./gradlew assembleRelease     # → app/build/outputs/apk/release/app-release.apk
 ```
 
-Das Release-APK ist mit dem Debug-Schlüssel signiert – zum privaten Installieren reicht das.
+Das Release-APK wird mit dem Schlüssel aus `android-tv/keystore.properties` signiert (Datei und Keystore liegen nicht im Repo). Fehlt die Datei, signiert Gradle mit dem Debug-Schlüssel des Rechners – so ein APK lässt sich nicht über eine vorhandene Installation spielen.
 
 **Aufs TV bringen**, eine der Möglichkeiten:
 
@@ -307,7 +335,9 @@ Optional in `web/core/mix.js` kurze Party-Mix-Einstellungen (`MIX_OPTIONS`) und 
 **Eigenes Spiel:**
 
 1. `web/games/<id>/logic.js` – Regeln als reine Klasse (ohne DOM), Tests in `test/`.
-2. `web/games/<id>/tv.js` – exportiert `{ id, title, icon, blurb, minPlayers, maxPlayers, options, create(ctx) }`;
+2. `web/games/<id>/tv.js` – exportiert `{ id, title, blurb, minPlayers, maxPlayers, options, create(ctx) }`;
+   Emblem in `web/shared/art.js` (`badge(id)`), Akzentfarbe `--g-<id>` in `web/shared/theme.css`. Action-Spiele
+   bauen die Kopfleiste mit `stageHeadHtml()`/`StageHead` aus `web/tv/stage.js`, Stile in `web/games/<id>/tv.css`;
    die Instanz bekommt Handy-Nachrichten über `onMessage(id, msg)` und schickt Handy-Ansichten mit
    `ctx.send(id, { type: 'view', view: '<id>.<ansicht>', … })`. Am Ende `ctx.finish([{ id, place, scoreLabel }])`.
    Details: Kommentar in `web/games/tv-registry.js`.

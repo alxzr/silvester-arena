@@ -1,0 +1,207 @@
+/* Minigolf – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Aufbau: gemeinsame Kopfleiste 88 px (web/tv/stage.js) + randlose Bühne (.golf-scene) mit zwei Canvas-Ebenen
+   (Kulisse+Bahn statisch, Bewegtes pro Bild) und DOM-Schichten darüber (Ansage, Stempel, Zählkarte). */
+
+.golf { position: relative; height: 100%; display: flex; flex-direction: column; }
+
+/* ---------- Bühne ---------- */
+.golf .golf-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--table); }
+.golf .golf-world { position: absolute; inset: 0; }
+.golf canvas.course { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.golf .golf-world.zoom { animation: golf-zoom 0.9s var(--ease-out); }
+@keyframes golf-zoom { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.12); } }
+
+/* Welt · Bahnname unten mittig */
+.golf .golf-label {
+  position: absolute;
+  left: 50%;
+  width: max-content;
+  bottom: 14px;
+  z-index: 3;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  max-width: 1400px;
+  padding: 8px 28px 10px;
+  transform: translateX(-50%) rotate(-0.8deg);
+  background: var(--card-dark);
+  border: 3px solid var(--ink);
+  border-radius: var(--r-pill);
+  box-shadow: var(--hard-sm);
+  font-size: var(--tv-hint);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.golf .golf-label b { flex: none; font-family: var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--g-golf); }
+.golf .golf-label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.golf .golf-label b:empty { display: none; }
+
+/* Spielhinweis als Zettel */
+.golf .golf-note {
+  position: absolute;
+  left: 50%;
+  /* über der Ortspille (unten 14 px, ~60 px hoch) mit Luft für beide Drehungen und den harten Schatten */
+  bottom: 104px;
+  z-index: 5;
+  width: max-content;
+  max-width: 1400px;
+  padding: 12px 28px;
+  transform: translateX(-50%) rotate(0.8deg);
+  background: var(--paper);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: var(--r-paper);
+  box-shadow: var(--hard);
+  font-size: 32px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: golf-note-in var(--t-med) var(--ease-pop) both;
+}
+.golf .golf-note[hidden] { display: none; }
+@keyframes golf-note-in { from { transform: translateX(-50%) translateY(20px) rotate(0.8deg); opacity: 0; } }
+
+/* Bahn-Ansage: Papierkarte, zweizeilig, nie breiter als 1500 px */
+.golf .golf-banners { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.golf .golf-intro {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 1500px;
+  padding: 34px 64px 26px;
+  text-align: center;
+  transform: translate(-50%, -50%) rotate(-1.5deg);
+  box-shadow: var(--hard-lg);
+  animation: golf-intro 2.4s var(--ease-out) both;
+}
+.golf .golf-intro .kicker { font-size: 36px; letter-spacing: 0.14em; }
+.golf .golf-intro .name { font-size: var(--fs, 110px); max-width: 1372px; overflow-wrap: anywhere; }
+.golf .golf-intro .world { font-size: 44px; color: var(--muted-paper); line-height: 1; }
+.golf .golf-intro .world:empty { display: none; }
+@keyframes golf-intro {
+  0% { transform: translate(-50%, -50%) rotate(-1.5deg) scale(0.6); opacity: 0; }
+  12% { transform: translate(-50%, -50%) rotate(-1.5deg) scale(1.04); opacity: 1; }
+  20%, 86% { transform: translate(-50%, -50%) rotate(-1.5deg) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -62%) rotate(-1.5deg) scale(1); opacity: 0; }
+}
+
+/* Stempel am Loch */
+.golf .golf-stamp {
+  position: absolute;
+  width: max-content;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  transform: translate(-50%, -50%);
+  animation: golf-stamp-out 1.9s linear both;
+}
+.golf .golf-stamp .stamp { --stamp-rot: -7deg; font-size: 76px; background: var(--paper); box-shadow: var(--hard); }
+.golf .golf-stamp.good .stamp { color: #1F8A55; }
+.golf .golf-stamp.neutral .stamp { color: var(--ink); }
+.golf .golf-stamp.water .stamp { color: #2B6FB8; font-size: 68px; }
+.golf .golf-stamp.ace .stamp { font-size: 88px; }
+.golf .golf-stamp .sub { animation: gain-pop 0.3s var(--t-stamp) var(--ease-pop) both; padding: 6px 22px; background: var(--ink); color: var(--paper); border-radius: var(--r-pill); font-family: var(--font-display); font-weight: 800; font-size: 34px; white-space: nowrap; }
+/* Namensschild kommt erst, wenn der Stempel sitzt – sonst blitzt es vorher allein am Loch auf */
+body.eco .golf .golf-stamp .sub { animation: none; }
+@keyframes golf-stamp-out { 0%, 82% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Handy gesperrt: großer Aufruf */
+.golf .golf-wait {
+  position: absolute;
+  width: max-content;
+  left: 50%;
+  top: 50%;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 30px 50px;
+  transform: translate(-50%, -50%) rotate(-1deg);
+  font-family: var(--font-display);
+  font-size: 56px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: var(--hard-lg);
+  animation: golf-wait 1.4s ease-in-out infinite;
+}
+.golf .golf-wait[hidden] { display: none; }
+.golf .golf-wait .ico { width: 84px; height: 84px; }
+@keyframes golf-wait { 50% { transform: translate(-50%, -50%) rotate(-1deg) scale(1.04); } }
+
+/* ---------- Zählkarte auf Klemmbrett ---------- */
+.golf .golf-card { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; background: rgba(14, 12, 34, 0.55); }
+.golf .golf-card[hidden] { display: none; }
+.golf .clipboard {
+  position: relative;
+  width: min(1640px, 94%);
+  padding: 50px 28px 26px;
+  background: #8A5A32;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: var(--hard-lg);
+  transform: rotate(-0.6deg);
+  animation: golf-card-in var(--t-slow) var(--ease-pop) both;
+}
+@keyframes golf-card-in { from { transform: translateY(60px) rotate(-3deg); opacity: 0; } }
+.golf .clipboard .clip {
+  position: absolute;
+  left: 50%;
+  top: -24px;
+  width: 340px;
+  height: 66px;
+  transform: translateX(-50%);
+  background: #CFD3E6;
+  border: 4px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: var(--hard-sm);
+  z-index: 2;
+}
+.golf .clipboard .clip::before { content: ''; position: absolute; left: 50%; top: -30px; width: 120px; height: 46px; margin-left: -60px; border: 10px solid #9A9EB8; border-bottom: 0; border-radius: 30px 30px 0 0; }
+.golf .clipboard .sheet { position: relative; padding: 22px 40px 16px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); }
+.golf .sheet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 10px; }
+.golf .sheet-head h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 64px; line-height: 1; text-transform: uppercase; letter-spacing: -0.01em; }
+.golf .sheet-head .hand { font-size: 40px; color: var(--muted-paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.golf .sheet table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.golf .sheet th { padding: 6px 8px 10px; font-family: var(--font-display); font-weight: 800; font-size: 32px; line-height: 1.05; text-align: center; border-bottom: 4px solid var(--ink); white-space: nowrap; }
+.golf .sheet th small { display: block; font-family: var(--font-text); font-weight: 800; font-size: 26px; color: var(--muted-paper); }
+.golf .sheet th.who { text-align: left; font-size: 28px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-paper); vertical-align: bottom; }
+.golf .sheet th.later, .golf .sheet td.later { color: var(--muted-paper); opacity: 0.55; }
+.golf .sheet th.now { color: var(--stamp-red); }
+.golf .sheet td { padding: 6px 8px; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 52px; line-height: 1; border-bottom: 3px dashed var(--paper-shade); }
+.golf .sheet td span { display: inline-block; }
+.golf .sheet td.who { display: flex; align-items: center; gap: 16px; text-align: left; font-size: 42px; }
+.golf .sheet td.who .av { position: relative; line-height: 0; }
+.golf .sheet td.who .nm { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.golf .sheet td.who .crown { position: absolute; left: 50%; top: -20px; z-index: 2; font-size: 30px; line-height: 0; transform: translateX(-50%) rotate(-10deg); }
+.golf .sheet td.under { color: #1F8A55; }
+.golf .sheet td.ace span { padding: 0 0.22em; border: 4px solid var(--stamp-red); border-radius: 50%; transform: rotate(-6deg); }
+.golf .sheet td.later .dash { display: inline-block; width: 56px; border-top: 4px dashed var(--paper-shade); vertical-align: middle; }
+.golf .sheet tr.best td { background: var(--paper-2); }
+.golf .sheet td.rel span { padding: 4px 14px; border-radius: var(--r-btn); }
+.golf .sheet tr.best td.rel span { background: var(--ink); color: var(--accent); }
+.golf .sheet-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-top: 10px; font-size: 32px; }
+.golf .sheet-foot .hand { font-size: 38px; color: var(--muted-paper); }
+.golf .sheet-foot .ace-note { color: var(--stamp-red); }
+.golf .sheet-foot b { font-family: var(--font-display); font-weight: 800; white-space: nowrap; }
+.golf .sheet .best-stamp { --stamp-rot: -6deg; margin-left: 6px; font-size: 28px; background: var(--paper); }
+/* viele Bahnen: schmalere Spalten */
+.golf .clipboard.many .sheet th { font-size: 28px; padding: 6px 4px 10px; }
+.golf .clipboard.many .sheet th small { font-size: 26px; }
+.golf .clipboard.many .sheet td { font-size: 36px; padding: 8px 4px; }
+.golf .clipboard.many .sheet td.who { font-size: 36px; gap: 10px; }
+.golf .clipboard.many .sheet td.later .dash { width: 26px; }
+
+/* Sparmodus: keine Effekt-Animationen */
+body.eco .golf .golf-world.zoom,
+body.eco .golf .golf-wait,
+body.eco .golf .clipboard,
+body.eco .golf .golf-note { animation: none; }

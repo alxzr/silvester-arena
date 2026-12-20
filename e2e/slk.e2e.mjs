@@ -92,8 +92,10 @@ test('Stadt, Land, Knall: drei Handys, Knall, Reconnect, Abstimmung, Spieler geh
   assert.match(await ben.locator('.slk-pknall').textContent(), /Anna/);
   assert.match(await ben.locator('.slk-go').textContent(), /Abgeben \(1 leer\)/);
   await shot(ben, 'slk-phone-knall');
-  await tv.waitForSelector('.rounds-secs:not([hidden])', { timeout: 3000 });
-  const secs = Number(await tv.locator('.rounds-secs').textContent());
+  // Die Zündschnur ist die einzige Zeitanzeige – die Zeit-Kapsel bleibt aus
+  assert.equal(await tv.locator('.rounds-secs:not([hidden])').count(), 0);
+  await tv.waitForSelector('.slk-fuse-secs:not([hidden])', { timeout: 3000 });
+  const secs = Number(await tv.locator('.slk-fuse-secs').textContent());
   assert.ok(secs <= 10, `nach dem Knall höchstens 10 s, war ${secs}`);
   await tv.waitForTimeout(2500);
   await shot(tv, 'slk-3-fuse');
@@ -121,11 +123,11 @@ test('Stadt, Land, Knall: drei Handys, Knall, Reconnect, Abstimmung, Spieler geh
   await tv.waitForSelector('.rounds-reveal .slk-stamp.hit', { timeout: 10000 });
   await tv.waitForTimeout(2600);
   await shot(tv, 'slk-6-reveal-1');
-  // Mitautorin zählt als 👍 (sonst stand unter GILT nur „👍 1“ bzw. bei Gegenstimme nur „👎 1“) – Review E S3
+  // Mitautorin zählt als Ja-Stimme (sonst stand unter GILT nur eine Ja- bzw. bei Gegenstimme nur eine Nein-Stimme) – Review E S3
   // (Annas und Bens Karte – beide haben dieselbe Antwort)
-  const tallies = await tv.locator(`.rounds-reveal .slk-card:has-text("${A[0]}") .slk-tally`).allTextContents();
+  const tallies = await tv.locator(`.rounds-reveal .slk-card:has-text("${A[0]}") .slk-tally .up`).allTextContents();
   assert.equal(tallies.length, 2);
-  for (const t of tallies) assert.match(t, /👍 2/);
+  for (const t of tallies) assert.equal(t.trim(), '2');
   const exp = { Anna: 5, Ben: 5, Cleo: 0 };
   if (funny1) { exp.Anna += 5; exp.Ben += 5; }
   await tv.waitForTimeout(1200);
@@ -204,14 +206,14 @@ test('Stadt, Land, Knall zu zweit: eine Gegenstimme entscheidet, Pause, Zeitabla
   await emil.waitForTimeout(600);
   await dora.click('.slk-go');
   // Pause während der Zündschnur brennt: Restzeit bleibt stehen
-  await tv.waitForSelector('.rounds-secs:not([hidden])', { timeout: 5000 });
-  await leaderMenu(dora, '⏸️ Pause');
+  await tv.waitForSelector('.slk-fuse-secs:not([hidden])', { timeout: 5000 });
+  await leaderMenu(dora, 'Pause');
   await tv.waitForSelector('#pause:not([hidden])');
-  const frozen = await tv.locator('.rounds-secs').textContent();
+  const frozen = await tv.locator('.slk-fuse-secs').textContent();
   await tv.waitForTimeout(2500);
-  assert.equal(await tv.locator('.rounds-secs').textContent(), frozen, 'Zündschnur steht in der Pause');
+  assert.equal(await tv.locator('.slk-fuse-secs').textContent(), frozen, 'Zündschnur steht in der Pause');
   await shot(tv, 'slk-duo-pause');
-  await leaderMenu(dora, '▶️ Weiter');
+  await leaderMenu(dora, 'Weiter');
   await tv.waitForSelector('#pause', { state: 'hidden' });
 
   // Kategorie 1: Emils Entwurf zählt; Dora lehnt ab → ungültig (eine Gegenstimme reicht), Emil nimmt an → Dora Solo

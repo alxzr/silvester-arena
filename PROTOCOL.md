@@ -136,13 +136,25 @@ Ansichten des TV-Kerns (Spiele haben eigene, `<spiel>.<ansicht>`):
   getrennten Platz gesetzt hat).
 - `lobby` mit `pages`, `page`, `fame` (Ruhmeshalle offen), `display` (`{eco, oled, react}`), `seasonMode`, `audio` (`{music, fx}`),
   `muted` (Ton am TV aus), `selection`, `leaderName`, `leaderId`, `myId`, `players` (`[{id, name, color, connected, recent, thumb}]`,
-  `recent` = erst seit Kurzem getrennt → Rückfrage beim Spielstart), `games` (`[{id, title, icon, blurb, options, playable, reason}]`),
-  `mix` (`[{id, icon, label, title, on, fits}]` – Mix-Auswahl, `fits` = passt zur Spielerzahl), `hasPoints`, `wifiSsid`, `myWords`,
+  `recent` = erst seit Kurzem getrennt → Rückfrage beim Spielstart), `games` (`[{id, title, blurb, options, playable, reason}]` – das Spiel-Emblem zeichnet das Handy selbst aus `id`),
+  `mix` (`[{id, label, title, on, fits}]` – Mix-Auswahl, `fits` = passt zur Spielerzahl), `hasPoints`, `wifiSsid`, `myWords`,
   `customCount`, `total`.
-- `rules {gameId, game, icon, rules}`, `spectate {game}`, `midnight {happy}` (Jahreszahl während der Feier, sonst null).
-- `results {game, place, award, scoreLabel, total, mix, highlights, away}` – `mix` = `{index, total, next, remaining, hold, blocked, waiting}`
+- `rules {gameId, game, rules}`, `spectate {game}`, `midnight {happy}` (Jahreszahl während der Feier, sonst null).
+- `results {game, gameId, place, award, scoreLabel, total, mix, highlights, away, board}` – `mix` = `{index, total, next, remaining, hold, blocked, waiting}`, `highlights` = eigene Auszeichnungen `[{title, icon}]` (`icon` = Name eines Zeichens aus `web/shared/icons.js`)
   (`blocked`: `midnight` | `away` | null).
-- `finale {place, total, count, winners, awards}` – `winners` = Zahl der Plätze auf Rang 1 (> 1: geteilter Sieg).
+- `finale {place, total, count, winners, awards, board}` – `winners` = Zahl der Plätze auf Rang 1 (> 1: geteilter Sieg), `awards` wie `highlights` (`[{title, icon}]`).
+  `board` (Ergebnis und Siegerehrung) = Abendwertung fürs Handy: `[{id, name, color, total, place, award?}]` (`award` = Punkte aus diesem Spiel).
+
+Spiel-Ansichten (Auswahl, Felder, die mehrere Spiele teilen): Rundenspiele (`web/games/kit/rounds.js`) schicken in jeder Ansicht
+`round`, `rounds`, `label`, `score`, `game` (Titel des Spiels für die Statusleiste) und `theme` (Spiel-ID für Farben/Embleme am Handy).
+Das gilt auch für die spieleigenen Ansichten der Rundenspiele (z. B. `fib.result`).
+`kit.wait {kind, title, text, who?}` – `kind` = `intro` | `sent` | `reveal` | `idle` (`idle`: diese Runde gibt es für
+dieses Handy nichts zu tun, z. B. Stadt-Land-Knall-Abstimmung über die eigene Antwort); bei `sent` ist `who` die Warteliste
+`[{id, name, color, done}]` der verbundenen Mitspieler („Wir warten noch auf …“).
+`kit.result {gained, text}` – `text` = persönliches Ergebnis `{rows: [[Bezeichnung, Wert]], notes: [Notiz]}`; eine Notiz ist
+Text oder eine Liste aus Text und `{name, color}` (ausdrücklich ein Spielername, das Handy färbt nur diese). Ein schlichter
+Text ist erlaubt und wird unzerlegt als Absatz gezeigt (`web/games/kit/result-lines.js`). Minigolf: `golf.wait {text, state, who, color}` –
+`who`/`color` = wer gerade am Zug ist.
 
 Display, Silvester-Modus, Ton-Stufen und Mix-Auswahl speichert der TV (`localStorage`); die Zeichnungen bleiben auf dem TV.
 

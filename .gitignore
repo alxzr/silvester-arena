@@ -6,3 +6,6 @@ android-tv/app/src/main/assets/web/
 android-tv/local.properties
 *.apk
 e2e/shots/
+android-tv/keystore.properties
+*.keystore
+*.jks

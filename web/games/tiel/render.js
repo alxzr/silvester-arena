@@ -1,6 +1,8 @@
 // Haubenalarm – Grafik. Statischer Hintergrund (Wohnzimmer bei Nacht, Holzstangen) wird einmal gemalt,
 // Futter-Sprites einmal vorgerendert; pro Frame nur Vögel, Futter und ein paar Partikel.
 import { W, H, GROUND, PERCHES } from './logic.js';
+import { Bits, makePopText, INK, PAPER } from '../kit/bits.js';
+import { flat } from './flat.js';
 
 export function seeded(seed) {
   let s = seed >>> 0 || 1;
@@ -9,19 +11,16 @@ export function seeded(seed) {
 
 // ---- Hintergrund --------------------------------------------------------------------------------
 
-export function paintRoom(g, { season = false } = {}) {
+export function paintRoom(g, { season = false, top = 0 } = {}) {
   const r = seeded(4242);
-  // Tapete
-  const wall = g.createLinearGradient(0, 0, 0, H);
-  wall.addColorStop(0, '#2c2348');
-  wall.addColorStop(1, '#1b1632');
-  g.fillStyle = wall;
-  g.fillRect(0, 0, W, H);
+  // Tapete (reicht bis zur Oberkante der Bühne, top px über dem Spielfeld)
+  g.fillStyle = flat('#2c2348', '#1b1632');
+  g.fillRect(0, -top, W, H + top);
   g.globalAlpha = 0.07;
   g.fillStyle = '#ffffff';
-  for (let x = 0; x < W; x += 64) g.fillRect(x, 0, 22, H);
+  for (let x = 0; x < W; x += 64) g.fillRect(x, -top, 22, H + top);
   g.globalAlpha = 0.09;
-  for (let y = 30; y < GROUND; y += 64) for (let x = (y / 64) % 2 ? 43 : 11; x < W; x += 64) {
+  for (let y = 30 - 64 * Math.ceil(top / 64); y < GROUND; y += 64) for (let x = (y / 64) % 2 ? 43 : 11; x < W; x += 64) {
     g.beginPath();
     g.arc(x, y, 3, 0, Math.PI * 2);
     g.fill();
@@ -57,10 +56,7 @@ export function paintRoom(g, { season = false } = {}) {
   const fy = 72;
   const fw = 400;
   const fh = 220;
-  const sky = g.createLinearGradient(0, fy, 0, fy + fh);
-  sky.addColorStop(0, '#081033');
-  sky.addColorStop(1, '#223a7c');
-  g.fillStyle = sky;
+  g.fillStyle = flat('#081033', '#223a7c');
   g.fillRect(fx, fy, fw, fh);
   g.fillStyle = '#ffffff';
   for (let i = 0; i < 46; i++) {
@@ -104,11 +100,7 @@ export function paintRoom(g, { season = false } = {}) {
   // Vorhänge
   for (const side of [-1, 1]) {
     const cx = side < 0 ? fx - 40 : fx + fw + 40;
-    const cg = g.createLinearGradient(cx - 70, 0, cx + 70, 0);
-    cg.addColorStop(0, '#6d1f3a');
-    cg.addColorStop(0.5, '#a3345a');
-    cg.addColorStop(1, '#5c1830');
-    g.fillStyle = cg;
+    g.fillStyle = flat('#6d1f3a', '#a3345a', '#5c1830');
     g.beginPath();
     g.moveTo(cx - 70, fy - 50);
     g.lineTo(cx + 70, fy - 50);
@@ -137,17 +129,11 @@ export function paintRoom(g, { season = false } = {}) {
   clock(g, 1660, 180);
 
   // Warmes Lampenlicht
-  const lamp = g.createRadialGradient(260, 0, 20, 260, 0, 700);
-  lamp.addColorStop(0, 'rgba(255, 200, 120, 0.22)');
-  lamp.addColorStop(1, 'rgba(255, 200, 120, 0)');
-  g.fillStyle = lamp;
+  g.fillStyle = flat('rgba(255, 200, 120, 0.22)', 'rgba(255, 200, 120, 0)');
   g.fillRect(0, 0, W, H);
   // Käfigboden (Sand mit Hülsen)
   const floorY = GROUND + 18;
-  const fl = g.createLinearGradient(0, floorY, 0, H);
-  fl.addColorStop(0, '#d9b77a');
-  fl.addColorStop(1, '#a8834a');
-  g.fillStyle = fl;
+  g.fillStyle = flat('#d9b77a', '#a8834a');
   g.fillRect(0, floorY, W, H - floorY);
   for (let i = 0; i < 900; i++) {
     g.fillStyle = r() < 0.5 ? 'rgba(120,85,40,0.35)' : 'rgba(255,240,200,0.35)';
@@ -278,11 +264,7 @@ export function perch(g, x1, x2, y, r, th = 22) {
   g.fillStyle = 'rgba(0,0,0,0.28)';
   roundRect(g, x1 + 6, y + 10, x2 - x1, th, th / 2);
   g.fill();
-  const wood = g.createLinearGradient(0, y - 2, 0, y + th);
-  wood.addColorStop(0, '#c18a52');
-  wood.addColorStop(0.45, '#8f5a30');
-  wood.addColorStop(1, '#5e381b');
-  g.fillStyle = wood;
+  g.fillStyle = flat('#c18a52', '#8f5a30', '#5e381b');
   roundRect(g, x1, y - 2, x2 - x1, th, th / 2);
   g.fill();
   // Rinde
@@ -313,11 +295,7 @@ function bell(g, x, y) {
   g.moveTo(x, y - 14);
   g.lineTo(x, y + 6);
   g.stroke();
-  const gr = g.createLinearGradient(x - 18, 0, x + 18, 0);
-  gr.addColorStop(0, '#b7861b');
-  gr.addColorStop(0.4, '#ffe08a');
-  gr.addColorStop(1, '#a3730f');
-  g.fillStyle = gr;
+  g.fillStyle = flat('#b7861b', '#ffe08a', '#a3730f');
   g.beginPath();
   g.moveTo(x - 6, y + 6);
   g.quadraticCurveTo(x - 18, y + 14, x - 20, y + 36);
@@ -335,10 +313,7 @@ export function bowl(g, x, y) {
   g.beginPath();
   g.ellipse(x + 4, y + 30, 70, 14, 0, 0, Math.PI * 2);
   g.fill();
-  const b = g.createLinearGradient(0, y - 10, 0, y + 30);
-  b.addColorStop(0, '#5fb6e8');
-  b.addColorStop(1, '#2a6f9e');
-  g.fillStyle = b;
+  g.fillStyle = flat('#5fb6e8', '#2a6f9e');
   g.beginPath();
   g.moveTo(x - 68, y - 6);
   g.lineTo(x + 68, y - 6);
@@ -481,10 +456,7 @@ function tailPart(variant, air, res) {
 function bodyPart(variant, res) {
   const [light, dark] = PLUMAGE[variant % 4];
   return part(`body${variant % 4}`, [-36, -91, 28, -5], res, (g) => {
-    const body = g.createLinearGradient(-30, -90, 26, -10);
-    body.addColorStop(0, light);
-    body.addColorStop(1, dark);
-    g.fillStyle = body;
+    g.fillStyle = flat(light, dark);
     g.beginPath();
     g.ellipse(-4, -48, 27, 40, 0.28, 0, Math.PI * 2);
     g.fill();
@@ -552,11 +524,7 @@ function headPart(variant, res) {
   const wing = PLUMAGE[variant % 4][2];
   const white = variant === 2;
   return part(`head${variant}`, [-19, -117, 31, -67], res, (g) => {
-    const head = g.createRadialGradient(14, -98, 4, 6, -92, 26);
-    head.addColorStop(0, white ? '#fff' : '#fff2a0');
-    head.addColorStop(0.6, white ? '#eef2fa' : YELLOW);
-    head.addColorStop(1, white ? '#a4afbd' : '#d6b23a');
-    g.fillStyle = head;
+    g.fillStyle = flat(white ? '#fff' : '#fff2a0', white ? '#eef2fa' : YELLOW, white ? '#a4afbd' : '#d6b23a');
     g.beginPath();
     g.arc(6, -92, 23, 0, Math.PI * 2);
     g.fill();
@@ -568,11 +536,7 @@ function headPart(variant, res) {
     // Wangenfleck
     if (white) g.fillStyle = '#dfe5f1';
     else {
-      const ck = g.createRadialGradient(15, -84, 1, 15, -84, 10);
-      ck.addColorStop(0, CHEEK);
-      ck.addColorStop(0.7, CHEEK);
-      ck.addColorStop(1, 'rgba(242,137,42,0)');
-      g.fillStyle = ck;
+      g.fillStyle = flat(CHEEK, CHEEK, 'rgba(242,137,42,0)');
     }
     g.beginPath();
     g.arc(15, -84, 10, 0, Math.PI * 2);
@@ -857,11 +821,7 @@ export function itemSprites() {
     }
   });
   const bomb = sprite(60, 96, (g) => {
-    const body = g.createLinearGradient(-16, 0, 16, 0);
-    body.addColorStop(0, '#8e1020');
-    body.addColorStop(0.45, '#ff4a4a');
-    body.addColorStop(1, '#7a0b18');
-    g.fillStyle = body;
+    g.fillStyle = flat('#8e1020', '#ff4a4a', '#7a0b18');
     roundRect(g, -16, -26, 32, 62, 6);
     g.fill();
     g.fillStyle = '#ffd34d';
@@ -908,11 +868,7 @@ export function itemSprites() {
   });
   // Glöckchen: golden, mit rotem Band
   const bellSp = sprite(70, 80, (g) => {
-    const gr = g.createLinearGradient(-24, 0, 24, 0);
-    gr.addColorStop(0, '#b7861b');
-    gr.addColorStop(0.4, '#ffe9a0');
-    gr.addColorStop(1, '#a3730f');
-    g.fillStyle = gr;
+    g.fillStyle = flat('#b7861b', '#ffe9a0', '#a3730f');
     g.beginPath();
     g.moveTo(-8, -22);
     g.quadraticCurveTo(-24, -14, -26, 18);
@@ -935,10 +891,7 @@ export function itemSprites() {
   // Feder: hellblau-weiß
   const featherSp = sprite(50, 110, (g) => {
     g.rotate(0.35);
-    const gr = g.createLinearGradient(0, -48, 0, 40);
-    gr.addColorStop(0, '#ffffff');
-    gr.addColorStop(1, '#5fc8ff');
-    g.fillStyle = gr;
+    g.fillStyle = flat('#ffffff', '#5fc8ff');
     g.beginPath();
     g.moveTo(0, -48);
     g.quadraticCurveTo(22, -10, 4, 38);
@@ -977,8 +930,11 @@ export function itemSprites() {
 export const POWER_COLORS = { cob: '#ff9a5a', bell: '#ffd34d', feather: '#7fd8ff' };
 const POWER_FILL = { cob: 'rgba(255,154,90,0.16)', bell: 'rgba(255,211,77,0.16)', feather: 'rgba(127,216,255,0.16)' };
 
-/** Sprechblase über dem Vogel („Tschilp!“, „Hey!“). */
-export function drawSay(g, b, scale = 1) {
+/**
+ * Sprechblase über dem Vogel („Tschilp!“, „Hey!“). above = Oberkante des Namensschilds: die Blase samt
+ * Spitze bleibt darüber. minY = oberste erlaubte Kante (Canvas reicht über das Spielfeld hinaus).
+ */
+export function drawSay(g, b, scale = 1, { above = Infinity, minY = 8 } = {}) {
   if (!b.say) return;
   const a = Math.min(1, b.say.t * 3, (1.5 - b.say.t) * 8);
   const text = b.say.text;
@@ -988,7 +944,7 @@ export function drawSay(g, b, scale = 1) {
   const side = b.facing >= 0 ? 1 : -1;
   let x = b.x + side * 44 * scale + (side > 0 ? 0 : -w);
   x = Math.max(8, Math.min(1920 - w - 8, x));
-  const y = Math.max(8, b.y - 214 * scale);
+  const y = Math.max(minY, Math.min(b.y - 214 * scale, above - h - 20));
   g.globalAlpha = a;
   g.fillStyle = '#fffdf5';
   roundRect(g, x, y, w, h, 18);
@@ -1062,14 +1018,34 @@ export function drawItem(g, it, t) {
 
 // ---- Effekte ------------------------------------------------------------------------------------
 
-/** Kleine Partikel: Federn, Funken, Punkte-Popups, Druckwellen. */
+/**
+ * Kleine Partikel: Federn, Papierschnipsel (gemeinsames Muster aus web/games/kit/bits.js, hartes Limit),
+ * Punkte-Popups (Display-Schrift mit Tintenkontur), Druckwellen.
+ */
 export class Fx {
   constructor() {
     this.list = [];
+    this.bits = new Bits();
+    this.texts = new Map();
+    this.t = 0;
+    this.eco = false;
   }
 
-  popup(x, y, text, color) {
-    this.list.push({ k: 'text', x, y, text, color, life: 1.1, max: 1.1 });
+  textSprite(text, color, size = 46) {
+    const key = `${text}|${color}|${size}`;
+    let s = this.texts.get(key);
+    if (!s) {
+      if (this.texts.size > 60) this.texts.clear();
+      s = makePopText(text, color, size);
+      this.texts.set(key, s);
+    }
+    return s;
+  }
+
+  popup(x, y, text, color, size = 46) {
+    x = Math.max(200, Math.min(W - 200, x));
+    y = Math.max(150, y); // steigt noch ~80 px – oben nicht abschneiden
+    this.list.push({ k: 'text', x, y, spr: this.textSprite(text, color, size), life: 1.1, max: 1.1 });
   }
 
   feathers(x, y, n = 6) {
@@ -1080,24 +1056,17 @@ export class Fx {
 
   boom(x, y) {
     this.list.push({ k: 'ring', x, y, life: 0.5, max: 0.5 });
-    for (let i = 0; i < 26; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const v = 250 + Math.random() * 520;
-      this.list.push({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, life: 0.7, max: 0.7, c: ['#ffd34d', '#ff8a3d', '#ff4a4a', '#fff'][i % 4] });
-    }
+    if (!this.eco) this.bits.burst(x, y, ['#FFD23F', '#FF7A3D', '#E8473F', PAPER], this.t, 26, { spread: 5.2, speed: 1.2 });
   }
 
   sparkle(x, y, color = '#ffd34d') {
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      this.list.push({ k: 'spark', x, y, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220 - 80, life: 0.5, max: 0.5, c: color });
-    }
+    if (!this.eco) this.bits.burst(x, y, [color, PAPER], this.t, 10, { spread: 3.4, speed: 0.8 });
   }
 
   draw(g, dt) {
+    this.t += dt;
     const keep = [];
     const base = g.getTransform();
-    const sparks = new Map(); // Farbe|Deckkraft → Liste: ein Pfad pro Gruppe statt ein fillRect je Funke
     for (const p of this.list) {
       p.life -= dt;
       if (p.life <= 0) continue;
@@ -1106,8 +1075,10 @@ export class Fx {
       if (p.k === 'text') {
         p.y -= 70 * dt;
         g.globalAlpha = Math.min(1, a * 2);
-        const sp = textSprite(p.text, p.color, '900 40px "Segoe UI", Roboto, sans-serif', 6, 'rgba(0,0,0,0.6)');
-        g.drawImage(sp.c, p.x - sp.ax, p.y - sp.ay);
+        const pop = a > 0.85 ? 1 + (a - 0.85) * 2 : 1; // knallt kurz auf
+        const w = p.spr.w * pop;
+        const h = p.spr.h * pop;
+        g.drawImage(p.spr.c, p.x - w / 2, p.y - h / 2, w, h);
       } else if (p.k === 'feather') {
         p.vy = Math.min(p.vy + 260 * dt, 90);
         p.vx *= 1 - 1.5 * dt;
@@ -1120,42 +1091,29 @@ export class Fx {
         g.rotate(p.rot);
         g.drawImage(featherSprite(p.c), -5, -13, 10, 26);
         g.setTransform(base);
-      } else if (p.k === 'spark') {
-        p.vy += 900 * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        const key = `${p.c}|${Math.round(a * 32)}`;
-        let list = sparks.get(key);
-        if (!list) sparks.set(key, (list = []));
-        list.push(p);
       } else if (p.k === 'ring') {
+        // Papier-Druckwelle: Tintenring mit hellem Kern, ohne Leuchten
         g.setTransform(base);
         const r = 30 + (1 - a) * 180;
         g.globalAlpha = a;
-        g.strokeStyle = '#fff3c4';
-        g.lineWidth = 10 * a + 2;
+        g.lineWidth = 14 * a + 4;
+        g.strokeStyle = INK;
         g.beginPath();
         g.arc(p.x, p.y, r, 0, Math.PI * 2);
         g.stroke();
-        g.fillStyle = `rgba(255, 190, 90, ${0.35 * a})`;
-        g.fill();
+        g.lineWidth = 8 * a + 2;
+        g.strokeStyle = PAPER;
+        g.stroke();
       }
     }
     g.setTransform(base);
-    for (const [key, list] of sparks) {
-      const [c, a] = key.split('|');
-      g.globalAlpha = Number(a) / 32;
-      g.fillStyle = c;
-      g.beginPath();
-      for (const p of list) g.rect(p.x - 3, p.y - 3, 6, 6);
-      g.fill();
-    }
     g.globalAlpha = 1;
+    this.bits.draw(g, this.t);
     this.list = keep;
   }
 }
 
-// Kleine Sprite-Caches für Effekte (Federn je Farbe, Texte wie „+5“ oder Namensschilder)
+// Kleiner Sprite-Cache für Federn (je Farbe)
 const featherSprites = new Map();
 function featherSprite(color) {
   let c = featherSprites.get(color);
@@ -1170,47 +1128,6 @@ function featherSprite(color) {
     featherSprites.set(color, c);
   }
   return c;
-}
-
-const textSprites = new Map();
-const TEXT_SPRITES_MAX = 64;
-/**
- * Umrandeter Text als Sprite (Text-Rastern mit Kontur ist teuer, die Texte wiederholen sich).
- * ax/ay: Lage des Ankerpunkts (textAlign center, alphabetische Grundlinie) im Sprite.
- */
-export function textSprite(text, color, font, line, stroke) {
-  const key = `${font}|${line}|${stroke}|${color}|${text}`;
-  let e = textSprites.get(key);
-  if (e) {
-    textSprites.delete(key);
-    textSprites.set(key, e);
-    return e;
-  }
-  const probe = makeCanvas(1, 1).getContext('2d');
-  probe.font = font;
-  probe.textAlign = 'center'; // Maße relativ zum Ankerpunkt wie beim Zeichnen
-  const m = probe.measureText(text);
-  const pad = Math.ceil(line / 2) + 2;
-  const left = Math.ceil(m.actualBoundingBoxLeft ?? m.width / 2);
-  const right = Math.ceil(m.actualBoundingBoxRight ?? m.width / 2);
-  const up = Math.ceil(m.actualBoundingBoxAscent ?? 40);
-  const down = Math.ceil(m.actualBoundingBoxDescent ?? 10);
-  const c = makeCanvas(left + right + pad * 2, up + down + pad * 2);
-  const g = c.getContext('2d');
-  g.font = font;
-  g.textAlign = 'center';
-  g.lineWidth = line;
-  g.strokeStyle = stroke;
-  g.lineJoin = 'miter';
-  const ax = left + pad;
-  const ay = up + pad;
-  g.strokeText(text, ax, ay);
-  g.fillStyle = color;
-  g.fillText(text, ax, ay);
-  e = { c, ax, ay, w: c.width, mw: m.width };
-  textSprites.set(key, e);
-  if (textSprites.size > TEXT_SPRITES_MAX) textSprites.delete(textSprites.keys().next().value);
-  return e;
 }
 
 /** Mini-Feuerwerk im Fenster (Silvester-Modus), sehr sparsam. */
@@ -1263,5 +1180,4 @@ export class WindowFireworks {
   }
 }
 
-export const NOTE_COLORS = ['#ff5f6d', '#ffd34d', '#5fd88a', '#5fb6ff'];
-export const NOTE_ICONS = ['♪', '♫', '♩', '♬'];
+export { NOTE_COLORS } from './notes.js';

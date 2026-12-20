@@ -46,9 +46,9 @@ test('Zeitgefühl: Countdown-Runde nur in der Saison mit Mitternacht', () => {
   const r = { mode: 'down', target: 5, visible: 0 };
   const off = run(games.timing, players(1), {}, { ctx: OFF }).game;
   assert.doesNotMatch(off.introHtml(r) + off.promptHtml(r), /Mitternacht|🎆/);
-  assert.match(off.promptHtml(r), /Tippe genau bei <b>0<\/b>!/);
+  assert.match(off.promptHtml(r), /tippe genau bei<\/div><div class="tm-goal"><b class="tnum">0<\/b>/);
   const on = run(games.timing, players(1), {}, { ctx: SEASON }).game;
-  assert.match(on.introHtml(r) + on.promptHtml(r), /🎆 Countdown-Runde[\s\S]*Mitternacht/);
+  assert.match(on.introHtml(r) + on.promptHtml(r), /Countdown-Runde[\s\S]*Mitternacht/);
 });
 
 test('Minigolf und Bleigießen: neutrale Texte außerhalb der Saison', () => {

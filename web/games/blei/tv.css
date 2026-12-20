@@ -1,0 +1,138 @@
+/* Bleigießen – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Küchentisch bei Kerzenlicht: dunkle Holzplatte, rechts eine Papier-Kerze mit flachem Lichtkreis
+   (gestufte Papierscheiben statt Leuchten). Die Figur liegt groß auf einer Wasserscheibe, die Deutungen
+   sind Zettel mit Siegel-Buchstaben. Bewegt wird nur transform/opacity. */
+
+.rounds.blei .rounds-main { padding: 36px 270px 40px 96px; }
+.rounds.blei .rounds-main::after { content: none; }
+
+/* ---------- Kulisse ---------- */
+.blei-scene { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.blei-scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.blei-candle { position: absolute; left: 1740px; top: 268px; width: 100px; height: 380px; }
+.blei-candle i { position: absolute; display: block; border: 4px solid var(--ink); }
+.blei-candle .wax { left: 10px; top: 92px; width: 80px; height: 260px; background: #F2E6CC; border-radius: 6px 6px 0 0; box-shadow: inset -18px 0 0 #D8C7A4; }
+.blei-candle .drip { left: 6px; top: 88px; width: 46px; height: 70px; background: #F2E6CC; border-radius: 10px 30px 24px 24px; border-top: none; }
+.blei-candle .wick { left: 46px; top: 70px; width: 8px; height: 26px; background: var(--ink); border: none; }
+.blei-candle .flame { left: 26px; top: 0; width: 48px; height: 76px; background: #FFC94A; border-radius: 50% 50% 50% 50% / 64% 64% 36% 36%; box-shadow: inset 0 -18px 0 #FF8A3D; transform-origin: 50% 100%; animation: blei-flicker 2.6s ease-in-out infinite alternate; }
+.blei-candle .plate { left: -30px; top: 340px; width: 160px; height: 36px; background: #B88A4A; border-radius: 50%; box-shadow: var(--hard-sm); }
+@keyframes blei-flicker { 0% { transform: rotate(-3deg) scaleY(1); } 50% { transform: rotate(2deg) scaleY(1.06); } 100% { transform: rotate(-1deg) scaleY(0.96); } }
+
+/* ---------- Einleitung: Löffel kippt, Tropfen fällt, Figur taucht auf ---------- */
+.rounds.blei .rounds-intro { gap: 22px; }
+.blei-isub { padding: 8px 30px 12px; background: var(--paper); color: var(--ink) !important; border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 44px !important; rotate: 1deg; }
+.foundry { position: relative; width: 820px; height: 470px; }
+.foundry > * { position: absolute; }
+.foundry .bowl { left: 60px; bottom: 0; width: 700px; height: 250px; background: #2E4A6B; border: 6px solid var(--ink); border-radius: 30px 30px 340px 340px / 30px 30px 230px 230px; box-shadow: var(--hard-lg); }
+.foundry .bowl::before { content: ''; position: absolute; left: 26px; right: 26px; top: 14px; height: 70px; background: #6FA3C8; border: 4px solid var(--ink); border-radius: 50%; }
+.foundry .ring { position: absolute; left: 50%; top: 30px; width: 200px; height: 40px; margin-left: -100px; border: 4px solid #CFE6F2; border-radius: 50%; opacity: 0; animation: blei-ring 1s 1.05s var(--ease-out) both; }
+.foundry .ladle { left: 40px; top: 6px; width: 300px; height: 120px; transform-origin: 85% 60%; animation: blei-tip 1.1s 0.25s var(--ease-in-out, ease-in-out) both; }
+.foundry .ladle::before { content: ''; position: absolute; right: 0; top: 30px; width: 150px; height: 90px; background: #8A8FB4; border: 5px solid var(--ink); border-radius: 10px 10px 80px 80px; box-shadow: var(--hard-sm); }
+.foundry .ladle::after { content: ''; position: absolute; left: 0; top: 48px; width: 170px; height: 22px; background: #5A3A22; border: 5px solid var(--ink); border-radius: 12px; transform: rotate(-12deg); }
+.foundry .lead { position: absolute; right: 16px; top: 34px; width: 116px; height: 34px; background: #E8B84A; border: 4px solid var(--ink); border-radius: 50%; z-index: 1; }
+.foundry .drip { left: 384px; top: 120px; width: 28px; height: 40px; background: #E8B84A; border: 4px solid var(--ink); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; opacity: 0; animation: blei-drip 0.55s 0.75s var(--ease-in) both; }
+.foundry .steam { left: 300px; top: 150px; width: 220px; height: 120px; }
+.foundry .steam i { position: absolute; bottom: 0; width: 56px; height: 56px; background: #E8E4F0; border: 4px solid var(--ink); border-radius: 50%; opacity: 0; animation: blei-steam 1.4s var(--ease-out) both; }
+.foundry .steam i:nth-child(1) { left: 0; animation-delay: 1.1s; }
+.foundry .steam i:nth-child(2) { left: 80px; width: 70px; height: 70px; animation-delay: 1.25s; }
+.foundry .steam i:nth-child(3) { left: 170px; animation-delay: 1.4s; }
+.foundry .blei-pour { left: 200px; bottom: 30px; width: 420px; height: 420px; animation: blei-rise 0.8s 1.3s var(--ease-pop) both; }
+.foundry .blei-pour svg { width: 100%; height: 100%; }
+@keyframes blei-tip { 0% { transform: rotate(0); } 60%, 100% { transform: rotate(34deg); } }
+@keyframes blei-drip { 0% { opacity: 1; transform: translateY(0); } 90% { opacity: 1; } 100% { opacity: 0; transform: translateY(170px); } }
+@keyframes blei-ring { 0% { opacity: 1; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.8); } }
+@keyframes blei-steam { 0% { opacity: 0; transform: translateY(20px) scale(0.5); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-150px) scale(1.2); } }
+@keyframes blei-rise { 0% { opacity: 0; transform: translateY(60px) scale(0.3) rotate(-20deg); } 100% { opacity: 1; transform: none; } }
+
+/* ---------- Figur auf der Wasserscheibe ---------- */
+.blei-fig { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.blei-disc { position: relative; flex: none; background: #22344F; border: 6px solid var(--ink); border-radius: 50%; box-shadow: var(--hard-lg), inset 0 0 0 26px #2B4263; }
+.blei-disc > svg { display: block; margin: -6px; }
+.blei-for { display: inline-flex; align-items: center; gap: 14px; padding: 6px 26px 8px 8px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-pill); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 34px; font-weight: 800; white-space: nowrap; max-width: 100%; }
+.blei-for > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Schreibrunde ---------- */
+.blei-write { display: flex; align-items: center; gap: 56px; width: 100%; }
+.blei-side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 26px; text-align: left; }
+.rounds.blei .rounds-prompt .blei-side .q { font-size: 72px; text-align: left; rotate: -1deg; }
+.blei-q2 { font-family: var(--font-hand); font-size: 52px; line-height: 1.1; color: var(--accent); }
+.blei-paper { display: flex; align-items: center; gap: 24px; padding: 18px 28px; background: var(--card-dark); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard-sm); font-size: 30px; color: var(--muted); }
+.blei-paper b { display: block; font-family: var(--font-display); font-size: 38px; color: var(--text); }
+.blei-notes { display: flex; min-width: 60px; }
+.blei-notes:empty::before { content: ''; width: 60px; height: 44px; border: 3px dashed var(--muted); border-radius: 4px; }
+.blei-notes i { display: block; width: 60px; height: 44px; margin-right: -14px; background: var(--paper); border: 3px solid var(--ink); border-radius: 3px; box-shadow: var(--hard-sm); transform: rotate(var(--r)); animation: gain-pop 0.4s var(--ease-pop) both; }
+.blei-notes i::after { content: ''; display: block; margin: 10px 8px 0; height: 4px; background: var(--muted-paper); box-shadow: 0 10px 0 var(--muted-paper); }
+
+/* ---------- Abstimmung + Auflösung: Figur links, Zettel rechts ---------- */
+.blei-vote, .blei-reveal { display: flex; align-items: center; gap: 48px; width: 100%; }
+.blei-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; text-align: left; }
+.blei-ask { font-family: var(--font-display); font-size: 56px; font-weight: 800; line-height: 1; color: var(--text); }
+.blei-opts, .blei-results { display: flex; flex-direction: column; gap: 16px; width: 100%; }
+.blei-opt, .blei-res { position: relative; display: flex; align-items: center; gap: 22px; padding: 10px 26px 12px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 42px; font-weight: 700; line-height: 1.15; rotate: -0.5deg; }
+.blei-opt:nth-child(even), .blei-res:nth-child(even) { rotate: 0.6deg; }
+.blei-opt { animation: rp-in 0.45s calc(0.1s + var(--i) * 0.1s) var(--ease-out) both; }
+.blei-opt .t, .blei-res .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Siegel-Buchstabe */
+.blei-opt .k, .blei-res .k { flex: none; display: grid; place-items: center; width: 66px; height: 66px; background: var(--stamp-red); color: var(--paper); border: 3px solid var(--ink); border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%; font-family: var(--font-display); font-size: 40px; font-weight: 800; line-height: 1; }
+.blei-hint { display: inline-flex; align-items: center; gap: 12px; font-size: 30px; color: var(--muted); }
+.blei-hint .ico { width: 40px; height: 40px; }
+.blei-vote.n5 .blei-opts { gap: 12px; }
+.blei-vote.n5 .blei-opt { padding-block: 6px 8px; }
+.blei-vote.n5 .blei-ask { font-size: 48px; }
+.blei-vote.dense { gap: 40px; }
+.blei-vote.dense .blei-col { gap: 14px; }
+.blei-vote.dense .blei-opts { gap: 10px; }
+.blei-vote.dense .blei-opt { padding: 6px 22px 8px 10px; gap: 18px; font-size: 34px; line-height: 1.12; }
+.blei-vote.dense .blei-opt .k { width: 56px; height: 56px; font-size: 34px; }
+.blei-vote.dense .blei-ask { font-size: 44px; }
+
+/* Auflösung: Zettel von wenig nach viel Stimmen, Autor als Klebe-Etikett oben rechts, Stimmen als Pins unten */
+.blei-head { position: relative; z-index: 1; width: 380px; margin-bottom: 6px; padding: 8px 18px 12px; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-size: 44px; font-weight: 800; line-height: 1.05; text-align: center; text-wrap: balance; rotate: -2deg; animation: rp-in 0.5s var(--d) var(--ease-pop) both; }
+.blei-head b { display: block; font-size: 58px; color: var(--stamp-red); overflow: hidden; text-overflow: ellipsis; }
+.blei-results { gap: 30px; }
+.blei-reveal.n5 .blei-results { gap: 22px; }
+.rounds.blei[data-phase="reveal"] .rounds-main { padding-right: 190px; }
+.blei-reveal .blei-col { padding-right: 50px; }
+.blei-res { padding: 50px 64px 16px 12px; animation: rp-in 0.5s var(--d) var(--ease-out) both; }
+.blei-res.top { background: var(--accent); border-width: 5px; box-shadow: var(--hard); }
+/* Autor-Etikett: klebt links über der oberen Zettelkante, der Text beginnt erst darunter (Innenabstand oben) */
+.blei-res .who { position: absolute; left: 88px; top: -32px; z-index: 1; display: flex; gap: 8px; max-width: calc(100% - 180px); }
+.blei-au { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 16px 2px 2px; background: var(--card-dark); color: var(--text); border: 3px solid var(--ink); border-radius: var(--r-pill); font-family: var(--font-hand); font-size: 32px; line-height: 1; white-space: nowrap; rotate: -1.5deg; }
+.blei-au .nm { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.blei-au.oracle .blei-oracle { display: grid; place-items: center; width: 50px; height: 50px; background: #6B4FA8; border-radius: 50%; }
+.blei-au.oracle .ico { width: 34px; height: 34px; }
+/* Stimmen: eigene Spalte rechts im Zettel (vor dem Punkte-Kreis), nichts hängt in die Lücke zum nächsten */
+.blei-res .votes { flex: none; display: flex; align-self: center; padding: 18px 8px 0 0; }
+.blei-res .votes:empty { display: none; }
+.blei-res .vdot { position: relative; margin-right: -8px; animation: gain-pop 0.35s calc(var(--d) + 0.25s + var(--j) * 0.08s) var(--ease-pop) both; }
+.blei-res .vdot i { position: absolute; left: 50%; top: -22px; width: 32px; height: 32px; margin-left: -16px; }
+.blei-res .vdot i .ico { width: 100%; height: 100%; }
+.blei-res .gain { position: absolute; right: -46px; top: 50%; display: grid; place-items: center; width: 92px; height: 92px; margin-top: -46px; background: var(--accent); color: var(--ink); border: 4px solid var(--ink); border-radius: 50%; box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 36px; font-weight: 800; animation: gain-pop 0.4s calc(var(--d) + 0.35s) var(--ease-pop) both; }
+.blei-res.top .gain { background: var(--paper); }
+.blei-best { position: absolute; right: 60px; bottom: -28px; z-index: 2; background: var(--paper); font-size: 30px; --stamp-rot: -6deg; animation-delay: calc(var(--d) + 0.6s) !important; }
+.blei-reveal.dense { gap: 40px; }
+.blei-reveal.dense .blei-results { gap: 32px; }
+.blei-reveal.dense .blei-res { padding: 43px 60px 10px 10px; gap: 18px; font-size: 34px; line-height: 1.12; }
+.blei-reveal.dense .blei-res .k { width: 56px; height: 56px; font-size: 34px; }
+.blei-reveal.dense .blei-res .who { top: -26px; left: 78px; }
+.blei-reveal.dense .blei-au { font-size: 28px; }
+.blei-reveal.dense .blei-au .avatar, .blei-reveal.dense .blei-au .blei-oracle { width: 42px !important; height: 42px !important; }
+.blei-reveal.dense .blei-res .votes { padding-top: 12px; }
+.blei-reveal.dense .blei-head { width: 320px; font-size: 38px; }
+.blei-reveal.dense .blei-head b { font-size: 50px; }
+.blei-fooled { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; max-width: 420px; padding: 10px 18px; background: #6B4FA8; color: var(--text); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard-sm); font-size: 28px; line-height: 1.15; text-align: left; animation: rp-in 0.5s var(--d) both; }
+.blei-fooled .ico { flex: none; width: 40px; height: 40px; }
+
+body.eco .blei-candle .flame,
+body.eco .foundry *,
+body.eco .blei-opt, body.eco .blei-res, body.eco .blei-res *, body.eco .blei-head, body.eco .blei-fooled, body.eco .blei-notes i { animation: none !important; }
+body.eco .foundry .drip, body.eco .foundry .steam, body.eco .foundry .ring { display: none; }
+body.eco .foundry .ladle { transform: rotate(34deg); }
+/* Name des Besitzers: Tinte, unterstrichen in seiner Farbe (Spielerfarben sind auf Papier zu blass) */
+.blei-own { color: var(--ink); text-decoration: underline 6px var(--pc); text-underline-offset: 6px; text-decoration-skip-ink: none; }
+/* Einleitung „Figur für …“: Titel eine Stufe kleiner und einzeilig, Kelle mit Abstand darunter –
+   so bleibt Platz für Schale und Unterschrift über der Spielerrampe, auch bei langen Namen */
+.rounds.blei .rounds-intro { gap: 14px; }
+.rounds.blei .rounds-intro .n { position: relative; z-index: 1; max-width: 100%; padding: 10px 48px 16px; font-size: var(--tv-answer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rounds.blei .rounds-intro .foundry { margin-top: 44px; }

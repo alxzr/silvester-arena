@@ -61,7 +61,7 @@ test('Siegesmeilensteine als Neuigkeit', () => {
   const d = emptyFame(0);
   let news = [];
   for (let i = 0; i < 10; i++) news = news.concat(game(d, 'emoji', ['s1', 's2'], i));
-  assert.deepEqual(news, ['🏆 5. Sieg für Anna!', '🏆 10. Sieg für Anna!']);
+  assert.deepEqual(news, ['5. Sieg für Anna!', '10. Sieg für Anna!']);
 });
 
 test('Rekorde: Richtung aus der Platzierung, je Spiel und Optionen, nur echte Verbesserung meldet', () => {
@@ -90,8 +90,8 @@ test('Rekorde: Richtung aus der Platzierung, je Spiel und Optionen, nur echte Ve
 
 test('Party-Mix-Siege und Reaktionen', () => {
   const d = emptyFame(0);
-  assert.deepEqual(recordMixWin(d, ['Anna']), ['🎉 Erster Party-Mix-Sieg für Anna!']);
-  assert.deepEqual(recordMixWin(d, ['anna']), ['🎉 2. Party-Mix-Sieg für anna!']);
+  assert.deepEqual(recordMixWin(d, ['Anna']), ['Erster Party-Mix-Sieg für Anna!']);
+  assert.deepEqual(recordMixWin(d, ['anna']), ['2. Party-Mix-Sieg für anna!']);
   recordReaction(d, 'Ben', 'Anna');
   recordReaction(d, 'Ben', 'ben'); // sich selbst zählt nicht
   recordReaction(d, 'Ben');
@@ -147,7 +147,7 @@ test('parseFame: kaputte Daten werden vertragen', () => {
   assert.deepEqual(Object.keys(a.byGame), ['golf']);
   assert.equal(a.byGame.golf.wins, 2);
   assert.equal(Object.getPrototypeOf(a.byGame), Object.prototype);
-  assert.deepEqual(a.awards, [{ title: 'A', icon: '🏅', n: 2 }]);
+  assert.deepEqual(a.awards, [{ title: 'A', icon: 'star', n: 2 }]);
   assert.deepEqual(d.records.map((r) => r.key), ['golf|']);
 });
 

@@ -1,7 +1,8 @@
 // Alle Spiele der Sammlung (TV-Seite). Neues Spiel: Modul anlegen und hier eintragen.
 //
 // Ein Spielmodul exportiert:
-//   id, title, icon, blurb, minPlayers, maxPlayers,
+//   id, title, blurb, minPlayers, maxPlayers,
+//   (Emblem und Akzentfarbe kommen über die id: badge(id) in shared/art.js, --g-<id> in shared/theme.css)
 //   options: [{ key, label, choices: [{ value, label }], default }]
 //   create(ctx) → { start(), onMessage(id,msg), syncPlayer(id), hasPlayer(id),
 //                   onPlayerLeft?(id), onPlayerReturned?(id), pause?(), resume?(), destroy() }

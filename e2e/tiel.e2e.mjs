@@ -84,9 +84,9 @@ test('Haubenalarm solo: Arena wählbar, Computer-Sittiche spielen mit, zählen a
   const tv = await openTv(browser, server.base, '', errors);
   const solo = await openPhone(browser, server.base, 'Solo', errors);
   await tv.waitForSelector('.slot.filled');
-  await startGame(solo, 'Haubenalarm', ['60 s', 'Küche', 'Zwei 🤖']);
+  await startGame(solo, 'Haubenalarm', ['60 s', 'Küche', 'Zwei']);
   await tv.waitForSelector('.tiel[data-arena="kitchen"]', { timeout: 10000 });
-  assert.match(await tv.locator('.tiel .game-head .title').textContent(), /Küche/);
+  assert.match(await tv.locator('.tiel .stage-head .sh-left').textContent(), /Küche/);
   assert.equal(await tv.locator('.tiel-chip.tiel-bot').count(), 2, 'zwei Computer-Sittiche in der Punkteleiste');
   await solo.waitForSelector('.tp-j', { timeout: 10000 });
   assert.match(await solo.locator('.tp-arena').textContent(), /Küche/);

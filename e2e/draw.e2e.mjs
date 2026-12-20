@@ -193,9 +193,9 @@ test('Malen & Raten: Zeichner trennt sich mitten im Bild und kommt zurück; Rate
   await drawer.close();
   await tv.waitForSelector('.overlay.away', { timeout: 12000 });
   await cem.waitForSelector('.draw-pencil.away');
-  const t1 = await tv.locator('.ring .secs').textContent();
+  const t1 = await tv.locator('.draw-timer b').textContent();
   await tv.waitForTimeout(2200);
-  assert.equal(await tv.locator('.ring .secs').textContent(), t1, 'Uhr steht, solange der Zeichner weg ist');
+  assert.equal(await tv.locator('.draw-timer b').textContent(), t1, 'Uhr steht, solange der Zeichner weg ist');
   await shot(tv, 'draw-6-tv-away');
 
   // Zurück: das bisherige Bild ist wieder auf dem Handy, es geht weiter
@@ -572,9 +572,10 @@ test('Malen & Raten: Striche in der Pause verworfen – nach „Weiter“ holt d
   await anna.evaluate(() => window.__phone.send({ type: 'pause', on: true }));
   await anna.waitForFunction(() => window.__phone.paused);
   // Ein Strich, den der TV in der Pause verwirft (das Handy malt ihn, weil die Sperre hier ausgetrickst wird)
-  await anna.evaluate(() => document.body.classList.remove('is-paused'));
+  // (der Pausen-Schleier liegt über der Ansicht und wird dafür kurz ausgeblendet)
+  await anna.evaluate(() => { document.body.classList.remove('is-paused'); document.getElementById('pausebar').hidden = true; });
   await stroke(anna, [[0.2, 0.6], [0.5, 0.6], [0.8, 0.6]]);
-  await anna.evaluate(() => document.body.classList.add('is-paused'));
+  await anna.evaluate(() => { document.body.classList.add('is-paused'); document.getElementById('pausebar').hidden = false; });
   assert.ok(await phoneInk(anna, 0.5, 0.6), 'Handy zeigt den verworfenen Strich');
   // Noch eine Ansicht in der Pause → das Handy fragt nach dem TV-Stand, die Anfrage wird verworfen
   await anna.evaluate(() => window.__phone.send({ type: 'pause', on: true }));

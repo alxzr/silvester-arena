@@ -112,7 +112,7 @@ test('Reaktionen: erscheinen am TV in Lobby und Spiel, werden gedrosselt, Schalt
   await shot(waiter, 'party-3-phone-wait');
   await shot(aimer, 'party-3-phone-aim');
   // auch während der Pause
-  await anna.click('text=☰ Menü');
+  await anna.click('#menu-btn');
   await anna.click('.sheet >> text=Pause');
   await tv.waitForSelector('#pause:not([hidden])');
   await waiter.waitForTimeout(800);
@@ -173,7 +173,7 @@ test('Ruhmeshalle: füllt sich nach einem Spiel, übersteht TV-Neuladen, öffnen
   assert.equal(a.wins, 5);
   assert.equal(a.games, 7);
   assert.equal(a.byGame.golf.wins, 5);
-  assert.deepEqual(a.awards, [{ title: 'Testsieger', icon: '🧪', n: 1 }]);
+  assert.deepEqual(a.awards, [{ title: 'Testsieger', icon: 'star', n: 1 }]);
   assert.equal(fame.players.find((p) => p.name === 'Ben').games, 1);
   await anna.click('.result-phone #next');
   await anna.waitForSelector('.lobby-phone');
@@ -192,7 +192,7 @@ test('Ruhmeshalle: füllt sich nach einem Spiel, übersteht TV-Neuladen, öffnen
   // TV neu laden: Daten bleiben, Seite ist zu und lässt sich wieder öffnen
   await tv.reload();
   await tv.waitForSelector('.slot.filled >> nth=1');
-  await anna.waitForSelector('#fame-open:text-is("🏆 Ruhmeshalle")');
+  await anna.waitForSelector('#fame-open:text-is("Ruhmeshalle")');
   await anna.click('#fame-open');
   await tv.waitForSelector('.fame .fame-list li.here');
   assert.match(await tv.locator('.fame-list li').first().innerText(), /5\s*Siege/);

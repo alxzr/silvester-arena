@@ -283,3 +283,13 @@ test('Neuer Abend im laufenden Betrieb: niemand verbunden und lange keine Änder
   const loaded = Room.fromJSON(data, { now: 2000 });
   assert.equal(loaded.isStale(1000 + STALE_ROOM_MS), true);
 });
+
+test('Spielerfarben (Bastelparty): eigene Töne, nie Akzent-Gelb/Status; alte gespeicherte Farben wandern auf denselben Platz', () => {
+  assert.deepEqual(PLAYER_COLORS, ['#ff7a3d', '#2ed3e6', '#ff5fa2', '#b38cff']);
+  for (const reserved of ['#ffd23f', '#f2c14e', '#3fbf7f', '#ffb020', '#e8473f']) assert.ok(!PLAYER_COLORS.includes(reserved), reserved);
+  const old = ['#ffcc33', '#33d6e0', '#ff5fa2', '#7be35a'];
+  const data = { v: 1, savedAt: 1000, seatCounter: 4, leaderId: 's1', players: old.map((color, i) => ({ id: `s${i + 1}`, name: `P${i}`, color, total: 0 })) };
+  assert.deepEqual(Room.fromJSON(data, { now: 2000 }).players.map((p) => p.color), PLAYER_COLORS);
+  data.players[0].color = '#123456';
+  assert.equal(Room.fromJSON(data, { now: 2000 }).players[0].color, PLAYER_COLORS[0]);
+});

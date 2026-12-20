@@ -1,0 +1,216 @@
+/* Malen & Raten – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Aufbau: gemeinsame Kopfleiste 88 px (web/tv/stage.js) + Atelier: links Polaroid der malenden
+   Person und die Staffelei (größtes Element, Größe misst tv.js → --bs/--k), darunter der Lückentext;
+   rechts die Pinnwand mit einem Feld je Spieler (Zettel = Tipps/Status, unten Name + Punkte). */
+
+.draw-root { height: 100%; display: flex; flex-direction: column; }
+.draw.atelier {
+  --wood: #C98B4E;
+  --wood-d: #8A5A33;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 740px;
+  gap: 40px;
+  padding: 18px 48px 12px;
+}
+
+/* ---------- Links: Polaroid + Staffelei ---------- */
+.draw .studio { display: flex; align-items: flex-start; gap: 26px; min-width: 0; min-height: 0; }
+.draw .draw-polaroid { flex: none; width: 210px; margin-top: 70px; font-size: 26px; transform: rotate(-5deg); z-index: 2; }
+.draw .draw-polaroid .photo { aspect-ratio: 1; }
+.draw .draw-polaroid .photo .avatar { width: 150px !important; height: 150px !important; }
+.draw .draw-polaroid .name { font-size: 46px; }
+.draw .draw-polaroid .what { text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 26px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--stamp-red); }
+.draw .draw-polaroid .tape { font-size: 14px; }
+
+.draw .easel-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.draw .easel { position: relative; flex: none; width: var(--bs, 660px); height: var(--bs, 660px); margin-top: 26px; }
+/* Leinwand immer 844×844 (Zeichen-Koordinaten), per transform auf --bs skaliert; Holzrahmen als harte Schatten */
+.draw .board {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 844px;
+  height: 844px;
+  margin-left: -422px;
+  transform-origin: 50% 0;
+  transform: scale(var(--k, 0.84));
+  transition: transform 0.7s var(--ease-out);
+  background: #FFFBF0 var(--grain) repeat;
+  box-shadow: 0 0 0 5px var(--ink), 0 0 0 26px var(--wood), 0 0 0 31px var(--ink), 14px 18px 0 31px var(--shadow-ink);
+}
+.draw .board canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.draw .easel.revealing .board { transform: scale(calc(var(--k, 0.84) * 0.7)); }
+/* Ablage unter der Leinwand */
+.draw .ledge { position: relative; z-index: 1; flex: none; width: calc(var(--bs, 660px) + 100px); height: 20px; margin-top: 28px; background: var(--wood); border: var(--ink-w) solid var(--ink); border-radius: 6px; box-shadow: var(--hard-sm); }
+
+/* Stiftspitze (live) */
+.draw .board .pen { position: absolute; left: -16px; top: -16px; z-index: 2; width: 32px; height: 32px; border-radius: 50%; background: var(--c, var(--ink)); border: 5px solid var(--ink); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+.draw .board .pen.on { opacity: 1; }
+.draw .board .pen.rubber { background: var(--paper); border-style: dashed; }
+/* Signatur unten rechts */
+.draw .board .sign { position: absolute; right: 30px; bottom: 14px; z-index: 2; font-family: var(--font-hand); font-size: 54px; color: var(--muted-paper); pointer-events: none; }
+.draw .board .sign span { color: var(--c); -webkit-text-stroke: 1.5px var(--ink); }
+
+/* ---------- Lückentext unter der Staffelei ---------- */
+.draw .hint { width: 100%; margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.draw .hint .pattern { display: flex; justify-content: center; align-items: flex-end; gap: 8px; min-height: 74px; }
+.draw .hint .pattern.wrap { flex-wrap: wrap; row-gap: 10px; }
+.draw .hint .pattern .gap { width: calc(var(--tile) * 0.6); }
+.draw .hint .pattern.wrap .gap { flex-basis: 100%; height: 0; }
+.draw .hint .tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--tile, 64px);
+  height: calc(var(--tile, 64px) * 1.14);
+  background: var(--card-dark-2);
+  border: var(--ink-w-thin) solid var(--ink);
+  border-radius: 10px;
+  box-shadow: var(--hard-sm);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: calc(var(--tile, 64px) * 0.74);
+  line-height: 1;
+  color: var(--ink);
+}
+.draw .hint .tile.blank::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: 22%; height: max(4px, calc(var(--tile, 64px) * 0.08)); border-radius: 4px; background: var(--muted); }
+.draw .hint .tile.letter { background: var(--paper); }
+.draw .hint .tile.sign { width: auto; min-width: calc(var(--tile, 64px) * 0.4); background: none; border: 0; box-shadow: none; color: var(--muted); }
+.draw .hint .tile.new { animation: d-flip 0.6s var(--ease-pop, cubic-bezier(0.2, 1.3, 0.4, 1)) both; }
+@keyframes d-flip { from { transform: rotateY(90deg) scale(1.2); } }
+.draw .hint .placeholder { display: flex; gap: 14px; padding-bottom: 24px; }
+.draw .hint .placeholder i { width: 16px; height: 16px; border-radius: 50%; background: var(--muted); animation: d-dots 1.2s ease-in-out infinite; }
+.draw .hint .placeholder i:nth-child(2) { animation-delay: 0.15s; }
+.draw .hint .placeholder i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes d-dots { 0%, 100% { opacity: 0.3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-8px); } }
+.draw .hint-meta { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: calc(var(--bs, 660px) + 100px); height: 32px; font-size: var(--tv-hint); font-weight: 800; color: var(--muted); }
+.draw .hint-meta .level { padding: 2px 14px; border-radius: var(--r-pill); border: 3px solid var(--ink); color: var(--ink); font-family: var(--font-display); }
+.draw .level.lv1, .draw .lvl.lv1 { background: var(--good); }
+.draw .level.lv2, .draw .lvl.lv2 { background: var(--g-draw); }
+.draw .level.lv3, .draw .lvl.lv3 { background: var(--stamp-red); color: var(--paper); }
+
+/* ---------- Auf der Leinwand: Wortwahl, Zeichner weg, übersprungen ---------- */
+.draw .board .overlay { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 40px; text-align: center; color: var(--ink); background: rgba(255, 244, 220, 0.94); animation: d-fade 0.4s both; }
+.draw .board .overlay[hidden] { display: none; }
+@keyframes d-fade { from { opacity: 0; } }
+.draw .choosing, .draw .away-card, .draw .skip-card { display: flex; flex-direction: column; align-items: center; gap: 22px; animation: d-pop 0.45s var(--ease-out) both; }
+@keyframes d-pop { from { opacity: 0; transform: scale(0.85); } }
+.draw .choosing .cards { display: flex; gap: 30px; margin-bottom: 18px; animation: d-bob 2.6s ease-in-out infinite; }
+.draw .choosing .cards span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 170px;
+  height: 230px;
+  box-shadow: var(--hard), inset 0 18px 0 var(--c);
+}
+.draw .choosing .cards span.lv1 { --c: var(--good); transform: rotate(-8deg); }
+.draw .choosing .cards span.lv2 { --c: var(--g-draw); transform: translateY(-14px); }
+.draw .choosing .cards span.lv3 { --c: var(--stamp-red); transform: rotate(8deg); }
+@keyframes d-bob { 50% { transform: translateY(-12px); } }
+.draw .choosing .cards i { font-style: normal; font-family: var(--font-display); font-weight: 800; font-size: 120px; line-height: 1; margin-top: -10px; }
+.draw .choosing .cards em { position: absolute; left: 0; right: 0; bottom: 16px; font-style: normal; font-family: var(--font-display); font-weight: 800; font-size: 26px; letter-spacing: 0.06em; text-transform: uppercase; }
+.draw .choosing .line, .draw .away-card .line, .draw .skip-card .line { font-family: var(--font-display); font-weight: 800; font-size: 46px; line-height: 1.1; }
+/* Namen auf Papier: Tinte mit Farbstrich (Spielerfarben allein sind auf Papier zu blass) */
+.draw .choosing .line b, .draw .away-card .line b { color: var(--ink); text-decoration: underline 6px var(--c); text-underline-offset: 6px; text-decoration-skip-ink: none; }
+.draw .choosing .sub, .draw .away-card .sub { font-size: 32px; font-weight: 700; color: var(--muted-paper); }
+.draw .away-card .plug { font-size: 130px; line-height: 0; color: var(--stamp-red); }
+.draw .skip-card .stamp { font-size: 54px; }
+
+/* ---------- Auflösung: Schild mit Stempel über dem unteren Teil der Staffelei ---------- */
+.draw .plate { position: absolute; left: 50%; bottom: -36px; z-index: 4; width: calc(var(--bs, 660px) + 60px); margin-left: calc((var(--bs, 660px) + 60px) / -2); animation: d-plate 0.6s 0.3s var(--ease-out) both; }
+.draw .plate[hidden] { display: none; }
+@keyframes d-plate { from { opacity: 0; transform: translateY(60px) rotate(-1.5deg); } to { transform: rotate(-1.5deg); } }
+.draw .plate { transform: rotate(-1.5deg); }
+.draw .plate-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 34px 24px; box-shadow: var(--hard-lg); }
+.draw .plate .kicker { display: flex; align-items: center; gap: 14px; font-size: 26px; }
+.draw .plate .word { font-family: var(--font-display); font-weight: 800; line-height: 1.02; color: var(--ink); white-space: nowrap; letter-spacing: -0.01em; }
+.draw .plate .word span { display: inline-block; animation: d-letter 0.55s var(--ease-pop, cubic-bezier(0.2, 1.4, 0.4, 1)) both; }
+.draw .plate .word .sp { width: 0.35em; }
+@keyframes d-letter { from { opacity: 0; transform: translateY(50px) rotate(-8deg) scale(0.6); } }
+.draw .plate .who { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 18px; font-size: 30px; font-weight: 700; color: var(--muted-paper); animation: d-pop 0.45s 1s both; }
+.draw .plate .who .hit b { color: var(--ink); text-decoration: underline 4px var(--c); text-underline-offset: 4px; text-decoration-skip-ink: none; font-family: var(--font-display); }
+.draw .plate .who .none { font-style: italic; }
+.draw .plate-stamp { position: absolute; right: -24px; top: -40px; font-size: 40px; --stamp-rot: 8deg; }
+.draw .plate-stamp .stamp { background: var(--paper); }
+.draw .lvl { display: inline-block; padding: 2px 12px; border-radius: var(--r-pill); border: 2px solid var(--ink); font-size: 26px; letter-spacing: 0.04em; color: var(--ink); }
+
+/* ---------- Rechts: Pinnwand ---------- */
+.draw .corkboard {
+  min-height: 0;
+  padding: 22px;
+  background-color: #B98450;
+  background-image: radial-gradient(circle at 30% 40%, #9E6C3D 0 2px, transparent 2.5px), radial-gradient(circle at 70% 75%, #CC9A64 0 2px, transparent 2.5px);
+  background-size: 22px 22px, 28px 26px;
+  border: 18px solid var(--wood-d);
+  outline: var(--ink-w) solid var(--ink);
+  border-radius: 12px;
+  box-shadow: var(--hard-lg);
+}
+.draw .crowd { height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows, 2), minmax(0, 1fr)); gap: 22px 20px; }
+.draw .who-row { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-width: 0; min-height: 0; }
+.draw .who-row.off { opacity: 0.5; }
+.draw .who-row.pop .id { animation: d-pop-id 0.7s var(--ease-out); }
+@keyframes d-pop-id { 30% { transform: scale(1.08); } }
+
+/* Zettel: der neueste groß mit Reißzwecke in Spielerfarbe, ältere klein darunter */
+.draw .who-row .talk { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 16px; overflow: hidden; }
+.draw .bubble {
+  position: relative;
+  max-width: 100%;
+  padding: 12px 22px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: var(--hard-sm);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--fs, 42px); /* --fs: von tv.js verkleinert, damit lange Tipps ganz passen */
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: rotate(var(--tilt, -1deg));
+  animation: d-note 0.35s var(--ease-out) both;
+}
+@keyframes d-note { from { opacity: 0; transform: rotate(var(--tilt, -1deg)) scale(0.5); } }
+.draw .bubble .pin { --pin: var(--c); }
+.draw .bubble .ico { font-size: 0.9em; vertical-align: -0.1em; }
+.draw .bubble:not(:first-child) { font-size: 26px; padding: 6px 14px 7px; background: #EFE3C8; opacity: 0.85; animation: none; }
+.draw .bubble:not(:first-child) .pin { display: none; }
+.draw .bubble:nth-child(3) { opacity: 0.6; }
+/* falscher Tipp: nach ~3 s tritt er zurück */
+.draw .bubble.tip:first-child { animation: d-note 0.35s var(--ease-out) both, d-age 0.6s 3s forwards; }
+@keyframes d-age { to { opacity: 0.6; } }
+.draw .bubble.good { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; white-space: normal; background: #E3F6E9; }
+.draw .bubble.good .stamp { font-size: 26px; }
+.draw .bubble .plus { color: var(--good); -webkit-text-stroke: 1px var(--ink); }
+.draw .bubble .t { font-size: 26px; color: var(--muted-paper); }
+.draw .bubble.pen, .draw .bubble.sys { white-space: normal; }
+.draw .bubble.pen { background: var(--g-draw); font-size: 32px; }
+.draw .bubble.pen .plus { margin-left: 6px; color: var(--paper); }
+.draw .bubble.sys { background: #DDD6EA; color: var(--muted-paper); font-size: 28px; }
+.draw .bubble.sys.small { color: var(--stamp-red); font-size: 26px; }
+
+/* Spielerkärtchen unten im Feld */
+.draw .who-row .id { display: flex; align-items: center; gap: 12px; padding: 6px 14px 6px 6px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-pill); box-shadow: var(--hard-sm); }
+.draw .who-row .name { flex: 1; min-width: 0; font-family: var(--font-display); font-weight: 800; font-size: 30px; color: var(--ink); text-decoration: underline 4px var(--c); text-underline-offset: 5px; text-decoration-skip-ink: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draw .who-row .pts { font-family: var(--font-display); font-weight: 800; font-size: 32px; font-variant-numeric: tabular-nums; }
+.draw .who-row.done .id { background: #E3F6E9; }
+.draw .who-row.drawer .id { background: var(--g-draw); }
+.draw .who-row.drawer .name { text-decoration-color: var(--ink); }
+
+body.eco .draw .board,
+body.eco .draw .hint .tile.new,
+body.eco .draw .hint .placeholder i,
+body.eco .draw .board .overlay,
+body.eco .draw .choosing, body.eco .draw .away-card, body.eco .draw .skip-card,
+body.eco .draw .choosing .cards,
+body.eco .draw .plate, body.eco .draw .plate .word span, body.eco .draw .plate .who,
+body.eco .draw .bubble,
+body.eco .draw .who-row.pop .id { animation: none; transition: none; }

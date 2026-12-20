@@ -36,7 +36,7 @@ for (const [width, height, dpr] of [[1920, 1080, 1], [960, 540, 2], [1280, 720, 
   });
 }
 
-// Action-Spiel auf 4K-Raster bzw. Philips-WebView: Spielfläche ganz sichtbar, Canvas nie feiner als 1920×900
+// Action-Spiel auf 4K-Raster bzw. Philips-WebView: Spielfläche ganz sichtbar, Canvas (ganze Bühne 1920×992) nie feiner als 1920 breit
 // (bei 4K skaliert der Compositor hoch), bei kleinerem Raster an die Anzeige gekoppelt.
 for (const [width, height, dpr, expectW] of [[3840, 2160, 1, 1920], [960, 540, 2, 1920], [1280, 720, 1, 1280]]) {
   test(`Haubenalarm-Canvas passt und ist an die Anzeige gekoppelt: ${width}×${height} @${dpr}x`, async () => {
@@ -56,7 +56,7 @@ for (const [width, height, dpr, expectW] of [[3840, 2160, 1, 1920], [960, 540, 2
     await anna.context().close();
     await ctx.close();
     assert.equal(r.cw, expectW, `interne Breite ${r.cw}`);
-    assert.equal(r.ch, Math.round((expectW * 900) / 1920));
+    assert.equal(r.ch, Math.round((expectW * 992) / 1920)); // Bühne unter der Kopfleiste: 1080 − 88
     assert.equal(r.bg, expectW, 'statische Kulisse in derselben Auflösung');
     assert.ok(r.l >= -0.5 && r.t >= -0.5 && r.r <= r.iw + 0.5 && r.b <= r.ih + 0.5, `Canvas komplett sichtbar: ${JSON.stringify(r)}`);
     // kein „nur ein Viertel sichtbar“: die Spielfläche füllt die Bühnenbreite

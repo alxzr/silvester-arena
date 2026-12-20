@@ -1,0 +1,235 @@
+// Gemeinsame Spielbühne am TV (ui-C 5.1–5.3): eine Kopfleiste (88 px) für alle Spiele.
+//
+//   y   0 ┌─ Kopfleiste 88 px: [Emblem] Titel ●●○○ 20:31 │ ( 42 ) │ 🙂7 🙂5 🙂4 🙂2 ─┐
+//   y  88 ├─ Bühne 1920 × 992, vom Spiel gemalt                                        ┤
+//   y 952 ├─ Spielerrampe 128 px (nur Rundenspiele, web/games/kit/rounds.js)            ┤
+//
+// Die Markenleiste der Hülle ist ausgeblendet, solange eine Kopfleiste steht (body.has-stage – setzt StageHead,
+// main.js nimmt es außerhalb des Spiels wieder weg); Uhr, Ton-aus-Zeichen und Saison-Countdown stehen
+// klein in der Kopfleiste (.stage-mute/.stage-clock/.stage-left – main.js hält sie aktuell, syncStageClock).
+//
+// Benutzung (Rundenspiele bekommen das über das Kit automatisch, Action-Spiele bauen sie selbst):
+//   stage.innerHTML = stageHeadHtml({ gameId: 'golf', title: 'Minigolf', players }) + '…Spielfläche…';
+//   const head = new StageHead(stage.querySelector('.stage-head'), players);
+//   head.setRound('Bahn 2 / 6');            // „X / Y“ wird zu Runden-Punkten, sonst Text
+//   head.setSub('Bahn 2/6 · Par 3');        // kurzer Untertitel neben dem Titel (Ort, Bahn, Zug)
+//   head.setTime(leftMs, totalMs);          // Zeit-Kapsel in der Mitte; head.setTime(null) blendet sie aus
+//   head.setTime(0, total, { keep: true }); // … bleibt mit 0 stehen; { calm: true } = ruhig (grau, kein Warnen)
+//   head.setCall({ html: '<em>Ben</em> ist dran', sub: 'Schlag 2', color, avatar }); // Ansage neben der Kapsel
+//   head.setScores(scores, before?);        // Rundenspiele: feste Plätze, Krone für die Führung, „+3“ hochzählen
+//   head.setSeats([{ id, score, lead, off, active, done, dots, gain }]); // Action-Spiele: alles je Platz vorgegeben
+//   head.setExtra(html);                    // kleines Feld vor den Plätzen (z. B. Rekord im Solo-Spiel)
+//   head.setNote('Ben ist dran');           // kurzer Text neben der Kapsel
+//   head.chip(id)                           // Element des Platzes (Ziel für fliegende Punkte)
+// Stile: tv.css, Abschnitt „Gemeinsame Kopfleiste“. Es gibt nur diese eine Kopfleiste (Rundenspiele, Golf,
+// Korkenknall, Haubenalarm, Malen & Raten).
+import { badge } from '../shared/art.js';
+import { icon } from '../shared/icons.js';
+import { esc } from './dom.js';
+import { avatarHtml } from './avatar.js';
+
+/** Gesicht eines Platzes: Avatar, für Bots (Haubenalarm) ein gezeichneter Roboter. */
+function faceHtml(p) {
+  return p.bot ? `<span class="sh-botface">${icon('bot')}</span>` : avatarHtml(p, 56, { festive: false });
+}
+
+/**
+ * Markup der Kopfleiste. Klassen .game-head/.rounds-board bleiben für Tests erhalten.
+ * players: {id, name, color, bot?, cls?}[] in fester Reihenfolge (cls: Klasse am Platz); sub: Untertitel (Text); cls: zusätzliche Klasse.
+ */
+export function stageHeadHtml({ gameId, title, players = [], sub = '', cls = '' }) {
+  // Uhr, Ton-aus und Countdown wie in der Markenleiste (main.js hält danach alle .sh-clock aktuell)
+  const doc = globalThis.document;
+  const clock = doc?.getElementById('clock-time')?.textContent ?? '';
+  const muted = doc?.getElementById('mute-mark')?.hidden === false;
+  const left = doc?.getElementById('clock-left')?.dataset?.short ?? '';
+  return `<header class="game-head stage-head${cls ? ` ${esc(cls)}` : ''}" style="--g:var(--g-${esc(gameId)}, var(--accent))">
+    <div class="sh-left">${badge(gameId)}<span class="sh-title">${esc(title)}</span><span class="sh-sub" data-sh="sub">${esc(sub)}</span>
+      <span class="sh-round" data-sh="round"></span><span class="sh-clock"><span class="stage-mute" role="img" aria-label="Ton aus"${muted ? '' : ' hidden'}>${icon('mute')}</span><span class="stage-clock">${esc(clock)}</span></span><span class="stage-left" title="bis Mitternacht"${left ? '' : ' hidden'}>${icon('rocket')}<b>${esc(left)}</b></span></div>
+    <div class="sh-mid"><div class="sh-call" data-sh="call" hidden></div><div class="time-capsule sh-time" data-sh="time" hidden><b class="rounds-secs" hidden></b><i></i></div><span class="sh-note" data-sh="note"></span></div>
+    <div class="sh-players rounds-board" data-sh="scores"><span class="sh-extra" data-sh="extra" hidden></span>${players.map((p) => `<span class="chip sh-p${p.cls ? ` ${esc(p.cls)}` : ''}" data-id="${esc(p.id)}" style="--c:${esc(p.color)}"><span class="sh-av">${faceHtml(p)}<span class="sh-crown">${icon('crown')}</span></span><span class="cn">${esc(p.name)}</span><span class="sh-num"><b class="cs">0</b><span class="sh-dots"></span></span><span class="chip-gain"></span></span>`).join('')}</div>
+  </header>`;
+}
+
+export class StageHead {
+  /** @param {HTMLElement} root .stage-head  @param {{id:string}[]} players feste Reihenfolge (Beitritt) */
+  constructor(root, players) {
+    this.root = root;
+    this.players = players;
+    this.ref = {};
+    for (const k of ['round', 'sub', 'call', 'time', 'note', 'scores', 'extra']) this.ref[k] = root.querySelector(`[data-sh="${k}"]`);
+    this.lastSec = null;
+    this.lastTime = '';
+    // Eigene Kopfzeile ersetzt die Markenleiste: Bühne volle 1080 px (tv.css: body.has-stage)
+    root.ownerDocument?.body?.classList.add('has-stage');
+  }
+
+  chip(id) {
+    return this.ref.scores.querySelector(`.chip[data-id="${CSS.escape(id)}"]`);
+  }
+
+  /** „Runde 3 / 5“ → Punkte ●●◉○○ (Text bleibt als Beschriftung erhalten); ohne „X / Y“ als Text. */
+  setRound(label) {
+    const box = this.ref.round;
+    if (box.dataset.v === label) return;
+    box.dataset.v = label;
+    box.setAttribute('aria-label', label);
+    const m = /(\d+)\s*\/\s*(\d+)/.exec(label ?? '');
+    const n = m ? Number(m[2]) : 0;
+    if (m && n >= 2 && n <= 18) {
+      const at = Number(m[1]) - 1;
+      box.innerHTML = `<span class="pips">${Array.from({ length: n }, (_, i) => `<i class="${i < at ? 'done' : i === at ? 'now' : ''}"></i>`).join('')}</span>`;
+    } else box.textContent = label ?? '';
+  }
+
+  setSub(text = '') {
+    if (this.ref.sub.textContent !== text) this.ref.sub.textContent = text;
+  }
+
+  /**
+   * Zeit-Kapsel: left/total in ms; left == null (oder ≤ 0 ohne keep) blendet sie aus.
+   * Ab warnAt s orange, ab 5 s rot und pochend (warnAt: 0 = nie warnen) – außer calm (ruhig: grau, z. B. beim Aussuchen).
+   * text ersetzt die Zahl (z. B. „–“).
+   */
+  setTime(left, total, { keep = false, calm = false, warnAt = 10, text = null } = {}) {
+    const cap = this.ref.time;
+    const num = cap.firstElementChild;
+    const show = left != null && (left > 0 || keep);
+    cap.hidden = !show;
+    num.hidden = !show;
+    if (!show) {
+      this.lastSec = null;
+      this.lastTime = '';
+      return;
+    }
+    const s = Math.max(0, Math.ceil(left / 1000));
+    const key = `${text ?? s}|${calm}|${warnAt}|${keep}|${(left / Math.max(1, total)).toFixed(2)}`;
+    if (key === this.lastTime) return;
+    this.lastTime = key;
+    this.lastSec = s;
+    const label = text ?? String(s);
+    if (num.textContent !== label) num.textContent = label;
+    cap.style.setProperty('--p', Math.max(0, Math.min(1, (left - (keep ? 0 : 1000)) / Math.max(1, total))).toFixed(3));
+    cap.classList.toggle('calm', calm);
+    cap.classList.toggle('warn', !calm && s <= warnAt && s > 5);
+    cap.classList.toggle('hot', !calm && s <= Math.min(5, warnAt) && s > 0);
+  }
+
+  /** Ansage neben der Kapsel: {html, sub?, color?, avatar?} oder null. html ist fertiges, escaptes Markup. */
+  setCall(call) {
+    const el = this.ref.call;
+    const html = call ? `${call.avatar ?? ''}<div><b>${call.html}</b>${call.sub ? `<span>${esc(call.sub)}</span>` : ''}</div>` : '';
+    el.hidden = !call;
+    if (call?.color) el.style.setProperty('--c', call.color);
+    else el.style.removeProperty('--c');
+    if (el.dataset.v !== html) {
+      el.dataset.v = html;
+      el.innerHTML = html;
+    }
+  }
+
+  /** Kurzer Text neben der Kapsel (reiner Text, wird nicht als HTML gelesen). */
+  setNote(text = '') {
+    if (this.ref.note.textContent !== text) this.ref.note.textContent = text;
+  }
+
+  /** Kleines Feld vor den Plätzen (Rekord im Solo-Spiel); leer blendet es aus. */
+  setExtra(html = '') {
+    const el = this.ref.extra;
+    el.hidden = !html;
+    if (el.dataset.v !== html) {
+      el.dataset.v = html;
+      el.innerHTML = html;
+    }
+  }
+
+  /**
+   * Punktestand. Feste Plätze, kein Umsortieren. before (optional) = Stand vorher → Zahl zählt hoch,
+   * „+3“ erscheint in der Leiste neben der Zahl. Führung (allein vorn, > 0) bekommt die Krone.
+   */
+  setScores(scores, before = null) {
+    const vals = this.players.map((p) => scores[p.id] ?? 0);
+    const top = Math.max(...vals);
+    const lead = vals.filter((v) => v === top).length === 1 && top > 0;
+    for (const p of this.players) {
+      const el = this.chip(p.id);
+      if (!el) continue;
+      const num = el.querySelector('.cs');
+      const now = scores[p.id] ?? 0;
+      const gain = before ? now - (before[p.id] ?? 0) : 0;
+      if (gain > 0) {
+        countUp(num, before[p.id] ?? 0, now, 700);
+        showGain(el, gain);
+      } else num.textContent = String(now).replace('-', '−'); // typografisches Minus
+      el.classList.toggle('lead', lead && now === top);
+    }
+  }
+
+  /**
+   * Action-Spiele: Plätze direkt setzen, ohne die Leiste neu aufzubauen. score darf Text sein („+2“, „Par“),
+   * gain (±) erscheint kurz als Plakette, dots = Punkte unter der Zahl (Golf: Schläge auf dieser Bahn).
+   * @param {{id:string, score:number|string, lead?:boolean, off?:boolean, active?:boolean, done?:boolean,
+   *   dots?:number, gain?:number|null}[]} seats
+   */
+  setSeats(seats) {
+    for (const s of seats) {
+      const el = this.chip(s.id);
+      if (!el) continue;
+      el.classList.toggle('lead', !!s.lead);
+      el.classList.toggle('off', !!s.off);
+      el.classList.toggle('active', !!s.active);
+      el.classList.toggle('done', !!s.done);
+      const b = el.querySelector('.cs');
+      const txt = String(s.score).replace('-', '−');
+      if (b.textContent !== txt) {
+        const first = b.dataset.set !== '1';
+        b.textContent = txt;
+        if (!first) restart(el, 'got-num');
+        if (s.gain) showGain(el, s.gain);
+      }
+      b.dataset.set = '1';
+      const dots = el.querySelector('.sh-dots');
+      const n = Math.max(0, s.dots ?? 0);
+      const dh = n ? `${'<i></i>'.repeat(Math.min(6, n))}${n > 6 ? '<i class="more" aria-label="und mehr"></i>' : ''}` : '';
+      if (dots.dataset.v !== dh) {
+        dots.dataset.v = dh;
+        dots.innerHTML = dh;
+      }
+    }
+  }
+}
+
+/** „+3“ (bzw. „−2“) kurz am Platz zeigen. */
+function showGain(el, gain) {
+  const g = el.querySelector('.chip-gain');
+  g.textContent = gain > 0 ? `+${gain}` : `−${-gain}`;
+  g.classList.toggle('minus', gain < 0);
+  restart(el, 'got');
+  // Danach rückt der Platz wieder zusammen (die Plakette steht neben der Zahl, nicht darüber)
+  g.onanimationend = (e) => { if (e.animationName === 'chip-gain') el.classList.remove('got'); };
+}
+
+/** Zahl in el von → bis hochzählen (requestAnimationFrame, nur Text). */
+export function countUp(el, from, to, ms = 900, fmt = (v) => String(Math.round(v)).replace('-', '−')) {
+  if (!el) return;
+  const raf = globalThis.requestAnimationFrame;
+  if (!raf || from === to) {
+    el.textContent = fmt(to);
+    return;
+  }
+  const t0 = performance.now();
+  const step = () => {
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    const e = 1 - (1 - k) ** 3;
+    el.textContent = fmt(k >= 1 ? to : from + (to - from) * e);
+    if (k < 1 && el.isConnected) raf(step);
+  };
+  raf(step);
+}
+
+/** CSS-Animation per Klasse neu starten. */
+export function restart(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}

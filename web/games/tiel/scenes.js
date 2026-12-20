@@ -2,25 +2,20 @@
 // Effekt-Ebene pro Frame (Schaukel, Wäscheleine, Wassertropfen, Staubsauger, Silvester-Feuerwerk).
 import { W, H, GROUND, ARENAS, VAC_WARN } from './logic.js';
 import { paintRoom, seeded, roundRect, perch, clock } from './render.js';
+import { flat } from './flat.js';
+import { SCENE_TOP } from '../kit/bits.js';
 
 const FLOOR_Y = GROUND + 18;
 
-// Verläufe der Effekt-Ebene nur einmal je Zeichenfläche anlegen (nicht in jedem Bild neu)
-const gradients = new WeakMap();
-function cachedGradient(g, key, make) {
-  let m = gradients.get(g);
-  if (!m) gradients.set(g, (m = new Map()));
-  let gr = m.get(key);
-  if (!gr) m.set(key, (gr = make()));
-  return gr;
-}
-
-/** Statischer Hintergrund der Arena. */
-export function paintArena(g, arenaId, { season = false } = {}) {
-  if (arenaId === 'kitchen') return paintKitchen(g, season);
-  if (arenaId === 'balcony') return paintBalcony(g, season);
-  if (arenaId === 'aviary') return paintAviary(g, season);
-  return paintRoom(g, { season });
+/**
+ * Statischer Hintergrund der Arena. top = Höhe der Kulisse über dem Spielfeld (y < 0, siehe SCENE_TOP in
+ * kit/bits.js): Wand bzw. Himmel reichen bis dorthin, Lampenkabel hängen von der Oberkante.
+ */
+export function paintArena(g, arenaId, { season = false, top = 0 } = {}) {
+  if (arenaId === 'kitchen') return paintKitchen(g, season, top);
+  if (arenaId === 'balcony') return paintBalcony(g, season, top);
+  if (arenaId === 'aviary') return paintAviary(g, season, top);
+  return paintRoom(g, { season, top });
 }
 
 // ---- gemeinsame Bausteine ----------------------------------------------------------------------
@@ -49,18 +44,12 @@ function garland(g) {
 }
 
 function glowAt(g, x, y, r, rgb, a) {
-  const gr = g.createRadialGradient(x, y, 10, x, y, r);
-  gr.addColorStop(0, `rgba(${rgb}, ${a})`);
-  gr.addColorStop(1, `rgba(${rgb}, 0)`);
-  g.fillStyle = gr;
+  g.fillStyle = flat(`rgba(${rgb}, ${a})`, `rgba(${rgb}, 0)`);
   g.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
 function nightSky(g, x, y, w, h, r, stars = 40) {
-  const sky = g.createLinearGradient(0, y, 0, y + h);
-  sky.addColorStop(0, '#081033');
-  sky.addColorStop(1, '#223a7c');
-  g.fillStyle = sky;
+  g.fillStyle = flat('#081033', '#223a7c');
   g.fillRect(x, y, w, h);
   g.fillStyle = '#ffffff';
   for (let i = 0; i < stars; i++) {
@@ -97,10 +86,7 @@ function shelfBoard(g, x1, x2, y, { color = '#a8733f', dark = '#6e4524', bracket
   }
   g.fillStyle = 'rgba(0,0,0,0.28)';
   g.fillRect(x1 + 6, y + 12, x2 - x1, 10);
-  const wood = g.createLinearGradient(0, y - 4, 0, y + 16);
-  wood.addColorStop(0, color);
-  wood.addColorStop(1, dark);
-  g.fillStyle = wood;
+  g.fillStyle = flat(color, dark);
   roundRect(g, x1, y - 4, x2 - x1, 18, 4);
   g.fill();
   g.fillStyle = 'rgba(255,240,210,0.35)';
@@ -141,15 +127,12 @@ function pot(g, x, y, w, h, color, leaves = '#4f9a4a') {
 
 // ---- Küche -------------------------------------------------------------------------------------
 
-function paintKitchen(g, season) {
+function paintKitchen(g, season, top = 0) {
   const r = seeded(9031);
   const [table, bowl, counter, shelfL, shelfM, shelfR] = ARENAS.kitchen.perches;
   // Wand: dunkles Petrol mit feinen Kacheln
-  const wall = g.createLinearGradient(0, 0, 0, H);
-  wall.addColorStop(0, '#1d3442');
-  wall.addColorStop(1, '#13222d');
-  g.fillStyle = wall;
-  g.fillRect(0, 0, W, H);
+  g.fillStyle = flat('#1d3442', '#13222d');
+  g.fillRect(0, -top, W, H + top);
   // Fliesenspiegel hinter der Arbeitsplatte
   g.fillStyle = '#25485a';
   g.fillRect(1210, 380, 640, counter.y - 380);
@@ -217,7 +200,7 @@ function paintKitchen(g, season) {
   g.strokeStyle = '#2a2a33';
   g.lineWidth = 4;
   g.beginPath();
-  g.moveTo(330, 0);
+  g.moveTo(330, -top);
   g.lineTo(330, 150);
   g.stroke();
   g.fillStyle = '#d65a3a';
@@ -289,10 +272,7 @@ function paintKitchen(g, season) {
   // Arbeitsplatte mit Spülbecken
   g.fillStyle = 'rgba(0,0,0,0.3)';
   g.fillRect(counter.x1 + 6, counter.y + 14, counter.x2 - counter.x1, 12);
-  const stone = g.createLinearGradient(0, counter.y - 4, 0, counter.y + 22);
-  stone.addColorStop(0, '#e4ddd2');
-  stone.addColorStop(1, '#9d968c');
-  g.fillStyle = stone;
+  g.fillStyle = flat('#e4ddd2', '#9d968c');
   roundRect(g, counter.x1, counter.y - 4, counter.x2 - counter.x1, 26, 4);
   g.fill();
   g.fillStyle = '#7d8794';
@@ -303,10 +283,7 @@ function paintKitchen(g, season) {
   g.fillStyle = '#5a3a22';
   for (const lx of [table.x1 + 40, table.x2 - 62]) g.fillRect(lx, table.y + 20, 22, FLOOR_Y - table.y - 20);
   g.fillRect(table.x1 + 40, table.y + 120, table.x2 - table.x1 - 80, 12);
-  const top = g.createLinearGradient(0, table.y - 4, 0, table.y + 18);
-  top.addColorStop(0, '#c0864c');
-  top.addColorStop(1, '#7b4d29');
-  g.fillStyle = top;
+  g.fillStyle = flat('#c0864c', '#7b4d29');
   roundRect(g, table.x1, table.y - 4, table.x2 - table.x1, 20, 5);
   g.fill();
   for (let x = table.x1 + 20; x < table.x2 - 20; x += 30) {
@@ -345,10 +322,7 @@ function paintKitchen(g, season) {
   g.arc(bx, bowl.y - 40, 64, Math.PI * 0.28, Math.PI * 0.72);
   g.stroke();
   g.lineCap = 'butt';
-  const bg = g.createLinearGradient(0, bowl.y + 20, 0, table.y);
-  bg.addColorStop(0, '#5fa8d8');
-  bg.addColorStop(1, '#2c5f8a');
-  g.fillStyle = bg;
+  g.fillStyle = flat('#5fa8d8', '#2c5f8a');
   g.beginPath();
   g.moveTo(bowl.x1 - 6, bowl.y + 24);
   g.lineTo(bowl.x2 + 6, bowl.y + 24);
@@ -399,10 +373,7 @@ function paintKitchen(g, season) {
 }
 
 function floorEdge(g, top, bottom) {
-  const gr = g.createLinearGradient(0, GROUND - 4, 0, FLOOR_Y + 6);
-  gr.addColorStop(0, top);
-  gr.addColorStop(1, bottom);
-  g.fillStyle = gr;
+  g.fillStyle = flat(top, bottom);
   g.fillRect(0, GROUND - 4, W, FLOOR_Y - GROUND + 10);
   g.fillStyle = 'rgba(255,240,210,0.25)';
   g.fillRect(0, GROUND - 3, W, 3);
@@ -413,15 +384,11 @@ function floorEdge(g, top, bottom) {
 /** Ausschnitt des Himmels (für das Feuerwerk im Silvester-Modus). */
 export const BALCONY_SKY = { x: 0, y: 60, w: W, h: 380 };
 
-function paintBalcony(g, season) {
+function paintBalcony(g, season, top = 0) {
   const r = seeded(5150);
   const [boxL, boxR, line, shelfL, shelfR, house] = ARENAS.balcony.perches;
-  const sky = g.createLinearGradient(0, 0, 0, GROUND);
-  sky.addColorStop(0, '#060b26');
-  sky.addColorStop(0.55, '#1a2a66');
-  sky.addColorStop(1, '#4a3a7a');
-  g.fillStyle = sky;
-  g.fillRect(0, 0, W, H);
+  g.fillStyle = flat('#060b26', '#1a2a66', '#4a3a7a');
+  g.fillRect(0, -top, W, H + top);
   for (let i = 0; i < 160; i++) {
     g.globalAlpha = 0.25 + r() * 0.75;
     g.fillStyle = '#fff';
@@ -453,13 +420,18 @@ function paintBalcony(g, season) {
   g.fillStyle = '#ff5f6d';
   g.fillRect(1183, 290, 6, 10);
 
-  // Hauswand links und rechts (Balkon-Nische)
+  // Hauswand links und rechts (Balkon-Nische), darüber die Platte des Balkons im Stock darüber
   for (const [x, w] of [[0, 70], [W - 70, 70]]) {
-    const wall = g.createLinearGradient(x, 0, x + w, 0);
-    wall.addColorStop(0, '#3a2c44');
-    wall.addColorStop(1, '#2a2034');
-    g.fillStyle = wall;
-    g.fillRect(x, 0, w, GROUND);
+    g.fillStyle = flat('#3a2c44', '#2a2034');
+    g.fillRect(x, -top, w, GROUND + top);
+  }
+  if (top > 0) {
+    g.fillStyle = '#2a2034';
+    g.fillRect(0, -top, W, top);
+    g.fillStyle = '#3a2c44';
+    g.fillRect(0, -14, W, 14);
+    g.fillStyle = '#1b1630';
+    g.fillRect(0, -3, W, 3);
   }
   // Markise oben
   for (let x = 0; x < W; x += 80) {
@@ -567,10 +539,7 @@ function paintBalcony(g, season) {
       g.arc(x, y, 3, 0, Math.PI * 2);
       g.fill();
     }
-    const box = g.createLinearGradient(0, b.y, 0, b.y + 56);
-    box.addColorStop(0, '#d0703e');
-    box.addColorStop(1, '#8a4224');
-    g.fillStyle = box;
+    g.fillStyle = flat('#d0703e', '#8a4224');
     roundRect(g, b.x1, b.y - 2, b.x2 - b.x1, 56, 6);
     g.fill();
     g.fillStyle = 'rgba(255,230,200,0.3)';
@@ -604,16 +573,12 @@ function paintBalcony(g, season) {
 
 // ---- Voliere -----------------------------------------------------------------------------------
 
-function paintAviary(g, season) {
+function paintAviary(g, season, top = 0) {
   const r = seeded(7711);
   const perches = ARENAS.aviary.perches;
   // Abendhimmel hinter dem Gitter
-  const sky = g.createLinearGradient(0, 0, 0, GROUND);
-  sky.addColorStop(0, '#20244f');
-  sky.addColorStop(0.6, '#5a3a6a');
-  sky.addColorStop(1, '#c0705a');
-  g.fillStyle = sky;
-  g.fillRect(0, 0, W, H);
+  g.fillStyle = flat('#20244f', '#5a3a6a', '#c0705a');
+  g.fillRect(0, -top, W, H + top);
   // Ferne Bäume
   for (let i = 0; i < 26; i++) {
     const x = r() * W;
@@ -631,11 +596,11 @@ function paintAviary(g, season) {
   g.lineWidth = 2;
   for (let x = 0; x < W; x += 36) {
     g.beginPath();
-    g.moveTo(x, 0);
+    g.moveTo(x, -top);
     g.lineTo(x, GROUND);
     g.stroke();
   }
-  for (let y = 0; y < GROUND; y += 36) {
+  for (let y = -36 * Math.floor(top / 36); y < GROUND; y += 36) {
     g.beginPath();
     g.moveTo(0, y);
     g.lineTo(W, y);
@@ -643,10 +608,13 @@ function paintAviary(g, season) {
   }
   // Rahmenbalken
   g.fillStyle = '#4a3326';
-  for (const x of [0, W - 26]) g.fillRect(x, 0, 26, GROUND);
+  for (const x of [0, W - 26]) g.fillRect(x, -top, 26, GROUND + top);
+  // Querbalken (trägt Schaukel und Wimpel); reicht die Bühne höher, schließt oben ein zweiter Balken ab
   g.fillRect(0, 0, W, 22);
+  if (top > 0) g.fillRect(0, -top, W, 22);
   g.fillStyle = 'rgba(255,220,180,0.15)';
   g.fillRect(0, 20, W, 3);
+  if (top > 0) g.fillRect(0, 20 - top, W, 3);
   // Schaukelgestell oben
   const sw = ARENAS.aviary.swings[0];
   g.fillStyle = '#6a4a35';
@@ -659,11 +627,7 @@ function paintAviary(g, season) {
 
   // Zwei Kletterbäume (Stämme), Äste zu den Stangen
   const trunk = (x, top) => {
-    const tg = g.createLinearGradient(x - 30, 0, x + 30, 0);
-    tg.addColorStop(0, '#4a3020');
-    tg.addColorStop(0.5, '#7a5236');
-    tg.addColorStop(1, '#4a3020');
-    g.fillStyle = tg;
+    g.fillStyle = flat('#4a3020', '#7a5236', '#4a3020');
     g.beginPath();
     g.moveTo(x - 34, FLOOR_Y);
     g.quadraticCurveTo(x - 20, (top + FLOOR_Y) / 2, x - 16, top);
@@ -733,10 +697,7 @@ function paintAviary(g, season) {
     }
   }
   // Boden: Sand und Gras, Badeschale
-  const fl = g.createLinearGradient(0, FLOOR_Y, 0, H);
-  fl.addColorStop(0, '#c9a46a');
-  fl.addColorStop(1, '#8a6a3a');
-  g.fillStyle = fl;
+  g.fillStyle = flat('#c9a46a', '#8a6a3a');
   g.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
   for (let i = 0; i < 700; i++) {
     g.fillStyle = r() < 0.5 ? 'rgba(110,80,40,0.35)' : 'rgba(255,240,200,0.3)';
@@ -800,7 +761,7 @@ export class ArenaFx {
       g.save();
       g.globalAlpha = 0.25 + 0.35 * blink;
       g.fillStyle = '#ff4a4a';
-      g.fillRect(v.dir > 0 ? 0 : W - 26, 0, 26, GROUND);
+      g.fillRect(v.dir > 0 ? 0 : W - 26, -SCENE_TOP, 26, GROUND + SCENE_TOP); // bis zur Kopfleiste
       g.restore();
       g.save();
       g.translate(side - v.dir * (120 - 90 * k), GROUND);
@@ -868,12 +829,7 @@ function drawNozzle(g, t, active) {
   g.stroke();
   g.lineCap = 'butt';
   // Düse
-  g.fillStyle = cachedGradient(g, 'nozzle', () => {
-    const body = g.createLinearGradient(0, -60, 0, 0);
-    body.addColorStop(0, '#e2483e');
-    body.addColorStop(1, '#8e1f1a');
-    return body;
-  });
+  g.fillStyle = flat('#e2483e', '#8e1f1a');
   roundRect(g, -110, -58, 220, 52, 16);
   g.fill();
   g.fillStyle = '#2a2a33';
@@ -960,12 +916,7 @@ function drawSwing(g, p) {
   g.fillStyle = 'rgba(0,0,0,0.25)';
   roundRect(g, -s.half + 4, 8, s.half * 2, 18, 8);
   g.fill();
-  g.fillStyle = cachedGradient(g, 'swing', () => {
-    const wood = g.createLinearGradient(0, -2, 0, 20);
-    wood.addColorStop(0, '#e0a860');
-    wood.addColorStop(1, '#8a5a30');
-    return wood;
-  });
+  g.fillStyle = flat('#e0a860', '#8a5a30');
   roundRect(g, -s.half, -2, s.half * 2, 20, 8);
   g.fill();
   // bunte Perlen an den Seilenden

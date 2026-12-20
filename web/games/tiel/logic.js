@@ -15,7 +15,6 @@ export const GROUND = 790;
 export const ARENAS = {
   room: {
     name: 'Wohnzimmer',
-    icon: '🛋️',
     perches: [
       { x1: 210, x2: 720, y: 572 },
       { x1: 1200, x2: 1710, y: 572 },
@@ -24,7 +23,6 @@ export const ARENAS = {
   },
   kitchen: {
     name: 'Küche',
-    icon: '🍳',
     perches: [
       { x1: 130, x2: 770, y: 585, kind: 'table' },
       { x1: 380, x2: 540, y: 512, kind: 'bowl' },
@@ -37,7 +35,6 @@ export const ARENAS = {
   },
   balcony: {
     name: 'Balkon',
-    icon: '🌙',
     perches: [
       { x1: 150, x2: 520, y: 610, kind: 'box' },
       { x1: 1400, x2: 1770, y: 610, kind: 'box' },
@@ -49,7 +46,6 @@ export const ARENAS = {
   },
   aviary: {
     name: 'Voliere',
-    icon: '🌳',
     perches: [
       { x1: 110, x2: 420, y: 605, kind: 'branch' },
       { x1: 460, x2: 700, y: 475, kind: 'branch' },

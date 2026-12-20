@@ -1,0 +1,87 @@
+/* Wer von uns …? – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Papiertheater: Samtvorhang (zwei Flügel, fahren zur Runden-Einleitung zu und zur Frage auf), Schabracke,
+   Bühnenholz. Die Spieler stehen als Figuren auf der Bühne; in der Auflösung stapeln sich neutrale
+   Stimm-Klötze zu Sockeln in Spielerfarbe, die Gewählte bekommt Krone und Scheinwerfer.
+   Alles statisch gemalt (inline-SVG), bewegt wird nur transform/opacity. */
+
+.rounds.whowould .rounds-main { padding: 132px 270px 0; justify-content: flex-start; }
+.rounds.whowould .rounds-main::after { content: none; }
+
+/* ---------- Kulisse ---------- */
+.ww-scene { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ww-scene svg { display: block; }
+.ww-back { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ww-drape { position: absolute; top: 0; width: 980px; height: 780px; transition: transform 0.85s var(--ease-out); will-change: transform; }
+.ww-drape svg { width: 100%; height: 100%; }
+.ww-drape.l { left: 0; transform: translateX(-740px); }
+.ww-drape.r { right: 0; transform: translateX(740px); }
+/* Runden-Einleitung: Vorhang zu – zur Frage fährt er auf */
+.rounds.whowould[data-phase="intro"] .ww-drape { transform: none; }
+.ww-valance { position: absolute; left: 0; top: 0; width: 1920px; height: 130px; }
+.ww-bunting { position: absolute; left: 0; width: 1920px; top: -24px; }
+.ww-bunting .bunting { width: 1920px; height: 150px; }
+
+/* Scheinwerfer: flacher Papierkegel, wandert zur Gewählten (nur transform/opacity) */
+.ww-spot { position: absolute; top: 0; left: 0; width: 560px; height: 830px; margin-left: -280px; background: rgba(255, 244, 220, 0.11); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); transform: translateX(var(--x, 960px)); opacity: 0; }
+.ww-spot.on { opacity: 1; transition: opacity 0.4s var(--d, 0s); }
+
+/* ---------- Einleitung (vor dem geschlossenen Vorhang) ---------- */
+.rounds.whowould .rounds-intro { gap: 22px; }
+.rounds.whowould .ri-icon .emblem { --emblem: 170px; }
+.ww-isub { display: inline-flex; align-items: center; gap: 14px; padding: 8px 28px 10px; background: var(--paper); color: var(--ink) !important; border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-weight: 800; rotate: 1.5deg; }
+.ww-isub .ico { width: 44px; height: 44px; }
+
+/* ---------- Frage ---------- */
+.rounds.whowould .rounds-prompt { gap: 18px; width: 100%; height: 100%; }
+.ww-lead { font-family: var(--font-display); font-size: 42px; font-weight: 800; color: var(--accent); letter-spacing: -0.01em; }
+/* Frage als Schild, an zwei Schnüren von der Schabracke gehängt (Frage und Auflösung) */
+.rounds.whowould .ww-sign { position: relative; max-width: 1380px; margin-top: 10px; padding: 30px 64px 36px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-lg); font-family: var(--font-display); font-size: 74px; font-weight: 800; line-height: 1.08; letter-spacing: -0.015em; text-align: center; text-wrap: balance; rotate: -0.8deg; }
+.rounds.whowould .ww-sign::before, .rounds.whowould .ww-sign::after { content: ''; position: absolute; left: 14%; top: -190px; width: 5px; height: 190px; margin: 0; background: var(--ink); transform: none; pointer-events: none; }
+.rounds.whowould .ww-sign::after { left: auto; right: 14%; }
+.rounds.whowould .rounds-prompt .hint { font-size: 30px; background: var(--card-dark); }
+/* Besetzung: Figuren auf kleinen Holzsockeln, stehen auf dem Bühnenboden */
+.cast { margin-top: auto; margin-bottom: 52px; width: 100%; display: flex; justify-content: space-around; align-items: flex-end; gap: 20px; }
+.cast > div { position: relative; flex: 0 1 300px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.cast > div::before { content: ''; order: 2; width: 170px; height: 26px; margin-top: -8px; background: #9C6534; border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: var(--hard-sm); }
+.cast > div > span:last-child { order: 3; max-width: 100%; margin-top: 10px; padding: 0 18px 4px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 40px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; rotate: -2deg; }
+.cast > div:nth-child(even) > span:last-child { rotate: 2deg; }
+.cast .avatar { position: relative; z-index: 1; animation: ww-hop 0.6s var(--ease-pop) both; }
+.cast > div:nth-child(2) .avatar { animation-delay: 0.08s; }
+.cast > div:nth-child(3) .avatar { animation-delay: 0.16s; }
+.cast > div:nth-child(4) .avatar { animation-delay: 0.24s; }
+@keyframes ww-hop { from { opacity: 0; transform: translateY(-70px); } 70% { opacity: 1; transform: translateY(6px) scale(1.04, 0.96); } }
+
+/* ---------- Auflösung ---------- */
+.rounds.whowould .rounds-reveal { width: 100%; height: 100%; gap: 0; justify-content: flex-start; }
+.ww-top { display: flex; flex-direction: column; align-items: center; gap: 4px; animation: rp-in 0.5s both; }
+.ww-top .ww-lead { font-size: 34px; }
+.rounds.whowould .rounds-reveal .ww-sign { margin-top: 6px; padding: 14px 44px 20px; font-size: 54px; box-shadow: var(--hard); }
+.rounds.whowould .rounds-reveal .ww-sign::before, .rounds.whowould .rounds-reveal .ww-sign::after { top: -100px; height: 100px; }
+.ww-head { margin-top: 18px; font-family: var(--font-display); font-size: 66px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; rotate: -1.5deg; opacity: 0; animation: ww-pop 0.55s var(--ease-pop) var(--d, 0s) forwards; }
+.ww-head b { -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; }
+@keyframes ww-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+.ww-bars { margin-top: auto; margin-bottom: 40px; width: 100%; display: flex; justify-content: space-around; align-items: flex-end; }
+.ww-stand { position: relative; flex: 0 1 300px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.ww-who { position: relative; z-index: 2; margin-bottom: -4px; }
+.ww-stand.top .ww-who .avatar { animation: ww-jump 0.5s var(--ease-pop) both; animation-delay: var(--late, 0s); }
+.ww-stack { display: flex; flex-direction: column-reverse; align-items: center; }
+/* Stimm-Klotz: neutrale Marke (wer gezeigt hat, bleibt geheim), Karton in der Farbe des Sockels */
+.ww-vote { display: block; width: 150px; height: 42px; margin-top: -4px; background: var(--c); border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: inset 0 -8px 0 rgba(27, 22, 48, 0.22); opacity: 0; transform: translateY(-120px); animation: ww-drop 0.4s var(--ease-pop) var(--d) forwards; }
+.ww-vote::after { content: ''; display: block; width: 20px; height: 20px; margin: 7px auto 0; border-radius: 50%; background: var(--paper); border: 3px solid var(--ink); }
+.ww-stack { margin-top: 6px; }
+@keyframes ww-drop { to { opacity: 1; transform: none; } }
+.ww-base { position: relative; z-index: 1; min-width: 210px; padding: 4px 18px 8px; background: #9C6534; color: var(--paper); border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 32px; font-weight: 800; text-align: center; white-space: nowrap; }
+.ww-base b { font-size: 44px; line-height: 1; }
+.ww-stand.top .ww-base { background: var(--accent); color: var(--ink); animation: ww-pop 0.45s var(--ease-pop) both; animation-delay: var(--d); }
+.ww-name { max-width: 100%; margin-top: 6px; font-family: var(--font-hand); font-size: 40px; line-height: 1.1; color: var(--paper); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-crown { position: absolute; z-index: 3; left: 50%; top: -74px; width: 96px; height: 96px; margin-left: -48px; opacity: 0; transform: translateY(-160px) rotate(-30deg); animation: ww-crown 0.6s var(--ease-pop) forwards; }
+.ww-stand.king .ww-crown { animation-delay: var(--late, 0s); }
+.ww-crown .ico { width: 100%; height: 100%; }
+@keyframes ww-crown { to { opacity: 1; transform: rotate(-10deg); } }
+@keyframes ww-jump { 40% { transform: translateY(-34px); } }
+.ww-honor { position: absolute; z-index: 3; right: -4px; top: -40px; width: 132px; height: 132px; --sticker-rot: 10deg; font-size: 44px; line-height: 0.85; animation-delay: var(--late, 0s); }
+.ww-honor small { display: block; font-size: 26px; letter-spacing: 0.02em; }
+
+body.eco .ww-drape { transition: none; }
+body.eco .ww-vote, body.eco .ww-crown, body.eco .cast .avatar, body.eco .ww-stand .avatar { animation-duration: 0.01s !important; }

@@ -128,7 +128,7 @@ test('Regelkarte: nur beim ersten Mal, OK auf der Fernbedienung startet sofort',
   await anna.waitForSelector('.rules-phone', { state: 'detached' });
   // zweites Mal: keine Regelkarte
   await tv.waitForTimeout(1300);
-  await anna.click('text=☰ Menü');
+  await anna.click('#menu-btn');
   await anna.click('.modal >> text=Spiel beenden');
   await anna.click('.modal-buttons >> text=Beenden');
   await anna.waitForSelector('.game-card');

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bastelparty – Bausteine live</title>
+  <link rel="icon" href="data:,">
+  <!-- Nur für web/dev/styleguide.html (als iframe): echte Bausteine mit den echten Stilen.
+       ?part=tv    → Kopfleiste (StageHead) in drei Spielarten + Spielerrampe, 1920 breit
+       ?part=phone → Handy-Bausteine (Runde, Warteansicht, Warteliste, Verbindungsleiste, Knöpfe), 390 breit
+       &season=on  → Silvester-Saison -->
+  <link rel="stylesheet" href="../shared/theme.css">
+  <style>
+    html.tv body { width: 1920px; margin: 0; padding: 24px 0 40px; display: flex; flex-direction: column; gap: 28px; background: var(--table); }
+    html.tv .bl-stage { position: relative; height: 88px; }
+    html.tv .bl-ramp { position: relative; height: 128px; background: var(--card-dark); border-top: 4px solid var(--ink); }
+    html.phone body { width: 390px; margin: 0; padding: 16px; display: flex; flex-direction: column; gap: 18px; height: auto; }
+    .bl-cap { padding: 0 24px; font: 400 26px var(--font-hand); color: var(--muted); }
+  </style>
+</head>
+<body>
+  <script type="module">
+    import { fontsReady } from '../shared/fonts.js';
+    const q = new URLSearchParams(location.search);
+    const part = q.get('part') === 'phone' ? 'phone' : 'tv';
+    const season = q.get('season') === 'on';
+    document.documentElement.classList.add(part);
+    document.documentElement.classList.toggle('season', season);
+    const css = (href) => new Promise((ok) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = ok; l.onerror = ok; document.head.append(l); });
+    const PLAYERS = [
+      { id: 'a', name: 'Anna', color: '#FF7A3D' }, { id: 'b', name: 'Ben', color: '#2ED3E6' },
+      { id: 'c', name: 'Cleo', color: '#FF5FA2' }, { id: 'd', name: 'Maximilianus', color: '#B38CFF' },
+    ];
+
+    if (part === 'tv') {
+      await css('../tv/tv.css');
+      const { stageHeadHtml, StageHead } = await import('../tv/stage.js');
+      const { avatarHtml, setAvatarFestive } = await import('../tv/avatar.js');
+      const { icon } = await import('../shared/icons.js');
+      setAvatarFestive(season);
+      const block = (cap, html) => {
+        document.body.insertAdjacentHTML('beforeend', `<div class="bl-cap">${cap}</div><div class="bl-stage">${html}</div>`);
+        return document.body.lastElementChild;
+      };
+      // Rundenspiel: Runden-Punkte, Zeit-Kapsel, Punkte mit „+3“
+      const r = block('Rundenspiel – setRound · setTime · setScores', stageHeadHtml({ gameId: 'estimate', title: 'Schätzeisen', players: PLAYERS }));
+      const hr = new StageHead(r.querySelector('.stage-head'), PLAYERS);
+      hr.setRound('2 / 5');
+      hr.setTime(8000, 30000);
+      hr.setScores({ a: 7, b: 5, c: 4, d: 2 }, { a: 4, b: 5, c: 4, d: 2 });
+      // Minigolf: Ansage, Par-Stand, Schlag-Punkte
+      const g = block('Minigolf – setSub · setCall · setSeats (Par-Stand, Schläge als Punkte)', stageHeadHtml({ gameId: 'golf', title: 'Minigolf', players: PLAYERS, sub: 'Bahn 2/6 · Par 3' }));
+      const hg = new StageHead(g.querySelector('.stage-head'), PLAYERS);
+      hg.setCall({ html: '<em>Ben</em> ist dran', sub: 'Schlag 2', color: '#2ED3E6', avatar: avatarHtml(PLAYERS[1], 56, { festive: false }) });
+      hg.setTime(14000, 20000, { keep: true });
+      hg.setSeats([{ id: 'a', score: '−1', lead: true, dots: 2, done: true }, { id: 'b', score: '±0', active: true, dots: 1 }, { id: 'c', score: '+2', dots: 0 }, { id: 'd', score: '+1', off: true, dots: 0 }]);
+      // Korkenknall: feste Zeit, Rekord-Feld, Punkte-Pille
+      const k = block('Action-Spiel – setTime(keep) · setExtra · Punkte-Pille', stageHeadHtml({ gameId: 'kork', title: 'Korkenknall', players: PLAYERS.slice(0, 2), sub: 'Dachterrasse' }));
+      const hk = new StageHead(k.querySelector('.stage-head'), PLAYERS.slice(0, 2));
+      hk.setTime(4000, 60000, { keep: true });
+      hk.setExtra(`<span class="kork-best">${icon('trophy')}Rekord <b>42</b></span>`);
+      hk.setSeats([{ id: 'a', score: 18, lead: true, gain: 3 }, { id: 'b', score: 11 }]);
+      // Spielerrampe (Rundenspiele): wartet / abgegeben / Punkte-Münze / Verbindung weg
+      const marks = ['<span class="dots"><i></i><i></i><i></i></span><span class="think">überlegt</span>', '<span class="tick">abgegeben</span>', '<span class="won">+3 Punkte</span>', `<span class="away">${icon('offline')} Verbindung weg</span>`];
+      const cls = ['waiting', 'done', '', 'off'];
+      document.body.insertAdjacentHTML('beforeend', `<div class="bl-cap">Spielerrampe – wartet · abgegeben · Punkte-Münze · Verbindung weg</div>
+        <div class="bl-ramp"><div class="rounds-status">${PLAYERS.map((p, i) => `<div class="rs-player ${cls[i]}" style="--c:${p.color}"><span class="rs-av">${avatarHtml(p, 80)}<span class="rs-ok">${icon('check')}</span></span><span class="rs-txt"><span class="nm">${p.name}</span><span class="rs-mark">${marks[i]}</span></span><span class="rs-gain ${i === 2 ? 'show plus' : ''}">${i === 2 ? '+3' : ''}</span></div>`).join('')}</div></div>`);
+    } else {
+      await css('../phone/phone.css');
+      const { face } = await import('../phone/ui.js');
+      const { icon } = await import('../shared/icons.js');
+      const me = PLAYERS[1];
+      const pchips = PLAYERS.map((p, i) => `<span class="pchip ${i === 1 ? 'me' : ''} ${i === 3 ? 'off' : ''}" style="--pc:${p.color}">${face(p, 52)}${i === 0 ? `<span class="lead">${icon('star')}</span>` : ''}<span class="pn">${p.name}${i === 1 ? ' <small>(du)</small>' : ''}</span></span>`).join('');
+      document.body.insertAdjacentHTML('beforeend', `
+        <div class="bl-cap">Runde</div>
+        <div class="card lobby-card"><div class="lobby-top"><div class="opt-label">Dabei · 3 von 4</div></div><div class="players">${pchips}</div></div>
+        <div class="bl-cap">Warteansicht</div>
+        <div class="card wait-card"><div class="wait-lead">${face(PLAYERS[0], 30)}<span><b class="pname" style="--pc:${PLAYERS[0].color}">Anna</b> sucht ein Spiel aus</span></div>
+          <div class="wait-main"><div class="wait-pick idle">${face(me, 96)}</div><h2>Du bist dabei, Ben!</h2><p class="muted wait-blurb">Schau auf den Fernseher – gleich geht’s los!</p></div></div>
+        <div class="bl-cap">Warteliste</div>
+        <div class="kw-who"><p>Wir warten noch auf <b class="pname" style="--pc:${PLAYERS[2].color}">Cleo</b></p><div class="kw-faces">${PLAYERS.slice(0, 3).map((p, i) => `<span class="kw-p ${i < 2 ? 'done' : 'open'}">${face(p, 52)}${i < 2 ? `<span class="kw-tick">${icon('check')}</span>` : ''}<span class="kw-n">${p.name}</span><small>${i < 2 ? 'fertig' : 'tippt noch …'}</small></span>`).join('')}</div></div>
+        <div class="bl-cap">Verbindungsleiste</div>
+        <div id="conn" class="strip" style="position:relative"><span class="conn-spin" aria-hidden="true"></span><b>Verbindung wird wiederhergestellt …</b></div>
+        <div class="bl-cap">Knöpfe</div>
+        <button class="pbtn">Abschicken</button>
+        <button class="pbtn" disabled>Warte auf die anderen</button>`);
+    }
+    await fontsReady();
+    // Höhe an die Elternseite melden (iframe passt sich an)
+    const post = () => parent.postMessage({ blocks: part, h: document.documentElement.scrollHeight }, '*');
+    post();
+    setTimeout(post, 800); // nach Bildern und Einflug-Animationen noch einmal
+  </script>
+</body>
+</html>

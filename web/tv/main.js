@@ -1,5 +1,6 @@
 import { gallery, showGallery } from './gallery.js';
 import { badge } from '../shared/art.js';
+import { icon } from '../shared/icons.js';
 // TV-Seite: Sitzplätze, Lobby, Spielablauf, Abendwertung, Mitternacht.
 import { HostConnection } from '../shared/net.js';
 import { Room, STALE_ROOM_MS, sanitizeAvatar } from '../core/room.js';
@@ -12,16 +13,17 @@ import { sound, setMusicHook } from './sound.js';
 import { audio } from './audio.js';
 import { MusicDirector, GAME_MOODS, MOODS } from './music.js';
 import { esc } from './dom.js';
-import { renderLobby, renderResults, renderFinale, stopScreenFx } from './screens.js';
+import { renderLobby, renderResults, renderFinale, stopScreenFx, drawQr, shortUrl, offlineTv } from './screens.js';
 import { Mix, planMix, cleanMixOff, MIX_LABELS, mixWinners } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
 import { initDebug, logError } from './debug.js';
 import { perf, showPerfBadge } from './perf.js';
-import { setAvatarFestive, avatarThumb } from './avatar.js';
+import { setAvatarFestive, avatarThumb, avatarHtml } from './avatar.js';
 import { ReactionHub } from './reactions.js';
 import { FameHall } from './fame-page.js';
 import { optionsKey } from './fame.js';
 import { REACT_GAP_MS } from '../core/reactions.js';
+
 
 const ROOM_KEY = 'silvester-arena.room';
 const AWARDS_KEY = 'silvester-arena.awards';
@@ -98,12 +100,18 @@ function saveDisplay() {
 saveDisplay();
 window.addEventListener('keydown', wakeDisplay);
 const bgFireworks = new Fireworks(document.getElementById('bg-fireworks'), { intensity: 0.35 });
-if (!perf.eco) bgFireworks.start();
+// Hintergrund-Feuerwerk nur in der Silvester-Saison und nicht im Sparmodus (Ganzjahr: ruhiger Tisch).
+// Ergebnis, Ruhmeshalle und Galerie haben viel Text direkt auf dem Tisch (Titel, Stempel, Namen) – dort
+// liefe es durch die Schrift; Lobby und Siegerehrung tragen ihren Text auf Papier, das das Feuerwerk verdeckt.
+function syncBgFireworks() {
+  const busy = state.mode === 'results' || (state.mode === 'lobby' && (state.fame || (state.page != null && gallery.length > 0)));
+  if (perf.eco || !state.season || busy) bgFireworks.stop();
+  else bgFireworks.start();
+}
 // Automatische Grafik-Stufe (web/tv/perf.js) ab Stufe 1: wie „Effekte reduzieren“
 perf.onChange(() => {
   document.body.classList.toggle('eco', perf.eco);
-  if (perf.eco) bgFireworks.stop();
-  else bgFireworks.start();
+  syncBgFireworks();
 });
 
 const state = {
@@ -126,8 +134,22 @@ const state = {
 };
 
 const music = new MusicDirector(); // Hintergrundmusik je TV-Zustand (siehe syncMusic)
-// 🔇 neben der Uhr, solange der Ton am TV aus ist
-const showMute = () => { document.getElementById('mute-mark').hidden = !sound.muted; };
+// Ton-aus-Zeichen neben der Uhr, solange der Ton am TV aus ist
+const showMute = () => {
+  document.getElementById('mute-mark').hidden = !sound.muted;
+  syncStageClock();
+};
+/** Uhr, Ton-aus-Zeichen und Saison-Countdown in jede Spiel-Kopfleiste (web/tv/stage.js) spiegeln. */
+function syncStageClock() {
+  const hm = document.getElementById('clock-time').textContent;
+  const left = document.getElementById('clock-left').dataset.short ?? '';
+  for (const el of document.querySelectorAll('.stage-mute')) if (el.hidden !== !sound.muted) el.hidden = !sound.muted;
+  for (const el of document.querySelectorAll('.stage-clock')) if (el.textContent !== hm) el.textContent = hm;
+  for (const el of document.querySelectorAll('.stage-left')) {
+    if (el.hidden !== !left) el.hidden = !left;
+    if (el.lastChild.textContent !== left) el.lastChild.textContent = left;
+  }
+}
 audio.onLevels(showMute);
 showMute();
 // Reaktionen (😂 👏 …) vom Handy – laufen neben der Spiel-Shell, auch während Pause/Regelkarte
@@ -218,7 +240,7 @@ function markOffline(seatId) {
   room.setConnected(seatId, false);
   if (state.mode === 'game' && state.shell?.hasPlayer(seatId)) {
     state.shell.playerLeft(seatId);
-    if (!state.midnight) toast(`📱 ${esc(p.name)} ist weg – Handy entsperren, dann geht’s weiter`);
+    if (!state.midnight) toast(`${icon('phone')} ${esc(p.name)} ist weg – Handy entsperren, dann geht’s weiter`);
   }
   render();
   syncAll();
@@ -260,7 +282,7 @@ function newEvening() {
   try { localStorage.removeItem(RULES_KEY); localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
   persist();
   render();
-  toast('✨ Neuer Abend – die Plätze vom letzten Mal sind frei.');
+  toast(`${icon('star')} Neuer Abend – die Plätze vom letzten Mal sind frei.`);
 }
 
 function onMessage(device, msg) {
@@ -344,7 +366,7 @@ function onMessage(device, msg) {
     case 'fameReset':
       if (state.mode === 'lobby') {
         fame.reset();
-        toast('🏆 Die Ruhmeshalle ist wieder leer');
+        toast(`${icon('trophy')} Die Ruhmeshalle ist wieder leer`);
         render();
         syncAll();
       }
@@ -371,8 +393,7 @@ function onMessage(device, msg) {
       if (state.mode === 'lobby' && ['oled','eco','react'].includes(msg.option) && typeof msg.on === 'boolean') {
         display[msg.option] = msg.on;
         saveDisplay();
-        if (perf.eco) bgFireworks.stop();
-        else bgFireworks.start();
+        syncBgFireworks();
         syncAll();
       }
       return;
@@ -416,7 +437,7 @@ function onMessage(device, msg) {
       // Im Party-Mix: nur dieses Spiel überspringen (then = 'next') oder den Mix beenden (then = 'finale')
       if (state.mix && msg.then === 'next') {
         killShell();
-        toast('⏭️ Spiel übersprungen – weiter mit dem nächsten!');
+        toast(`${icon('skip')} Spiel übersprungen – weiter mit dem nächsten!`);
         return advanceMix();
       }
       if (state.mix && msg.then === 'finale') {
@@ -484,7 +505,7 @@ function onMessage(device, msg) {
       const allowed = room.leaderId === seat || !fixed?.connected;
       if (state.mode === 'game' || !allowed) return;
       if ((msg.seat !== seat || room.leaderId !== seat) && room.get(msg.seat)?.connected && room.setLeader(msg.seat)) {
-        toast(`👑 ${esc(room.get(msg.seat).name)} hat jetzt die Spielleitung`);
+        toast(`${icon('megaphone')} ${esc(room.get(msg.seat).name)} hat jetzt die Spielleitung`);
         render();
         syncAll();
       }
@@ -511,7 +532,7 @@ function onMessage(device, msg) {
         if (state.wifi) localStorage.setItem(WIFI_KEY, JSON.stringify(state.wifi));
         else localStorage.removeItem(WIFI_KEY);
       } catch { /* egal */ }
-      toast(state.wifi ? `📶 WLAN-Code für „${esc(ssid)}“ wird angezeigt` : '📶 WLAN-Code ausgeblendet');
+      toast(state.wifi ? `${icon('qr')} WLAN-Code für „${esc(ssid)}“ wird angezeigt` : `${icon('qr')} WLAN-Code ausgeblendet`);
       render();
       return syncAll();
     }
@@ -594,8 +615,9 @@ function syncPlayer(seat) {
     return send(seat, {
       type: 'view', view: 'results', game: state.gameDef.title, place: r?.place ?? null, award: r?.award ?? 0, scoreLabel: r?.scoreLabel ?? '', total: p.total,
       mix: mix && { index: mix.index, total: mix.total, next: mix.next, remaining: mix.deadline ? Math.max(0, mix.deadline - Date.now()) : 0, hold: mix.hold, blocked: mix.blocked, waiting: mix.waiting },
-      highlights: state.highlights.filter((x) => x.id === seat).map((x) => `${x.icon} ${x.title}`),
+      highlights: state.highlights.filter((x) => x.id === seat).map((x) => ({ title: x.title, icon: x.icon })),
       away: room.players.filter((x) => !x.connected).map((x) => ({ id: x.id, name: x.name })),
+      gameId: state.gameDef.id, board: room.standings().map((x) => ({ id: x.id, name: x.name, color: x.color, total: x.total, place: x.place, award: state.results.find((r) => r.id === x.id)?.award ?? 0 })), // Handy: Rangliste
     });
   }
   if (state.mode === 'finale') {
@@ -604,7 +626,8 @@ function syncPlayer(seat) {
     return send(seat, {
       type: 'view', view: 'finale', place: st?.place ?? null, total: p.total, count: room.players.length,
       winners: standings.filter((x) => x.place === 1).length, // > 1: geteilter Sieg
-      awards: state.awards.filter((x) => x.id === seat).map((x) => `${x.icon} ${x.title}`),
+      awards: state.awards.filter((x) => x.id === seat).map((x) => ({ title: x.title, icon: x.icon })),
+      board: standings.map((x) => ({ id: x.id, name: x.name, color: x.color, total: x.total, place: x.place })), // Handy: Rangliste
     });
   }
   const count = room.connected().length;
@@ -620,14 +643,13 @@ function syncPlayer(seat) {
     games: GAMES.map((g) => ({
       id: g.id,
       title: g.title,
-      icon: g.icon,
       blurb: g.blurb,
       options: g.options,
       playable: count >= g.minPlayers && count <= g.maxPlayers,
       reason: count < g.minPlayers ? `ab ${g.minPlayers} Spielern` : count > g.maxPlayers ? `bis ${g.maxPlayers} Spieler` : '',
     })),
     mix: GAMES.map((g) => ({
-      id: g.id, icon: g.icon, label: MIX_LABELS[g.id] ?? g.title, title: g.title,
+      id: g.id, label: MIX_LABELS[g.id] ?? g.title, title: g.title,
       on: !mixOff.includes(g.id), fits: count >= g.minPlayers && count <= g.maxPlayers,
     })),
     hasPoints: room.players.some((x) => x.total > 0),
@@ -655,6 +677,8 @@ function startGame(gameId, options) {
   bgFireworks.intensity = 0;
   stopScreenFx();
   screen.innerHTML = '';
+  document.body.classList.remove('has-stage'); // Rest des vorigen Spiels (z. B. nach Absturz im Party-Mix): Regelkarte mit Markenleiste
+  markMode();
   const shell = new GameShell(def, {
     players,
     stage: screen,
@@ -735,16 +759,39 @@ function rulesIntro(def) {
     onBegin: () => {
       try { localStorage.setItem(RULES_KEY, JSON.stringify({ at: Date.now(), ids: [...seen, def.id] })); } catch { /* egal */ }
     },
-    html: `<div class="rules-inner">
-      <div class="rules-icon">${badge(def.id)}</div>
-      <h1>${esc(def.title)}</h1>
-      <div class="rules-label">So geht’s</div>
-      <ol>${def.rules.map((r, i) => `<li style="animation-delay:${0.3 + i * 0.5}s">${esc(r)}</li>`).join('')}</ol>
-      <div class="rules-bar"><div style="animation-duration:${RULES_MS}ms"></div></div>
-      <div class="rules-hint">Los geht’s gleich von selbst – oder Spielleitung am Handy / OK auf der Fernbedienung</div>
-    </div>`,
-    view: { type: 'view', view: 'rules', gameId: def.id, game: def.title, icon: def.icon, rules: def.rules },
+    html: rulesHtml(def),
+    view: { type: 'view', view: 'rules', gameId: def.id, game: def.title, rules: def.rules },
   };
+}
+
+/** Zeichen je Regelschritt (die Regeln sind Text – ein grober Blick auf den Inhalt reicht). */
+function ruleIcon(text, i) {
+  const t = String(text);
+  if (/schnell|zuerst|Tempo|Kombo|KNALL/i.test(t)) return 'bolt';
+  if (/stimm/i.test(t)) return 'handYes';
+  if (i === 0 || /Handy|tipp|zieh/i.test(t)) return 'phone';
+  if (/Sekunden|Uhr|Zeit/i.test(t)) return 'clock';
+  if (/Punkt|\+\d/.test(t)) return 'star';
+  return 'party';
+}
+
+/** Regelkarte: links Emblem und Titel, rechts die Schritte als Zettel, unten Start-Hinweis mit Fortschritt. */
+function rulesHtml(def) {
+  const leader = room.leader;
+  return `<div class="rules-inner">
+      <div class="rules-side">
+        <div class="rules-icon">${badge(def.id)}</div>
+        <h1>${esc(def.title)}</h1>
+        <div class="rules-label stamp">So geht’s</div>
+      </div>
+      <ol class="rules-steps">${def.rules.map((r, i) => `<li style="animation-delay:${0.3 + i * 0.45}s"><span class="rn">${i + 1}</span><span class="ri">${icon(ruleIcon(r, i))}</span><span class="rt">${esc(r)}</span></li>`).join('')}</ol>
+      <div class="rules-foot">
+        <span class="rf-ic">${icon('megaphone')}</span>
+        <div class="rf-txt"><b>${leader ? `${esc(leader.name)} startet am Handy` : 'Gleich geht’s los'}</b>
+          <span class="rules-hint">„Los geht’s“ am Handy oder OK drücken – sonst startet das Spiel von selbst.</span></div>
+        <div class="rules-bar"><div style="animation-duration:${RULES_MS}ms"></div></div>
+      </div>
+    </div>`;
 }
 
 // ---- Party-Mix -------------------------------------------------------------------
@@ -757,7 +804,7 @@ function startMix(count) {
   state.mixPlayers = new Set(); // wer im Mix mitgespielt hat (Ruhmeshalle: allein ist kein Mix-Sieg)
   state.mixStart = new Map(room.players.map((p) => [p.id, p.total])); // Abendpunkte vor dem Mix
   try { localStorage.setItem(MIX_KEY, '1'); } catch { /* egal */ }
-  toast(`🎉 Party-Mix: ${plan.length} Spiele – los geht’s!`);
+  toast(`${icon('party')} Party-Mix: ${plan.length} Spiele – los geht’s!`);
   advanceMix();
 }
 
@@ -777,7 +824,7 @@ function continueFromResults() {
   // Party-Mix, aber kein Handy verbunden (alle gesperrt, z. B. nach Mitternacht): nicht den Rest des
   // Mix verwerfen und zur Siegerehrung springen – warten, bis jemand zurück ist.
   if (state.mix && room.connected().length === 0) {
-    toast('📱 Erst ein Handy entsperren – dann geht der Party-Mix weiter');
+    toast(`${icon('phone')} Erst ein Handy entsperren – dann geht der Party-Mix weiter`);
     return;
   }
   clearMixTimer();
@@ -842,7 +889,7 @@ function mixInfo() {
   return {
     index: mix.index + 1,
     total: mix.total,
-    next: def ? `${def.icon} ${def.title}` : null,
+    next: def ? def.title : null,
     deadline: state.mixHold || state.mixBlocked ? 0 : state.mixDeadline,
     hold: state.mixHold,
     blocked: state.mixBlocked, // 'midnight' | 'away' | null
@@ -877,7 +924,7 @@ function showFinale() {
     // Mix-Sieg: wer im Mix die meisten Abendpunkte geholt hat – nur Mitspieler des Mix
     const ids = mixWinners(room.players, state.mixStart, state.mixPlayers);
     const news = fame.recordMixWin(ids.map((id) => room.get(id)?.name).filter(Boolean));
-    if (news.length) timers.push(setTimeout(() => { if (state.mode === 'finale') toast(esc(news.join(' · '))); }, winnerAt + 2500));
+    if (news.length) timers.push(setTimeout(() => { if (state.mode === 'finale') toast(newsToast(news)); }, winnerAt + 2500));
   }
   timers.push(setTimeout(() => {
     if (state.mode !== 'finale') return;
@@ -886,7 +933,7 @@ function showFinale() {
     if (!audio.musicAudible) sound.fanfare(); // sonst spielt die Musik die Siegerfanfare
     bgFireworks.intensity = 2.4;
     for (let i = 0; i < 7; i++) timers.push(setTimeout(() => bgFireworks.launch(1920 * (0.12 + (i / 6) * 0.76), null, i % 2 ? 'willow' : null), i * 160));
-    timers.push(setTimeout(() => sound.boom(), 500));
+    if (state.season && !perf.eco) timers.push(setTimeout(() => sound.boom(), 500)); // Knall nur, wenn auch Feuerwerk steigt
   }, winnerAt));
 }
 
@@ -945,13 +992,22 @@ function toLobby() {
 // ---- Darstellung -------------------------------------------------------------------
 let popSeat = null;
 
+/** Zustand an <body> (data-mode): die Hülle blendet im Spiel die Markenleiste aus (tv.css). */
+function markMode() {
+  document.body.dataset.mode = state.mode;
+  // has-stage setzt StageHead (web/tv/stage.js); außerhalb eines Spiels gilt wieder die Markenleiste
+  if (state.mode !== 'game') document.body.classList.remove('has-stage');
+  syncBgFireworks();
+}
+
 function render() {
+  markMode();
   try {
     if (state.mode === 'lobby' && state.page != null && gallery.length) return showGallery(screen, state.page);
     if (state.mode === 'lobby' && state.fame) return fame.render(screen, { room, games: GAMES });
-    if (state.mode === 'lobby') renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi });
-    else if (state.mode === 'results') renderResults(screen, { room, gameDef: state.gameDef, results: state.results, mix: mixInfo(), highlights: state.highlights, phoneUrl: state.phoneUrl });
-    else if (state.mode === 'finale') renderFinale(screen, { room, awards: state.awards, phoneUrl: state.phoneUrl });
+    if (state.mode === 'lobby') renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi, played: state.booked ?? 0 });
+    else if (state.mode === 'results') renderResults(screen, { room, gameDef: state.gameDef, results: state.results, mix: mixInfo(), highlights: state.highlights, phoneUrl: state.phoneUrl, played: state.booked ?? 0 });
+    else if (state.mode === 'finale') renderFinale(screen, { room, awards: state.awards, phoneUrl: state.phoneUrl, season: state.season, played: state.booked ?? 0 });
   } catch (err) {
     logError(err, 'render');
   }
@@ -992,17 +1048,49 @@ function pauseText() {
     return missing.length ? `Warte auf ${missing.join(', ')} …` : 'Warte auf Mitspieler …';
   }
   if (reasons.has('background')) return 'Pause – der Fernseher zeigt gerade etwas anderes';
-  if (reasons.has('leader')) return state.newYearHold ? 'Frohes Neues! 🥂' : 'Pause';
+  if (reasons.has('leader')) return state.newYearHold ? 'Frohes Neues!' : 'Pause';
   return null;
 }
 
+/** Pause als großes Papierschild: Zeichen, Grund, wer fehlt und was zu tun ist. */
 function renderPause() {
   const text = pauseText();
   pauseEl.hidden = !text;
-  if (text) pauseEl.innerHTML = `<div class="pause-box">⏸️ ${esc(text)}<div class="small">${
-    state.shell?.pauseReasons.has('players') ? 'Handy entsperren oder neu öffnen – mit gleichem Namen geht’s zurück auf den alten Platz.'
-      : state.newYearHold ? 'Weiter, wenn alle zurück sind – Spielleitung am Handy oder OK auf der Fernbedienung.'
-      : 'Weiter mit dem Handy der Spielleitung oder OK auf der Fernbedienung.'}</div></div>`;
+  if (!text) {
+    delete pauseEl.dataset.v; // nächste Pause fliegt wieder ein
+    return;
+  }
+  const reasons = state.shell.pauseReasons;
+  // Wer fehlt, steht auch auf dem Schild, wenn die Spielleitung angehalten hat
+  const missing = state.shell.playerIds.map((id) => room.get(id)).filter((p) => p && !p.connected);
+  const leader = room.leader;
+  const names = missing.map((p) => esc(p.name)).join(' und ');
+  const why = reasons.has('leader') && !reasons.has('players') && !reasons.has('background')
+    ? (state.newYearHold ? 'Erst mal anstoßen!' : `Die Spielleitung hat angehalten${missing.length ? ` – ${names} ${missing.length > 1 ? 'sind' : 'ist'} gerade weg` : ''}.`)
+    : esc(text);
+  const back = missing.length
+    ? [`<b>${names}:</b> Handy entsperren oder die Seite neu öffnen – mit gleichem Namen geht’s zurück auf den alten Platz.`]
+    : [];
+  const steps = reasons.has('players')
+    ? [...back, `${missing.length > 1 ? 'Sind alle wieder da' : `Ist ${names || 'jemand'} zurück`}, geht’s an derselben Stelle weiter.`]
+    : state.newYearHold ? ['Erst anstoßen, dann weiter, wenn alle zurück sind.', 'Spielleitung am Handy oder OK auf der Fernbedienung.']
+      : reasons.has('background') ? ['Zurück zur Arena wechseln – dann geht’s mit der Spielleitung oder OK weiter.']
+        : [...back, 'Weiter mit dem Handy der Spielleitung oder OK auf der Fernbedienung.'];
+  const qr = missing.length && state.phoneUrl && !offlineTv(state.phoneUrl);
+  const html = `<div class="pause-box ${missing.length ? 'away' : ''}">
+    <span class="tape tl"></span><span class="tape tr"></span>
+    <div class="pb-head">${icon('pause', { cls: 'pb-ic' })}
+      <div class="pb-title"><div class="pb-big">${state.newYearHold ? 'Frohes Neues!' : 'Pause'}</div><div class="pb-why">${why}</div></div>
+      ${missing.length ? `<div class="pb-who">${missing.slice(0, 2).map((p) => `<span class="pb-av">${avatarHtml(p, 132, { festive: false })}<span class="pb-off">${icon('offline')}</span></span>`).join('')}</div>` : ''}</div>
+    <div class="pb-body">${steps.length > 1 ? `<ol class="small">${steps.map((t) => `<li>${t}</li>`).join('')}</ol>` : `<p class="pb-one">${steps[0]}</p>`}
+      ${qr ? `<div class="pb-qr"><div class="qr" id="qr-pause"></div><div class="u">${esc(shortUrl(state.phoneUrl))}</div></div>` : ''}</div>
+    ${missing.length && leader?.connected && reasons.has('players') ? `<div class="pb-foot">${icon('megaphone')} <span>Lieber nicht warten? <b>${esc(leader.name)}</b> kann das Spiel übers Menü am Handy ${state.mix ? 'überspringen oder beenden' : 'beenden'}.</span></div>` : ''}
+  </div>`;
+  // Nur neu aufbauen, wenn sich etwas geändert hat (sonst läuft die Einflug-Animation erneut, der QR-Code wird neu gemalt)
+  if (pauseEl.dataset.v === html) return;
+  pauseEl.dataset.v = html;
+  pauseEl.innerHTML = html;
+  if (qr) drawQr(state.phoneUrl, 'qr-pause');
 }
 
 // ---- Reaktionen & Ruhmeshalle -----------------------------------------------------------------
@@ -1036,17 +1124,24 @@ function recordFame(ranking, highlights) {
     // Rekorde nur unter gleichen Bedingungen vergleichen (z. B. gleiche Rundenzahl)
     const players = ranking.map((r) => room.get(r.id)).filter(Boolean).map((p) => ({ id: p.id, name: p.name }));
     const news = fame.recordGame({ game: def.id, optionsKey: optionsKey(def, opts), players, ranking, highlights }).slice(0, 2);
-    if (news.length) setTimeout(() => { if (state.mode === 'results') toast(esc(news.join(' · '))); }, 2500);
+    if (news.length) setTimeout(() => { if (state.mode === 'results') toast(newsToast(news)); }, 2500);
   } catch (err) {
     logError(err, 'ruhmeshalle');
   }
 }
 
 let toastTimer;
+/** Ruhmeshallen-Neuigkeiten als Toast: Pokal-Zeichen statt der Emoji am Zeilenanfang (fame.js liefert Text fürs Handy). */
+function newsToast(news) {
+  return `${icon('trophy')} ${esc(news.join(' · '))}`;
+}
+
 function toast(html) {
   if (!html) return;
   const t = document.getElementById('toast');
-  t.innerHTML = html;
+  // Zeichen vorn, Text als ein Block daneben (bricht als Ganzes um, nicht Wort für Wort neben dem Zeichen)
+  const m = /^\s*(<svg[\s\S]*?<\/svg>)\s*/.exec(html);
+  t.innerHTML = m ? `${m[1]}<span>${html.slice(m[0].length)}</span>` : `<span>${html}</span>`;
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 3600);
@@ -1113,7 +1208,7 @@ const clock = new MidnightClock({
         const digits = [...String(year)].map((c, i) => `<span style="animation-delay:${0.35 + i * 0.12}s">${c}</span>`).join('');
         midnightEl.classList.add('celebrate');
         midnightText.innerHTML = `<div class="flash"></div><div class="happy">Frohes neues Jahr!</div><div class="year">${digits}</div>
-          ${names.length ? `<div class="names">🥂 ${names.join(' · ')}</div>` : ''}`;
+          ${names.length ? `<div class="names">${names.join(' · ')}</div>` : ''}`;
         midnightFw.intensity = perf.eco ? 1.5 : 4.5;
         const remaining = CELEBRATE_MS + left;
         if (remaining > 6500) setTimeout(() => {
@@ -1156,8 +1251,8 @@ const clock = new MidnightClock({
   onTick({ now, left, year, phase }) {
     const d = new Date(now);
     state.leftToMidnight = left;
-    document.getElementById('clock-time').textContent =
-      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    document.getElementById('clock-time').textContent = hm;
     const newYearsDay = d.getMonth() === 0 && d.getDate() === 1 && phase === 'normal';
     if (newYearsDay !== state.newYearsDay) {
       state.newYearsDay = newYearsDay;
@@ -1166,16 +1261,20 @@ const clock = new MidnightClock({
     // Saison gerade zu Ende (2. Januar 0:00 im Modus „Automatisch“)? Nicht bis zur nächsten Minute warten.
     const seasonOn = state.season && seasonNow(now);
     if (seasonOn !== state.season) setTimeout(refreshSeason, 0);
-    document.getElementById('clock-left').textContent = !seasonOn ? ''
-      : newYearsDay ? `Frohes ${d.getFullYear()}! 🥂`
+    const cl = document.getElementById('clock-left');
+    cl.textContent = !seasonOn ? ''
+      : newYearsDay ? `Frohes ${d.getFullYear()}!`
       : left > 0 ? `noch ${formatLeft(left)} bis ${year}` : '';
+    // Kurzform für die Spiel-Kopfleiste (dort ist weniger Platz): Rakete + „11 Tage“ bzw. „20:34“
+    cl.dataset.short = !seasonOn || newYearsDay ? '' : left > 0 ? formatLeft(left) : '';
+    syncStageClock();
     // Vorwarnungen vor Mitternacht
     if (seasonOn && left > 0) {
-      for (const [min, text] of [[10, '⏰ Noch 10 Minuten bis Mitternacht!'], [3, '🥂 Noch 3 Minuten – Sekt bereitstellen!']]) {
+      for (const [min, text] of [[10, 'Noch 10 Minuten bis Mitternacht!'], [3, 'Noch 3 Minuten – Sekt bereitstellen!']]) {
         const key = `${year}-${min}`;
         if (left <= min * 60_000 && left > (min * 60_000 - 5000) && !warned.has(key)) {
           warned.add(key);
-          toast(text);
+          toast(`${icon('clock')} ${text}`);
           net.broadcast({ type: 'event', event: 'toast', text });
         }
       }
@@ -1224,6 +1323,8 @@ setInterval(refreshSeason, 60_000);
 
 function applySeason() {
   setAvatarFestive(state.season);
+  document.documentElement.classList.toggle('season', state.season); // Silvester-Schicht (web/shared/theme.css)
+  syncBgFireworks();
   document.getElementById('brand-name').textContent = state.season ? 'Silvester-Arena' : 'Party-Arena';
   document.title = state.season ? 'Silvester-Arena' : 'Party-Arena';
 }
@@ -1309,7 +1410,7 @@ addEventListener('keydown', (e) => {
   const playPause = ['MediaPlayPause', 'MediaPlay', 'MediaPause'].includes(e.key);
   if (e.key === 'ContextMenu' || e.key === 'm' || e.key === 'M') {
     sound.setMuted(!sound.muted);
-    toast(sound.muted ? '🔇 Ton aus' : '🔊 Ton an');
+    toast(sound.muted ? `${icon('mute')} Ton aus` : `${icon('sound')} Ton an`);
     return syncAll();
   }
   if (state.midnight || !(ok || playPause)) return;
@@ -1324,7 +1425,7 @@ addEventListener('keydown', (e) => {
   else if (state.mode === 'game' && state.shell) {
     const reasons = state.shell.pauseReasons;
     if (reasons.has('leader')) state.shell.resume('leader');
-    else if (reasons.size) return toast('⏸️ Das Spiel wartet auf Mitspieler – Handy entsperren');
+    else if (reasons.size) return toast(`${icon('pause')} Das Spiel wartet auf Mitspieler – Handy entsperren`);
     else state.shell.pause('leader');
     syncAll();
   }
@@ -1343,7 +1444,9 @@ if (new URLSearchParams(location.search).has('debug')) {
     finishGame(places, award) {
       if (state.mode !== 'game') return false;
       const ids = state.shell.playerIds;
-      endGame(ids.map((id, i) => ({ id, place: places?.[i] ?? i + 1, scoreLabel: 'Test' })), undefined, [{ id: ids[0], icon: '🧪', title: 'Testsieger', text: 'hat den Test gewonnen', ...award }]);
+      // award: eine Auszeichnung (Felder überschreiben den Testsieger) oder eine Liste [{id, icon, title, text}]
+      const list = Array.isArray(award) ? award : [{ id: ids[0], icon: 'star', title: 'Testsieger', text: 'hat den Test gewonnen', ...award }];
+      endGame(ids.map((id, i) => ({ id, place: places?.[i] ?? i + 1, scoreLabel: 'Test' })), undefined, list);
       return true;
     },
     get mode() { return state.mode; },
@@ -1382,7 +1485,7 @@ try {
     localStorage.removeItem(MIX_KEY);
     localStorage.removeItem(RULES_KEY);
     saveAwards();
-    setTimeout(() => toast('✨ Neuer Abend – die Plätze vom letzten Mal sind frei.'), 1500);
+    setTimeout(() => toast(`${icon('star')} Neuer Abend – die Plätze vom letzten Mal sind frei.`), 1500);
   } else if (localStorage.getItem(MIX_KEY)) {
     localStorage.removeItem(MIX_KEY);
     setTimeout(() => toast('Der Party-Mix ist durch einen Neustart abgebrochen – eure Abendpunkte sind aber gespeichert.'), 1500);

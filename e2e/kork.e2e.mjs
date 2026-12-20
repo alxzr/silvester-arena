@@ -84,6 +84,7 @@ test('Korkenknall: schießen, Pause, Reconnect, Wertung', async () => {
   await leaderMenu(anna, 'Zug überspringen');
   await anna.waitForSelector('.kork-wait', { timeout: 8000 });
   assert.match(await anna.locator('.kork-wait').textContent(), /2 Korken/);
+  await shot(anna, 'kork-phone-wait');
   await tv.waitForSelector('.results', { timeout: 15000 });
   // Die Ergebniszeilen werden gestaffelt eingeblendet
   await tv.waitForFunction(() => /Punkt/.test(document.querySelector('.results')?.textContent ?? ''), null, { timeout: 10000 });

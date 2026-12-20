@@ -1,19 +1,35 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" class="tv">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
   <title>Silvester-Arena</title>
   <link rel="icon" href="data:,">
+  <link rel="preload" href="../shared/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../shared/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../shared/fonts/caveat-brush.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="tv.css">
+  <link rel="stylesheet" href="../games/golf/tv.css">
+  <link rel="stylesheet" href="../games/tiel/tv.css">
+  <link rel="stylesheet" href="../games/kork/tv.css">
+  <link rel="stylesheet" href="../games/draw/tv.css">
+  <link rel="stylesheet" href="../games/estimate/tv.css">
+  <link rel="stylesheet" href="../games/emoji/tv.css">
+  <link rel="stylesheet" href="../games/fib/tv.css">
+  <link rel="stylesheet" href="../games/confess/tv.css">
+  <link rel="stylesheet" href="../games/whowould/tv.css">
+  <link rel="stylesheet" href="../games/timing/tv.css">
+  <link rel="stylesheet" href="../games/blei/tv.css">
+  <link rel="stylesheet" href="../games/slk/tv.css">
   <script src="../vendor/qrcode.js"></script>
 </head>
 <body>
   <div id="app">
     <canvas id="bg-fireworks" width="1920" height="1080"></canvas>
     <header id="topbar">
-      <div class="brand"><span class="spark">✦</span> <span id="brand-name">Silvester-Arena</span></div>
-      <div id="clock"><span id="mute-mark" hidden aria-label="Ton aus">🔇</span><span id="clock-time">--:--</span><span id="clock-left"></span></div>
+      <div class="brand"><span class="spark"><svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5l8 17 18 2-13 13 4 18-17-9-17 9 4-18L6 24l18-2z" style="fill:var(--accent)" stroke="#1B1630" stroke-width="4" stroke-linejoin="round"/></svg></span> <span id="brand-name">Silvester-Arena</span></div>
+      <div id="clock"><span id="mute-mark" hidden role="img" aria-label="Ton aus"><svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><path d="M6 24h10l15-13v42L16 40H6z" fill="#FFF4DC" stroke="#1B1630" stroke-width="4" stroke-linejoin="round"/><path d="M41 23l16 18M57 23L41 41" stroke="#1B1630" stroke-width="10" stroke-linecap="round"/><path d="M41 23l16 18M57 23L41 41" stroke="#E8473F" stroke-width="5" stroke-linecap="round"/></svg></span><span id="clock-time">--:--</span><span id="clock-left"></span></div>
     </header>
     <main id="screen"></main>
     <div id="pause" hidden></div>

@@ -51,6 +51,8 @@ test('Gebremster TV stuft herunter, Haubenalarm bleibt spielbar und gleich schne
   const t0 = await tv.evaluate(() => ({ wall: performance.now(), game: window.__tiel.logic.t }));
   // Stufe 3 nach ~3 × 3 s Ruckeln
   await tv.waitForFunction(() => window.__perf.level === 3, null, { timeout: 25000 });
+  // das nächste Bild (30-FPS-Takt, unter Last auch später) zeichnet erst in der neuen Auflösung
+  await tv.waitForFunction(() => document.querySelector('.tiel-fg').width === 960, null, { timeout: 2000 }).catch(() => {});
   const at3 = await tv.evaluate(() => ({
     canvas: document.querySelector('.tiel-fg').width,
     eco: document.body.classList.contains('eco'),

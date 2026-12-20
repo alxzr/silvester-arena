@@ -1,0 +1,74 @@
+/* Emoji-Orakel – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Kulisse „Orakelzelt“ (scene.js): Zeltbahnen, Vorhänge, Samttisch. Die Kristallkugel ist Gefäß der Emoji. */
+.emoji { --brass: #E0A93A; --velvet: #5B2A9E; }
+
+/* Kategorie als Messingschild */
+.emo-cat { display: inline-block; padding: 4px 26px 8px; background: var(--brass); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 36px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.1; }
+
+/* Runden-Einleitung: Samtschild mit goldener Schrift */
+.emoji .rounds-intro { gap: 26px; }
+.emoji .rounds-intro .n { background: var(--velvet); color: var(--tape); }
+.emoji .rounds-intro .sub { color: var(--paper); }
+.emoji .rounds-intro .emo-cat { animation: ri-up 0.6s 0.55s both; }
+
+/* Frage: Lückentext oben, Kugel mit den Emoji, Messingfuß mit Kategorie */
+.emoji .rounds-main { padding-top: 20px; padding-bottom: 12px; }
+.emo-q { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.emo-ball { position: relative; width: 540px; height: 540px; display: grid; place-items: center; flex: none; animation: emo-ball 0.7s var(--ease-pop) both; }
+@keyframes emo-ball { from { opacity: 0; transform: scale(0.6); } }
+.emo-glass { position: absolute; inset: 0; width: 100%; height: 100%; }
+.emo-big { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 14px; line-height: 1; font-size: 140px; max-width: 470px; }
+.emo-big.n2 { font-size: 170px; }
+.emo-big.n3 { font-size: 132px; }
+.emo-big.n4 { font-size: 136px; max-width: 300px; }
+.emo-big.n5 { font-size: 112px; max-width: 390px; }
+.emo-big.n6 { font-size: 100px; max-width: 340px; }
+.emo-big > span { animation: emo-in 0.6s var(--ease-pop) both; }
+@keyframes emo-in { from { opacity: 0; transform: translateY(50px) scale(0.3); } }
+.emo-big svg { width: 100%; height: 100%; display: block; }
+.emo-stand { position: relative; z-index: 1; margin-top: -58px; width: 400px; height: 96px; display: grid; place-items: center; }
+.emo-stand::before { content: ''; position: absolute; inset: 14px 30px 0; background: var(--brass); border: var(--ink-w) solid var(--ink); border-radius: 18px 18px 8px 8px; box-shadow: var(--hard); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); }
+.emo-stand .emo-cat { position: relative; background: var(--paper); rotate: -1.5deg; }
+
+/* Lückentext: Papierkacheln, aufgedeckte Buchstaben gold */
+.emo-hint { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 40px; max-width: 1640px; min-height: 80px; align-items: center; animation: rp-in 0.45s both; }
+.emo-hint.wait { padding: 6px 28px 10px; min-height: 0; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 40px; rotate: -1deg; animation: none; }
+.emo-hint .w { display: inline-flex; gap: 6px; }
+.emo-hint .l { width: 46px; height: 64px; border-bottom: 6px solid var(--paper); font-family: var(--font-display); font-size: 52px; font-weight: 800; line-height: 64px; color: var(--paper); text-align: center; }
+.emo-hint .l.on { color: var(--tape); border-color: var(--tape); }
+.emo-hint .sep { font-family: var(--font-display); font-size: 52px; font-weight: 800; line-height: 64px; color: var(--muted); }
+.emo-hint.long { gap: 10px 28px; }
+.emo-hint.long .l { width: 36px; height: 54px; font-size: 42px; line-height: 54px; border-bottom-width: 5px; }
+.emo-hint.long .sep { font-size: 42px; line-height: 54px; }
+
+/* Rampe: Fehlversuche als durchgestrichene Kugeln */
+.emo-tries { display: inline-flex; align-items: center; gap: 6px; }
+.emo-tries i { position: relative; width: 26px; height: 26px; border-radius: 50%; background: #B9A3EE; border: 3px solid var(--ink); }
+.emo-tries i::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 4px; margin-top: -2px; background: var(--stamp-red); rotate: -40deg; }
+
+/* Auflösung: kleine Kugel + Kategorie, Lösung groß davor, Ergebnis als Karten */
+.emoji .rounds-reveal { gap: 22px; }
+.emo-reveal-top { display: flex; align-items: center; gap: 28px; animation: rp-in 0.4s both; }
+.emo-ball.small { width: 300px; height: 300px; animation: none; }
+.emo-ball.small .emo-big { font-size: 74px; max-width: 250px; gap: 6px 8px; }
+.emo-ball.small .emo-big.n4 { font-size: 80px; max-width: 180px; }
+.emo-ball.small .emo-big.n5, .emo-ball.small .emo-big.n6 { font-size: 64px; max-width: 220px; }
+.emo-ball.small .emo-big > span { animation: none; }
+.emoji .rounds-reveal .answer { max-width: 1680px; padding: 6px 52px 16px; text-wrap: balance; }
+.emoji .rounds-reveal .answer.long { font-size: 88px; }
+.emo-none { padding: 8px 28px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 40px; rotate: 1deg; }
+.emo-rows { flex-direction: row; justify-content: center; width: 1720px; gap: 24px; }
+.emo-rows .rr { flex: 0 1 410px; min-width: 0; padding: 10px 14px 10px 10px; background: var(--paper); color: var(--ink); font-size: 30px; line-height: 1.15; }
+.emo-rows .rr:nth-child(odd) { rotate: -1deg; }
+.emo-rows .rr:nth-child(even) { rotate: 1deg; }
+.emo-rows .rr .nm { width: auto; flex: 1 1 auto; }
+.emo-rows .rr .val { position: absolute; left: 84px; right: 110px; bottom: 6px; font-size: 28px; font-weight: 700; color: var(--muted-paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.emo-rows .rr { height: 96px; align-items: flex-start; padding-top: 12px; }
+.emo-rows .rr .avatar { flex: none; }
+.emo-rows .rr .nm { font-size: 32px; }
+.emo-rows .rr .gain { margin-top: 8px; }
+.emo-rows .rr .muted { color: var(--muted-paper); }
+.emo-rows .rr.best { background: var(--paper-2); border-color: var(--ink); }
+/* Niemand hat’s erraten: eigener Zettel mit Tinte statt blassem Lila */
+.rounds-reveal .note.emo-none { padding: 8px 26px 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-weight: 800; rotate: -1deg; }

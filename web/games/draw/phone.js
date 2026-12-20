@@ -3,6 +3,7 @@ import { ASPECT, PALETTE, SIZES, RUBBER, RUBBER_SCALE, MAX_OPS, MAX_STROKE_VALUE
 import { Painter } from './board.js';
 import { isFill } from './raster.js';
 import { esc, h, countdown } from '../../phone/ui.js';
+import { icon } from '../../shared/icons.js';
 
 const buzz = (ms) => navigator.vibrate?.(ms);
 /** Punkte bündeln: höchstens ~16 Nachrichten pro Sekunde (Relay: 100/s, Puffer 200). */
@@ -38,20 +39,20 @@ const lvlTag = (d) => (d.levelLabel ? `<span class="draw-lvl lv${d.level}">${esc
 
 export const views = {
   'draw.wait'(el, d) {
-    el.append(h(`<div class="center draw-waiting"><div class="draw-pencil${d.away ? ' away' : ''}">${d.away ? '📵' : '✏️'}</div><h2>${esc(d.text)}</h2>
-      <p class="muted">Deine Punkte: <b class="gold">${d.score}</b></p></div>`));
+    el.append(h(`<div class="center draw-waiting"><div class="draw-card paper ink tilt-l"><div class="draw-pencil${d.away ? ' away' : ''}">${d.away ? icon('offline') : ICON_PEN}</div><h2>${esc(d.text)}</h2>
+      <p class="draw-pts">Deine Punkte: <b>${d.score}</b></p></div></div>`));
   },
 
   'draw.choose'(el, d, api) {
     const wrap = h(`<div class="center draw-choose" style="justify-content:flex-start;gap:16px">
-      <h1>Du malst! ✏️</h1><p class="muted">Such dir einen Begriff aus – schwerer gibt mehr Punkte.</p>
-      <div class="timerbar" style="width:100%"><div></div></div>
+      <div class="draw-choose-head"><h1>Du malst!</h1><div class="time-capsule draw-clock"><b id="t"></b><i></i></div></div>
+      <p class="muted">Such dir einen Begriff aus – schwerer gibt mehr Punkte.</p>
       <div id="opts" class="draw-opts"></div>
     </div>`);
     for (const [i, o] of d.options.entries()) {
       const w = o.word ?? o;
       const letters = [...w].filter((c) => /[\p{L}\p{N}]/u.test(c)).length;
-      const lvl = o.label ? `${o.label} · ×${String(o.mult).replace('.', ',')}${o.own ? ' · ★ eigener' : ''}` : '';
+      const lvl = o.label ? `${o.label} · ×${String(o.mult).replace('.', ',')}${o.own ? ' · eigener' : ''}` : '';
       const b = h(`<button class="choice lv${o.level ?? 2}" data-lvl="${esc(lvl)}" data-len="${letters} Buchstaben">${esc(w)}</button>`);
       b.onclick = () => {
         wrap.querySelectorAll('button').forEach((x) => { x.disabled = true; });
@@ -63,8 +64,7 @@ export const views = {
     }
     el.append(wrap);
     api.attention();
-    const bar = wrap.querySelector('.timerbar > div');
-    const tick = (_, frac) => { bar.style.width = `${frac * 100}%`; };
+    const tick = capsuleTick(wrap);
     let stop = countdown(d.remaining, d.total ?? 15000, tick);
     const words = (x) => JSON.stringify(x.options.map((o) => o.word ?? o));
     return {
@@ -87,37 +87,38 @@ export const views = {
     if (d.role === 'drawer' && d.word) {
       line = hits.length
         ? `Erraten von ${hits.map((x) => `<b>${esc(x.name)}</b> (${x.s} s)`).join(', ')}`
-        : 'Niemand hat’s erkannt – abstrakte Kunst! 🖼️';
+        : 'Niemand hat’s erkannt – abstrakte Kunst!';
     } else if (d.role === 'hit') {
       const me = hits.find((x) => x.me);
       line = me ? `Du hattest es nach <b>${me.s} s</b>!` : '';
     } else if (d.word) {
       line = hits.length ? `${hits.map((x) => `<b>${esc(x.name)}</b>`).join(', ')} hatte${hits.length > 1 ? 'n' : ''} es.` : `Das Bild von <b>${esc(d.drawer ?? '')}</b> blieb ein Rätsel.`;
     }
-    el.append(h(`<div class="center draw-revealed"><p class="draw-kicker">${d.word ? 'Der Begriff war' : 'Zug übersprungen'}</p>
+    el.append(h(`<div class="center draw-revealed"><div class="draw-card paper ink tilt-r"><p class="draw-kicker">${d.word ? 'Der Begriff war' : 'Zug übersprungen'}</p>
       ${d.word ? wordTiles(d.word, { flip: true }) : ''}
       ${line ? `<p class="draw-who">${line}</p>` : ''}
       <p class="draw-gain ${d.gained ? 'plus' : ''}">${d.gained ? `<b>+${d.gained}</b> Punkte für dich` : 'Diesmal keine Punkte'}</p>
-      <p class="muted">Gesamt: <b class="gold">${d.score}</b></p></div>`));
+      <p class="draw-pts">Gesamt: <b>${d.score}</b></p></div></div>`));
   },
 };
 
-/** Kopfzeile mit Rest-Sekunden und Zeitbalken; liefert die Aktualisierung für countdown(). */
+/** Zeit-Kapsel in der Kopfzeile; liefert die Aktualisierung für countdown(). */
 function clockHtml() {
-  return '<div class="draw-clock"><span id="t"></span></div>';
+  return '<div class="time-capsule draw-clock"><b id="t"></b><i></i></div>';
 }
-function tickClock(root) {
+function capsuleTick(root) {
   const tEl = root.querySelector('#t');
   const clock = root.querySelector('.draw-clock');
-  const bar = root.querySelector('.timerbar');
   return (left, frac) => {
-    tEl.textContent = `${Math.ceil(left / 1000)}`;
-    bar.firstElementChild.style.width = `${frac * 100}%`;
-    const low = frac < 0.2;
-    bar.classList.toggle('low', low);
-    clock.classList.toggle('low', low);
+    const s = Math.ceil(left / 1000);
+    const txt = String(s);
+    if (tEl.textContent !== txt) tEl.textContent = txt;
+    clock.style.setProperty('--p', Math.max(0, Math.min(1, frac)).toFixed(3));
+    clock.classList.toggle('warn', s <= 10 && s > 5);
+    clock.classList.toggle('hot', s <= 5 && s > 0);
   };
 }
+const tickClock = capsuleTick;
 
 /** Kopie der Operationen (die Ansicht verändert ihre Liste). */
 const copyOps = (ops) => (Array.isArray(ops) ? ops : []).map((o) => (isFill(o) ? { ...o } : { c: o.c, w: o.w, p: [...o.p] }));
@@ -134,7 +135,6 @@ function canvasView(el, d, api) {
       <div class="draw-secret"><span class="k">Du malst ${lvlTag(d)}</span><span class="w">${esc(d.word)}</span></div>
       ${clockHtml()}
     </div>
-    <div class="timerbar"><div></div></div>
     <div class="draw-ticker" id="ticker"><span class="idle">Hier siehst du die Tipps der anderen</span></div>
     <div id="boardbox" class="draw-boardbox">
       <div class="board draw-paper" style="--grain:url(${paperGrain()})"><canvas></canvas></div>
@@ -223,7 +223,7 @@ function canvasView(el, d, api) {
     pal.querySelectorAll('.c').forEach((x) => x.classList.toggle('on', tool !== 'rubber' && x.dataset.c === color));
     modeBtns.forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
     sizeBtns.forEach((b) => b.classList.toggle('on', SIZES[b.dataset.size] === size));
-    dock.style.setProperty('--ink', tool === 'rubber' ? 'transparent' : color);
+    dock.style.setProperty('--pen', tool === 'rubber' ? 'transparent' : color);
     dock.dataset.tool = tool;
     canvas.dataset.tool = tool;
   }
@@ -444,7 +444,7 @@ function canvasView(el, d, api) {
     ticker.querySelector('.idle')?.remove();
     const chip = document.createElement('span');
     chip.className = `tk ${msg.result === 'correct' ? 'ok' : ''}`;
-    chip.innerHTML = msg.result === 'correct' ? `✓ <b>${esc(msg.name)}</b> hat es!` : `<b>${esc(msg.name)}:</b> ${esc(msg.text)}`;
+    chip.innerHTML = msg.result === 'correct' ? `${icon('check')}<b>${esc(msg.name)}</b> hat es!` : `<b>${esc(msg.name)}:</b> <s>${esc(msg.text)}</s>`;
     ticker.prepend(chip);
     while (ticker.children.length > 6) ticker.lastElementChild.remove();
   }
@@ -527,8 +527,7 @@ function guessView(el, d, api) {
         <div class="draw-secret"><span class="k"><b>${esc(data.drawer)}</b> malt ${lvlTag(data)}</span><span class="w q">Was ist das?</span></div>
         ${clockHtml()}
       </div>
-      <div class="timerbar"><div></div></div>
-      <div class="card draw-hintcard"><div id="hint"></div><div class="draw-count" id="count"></div></div>
+      <div class="card draw-hintcard paper ink"><div id="hint"></div><div class="draw-count" id="count"></div></div>
       <div class="row draw-input"><input type="text" id="g" maxlength="40" placeholder="Dein Tipp …" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send"><button id="send">Raten</button></div>
       <div class="draw-fb" id="fb"></div>
     </div>`);
@@ -575,8 +574,8 @@ function guessView(el, d, api) {
     const fb = el.querySelector('#fb');
     if (!fb) return;
     fb.innerHTML = feedback.slice(-5).reverse().map((f, i) => (f.result === 'close'
-      ? `<div class="close${i === 0 && f.fresh ? ' fresh' : ''}">🔥 „${esc(f.text)}“ – ganz nah dran!</div>`
-      : `<div class="wrong${i === 0 && f.fresh ? ' fresh' : ''}"><span>✗</span>${esc(f.text)}</div>`)).join('');
+      ? `<div class="close${i === 0 && f.fresh ? ' fresh' : ''}">${icon('bolt')} „${esc(f.text)}“ – ganz nah dran!</div>`
+      : `<div class="wrong${i === 0 && f.fresh ? ' fresh' : ''}">${icon('cross')}<s>${esc(f.text)}</s></div>`)).join('');
     feedback.forEach((f) => { f.fresh = false; });
   }
 

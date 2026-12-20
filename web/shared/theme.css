@@ -1,0 +1,504 @@
+/* =============================================================================================
+   Bastelparty – gemeinsames Theme für TV und Handy
+   ---------------------------------------------------------------------------------------------
+   Eingebunden vor web/tv/tv.css bzw. web/phone/phone.css. Enthält:
+     1. Schriften (lokal, OFL – siehe fonts/LICENSES.md)
+     2. Tokens (:root) – Farben, Schriften, Typo-Stufen, Abstände, Radien, Schatten, Dauern
+     3. Kontext: html.tv / html.phone (Strichstärken und Schatten je Gerät)
+     4. Silvester-Schicht (html.season) und Sparmodus (body.eco)
+     5. Bausteine: .paper .tape .pin .stamp .sticker .polaroid .btn .kicker .marker .time-capsule .progress
+        .pips .bunting .hand .display .emblem .ico
+   Regeln: keine Verläufe als Stilmittel, kein Leuchten, keine weichen Schatten, kein blur.
+   Animiert wird nur transform/opacity; body.eco schaltet alle Effekte hier ab.
+   Referenz mit allen Bausteinen: web/dev/styleguide.html
+   ============================================================================================= */
+
+/* ---------- 1. Schriften ---------- */
+/* Gewichtsbereich bewusst weiter als die Datei: Anfragen wie 900 landen auf dem fettesten Schnitt
+   (variable Achse klemmt), statt dass der Browser eine künstlich verdickte Fassung erzeugt. */
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('fonts/bricolage-grotesque.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Nunito';
+  src: url('fonts/nunito.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Caveat Brush';
+  src: url('fonts/caveat-brush.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: block;
+}
+
+/* ---------- 2. Tokens ---------- */
+:root {
+  /* Tisch & Papier */
+  --table: #1D1A3A;            /* Hintergrund (Tisch) */
+  --table-dot: rgba(255, 244, 220, 0.05);
+  --card-dark: #2B2757;        /* Tonpapier dunkel */
+  --card-dark-2: #3A3570;      /* Tonpapier heller */
+  --card-dark-line: #4A4380;   /* Rand auf Tonpapier */
+  --paper: #FFF4DC;
+  --paper-shade: #E5D3A8;      /* Papier-Schatten, gestrichelte Linien auf Papier */
+  --paper-2: #FFE58A;          /* Markierung auf Papier (Textmarker) */
+  --paper-locked: #D8D0BC;     /* gesperrter Knopf */
+  --ink: #1B1630;              /* Tinte: Ränder, Text auf Papier */
+  --ink-soft: #3A3260;         /* Text 2. Ebene auf Papier */
+  --shadow-ink: #0E0C22;       /* harter Schatten */
+
+  /* Text */
+  --text: #FFF4DC;             /* auf Dunkel */
+  --muted: #B7B3D9;            /* gedämpft auf Dunkel */
+  --muted-paper: #5A5278;      /* gedämpft auf Papier */
+  --faint: #8C84B8;            /* Platzhalter, leere Plätze */
+
+  /* Akzente */
+  --tape: #FFD23F;             /* Klebeband-Gelb */
+  --tape-alpha: rgba(255, 210, 63, 0.78);
+  --stamp-red: #E8473F;
+  --accent: var(--tape);       /* „Gold“ der Oberfläche; in der Saison Goldfolie */
+  --on-accent: var(--ink);
+
+  /* Status */
+  --good: #3FBF7F;
+  --warn: #FFB020;
+  --bad: #E8473F;
+
+  /* Spieler 1–4 (nie für Status/Akzent) – gleiche Werte wie PLAYER_COLORS in web/core/room.js */
+  --p1: #FF7A3D;
+  --p2: #2ED3E6;
+  --p3: #FF5FA2;
+  --p4: #B38CFF;
+
+  /* Medaillen-Sticker */
+  --medal-1: #FFD23F;
+  --medal-2: #CFD3E6;
+  --medal-3: #E0965A;
+
+  /* Akzent je Spiel (Emblem-Ring, Kopfleisten-Linie, Phasenwechsel) */
+  --g-golf: #3FBF7A;
+  --g-tiel: #FFD34D;
+  --g-kork: #FF5FA2;
+  --g-draw: #FF9F5A;
+  --g-estimate: #6FB8FF;
+  --g-emoji: #B98CFF;
+  --g-fib: #E9D9AE;
+  --g-confess: #FF5F8A;
+  --g-whowould: #C8352D;
+  --g-timing: #D9A441;
+  --g-blei: #C9CDE4;
+  --g-slk: #7FD6A0;
+
+  /* Schriften */
+  --font-display: 'Bricolage Grotesque', 'Nunito', system-ui, sans-serif;
+  --font-hand: 'Caveat Brush', 'Bricolage Grotesque', cursive;
+  --font-text: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Typo-Stufen TV (Bühne 1920×1080) – nichts unter 26 px */
+  --tv-hint: 28px;     /* Hinweis */
+  --tv-line: 36px;     /* Zeile, Name */
+  --tv-sub: 48px;      /* Zwischentitel */
+  --tv-q: 72px;        /* Frage */
+  --tv-answer: 110px;  /* Lösung, Ansage */
+  --tv-hero: 160px;    /* Intro, große Zahl */
+
+  /* Typo-Stufen Handy (390 breit) */
+  --ph-label: 13px;
+  --ph-small: 15px;
+  --ph-text: 17px;
+  --ph-answer: 20px;
+  --ph-q: 24px;
+  --ph-title: 32px;
+  --ph-num: 48px;
+
+  /* Abstände (4er-Raster) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* Radien – Papier ist fast eckig */
+  --r-paper: 6px;
+  --r-card: 10px;
+  --r-btn: 12px;
+  --r-pill: 999px;
+
+  /* Strich und harter Schatten (Gerät überschreibt, siehe 3.) */
+  --ink-w: 4px;
+  --ink-w-thin: 3px;
+  --hard: 6px 8px 0 var(--shadow-ink);
+  --hard-sm: 4px 5px 0 var(--shadow-ink);
+  --hard-lg: 8px 10px 0 var(--shadow-ink);
+  --press: 4px;        /* Knopf gedrückt: so weit nach unten */
+
+  /* Drehungen */
+  --tilt-1: 1deg;
+  --tilt-2: 2deg;
+
+  /* Dauern und Kurven */
+  --t-fast: 120ms;
+  --t-med: 240ms;
+  --t-slow: 480ms;
+  --t-stamp: 380ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+}
+
+/* ---------- 3. Gerät ---------- */
+html.phone, .ctx-phone {
+  --ink-w: 3px;
+  --ink-w-thin: 2px;
+  --hard: 3px 4px 0 var(--shadow-ink);
+  --hard-sm: 2px 3px 0 var(--shadow-ink);
+  --hard-lg: 4px 6px 0 var(--shadow-ink);
+  --press: 3px;
+}
+
+/* Tisch: einfarbig mit feinem Punktraster (kleines Muster, keine Fläche im Verlauf) */
+.table-bg {
+  background-color: var(--table);
+  background-image: radial-gradient(circle at 50% 50%, var(--table-dot) 2px, transparent 3px);
+  background-size: 40px 40px;
+}
+html.phone .table-bg, .ctx-phone.table-bg { background-size: 22px 22px; }
+
+/* ---------- 4. Silvester-Schicht ---------- */
+/* web/tv/main.js (applySeason) und web/phone/main.js (setSeason) setzen html.season (an <html>, damit die Alias-Tokens auf :root mitziehen).
+   Alles Saisonale hängt an dieser Klasse: Farben hier, Deko (Feuerwerk, Skyline, Konfetti) in den Screens. */
+html.season {
+  --table: #16224F;            /* Nachtblau-Papier */
+  --table-dot: rgba(242, 193, 78, 0.07);
+  --card-dark: #1F2D63;
+  --card-dark-2: #2A3A78;
+  --card-dark-line: #3B4C8E;
+  --accent: #F2C14E;           /* Goldfolie statt Klebeband-Gelb */
+  --tape-alpha: rgba(242, 193, 78, 0.82);
+  --medal-1: #F2C14E;
+}
+
+/* Konfetti-Schnipsel als statische Deko (nur Saison). Element: <div class="confetti-bits" aria-hidden="true"></div>
+   Sie liegen nur in den schmalen Randstreifen links und rechts – dort steht in keinem Bildschirm Text, ein Stempel
+   oder ein Avatar. (Kulissen der Rundenspiele haben eigene Schnipsel im SVG, web/games/kit/collage.js.) */
+.confetti-bits { display: none; }
+html.season .confetti-bits {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--p3), var(--p3)),
+    linear-gradient(var(--p2), var(--p2)), linear-gradient(var(--paper), var(--paper)),
+    linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--p4), var(--p4));
+  background-size: 14px 6px, 10px 10px, 6px 14px, 12px 5px, 6px 12px, 9px 9px;
+  background-position: 1.4% 16%, 98.6% 24%, 1.1% 52%, 98.9% 61%, 1.6% 86%, 98.4% 92%;
+  background-repeat: no-repeat;
+  opacity: 0.8;
+}
+
+/* Sparmodus (web/tv/perf.js): keine Effekt-Animationen der Bausteine */
+body.eco .stamp.slam,
+body.eco .sticker.pop,
+body.eco .time-capsule.hot,
+body.eco .bunting .flag { animation: none !important; }
+
+/* ---------- 5. Bausteine ---------- */
+.display { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; line-height: 0.95; }
+.hand { font-family: var(--font-hand); font-weight: 400; letter-spacing: 0; }
+.tnum { font-variant-numeric: tabular-nums; }
+.tilt-l { transform: rotate(calc(-1 * var(--tilt-1))); }
+.tilt-r { transform: rotate(var(--tilt-1)); }
+.tilt-l2 { transform: rotate(calc(-1 * var(--tilt-2))); }
+.tilt-r2 { transform: rotate(var(--tilt-2)); }
+
+/* Papierkarte. Varianten: .ink (Tintenrand) · .dark (Tonpapier) · .tilt-l/-r/-l2/-r2 (gedreht) · .lined (Linien) */
+.paper {
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: var(--r-paper);
+  box-shadow: var(--hard);
+}
+.paper.ink { border: var(--ink-w) solid var(--ink); }
+.paper.dark { background: var(--card-dark); color: var(--text); }
+.paper.dark.ink { border-color: var(--card-dark-line); }
+.paper.lined {
+  background-image: repeating-linear-gradient(0deg, transparent 0 1.5em, rgba(90, 82, 120, 0.18) 1.5em calc(1.5em + 2px));
+}
+.paper .muted, .paper-muted { color: var(--muted-paper); }
+.paper hr, .paper .rule { border: 0; border-top: var(--ink-w-thin) dashed var(--paper-shade); }
+
+/* Klebestreifen. Position: .tl .tr .bl .br (schräg an den Ecken) oder .top (mittig oben). Eltern: position:relative */
+.tape {
+  position: absolute;
+  z-index: 2;
+  width: 8.5em;
+  height: 2.2em;
+  font-size: 16px;
+  background: var(--tape-alpha);
+  border-left: 3px dashed rgba(27, 22, 48, 0.18);
+  border-right: 3px dashed rgba(27, 22, 48, 0.18);
+  pointer-events: none;
+}
+html.phone .tape, .ctx-phone .tape { font-size: 9px; }
+.tape.top { left: 50%; top: -1.1em; transform: translateX(-50%) rotate(-3deg); }
+.tape.tl { left: -2.2em; top: -0.6em; transform: rotate(-32deg); }
+.tape.tr { right: -2.2em; top: -0.6em; transform: rotate(28deg); }
+.tape.bl { left: -2.2em; bottom: -0.6em; transform: rotate(28deg); }
+.tape.br { right: -2.2em; bottom: -0.6em; transform: rotate(-30deg); }
+
+/* Reißzwecke. Eltern: position:relative. Standard oben mittig; Farbe über --pin */
+.pin {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  margin-left: -14px;
+  border-radius: 50%;
+  background: var(--pin, var(--stamp-red));
+  border: 3px solid var(--ink);
+  pointer-events: none;
+}
+.pin::after { content: ''; position: absolute; left: 4px; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.6); }
+html.phone .pin, .ctx-phone .pin { width: 16px; height: 16px; top: -8px; margin-left: -8px; border-width: 2px; }
+html.phone .pin::after, .ctx-phone .pin::after { left: 2px; top: 2px; width: 4px; height: 4px; }
+
+/* Stempel. Varianten: .good (grün) .bad/.red (rot, Standard) .neutral (Tinte) · .slam = knallt drauf */
+.stamp {
+  display: inline-block;
+  padding: 0.08em 0.45em 0.12em;
+  border: 0.14em solid currentColor;
+  border-radius: 0.28em;
+  color: var(--stamp-red);
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  white-space: nowrap;
+  transform: rotate(var(--stamp-rot, -4deg));
+}
+.stamp.good { color: var(--good); }
+.stamp.neutral { color: var(--ink); }
+.stamp.on-dark.neutral { color: var(--text); }
+.stamp.slam { animation: stamp-slam var(--t-stamp) var(--ease-in) both; }
+@keyframes stamp-slam {
+  0% { transform: rotate(var(--stamp-rot, -4deg)) scale(2.4); opacity: 0; }
+  70% { transform: rotate(var(--stamp-rot, -4deg)) scale(0.94); opacity: 1; }
+  100% { transform: rotate(var(--stamp-rot, -4deg)) scale(1); opacity: 1; }
+}
+
+/* Sticker mit gezacktem Rand. Größe über width/height (quadratisch). Farbe über --st (Standard Akzent).
+   Varianten: .gold .silver .bronze (Medaillen) · .pop (springt auf) */
+.sticker {
+  --st: var(--accent);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  isolation: isolate;
+}
+.sticker::before, .sticker::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  clip-path: polygon(50% 0%, 57.8% 8.8%, 69.1% 3.8%, 72.6% 15.1%, 84.6% 15.4%, 83.2% 27.1%, 94.1% 32.1%, 87.9% 42.3%, 96.6% 50%, 87.9% 57.7%, 94.1% 67.9%, 83.2% 72.9%, 84.6% 84.6%, 72.6% 84.9%, 69.1% 96.2%, 57.8% 91.2%, 50% 100%, 42.2% 91.2%, 30.9% 96.2%, 27.4% 84.9%, 15.4% 84.6%, 16.8% 72.9%, 5.9% 67.9%, 12.1% 57.7%, 3.4% 50%, 12.1% 42.3%, 5.9% 32.1%, 16.8% 27.1%, 15.4% 15.4%, 27.4% 15.1%, 30.9% 3.8%, 42.2% 8.8%);
+}
+.sticker::before { inset: 0; background: var(--ink); }
+.sticker::after { inset: 9%; background: var(--st); }
+.sticker.gold { --st: var(--medal-1); }
+.sticker.silver { --st: var(--medal-2); }
+.sticker.bronze { --st: var(--medal-3); }
+.sticker.paper-st { --st: var(--paper); }
+.sticker.pop { animation: sticker-pop var(--t-slow) var(--ease-pop) both; }
+@keyframes sticker-pop { from { transform: scale(0) rotate(-30deg); } to { transform: scale(1) rotate(var(--sticker-rot, -8deg)); } }
+.sticker { transform: rotate(var(--sticker-rot, -8deg)); }
+
+/* Polaroid (Spielerplatz). Farbe über --c (Spielerfarbe). Inhalt: .photo (Avatar) + .name (Handschrift).
+   Varianten: .empty (freier Platz, Tonpapier gestrichelt) */
+.polaroid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  padding: 0.55em 0.55em 0.45em;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--ink-w) solid var(--ink);
+  box-shadow: var(--hard);
+  font-size: 26px;
+}
+html.phone .polaroid, .ctx-phone .polaroid { font-size: 15px; }
+.polaroid .photo {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  background: var(--card-dark);
+  border: var(--ink-w-thin) solid var(--ink);
+  overflow: hidden;
+}
+.polaroid .name {
+  font-family: var(--font-hand);
+  font-size: 1.75em;
+  line-height: 1;
+  text-align: center;
+  color: var(--c, var(--ink));
+  -webkit-text-stroke: 1px var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.polaroid.empty { background: var(--card-dark); border-color: var(--card-dark-line); }
+.polaroid.empty .photo { background: transparent; border: var(--ink-w) dashed var(--faint); color: var(--faint); font-family: var(--font-display); font-weight: 800; font-size: 3.6em; }
+.polaroid.empty .name { color: var(--muted); -webkit-text-stroke: 0; }
+
+/* Knöpfe: .btn + .btn-primary (Klebeband-Gelb) | .btn-secondary (Papier) | .btn-danger (Stempelrot)
+   Gedrückt: Schatten weg, --press nach unten. Gesperrt (:disabled/.is-locked): grau-papieren, deckend. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.6em 1.1em 0.65em;
+  border: var(--ink-w) solid var(--ink);
+  border-radius: var(--r-btn);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: inherit;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  box-shadow: var(--hard-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out);
+}
+.btn-primary { background: var(--accent); color: var(--on-accent); }
+.btn-secondary { background: var(--paper); }
+.btn-danger { background: var(--paper); color: var(--stamp-red); border-color: var(--stamp-red); }
+.btn:active:not(:disabled):not(.is-locked), .btn.is-pressed { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--shadow-ink); }
+.btn:disabled, .btn.is-locked {
+  background: var(--paper-locked);
+  color: #8A8298;
+  border-color: #8A8298;
+  box-shadow: none;
+  cursor: default;
+}
+.btn:focus-visible { outline: var(--ink-w) solid var(--accent); outline-offset: 3px; }
+.btn .ico { width: 1.2em; height: 1.2em; }
+
+/* Etikett / Kicker: kleine Großbuchstaben-Zeile über Titeln. .marker = Papierstreifen (Textmarker) */
+.kicker {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.55em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.paper .kicker { color: var(--stamp-red); }
+.marker {
+  display: inline-block;
+  padding: 0.1em 0.5em 0.15em;
+  background: var(--paper-2);
+  color: var(--ink);
+  border-radius: var(--r-paper);
+  font-family: var(--font-text);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.marker.ink { border: var(--ink-w-thin) solid var(--ink); }
+
+/* Zeit-Kapsel: Zahl in Papier-Kapsel, darunter der ablaufende Streifen.
+   <div class="time-capsule" style="--p:.6"><b>12</b><i></i></div> · .warn (ab 10 s) · .hot (ab 5 s, pocht) */
+.time-capsule {
+  --p: 1;
+  --tc: var(--accent);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.8em;
+  height: 1.45em;
+  padding: 0 0.4em;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--ink-w) solid var(--ink);
+  border-radius: var(--r-pill);
+  box-shadow: var(--hard-sm);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.time-capsule > b { position: relative; z-index: 1; font-weight: inherit; }
+.time-capsule > i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22%;
+  background: var(--tc);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--p));
+  transition: transform 1s linear;
+}
+.time-capsule.warn { --tc: var(--warn); }
+.time-capsule.hot { --tc: var(--bad); color: var(--bad); animation: capsule-beat 1s var(--ease-out) infinite; }
+@keyframes capsule-beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.12); } }
+
+/* Fortschritt: <div class="progress" style="--p:.4"><i></i></div> */
+.progress {
+  --p: 0;
+  position: relative;
+  height: 0.6em;
+  overflow: hidden;
+  background: var(--card-dark);
+  border: var(--ink-w-thin) solid var(--ink);
+  border-radius: var(--r-pill);
+}
+.progress > i { position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--p)); transition: transform var(--t-med) var(--ease-out); }
+
+/* Runden-Punkte: <span class="pips"><i class="done"></i><i class="now"></i><i></i></span> */
+.pips { display: inline-flex; align-items: center; gap: 0.35em; }
+.pips > i { width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--card-dark-2); border: 2px solid var(--ink); }
+.pips > i.done { background: var(--paper); }
+.pips > i.now { width: 0.75em; height: 0.75em; background: var(--accent); }
+
+/* Spiel-Embleme (web/shared/art.js badge()) und Systemzeichen (web/shared/icons.js) */
+.emblem { display: block; flex: none; width: var(--emblem, 96px); height: var(--emblem, 96px); }
+.ico { display: inline-block; flex: none; width: 1em; height: 1em; vertical-align: -0.15em; }
+
+/* Papier-Wimpelkette (web/shared/art.js lights()) – statisch; höchstens zwei Gruppen schaukeln abwechselnd */
+.bunting { display: block; width: 100%; height: auto; pointer-events: none; }
+.bunting .flag { transform-box: fill-box; transform-origin: 50% 0; }
+.bunting.sway .flag.a { animation: flag-sway 3.2s ease-in-out infinite; }
+.bunting.sway .flag.b { animation: flag-sway 3.2s ease-in-out -1.6s infinite; }
+@keyframes flag-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp.slam, .sticker.pop, .time-capsule.hot, .bunting .flag { animation: none !important; }
+}
+

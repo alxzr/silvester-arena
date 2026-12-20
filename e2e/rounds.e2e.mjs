@@ -34,7 +34,7 @@ test('Schätzeisen: zwei Runden mit Antworten, Überspringen, Ergebnis', async (
   await shot(tv, 'estimate-1-question');
   // Eingabe überlebt eine Sync-Welle (hier: Spielleitung schaltet den Ton um → syncAll)
   await ben.click('.kit-keys button:text-is("9")');
-  await anna.click('text=☰ Menü');
+  await anna.click('#menu-btn');
   await anna.click('.sheet >> text=Ton am TV');
   await ben.waitForTimeout(400);
   assert.equal(await ben.locator('.kit-display .num').textContent(), '9');
@@ -46,8 +46,8 @@ test('Schätzeisen: zwei Runden mit Antworten, Überspringen, Ergebnis', async (
   // Spielleitung überspringt die restlichen Fragen
   for (let i = 0; i < 20; i++) {
     if (await tv.locator('.results, .result-screen, h1:has-text("Ergebnis")').count()) break;
-    await anna.click('text=☰ Menü');
-    const skip = anna.locator('.sheet >> text=/^⏭️ (Zug überspringen|Überspringen)$/');
+    await anna.click('#menu-btn');
+    const skip = anna.locator('.sheet >> text=/^(Zug überspringen|Überspringen)$/');
     if (await skip.count()) await skip.click();
     else { await anna.click('.sheet >> text=Schließen'); break; }
     await tv.waitForTimeout(750); // Überspringen hat eine Doppeltipp-Sperre

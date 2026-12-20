@@ -4,15 +4,15 @@
 // Fangfragen durch spitzfindige Formulierungen. Lügen klingen plausibel, sind aber eindeutig falsch.
 
 export const CATEGORIES = {
-  tiere: { icon: '🐙', label: 'Tiere' },
-  koerper: { icon: '🫀', label: 'Körper' },
-  geschichte: { icon: '🏛️', label: 'Geschichte' },
-  geo: { icon: '🌍', label: 'Geografie' },
-  essen: { icon: '🍽️', label: 'Essen & Trinken' },
-  technik: { icon: '⚙️', label: 'Technik' },
-  sprache: { icon: '💬', label: 'Sprache' },
-  silvester: { icon: '🎆', label: 'Silvester weltweit' },
-  kurios: { icon: '🔭', label: 'Kurioses' },
+  tiere: { label: 'Tiere' },
+  koerper: { label: 'Körper' },
+  geschichte: { label: 'Geschichte' },
+  geo: { label: 'Geografie' },
+  essen: { label: 'Essen & Trinken' },
+  technik: { label: 'Technik' },
+  sprache: { label: 'Sprache' },
+  silvester: { label: 'Silvester weltweit' },
+  kurios: { label: 'Kurioses' },
 };
 
 export const FACTS = [

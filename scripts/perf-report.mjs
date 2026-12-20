@@ -46,7 +46,8 @@ const INIT = `(() => {
 
 const PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/tv/tv.css"></head>
+<link rel="stylesheet" href="/shared/theme.css"><link rel="stylesheet" href="/tv/tv.css">
+${['golf', 'kork', 'tiel', 'draw'].map((g) => `<link rel="stylesheet" href="/games/${g}/tv.css">`).join('')}</head>
 <body><div id="app" style="transform-origin:0 0"><main id="screen"></main></div></body></html>`;
 
 /** Leere Seite auf dem Dev-Server-Ursprung (damit die Spielmodule per import() laden) mit Messmodul. */

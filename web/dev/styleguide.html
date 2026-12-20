@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="de" class="tv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bastelparty – Styleguide</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="../shared/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../shared/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../shared/fonts/caveat-brush.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="styleguide.css">
+</head>
+<body class="table-bg">
+  <div class="confetti-bits" aria-hidden="true"></div>
+  <header class="sg-top">
+    <div class="sg-title paper ink tilt-l2"><h1 class="display">Bastelparty</h1></div>
+    <p class="hand sg-sub">Styleguide · alle Tokens &amp; Bausteine für TV und Handy</p>
+    <nav class="sg-switch" aria-label="Darstellung">
+      <button class="btn btn-primary" data-season="off" aria-pressed="true">Ganzjahr</button>
+      <button class="btn btn-secondary" data-season="on" aria-pressed="false">Silvester</button>
+      <button class="btn btn-secondary" data-eco aria-pressed="false">Sparmodus</button>
+    </nav>
+  </header>
+  <div id="bunting"></div>
+
+  <main class="sg">
+    <!-- Farben -->
+    <section>
+      <h2 class="sg-h"><span class="kicker">01</span> Farben</h2>
+      <div class="sg-swatches" id="swatches"></div>
+      <h3 class="sg-h3">Akzent je Spiel <span class="hand">(Emblem-Ring, Kopfleisten-Linie)</span></h3>
+      <div class="sg-swatches small" id="game-swatches"></div>
+    </section>
+
+    <!-- Schrift -->
+    <section>
+      <h2 class="sg-h"><span class="kicker">02</span> Schrift</h2>
+      <div class="sg-fonts">
+        <div class="paper ink tilt-l sg-font">
+          <div class="kicker">Überschrift · Zahlen · Knöpfe</div>
+          <div class="display sg-specimen">Bricolage Grotesque</div>
+          <p>800 · leicht schief erlaubt · <code>var(--font-display)</code></p>
+        </div>
+        <div class="paper ink tilt-r sg-font">
+          <div class="kicker">Text</div>
+          <div class="sg-specimen" style="font-family:var(--font-text);font-weight:800">Nunito</div>
+          <p>600–800 · <code>var(--font-text)</code></p>
+        </div>
+        <div class="paper ink tilt-l sg-font">
+          <div class="kicker">Handschrift – sparsam</div>
+          <div class="hand sg-specimen">Caveat Brush</div>
+          <p>Namen, Randnotizen, Stempel · <code>var(--font-hand)</code></p>
+        </div>
+      </div>
+      <div class="paper sg-glyphs">
+        <span class="display">Äpfel, Öl &amp; Übermut – „Größe“ … 1.234,56 €</span>
+        <span>Ä Ö Ü ä ö ü ß „Zitat“ ‚klein‘ – … ½ · Nunito</span>
+        <span class="hand">Grüße an Jörg – „fertig!“ …</span>
+        <span class="display tnum sg-tnum">1111<br>8888</span>
+      </div>
+
+      <h3 class="sg-h3">TV-Stufen <span class="hand">(Bühne 1920 × 1080, nichts unter 26 px)</span></h3>
+      <div class="sg-ladder" id="tv-ladder"></div>
+      <h3 class="sg-h3">Handy-Stufen <span class="hand">(390 breit)</span></h3>
+      <div class="sg-phone ctx-phone table-bg"><div class="sg-ladder" id="ph-ladder"></div></div>
+    </section>
+
+    <!-- Bausteine -->
+    <section>
+      <h2 class="sg-h"><span class="kicker">03</span> Bausteine</h2>
+
+      <h3 class="sg-h3">Papierkarte <code>.paper</code></h3>
+      <div class="sg-row">
+        <div class="paper sg-card"><b>.paper</b><p class="muted">Papier, harter Schatten</p></div>
+        <div class="paper ink tilt-l sg-card"><b>.paper.ink.tilt-l</b><p class="muted">wichtig: Tintenrand</p></div>
+        <div class="paper ink tilt-r2 sg-card"><span class="tape top"></span><b>.tilt-r2 + .tape.top</b><p class="muted">±2° nur ohne Fließtext</p></div>
+        <div class="paper dark ink tilt-l sg-card"><span class="pin"></span><b>.paper.dark + .pin</b><p class="muted">Tonpapier</p></div>
+        <div class="paper ink lined sg-card"><span class="tape tl"></span><span class="tape tr"></span><b>.lined + .tape.tl/.tr</b><p>Notizzettel mit Linien</p></div>
+      </div>
+
+      <h3 class="sg-h3">Stempel <code>.stamp</code> · Sticker <code>.sticker</code></h3>
+      <div class="sg-row sg-center">
+        <div class="paper ink sg-stamps">
+          <span class="stamp good">Fertig</span>
+          <span class="stamp" style="--stamp-rot:3deg">Gelogen</span>
+          <span class="stamp neutral" style="--stamp-rot:-2deg">Runde 2</span>
+          <span class="stamp good slam" id="slam">Wahr</span>
+          <button class="btn btn-secondary sg-mini" id="replay">nochmal knallen</button>
+        </div>
+        <span class="sticker gold sg-st"><span>1</span></span>
+        <span class="sticker silver sg-st" style="--sticker-rot:6deg"><span>2</span></span>
+        <span class="sticker bronze sg-st" style="--sticker-rot:-3deg"><span>3</span></span>
+        <span class="sticker sg-st wide" style="--st:var(--p3);--sticker-rot:8deg"><span>+3</span></span>
+        <span class="sticker paper-st sg-st" style="--sticker-rot:-12deg"><span class="sg-st-ico"></span></span>
+      </div>
+
+      <h3 class="sg-h3">Polaroid <code>.polaroid</code> <span class="hand">(Spielerplatz, Farbe über --c)</span></h3>
+      <div class="sg-row sg-polas" id="polaroids"></div>
+
+      <h3 class="sg-h3">Knöpfe <code>.btn</code></h3>
+      <div class="sg-row sg-btns">
+        <button class="btn btn-primary">Los geht’s!</button>
+        <button class="btn btn-secondary">Regeln</button>
+        <button class="btn btn-primary is-pressed">gedrückt</button>
+        <button class="btn btn-danger">Beenden</button>
+        <button class="btn btn-primary" disabled>gesperrt</button>
+      </div>
+      <div class="sg-phone ctx-phone table-bg sg-phone-btns">
+        <button class="btn btn-primary">Abschicken</button>
+        <button class="btn btn-secondary">Zurück</button>
+        <button class="btn btn-primary" disabled>Warte auf andere</button>
+      </div>
+
+      <h3 class="sg-h3">Etikett, Kicker, Zeit, Fortschritt</h3>
+      <div class="sg-row sg-center sg-misc">
+        <div class="paper ink sg-card"><div class="kicker">Gerade im Blick</div><div class="display" style="font-size:56px">Minigolf</div><span class="marker ink">http://192.168.178.42:8080</span></div>
+        <div class="sg-timers">
+          <span class="time-capsule" style="--p:.8;font-size:44px"><b>24</b><i></i></span>
+          <span class="time-capsule warn" style="--p:.35;font-size:44px"><b>9</b><i></i></span>
+          <span class="time-capsule hot" style="--p:.12;font-size:44px"><b>3</b><i></i></span>
+        </div>
+        <div class="sg-prog">
+          <div class="progress" style="--p:.62;font-size:36px"><i></i></div>
+          <span class="pips" style="font-size:36px"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Embleme -->
+    <section>
+      <h2 class="sg-h"><span class="kicker">04</span> Spiel-Embleme <code>badge(id)</code></h2>
+      <div class="sg-emblems small" id="emblems-44"></div>
+      <div class="sg-emblems mid" id="emblems-96"></div>
+      <div class="sg-emblems big" id="emblems-320"></div>
+    </section>
+
+    <!-- Systemzeichen -->
+    <section>
+      <h2 class="sg-h"><span class="kicker">05</span> Systemzeichen <code>icon(name)</code></h2>
+      <div class="sg-icons" id="icons"></div>
+    </section>
+
+    <!-- Live-Bausteine aus dem Spiel (blocks.html, echte Stile und echter Code) -->
+    <section>
+      <h2 class="sg-h"><span class="kicker">06</span> Kopfleiste &amp; Rampe <code>StageHead</code> · <code>.rounds-status</code></h2>
+      <p class="sg-note">Eine Kopfleiste (88 px) für alle zwölf Spiele, darunter die Bühne 1920 × 992. Rundenspiele haben unten die Spielerrampe (128 px). Code: <code>web/tv/stage.js</code>, Stile: <code>web/tv/tv.css</code>.</p>
+      <div class="sg-frame tv"><iframe id="blocks-tv" title="Kopfleiste und Rampe" scrolling="no"></iframe></div>
+    </section>
+
+    <section>
+      <h2 class="sg-h"><span class="kicker">07</span> Handy-Bausteine</h2>
+      <p class="sg-note">Papier auf dem dunklen Tisch: Runde, Warteansicht, Warteliste. Spielernamen in Tinte mit Farbstrich (<code>.pname</code>), Tippflächen mindestens 48 px.</p>
+      <div class="sg-frame phone"><iframe id="blocks-phone" title="Handy-Bausteine" scrolling="no"></iframe></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { badge, lights, EMBLEM_IDS, GAME_ACCENTS } from '../shared/art.js';
+    import { icon, ICON_NAMES } from '../shared/icons.js';
+    import { avatarHtml, setAvatarFestive } from '../tv/avatar.js';
+    import { fontsReady } from '../shared/fonts.js';
+
+    const TITLES = { golf: 'Minigolf', tiel: 'Haubenalarm', kork: 'Korkenknall', draw: 'Malen & Raten', estimate: 'Schätzeisen', emoji: 'Emoji-Orakel', fib: 'Flunkerfakten', confess: 'Hand aufs Herz', whowould: 'Wer von uns …?', timing: 'Zeitgefühl', blei: 'Bleigießen', slk: 'Stadt, Land, Knall' };
+    const ICON_LABELS = { crown: 'Krone', trophy: 'Pokal', medal1: 'Medaille 1', medal2: 'Medaille 2', medal3: 'Medaille 3', check: 'Haken', cross: 'Kreuz', pause: 'Pause', play: 'Weiter', offline: 'Verbindung weg', mute: 'Ton aus', sound: 'Ton an', megaphone: 'Spielleitung', star: 'Stern', clock: 'Uhr', handYes: 'Hand ja', handNo: 'Hand nein', bot: 'Bot', party: 'Party-Mix', gear: 'Einstellungen', qr: 'QR-Code', phone: 'Handy', arrow: 'Weiter-Pfeil', heart: 'Herz', bolt: 'Blitz' };
+    const SWATCHES = [
+      ['--table', 'Tisch'], ['--card-dark', 'Tonpapier dunkel'], ['--card-dark-2', 'Tonpapier heller'], ['--paper', 'Papier'], ['--paper-shade', 'Papier-Schatten'],
+      ['--ink', 'Tinte'], ['--accent', 'Akzent'], ['--tape', 'Klebeband'], ['--stamp-red', 'Stempelrot'], ['--muted', 'gedämpft (dunkel)'], ['--muted-paper', 'gedämpft (Papier)'],
+      ['--good', 'gut'], ['--warn', 'Warnung'], ['--bad', 'Fehler'], ['--p1', 'Spieler 1'], ['--p2', 'Spieler 2'], ['--p3', 'Spieler 3'], ['--p4', 'Spieler 4'],
+    ];
+    const TV = [['--tv-hint', 'Hinweis', 'Handy ins gleiche WLAN'], ['--tv-line', 'Zeile/Name', 'Anna · 12 Punkte'], ['--tv-sub', 'Zwischentitel', 'Abendwertung'], ['--tv-q', 'Frage', 'Wie hoch ist der Kölner Dom?'], ['--tv-answer', 'Lösung', '157 Meter'], ['--tv-hero', 'Intro/Zahl', 'Runde 2']];
+    const PH = [['--ph-label', 'Etikett', 'DEIN TIPP'], ['--ph-small', 'klein', 'noch 12 Sekunden'], ['--ph-text', 'Text', 'Schau auf den Fernseher!'], ['--ph-answer', 'Antwort', 'Kölner Dom'], ['--ph-q', 'Frage', 'Wer von uns …?'], ['--ph-title', 'Titel', 'Mitspielen!'], ['--ph-num', 'Zahl', '157']];
+    const PLAYERS = [['Anna', '#ff7a3d'], ['Ben', '#2ed3e6'], ['Cleo', '#ff5fa2'], ['Maximilian12', '#b38cff']];
+
+    const $ = (s) => document.querySelector(s);
+    const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+    function render() {
+      const season = document.documentElement.classList.contains('season');
+      setAvatarFestive(season);
+      $('#bunting').innerHTML = lights(season);
+      $('#swatches').innerHTML = SWATCHES.map(([v, n]) => `<div class="sg-sw paper"><span style="background:var(${v})"></span><b>${n}</b><code>${v}</code><code>${css(v).toUpperCase()}</code></div>`).join('');
+      $('#game-swatches').innerHTML = EMBLEM_IDS.map((id) => `<div class="sg-sw paper"><span style="background:var(--g-${id})"></span><b>${TITLES[id]}</b><code>--g-${id}</code><code>${GAME_ACCENTS[id]}</code></div>`).join('');
+      $('#polaroids').innerHTML = PLAYERS.map(([name, c], i) => `<div class="polaroid ${['tilt-l2', 'tilt-r', 'tilt-l', 'tilt-r2'][i]}" style="--c:${c}"><span class="pin"></span><div class="photo">${avatarHtml({ name, color: c }, 132)}</div><div class="name">${name}</div></div>`).join('')
+        + `<div class="polaroid empty tilt-r2"><div class="photo">?</div><div class="name">Platz frei</div></div>`
+        + `<div class="ctx-phone sg-pola-phone"><div class="polaroid tilt-l" style="--c:#2ed3e6"><div class="photo">${avatarHtml({ name: 'Ben', color: '#2ed3e6' }, 64)}</div><div class="name">Ben</div></div><p class="hand">Handy-Größe</p></div>`;
+    }
+
+    $('#tv-ladder').innerHTML = TV.map(([v, n, s]) => `<div class="sg-step"><code>${v}<br>${css(v)} · ${n}</code><span class="display" style="font-size:var(${v})">${s}</span></div>`).join('');
+    $('#ph-ladder').innerHTML = PH.map(([v, n, s]) => `<div class="sg-step"><code>${v} · ${css(v)}</code><span style="font-size:var(${v});${v === '--ph-title' || v === '--ph-num' || v === '--ph-q' ? 'font-family:var(--font-display);font-weight:800' : 'font-weight:700'}${v === '--ph-label' ? ';letter-spacing:.12em;font-weight:900' : ''}">${s}</span></div>`).join('');
+    for (const [sel, size] of [['#emblems-44', 44], ['#emblems-96', 96], ['#emblems-320', 320]]) {
+      $(sel).innerHTML = EMBLEM_IDS.map((id) => `<figure style="--emblem:${size}px">${badge(id)}${size > 44 ? `<figcaption>${TITLES[id]}</figcaption>` : ''}</figure>`).join('');
+    }
+    $('#icons').innerHTML = ICON_NAMES.map((n) => `<figure class="paper"><div class="sg-ico-row"><span style="font-size:64px">${icon(n)}</span><span style="font-size:28px">${icon(n)}</span></div><figcaption><b>${ICON_LABELS[n] ?? n}</b><code>${n}</code></figcaption></figure>`).join('');
+    $('.sg-st-ico').innerHTML = icon('crown', { size: 46 });
+
+    // Live-Bausteine: iframes passen ihre Höhe an (blocks.html meldet sie)
+    addEventListener('message', (e) => {
+      const f = e.data?.blocks && document.getElementById(`blocks-${e.data.blocks}`);
+      if (f) f.style.height = `${e.data.h}px`;
+    });
+    const loadBlocks = (on) => {
+      for (const part of ['tv', 'phone']) $(`#blocks-${part}`).src = `blocks.html?part=${part}${on ? '&season=on' : ''}`;
+    };
+
+    function setSeason(on) {
+      document.documentElement.classList.toggle('season', on);
+      loadBlocks(on);
+      document.querySelectorAll('[data-season]').forEach((b) => {
+        const active = (b.dataset.season === 'on') === on;
+        b.setAttribute('aria-pressed', String(active));
+        b.className = `btn ${active ? 'btn-primary' : 'btn-secondary'}`;
+      });
+      render();
+    }
+    document.querySelectorAll('[data-season]').forEach((b) => b.addEventListener('click', () => setSeason(b.dataset.season === 'on')));
+    $('[data-eco]').addEventListener('click', (e) => {
+      const on = document.body.classList.toggle('eco');
+      e.currentTarget.setAttribute('aria-pressed', String(on));
+      e.currentTarget.className = `btn ${on ? 'btn-primary' : 'btn-secondary'}`;
+    });
+    $('#replay').addEventListener('click', () => { const s = $('#slam'); s.classList.remove('slam'); void s.offsetWidth; s.classList.add('slam'); });
+    await fontsReady();
+    setSeason(new URLSearchParams(location.search).get('season') === 'on');
+  </script>
+</body>
+</html>

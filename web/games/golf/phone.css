@@ -1,0 +1,121 @@
+/* Minigolf – Stile am Handy (Bastelparty). Wird nach web/phone/phone.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Alles unter .golf-ph (web/games/golf/phone.js) – keine Annahmen über die Hülle darüber. */
+
+.golf-ph { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+
+/* Bahn · Par · Schlag · Gesamt */
+.golf-ph .gp-stats { display: flex; gap: 8px; }
+.golf-ph .gp-stats .s {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 4px 7px;
+  text-align: center;
+  background: var(--card-dark);
+  border: 2px solid var(--card-dark-line);
+  border-radius: var(--r-card);
+}
+.golf-ph .gp-stats .s b { display: flex; align-items: baseline; justify-content: center; gap: 4px; font-family: var(--font-display); font-weight: 800; font-size: var(--ph-q); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.golf-ph .gp-stats .s b i { font-style: normal; font-size: var(--ph-label); color: var(--muted); }
+.golf-ph .gp-stats .s span { display: block; font-size: var(--ph-label); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.golf-ph .gp-stats .s.now b { color: var(--accent); }
+
+/* Ball in Spielerfarbe (klein, als Kennzeichen) */
+.golf-ph .ball { flex: none; display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: #FFFDF5; border: 3px solid var(--ink); box-shadow: 0 0 0 4px var(--c, var(--me)), 0 0 0 6px var(--ink); }
+
+/* „Du bist dran!“ auf Klebeband in eigener Farbe + Zeit-Kapsel */
+.golf-ph .gp-turn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px 8px 16px;
+  background: var(--me);
+  color: var(--ink);
+  border: var(--ink-w) solid var(--ink);
+  border-radius: var(--r-card);
+  box-shadow: var(--hard);
+  transform: rotate(-1deg);
+}
+.golf-ph .gp-turn .ball { --c: var(--paper); }
+.golf-ph .gp-turn > b { flex: 1; font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1; }
+.golf-ph .gp-turn .time-capsule { font-size: 22px; }
+
+/* Zieh-Pad: Filz im Holzrahmen, größtes Element */
+.golf-ph .pad {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  border: 10px solid #C98B4E;
+  border-radius: 18px;
+  outline: var(--ink-w) solid var(--ink);
+  box-shadow: var(--hard-lg);
+  touch-action: none;
+  overflow: hidden;
+  background-color: #2F8F5B;
+  background-image: repeating-linear-gradient(90deg, transparent 0 44px, #2A8352 44px 88px);
+}
+.golf-ph .pad::before { content: ''; position: absolute; inset: 0; border: 3px solid rgba(8, 30, 18, 0.35); border-radius: 8px; pointer-events: none; }
+.golf-ph .pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.golf-ph .pad .help {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  padding: 8px 12px;
+  text-align: center;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: var(--r-card);
+  font-size: var(--ph-small);
+  font-weight: 700;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.golf-ph .pad .help b { color: var(--accent); }
+.golf-ph .pad .help[hidden] { display: none; }
+.golf-ph .gp-power {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 14px 7px;
+  background: var(--ink);
+  border-radius: var(--r-pill);
+  pointer-events: none;
+}
+.golf-ph .gp-power[hidden] { display: none; }
+.golf-ph .gp-power span { font-size: var(--ph-label); font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.golf-ph .gp-power b { font-family: var(--font-display); font-weight: 800; font-size: var(--ph-q); color: var(--pc, var(--good)); font-variant-numeric: tabular-nums; }
+
+/* Warten: Papierkarte mit Zustand */
+.golf-ph .gp-card {
+  flex: none;
+  min-height: 46%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: auto 4px; /* nicht strecken: kompakte Karte mittig im freien Platz */
+  padding: 24px 18px;
+  text-align: center;
+}
+.golf-ph .gp-card .emblem { --emblem: 72px; }
+.golf-ph .gp-card h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: var(--ph-title); line-height: 1.05; overflow-wrap: anywhere; }
+.golf-ph .gp-card h2 em { font-style: normal; color: var(--c, var(--ink)); -webkit-text-stroke: 1px var(--ink); }
+.golf-ph .gp-card p { margin: 0; font-size: var(--ph-text); font-weight: 700; color: var(--muted-paper); }
+.golf-ph .gp-card .kicker { font-size: var(--ph-label); }
+.golf-ph .gp-card .stamp { font-size: 34px; }
+.golf-ph .gp-card .ball { width: 40px; height: 40px; border-width: 4px; box-shadow: 0 0 0 6px var(--c, var(--me)), 0 0 0 9px var(--ink); margin-bottom: 6px; }
+.golf-ph .gp-other { border-color: var(--ink); box-shadow: var(--hard), inset 0 10px 0 var(--c, var(--accent)); }
+
+/* kleine Handys */
+@media (max-height: 680px) {
+  .golf-ph { gap: 10px; }
+  .golf-ph .gp-stats .s { padding: 5px 2px; }
+  .golf-ph .gp-stats .s b { font-size: var(--ph-answer); }
+  .golf-ph .gp-turn > b { font-size: 22px; }
+  .golf-ph .pad { min-height: 200px; }
+}

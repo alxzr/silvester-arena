@@ -5,8 +5,8 @@ import { freshPool, topUp } from '../../core/used-store.js';
 
 /** Einsätze: richtig/falsch → Punkte. */
 export const BETS = {
-  safe: { label: 'vorsichtig', icon: '🛡️', right: 1, wrong: 0 },
-  sure: { label: 'sicher', icon: '🔥', right: 3, wrong: -1 },
+  safe: { label: 'vorsichtig', right: 1, wrong: 0 },
+  sure: { label: 'sicher', right: 3, wrong: -1 },
 };
 
 /** Tempo-Bonus für die Schnellsten mit richtigem Tipp (nur, wenn mindestens zwei mitspielen). */

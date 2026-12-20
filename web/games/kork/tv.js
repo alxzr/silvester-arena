@@ -1,19 +1,25 @@
 // Korkenknall – TV-Seite: alle schießen gleichzeitig Sektkorken auf Ballons, Sterne & Co.
 // Die Handys schicken nur Schüsse (Winkel, Kraft) – simuliert wird ausschließlich hier.
+import { icon } from '../../shared/icons.js';
 import { KorkGame, W, H, DURATIONS, RELOAD, JAM, LUCKY_TIME, muzzle } from './logic.js';
-import { paintScene, sprites, bottleSprite, drawTarget, drawTray, drawCork, drawBottle, Fx, SkyFireworks, BALLOON_COLORS, roundRect } from './render.js';
+import { paintScene, sprites, resetSprites, bottleSprite, drawTarget, drawTray, drawCork, drawBottle, Fx, SkyFireworks, BALLOON_COLORS } from './render.js';
+import { TagCache, drawNameTag, SCENE_TOP } from '../kit/bits.js';
+import { stageHeadHtml, StageHead } from '../../tv/stage.js';
 import { topOf } from '../../core/highlights.js';
-import { avatarHtml } from '../../tv/avatar.js';
+import { esc } from '../../tv/dom.js';
 import { seasonInfo } from '../kit/season.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
 
 const READY_MS = 3200;
 const END_MS = 2400;
+/** Unterkante der Namensschilder über den Flaschen (Canvas-Koordinaten). */
+const TAG_Y = 562;
+/** Canvas-Höhe: Spielfeld (H) plus Kulisse darüber bis zur Kopfleiste – füllt die ganze Bühne (992 px). */
+const CH = H + SCENE_TOP;
 
 export default {
   id: 'kork',
   title: 'Korkenknall',
-  icon: '🍾',
   mood: 'action', // Musik: treibend (Actionspiel, nicht die ruhige Rätselmusik)
   blurb: 'Alle schießen gleichzeitig Sektkorken: Ballons platzen lassen, Sterne und Glücksschweine treffen – aber bloß keine Böller!',
   rules: [
@@ -46,8 +52,8 @@ class KorkTv {
     this.stage = 'ready'; // ready | play | over | done
     this.fx = new Fx();
     this.sky = this.season ? new SkyFireworks() : null;
-    this.lastHead = '';
     this.lastSecond = null;
+    this.tags = new TagCache();
     this.solo = ctx.players.length === 1;
     this.best = this.solo ? loadBest(this.logic.duration) : 0;
   }
@@ -59,7 +65,14 @@ class KorkTv {
   start() {
     this.buildDom();
     this.ctx.loop((dt, now) => this.frame(dt, now / 1000));
-    this.banner('3 … 2 … 1 …');
+    // 3 – 2 – 1 – Knall! (je Ziffer groß; über die Spieluhr, steht also bei Pause still)
+    for (const [i, n] of ['3', '2', '1'].entries()) {
+      this.ctx.after(i * 1050, () => {
+        if (this.stage !== 'ready') return;
+        this.call(n, 'count');
+        if (i) this.ctx.sound.tick();
+      });
+    }
     this.ctx.sound.bigTick();
     this.syncEveryone();
     this.later(READY_MS, () => this.beginPlay());
@@ -76,7 +89,7 @@ class KorkTv {
     if (this.stage !== 'ready') return;
     this.cancelStage?.();
     this.stage = 'play';
-    this.banner('Feuer frei! 🍾', '#ffd34d');
+    this.call('Knall!', 'go');
     this.ctx.sound.plop?.(0.8);
     this.ctx.sound.ding();
     this.syncEveryone();
@@ -97,12 +110,12 @@ class KorkTv {
 
   onPlayerLeft(id) {
     this.logic.setAway(id, true);
-    this.renderHead();
+    this.updateHead();
   }
 
   onPlayerReturned(id) {
     this.logic.setAway(id, false);
-    this.renderHead();
+    this.updateHead();
   }
 
   onMessage(id, msg) {
@@ -139,10 +152,9 @@ class KorkTv {
       const sec = Math.ceil(this.logic.left);
       if (sec !== this.lastSecond) {
         this.lastSecond = sec;
-        this.refs.timer.textContent = sec;
-        this.refs.timer.classList.toggle('rush', this.logic.rush);
+        this.tickCapsule();
         if (sec === 10 && this.stage === 'play') {
-          this.banner('Schluss-Sprint! ⭐ Sternenregen', '#ffd34d');
+          this.call('Schluss-Sprint!', 'rush', 'Sternenregen');
           this.ctx.sound.fanfare();
         }
         if (sec <= 5 && sec > 0) this.ctx.sound.tick();
@@ -153,53 +165,57 @@ class KorkTv {
 
   onEvent(e) {
     const s = this.ctx.sound;
-    const color = (id) => this.byId[id]?.color ?? '#fff';
+    const color = (id) => this.byId[id]?.color ?? '#FFF4DC';
+    const gain = {};
     if (e.type === 'hit') {
       if (e.kind === 'balloon' || e.kind === 'goldBalloon') {
         s.pop?.();
-        this.fx.pop(e.x, e.y, e.kind === 'goldBalloon' ? '#ffc83a' : BALLOON_COLORS[e.color % 5]);
+        this.fx.pop(e.x, e.y, e.kind === 'goldBalloon' ? '#FFD23F' : BALLOON_COLORS[e.color % 5]);
         if (e.kind === 'goldBalloon') this.fx.sparkle(e.x, e.y);
       } else if (e.kind === 'glass') {
         s.clink?.();
         this.fx.shards(e.x, e.y);
       } else if (e.kind === 'star') {
         s.golden?.();
-        this.fx.sparkle(e.x, e.y, '#ffd34d', 20);
+        this.fx.sparkle(e.x, e.y, '#FFD23F', 18);
       } else if (e.kind === 'clover') {
         s.golden?.();
-        this.fx.sparkle(e.x, e.y, '#7dff6a', 20);
-        this.fx.popup(e.x, e.y + 60, `Glück! ×2 für ${LUCKY_TIME} s`, '#9dff8a', 34);
+        this.fx.sparkle(e.x, e.y, '#3FBF7F', 18);
+        this.fx.popup(e.x, e.y + 70, `Glück! ×2 für ${LUCKY_TIME} s`, '#3FBF7F', 40);
       } else if (e.kind === 'pig') {
         s.oink?.();
-        this.fx.confetti(e.x, e.y, 30);
-        this.fx.sparkle(e.x, e.y, '#ff9db8', 18);
+        this.fx.confetti(e.x, e.y, 24);
+        this.fx.ring(e.x, e.y, '#FF9DB8', 130);
       }
-      this.fx.popup(e.x, e.y - 30, `+${e.points}`, e.double ? '#9dff8a' : color(e.id), e.points >= 5 ? 60 : 48);
+      this.fx.popup(e.x, e.y - 34, `+${e.points}`, e.double ? '#3FBF7F' : color(e.id), e.points >= 5 ? 76 : e.points >= 3 ? 66 : 58);
+      gain[e.id] = e.points;
       // Höchstens ein Zusatz pro Treffer: Mehrfachtreffer schlägt Kombo
-      if (e.multi >= 2) this.fx.popup(e.x, e.y + 22, e.multi === 2 ? 'Doppeltreffer!' : `${e.multi}er-Spieß!`, '#ffffff', 34);
-      else if (e.combo >= 3) this.fx.popup(e.x, e.y + 22, `Kombo ×${e.combo}`, '#ffd34d', 30 + Math.min(4, e.combo - 3) * 5);
+      if (e.multi >= 2) this.fx.popup(e.x, e.y + 30, e.multi === 2 ? 'Doppeltreffer!' : `${e.multi}er-Spieß!`, '#FFF4DC', 40);
+      else if (e.combo >= 3) this.fx.popup(e.x, e.y + 30, `Kombo ×${e.combo}`, '#FFD23F', 36 + Math.min(4, e.combo - 3) * 4);
       if (e.combo >= 3) s.combo?.(e.combo);
       this.notify(e.id, 'hit', { points: e.points, combo: e.combo, kind: e.kind });
     } else if (e.type === 'pyramid') {
       s.fanfare();
-      this.fx.confetti(e.x, e.y, 40);
-      this.fx.popup(e.x, e.y - 40, `Pyramide! +${e.points}`, '#ffe28a', 56);
+      this.fx.confetti(e.x, e.y, 36);
+      this.fx.popup(e.x, e.y - 40, `Pyramide! +${e.points}`, '#FFD23F', 64);
+      gain[e.id] = e.points;
       this.notify(e.id, 'pyramid', { points: e.points });
     } else if (e.type === 'boom') {
       s.boom();
       this.fx.boom(e.x, e.y);
       for (const p of e.popped) {
         if (p.kind === 'glass') this.fx.shards(p.x, p.y);
-        else this.fx.pop(p.x, p.y, p.kind === 'goldBalloon' ? '#ffc83a' : BALLOON_COLORS[(p.color ?? 0) % 5]);
+        else this.fx.pop(p.x, p.y, p.kind === 'goldBalloon' ? '#FFD23F' : BALLOON_COLORS[(p.color ?? 0) % 5]);
       }
-      this.fx.popup(e.x, e.y - 50, e.lost ? `−${e.lost}` : 'BUMM!', '#ff8a8a', 58);
+      if (e.lost) this.fx.popup(e.x, e.y - 120, `−${e.lost}`, '#E8473F', 66);
+      if (e.lost) gain[e.id] = -e.lost;
       const b = this.logic.byId[e.id];
       this.fx.puff(b.x, 640);
       this.notify(e.id, 'boom', { lost: e.lost });
     } else if (e.type === 'miss') {
       this.fx.puff(e.x, H - 20);
     }
-    if (e.type === 'hit' || e.type === 'boom' || e.type === 'pyramid') this.renderHead();
+    if (e.type === 'hit' || e.type === 'boom' || e.type === 'pyramid') this.updateHead(gain);
   }
 
   /** Kurzes Signal ans Handy (Vibration, Punktestand, Nachladezeit), ohne die Ansicht neu aufzubauen. */
@@ -213,16 +229,15 @@ class KorkTv {
     if (this.stage !== 'play') return;
     this.stage = 'over';
     this.onPause();
-    this.refs.timer.textContent = '0';
-    this.refs.timer.classList.remove('rush');
+    this.head?.setTime(0, this.logic.duration * 1000, { keep: true });
     const top = this.logic.ranking()[0];
     if (this.solo && top && top.score > this.best) {
-      this.banner(this.best ? `Neuer Rekord! ${top.score} 🏆` : `Rekord aufgestellt: ${top.score}! 🏆`, '#ffd34d');
+      this.call(this.best ? 'Neuer Rekord!' : 'Rekord aufgestellt!', 'record', `${top.score} ${top.score === 1 ? 'Punkt' : 'Punkte'}`);
       this.newBest = top.score;
       saveBest(this.logic.duration, top.score);
-    } else this.banner('Zeit um! ⏰');
+    } else this.call('Zeit um!', 'end');
     this.ctx.sound.fanfare();
-    this.renderHead();
+    this.updateHead();
     this.syncEveryone();
     this.later(END_MS, () => this.finishGame());
   }
@@ -245,10 +260,10 @@ class KorkTv {
     const add = (list) => {
       if (list.length && out.length + list.length <= 3) out.push(...list);
     };
-    add(topOf(acc, { min: 1 }).map((id) => ({ id, icon: '🎯', title: 'Scharfschütze', text: `${name(id)} traf mit ${acc[id]} % der Korken` })));
-    add(topOf(st('bombs')).map((id) => ({ id, icon: '💥', title: 'Böllerkönig', text: `${name(id)} erwischte ${st('bombs')[id]}× einen Böller` })));
-    add(topOf(st('lucky')).map((id) => ({ id, icon: '🍀', title: 'Glückspilz', text: `${name(id)} traf ${st('lucky')[id]}× Glücksschwein oder Kleeblatt` })));
-    add(topOf(st('bestCombo'), { min: 4 }).map((id) => ({ id, icon: '🔥', title: 'Kombo-Kanone', text: `${name(id)} schaffte eine ${st('bestCombo')[id]}er-Kombo` })));
+    add(topOf(acc, { min: 1 }).map((id) => ({ id, icon: 'target', title: 'Scharfschütze', text: `${name(id)} traf mit ${acc[id]} % der Korken` })));
+    add(topOf(st('bombs')).map((id) => ({ id, icon: 'flame', title: 'Böllerkönig', text: `${name(id)} erwischte ${st('bombs')[id]}× einen Böller` })));
+    add(topOf(st('lucky')).map((id) => ({ id, icon: 'clover', title: 'Glückspilz', text: `${name(id)} traf ${st('lucky')[id]}× Glücksschwein oder Kleeblatt` })));
+    add(topOf(st('bestCombo'), { min: 4 }).map((id) => ({ id, icon: 'bolt', title: 'Kombo-Kanone', text: `${name(id)} schaffte eine ${st('bestCombo')[id]}er-Kombo` })));
     return out;
   }
 
@@ -278,7 +293,7 @@ class KorkTv {
     const r = this.logic.ranking();
     const place = r.find((x) => x.id === id)?.place;
     const acc = Math.round(this.logic.accuracy(id) * 100);
-    const text = this.solo ? (this.newBest ? 'Neuer Rekord! 🏆' : 'Zeit um!') : `Zeit um! Platz ${place}`;
+    const text = this.solo ? (this.newBest ? 'Neuer Rekord!' : 'Zeit um!') : `Zeit um! Platz ${place}`;
     return this.ctx.send(id, { ...base, view: 'kork.wait', text, shots: b.stats.shots, acc, hits: b.stats.hits });
   }
 
@@ -286,107 +301,134 @@ class KorkTv {
   buildDom() {
     this.ctx.stage.innerHTML = `
       <div class="kork">
-        <div class="game-head">
-          <span class="title">🍾 Korkenknall</span>
-          <span class="right" data-ref="players"></span>
+        ${stageHeadHtml({ gameId: 'kork', title: 'Korkenknall', sub: 'Dachterrasse', players: this.ctx.players })}
+        <div class="kork-scene">
+          <canvas class="kork-bg" width="${W}" height="${CH}"></canvas>
+          <canvas class="kork-fg" width="${W}" height="${CH}"></canvas>
+          <div class="kork-banners" data-ref="banners"></div>
         </div>
-        <canvas class="kork-bg" width="${W}" height="${H}"></canvas>
-        <canvas class="kork-fg" width="${W}" height="${H}"></canvas>
-        <div class="kork-timer" data-ref="timer">${this.logic.duration}</div>
-        <div class="kork-banners" data-ref="banners"></div>
       </div>`;
     const root = this.ctx.stage.querySelector('.kork');
     this.root = root;
+    if (globalThis.location?.search.includes('debug')) globalThis.__kork = this; // Test-Haken (Screenshots)
     root.dataset.shots = 0;
     this.refs = Object.fromEntries([...root.querySelectorAll('[data-ref]')].map((e) => [e.dataset.ref, e]));
     this.fgCanvas = root.querySelector('.kork-fg');
     this.fg = this.fgCanvas.getContext('2d');
-    paintScene(root.querySelector('.kork-bg').getContext('2d', { alpha: false }), { season: this.season }); // deckend
+    this.bgCanvas = root.querySelector('.kork-bg');
+    this.paintStatic();
+    // Display-Schrift fürs Schild, die Etiketten und die Bombe: fehlte sie eben noch, nach dem Laden
+    // einmal neu vormalen (sonst nicht – die Kulisse ist teuer)
+    if (document.fonts && document.fonts.status !== 'loaded') {
+      document.fonts.ready.then(() => {
+        if (!this.bgCanvas?.isConnected) return;
+        resetSprites();
+        this.fx.texts.clear();
+        this.paintStatic();
+      });
+    }
+    this.buildHead();
+  }
+
+  /** Kulisse (deckend) und Flaschen-Sprites einmal vormalen. */
+  paintStatic() {
+    const bg = this.bgCanvas.getContext('2d', { alpha: false });
+    bg.setTransform(1, 0, 0, 1, 0, SCENE_TOP);
+    paintScene(bg, { season: this.season, top: SCENE_TOP });
     sprites();
     this.bottleImg = Object.fromEntries(this.ctx.players.map((p) => [p.id, bottleSprite(p.color, p.name)]));
-    this.nameTag = Object.fromEntries(this.ctx.players.map((p) => [p.id, nameTagSprite(p.name, p.color)]));
-    this.renderHead();
   }
 
   draw(dt, t) {
-    const g = sizeCanvas(this.fgCanvas, W, H, perf.resolution(), this.fg); // Auflösung nach Anzeige/Grafik-Stufe
+    const k = perf.resolution();
+    const g = sizeCanvas(this.fgCanvas, W, CH, k, this.fg); // Auflösung nach Anzeige/Grafik-Stufe
+    g.translate(0, SCENE_TOP); // gezeichnet wird in Spielfeld-Koordinaten (1920×900, y = 0 unter der Kulisse)
     const eco = document.body.classList.contains('eco');
-    g.clearRect(0, 0, W, H);
+    this.fx.eco = eco;
+    g.clearRect(0, -SCENE_TOP, W, CH);
     // Bildschirmwackeln bei Böllern (nur Vordergrund, per transform)
     const sh = eco || !dt ? 0 : this.fx.shake;
     this.fgCanvas.style.transform = sh > 0 ? `translate(${(Math.random() - 0.5) * 18 * sh}px, ${(Math.random() - 0.5) * 18 * sh}px)` : '';
-    if (!eco) this.sky?.draw(g, dt);
+    if (!eco) this.sky?.draw(g, dt, this.fx.bits.list.length);
     for (const tr of this.logic.trays) drawTray(g, tr);
     for (const tg of this.logic.targets) drawTarget(g, tg, t);
-    for (const c of this.logic.corks) drawCork(g, c);
-    const lead = this.logic.ranking()[0];
-    const leadId = !this.solo && lead && lead.score > 0 && this.logic.bottles.filter((b) => b.score === lead.score).length === 1 ? lead.id : null;
+    for (const c of this.logic.corks) drawCork(g, c, this.byId[c.owner]?.color);
+    const leadId = this.leaderId();
+    const blocked = [];
     for (const b of this.logic.bottles) {
       const p = this.byId[b.id];
       drawBottle(g, b, this.bottleImg[b.id], p.color, t, { reloadMax: RELOAD });
-      // Name über der Flasche, gut lesbar aus der Ferne (Etikett allein ist zu klein)
-      const tag = this.nameTag[b.id];
-      g.globalAlpha = b.away ? 0.45 : 1;
-      g.drawImage(tag, b.x - tag.width / 2, 572 - tag.height / 2);
-      g.globalAlpha = 1;
-      if (b.jam > 0 || b.away || b.id === leadId || b.combo >= 3) {
-        const label = b.away ? '📵' : b.jam > 0 ? 'Ladehemmung!' : b.combo >= 3 ? `🔥 ×${b.combo}` : '👑';
-        g.font = `900 ${b.jam > 0 ? 30 : 38}px "Segoe UI", Roboto, sans-serif`;
-        g.textAlign = 'center';
-        g.lineWidth = 7;
-        g.strokeStyle = 'rgba(10, 6, 20, 0.8)';
-        const y = 528 - (b.jam > 0 ? Math.sin(t * 12) * 4 : 0);
-        g.strokeText(label, b.x, y);
-        g.fillStyle = b.jam > 0 ? '#ff8a8a' : b.combo >= 3 ? '#ffd34d' : p.color;
-        g.fillText(label, b.x, y);
+      // Namensschild über der Flasche (gleiches Papierschild wie in den anderen Action-Spielen)
+      const marks = b.away ? ['off'] : b.id === leadId ? ['crown'] : [];
+      const tag = this.tags.get(p.name, p.color, k, { marks, size: 32 });
+      drawNameTag(g, tag, b.x, TAG_Y, b.away ? 0.55 : 1);
+      blocked.push({ x: b.x, y: TAG_Y - tag.ay / 2, w: tag.w, h: tag.ay });
+      if (b.jam > 0 || (b.combo >= 3 && !b.away)) {
+        const jam = b.jam > 0;
+        // Ladehemmung als rotes Schild (lesbar vor jedem Ballon), Kombo als Text in Gold
+        const spr = jam ? this.fx.textSprite('Ladehemmung!', '#FFF4DC', 30, '#E8473F') : this.fx.textSprite(`Kombo ×${b.combo}`, '#FFD23F', 34);
+        const y = TAG_Y - 82 - (jam ? Math.sin(t * 12) * 4 : 0);
+        g.drawImage(spr.c, b.x - spr.w / 2, y - spr.h / 2, spr.w, spr.h);
+        blocked.push({ x: b.x, y: TAG_Y - 82, w: spr.w, h: spr.h + 8 });
       }
     }
+    this.fx.blocked = blocked; // neue Einblendungen weichen diesen Schildern aus
     this.fx.draw(g, dt);
   }
 
+  /** Spieler mit alleiniger Führung (nicht solo, mindestens ein Punkt) – bekommt die Krone. */
+  leaderId() {
+    const lead = this.logic.ranking()[0];
+    return !this.solo && lead && lead.score > 0 && this.logic.bottles.filter((b) => b.score === lead.score).length === 1 ? lead.id : null;
+  }
+
+  seats(gain = {}) {
+    const leadId = this.leaderId();
+    return this.ctx.players.map((p) => ({
+      id: p.id,
+      score: this.logic.byId[p.id]?.score ?? 0,
+      lead: p.id === leadId,
+      off: !this.ctx.isConnected(p.id),
+      gain: gain[p.id] ?? null,
+    }));
+  }
+
+  bestHtml() {
+    return this.solo ? `<span class="kork-best">${icon('trophy')}Rekord <b>${Math.max(this.best, this.newBest ?? 0)}</b></span>` : '';
+  }
+
+  /** Gemeinsame Kopfleiste (web/tv/stage.js) einmal anlegen; danach nur Plätze/Zeit anfassen. */
+  buildHead() {
+    this.head = new StageHead(this.root.querySelector('.stage-head'), this.ctx.players);
+    this.head.ref.time.classList.add('kork-timer'); // Uhr fürs Spiel (Tests lesen die Sekunden hier)
+    this.head.setTime(this.logic.duration * 1000, this.logic.duration * 1000, { keep: true });
+    this.updateHead();
+  }
+
+  updateHead(gain = {}) {
+    if (!this.head) return;
+    this.head.setSeats(this.seats(gain));
+    this.head.setExtra(this.bestHtml());
+  }
+
   renderHead() {
-    const rows = this.logic.ranking();
-    const key = rows.map((r) => `${r.id}:${r.score}:${this.ctx.isConnected(r.id)}`).join('|') + (this.newBest ?? '');
-    if (key === this.lastHead) return;
-    this.lastHead = key;
-    const chips = this.ctx.players.map((p) => {
-      const score = rows.find((r) => r.id === p.id)?.score ?? 0;
-      const away = !this.ctx.isConnected(p.id);
-      return `<span class="chip kork-chip ${away ? 'away' : ''}" style="--pc:${p.color}">${avatarHtml(p, 44)}<b>${score}</b></span>`;
-    }).join('');
-    const best = this.solo ? `<span class="kork-best">🏆 Rekord <b>${Math.max(this.best, this.newBest ?? 0)}</b></span>` : '';
-    this.refs.players.innerHTML = best + chips;
+    this.updateHead();
   }
 
-  banner(text, color = null) {
+  tickCapsule() {
+    this.head?.setTime(this.logic.left * 1000, this.logic.duration * 1000, { keep: true });
+  }
+
+  /**
+   * Große Ansage auf Papier: Countdown-Ziffern, „Knall!“, Schluss-Sprint, Zeit um, Rekord.
+   * Verschwindet über die Spieluhr (bei Pause bleibt sie stehen).
+   */
+  call(text, kind = '', sub = '') {
+    for (const el of [...this.refs.banners.children]) if (kind === 'count' || kind === 'go') el.remove();
     const b = document.createElement('div');
-    b.className = 'banner';
-    b.textContent = text;
-    if (color) b.style.color = color;
+    b.className = `kork-call paper ink ${kind}`;
+    b.innerHTML = `<span class="display">${esc(text)}</span>${sub ? `<span class="hand">${esc(sub)}</span>` : ''}`;
     this.refs.banners.appendChild(b);
-    setTimeout(() => b.remove(), 1900);
+    this.ctx.after(kind === 'count' ? 950 : 1900, () => b.remove());
   }
-}
-
-/** Namensschild über einer Flasche: einmal vorab gezeichnet (kein Text-Rendering pro Frame). */
-function nameTagSprite(name, color) {
-  const c = document.createElement('canvas');
-  const g = c.getContext('2d');
-  const font = '800 30px "Segoe UI", Roboto, sans-serif';
-  g.font = font;
-  const label = String(name ?? '');
-  c.width = Math.ceil(g.measureText(label).width) + 40;
-  c.height = 50;
-  g.font = font;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(10, 8, 26, 0.72)';
-  roundRect(g, 2, 4, c.width - 4, c.height - 8, 20);
-  g.fill();
-  g.strokeStyle = color;
-  g.lineWidth = 3;
-  g.stroke();
-  g.fillStyle = '#fff';
-  g.fillText(label, c.width / 2, c.height / 2 + 1);
-  return c;
 }

@@ -1,6 +1,7 @@
 // Hand aufs Herz – Handy-Ansicht: geheime Ja/Nein-Antwort + Tipp, wie viele Ja sagen.
 import { esc, h } from '../../phone/ui.js';
 import { liveInput, header, remember } from '../../phone/kit.js';
+import { icon } from '../../shared/icons.js';
 
 export const views = {
   'confess.answer'(el, d, api) {
@@ -8,31 +9,32 @@ export const views = {
     let self = null;
     let guess = null;
     const wrap = h(`<div class="kit cf">
-      ${header(d, d.double ? ' · <span class="gold">🔥 ×2</span>' : '')}
+      ${header(d)}
       <div class="timerbar"><div></div></div>
-      <p class="cf-stmt">${esc(d.statement ?? '')}</p>
-      <div class="cf-step"><span class="cf-num">1</span>Hand aufs Herz – du?</div>
+      <div class="kit-q cf-q ${String(d.statement ?? '').length > 100 ? 'long' : ''}"><i class="kq-tape" aria-hidden="true"></i>${d.double ? '<span class="cf-x2" title="doppelte Punkte">×2</span>' : ''}<p class="kit-prompt cf-stmt">${esc(d.statement ?? '')}</p></div>
+      <div class="kit-step"><i>1</i>Hand aufs Herz – du?</div>
       <div class="cf-yn">
-        <button class="cf-opt" data-self="1"><span class="ic">✋</span>Hab ich schon gemacht</button>
-        <button class="cf-opt" data-self="0"><span class="ic">🙅</span>Noch nie</button>
+        <button class="cf-opt" data-self="1">${icon('handYes')}<span><b>Ja</b>Hab ich schon gemacht</span></button>
+        <button class="cf-opt" data-self="0">${icon('handNo')}<span><b>Nein</b>Noch nie</span></button>
       </div>
-      <div class="cf-step"><span class="cf-num">2</span>Wie viele von uns sagen Ja?</div>
+      <p class="cf-secret">${icon('lock')} Deine Antwort sieht niemand – nur die Summe.</p>
+      <div class="kit-step"><i>2</i>Wie viele von uns sagen Ja?</div>
       <div class="cf-guess" style="--cols:${n + 1}"></div>
-      <button class="kit-send cf-send" disabled>Abschicken</button>
-      <p class="cf-secret">🔒 Deine Antwort sieht niemand – nur die Summe.</p>
+      <button class="kit-send cf-send" disabled></button>
     </div>`);
     const send = wrap.querySelector('.cf-send');
     const refresh = () => {
       wrap.querySelectorAll('.cf-opt').forEach((b) => b.classList.toggle('on', self !== null && (b.dataset.self === '1') === self));
       wrap.querySelectorAll('.cf-g').forEach((b) => b.classList.toggle('on', Number(b.dataset.g) === guess));
       send.disabled = self === null || guess === null;
+      send.innerHTML = self === null ? `${icon('lock')} Erst Schritt 1` : guess === null ? `${icon('lock')} Erst Schritt 2` : 'Abschicken';
     };
     wrap.querySelectorAll('.cf-opt').forEach((b) => {
       b.onclick = () => { self = b.dataset.self === '1'; refresh(); };
     });
     const grid = wrap.querySelector('.cf-guess');
     for (let i = 0; i <= n; i++) {
-      const b = h(`<button class="cf-g secondary" data-g="${i}">${i}</button>`);
+      const b = h(`<button class="cf-g" data-g="${i}">${i}</button>`);
       b.onclick = () => { guess = i; refresh(); };
       grid.append(b);
     }
@@ -40,10 +42,11 @@ export const views = {
       if (self === null || guess === null) return;
       wrap.dataset.sent = '1'; // geht die Antwort verloren, baut liveInput die Ansicht neu auf
       wrap.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-      send.textContent = 'Abgeschickt ✓';
+      send.innerHTML = `${icon('check')} Abgeschickt`;
       remember(d, `Tipp: ${guess}× Ja`); // die eigene Ja/Nein-Antwort bleibt geheim, auch auf dem Warte-Bildschirm
       api.game({ action: 'answer', round: d.round, value: { self, guess } });
     };
+    refresh();
     el.append(wrap);
     api.attention([40]);
 

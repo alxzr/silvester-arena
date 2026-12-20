@@ -30,7 +30,7 @@ export function collect(list, add, limit = 12) {
   for (const h of add ?? []) {
     if (!h?.id || !h.title) continue;
     if (fresh.some((x) => x.title === h.title && x.id === h.id)) continue;
-    fresh.push({ id: h.id, name: h.name != null ? String(h.name) : undefined, icon: String(h.icon ?? '🏅'), title: String(h.title), text: String(h.text ?? '') });
+    fresh.push({ id: h.id, name: h.name != null ? String(h.name) : undefined, icon: String(h.icon ?? 'star'), title: String(h.title), text: String(h.text ?? '') });
   }
   const titles = new Set(fresh.map((x) => x.title));
   return [...list.filter((x) => !titles.has(x.title)), ...fresh].slice(-limit);

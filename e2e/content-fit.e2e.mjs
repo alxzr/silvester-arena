@@ -178,7 +178,7 @@ for (const [what, len] of [
 test('Bleigießen: längste Orakel-Deutungen zwischen langen Spieler-Deutungen', async () => {
   const errors = [];
   const tv = await tvWith('blei/oracle.js', js({ ORACLE_TEXTS: longest(ORACLE_TEXTS, (t) => t.length, 4) }), errors);
-  const phones = [await phone('Anna', errors), await phone('Ben', errors), await phone('Cleo', errors), await phone('Dora', errors)];
+  const phones = [await phone('Anna', errors), await phone('Ben', errors), await phone('Cleo', errors), await phone('Maximilianus', errors)];
   await tv.waitForSelector('.slot.filled >> nth=3');
   await startGame(phones[0], 'Bleigießen');
   const texts = [
@@ -199,6 +199,40 @@ test('Bleigießen: längste Orakel-Deutungen zwischen langen Spieler-Deutungen',
   await phones[1].waitForSelector('.kit-choice');
   await assertFitsPhone(phones[1]);
   await shot(phones[1], 'fit-blei-phone-vote');
+  // Alle stimmen ab → Auflösung mit fünf langen Deutungen: Autor-Etikett und Stimmen-Avatare
+  // dürfen keine Textzeile verdecken und nicht aus dem Zettel in die Lücke hängen.
+  for (const p of phones) {
+    await p.waitForSelector('.kit-choice');
+    await p.click('.kit-choice >> nth=0');
+  }
+  await tv.waitForSelector('.blei-reveal', { timeout: 15000 });
+  await tv.waitForTimeout(6000); // Zettel decken nacheinander auf
+  await shot(tv, 'fit-blei-tv-reveal');
+  // die Punkte-Plakette (.gain) ragt absichtlich über den Zettelrand – geprüft wird der Deutungstext
+  await assertFitsTv(tv, '.blei-res .t');
+  const clash = await tv.evaluate(() => {
+    const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const out = [];
+    for (const card of document.querySelectorAll('.blei-res')) {
+      const box = card.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(card.querySelector('.t'));
+      const lines = [...range.getClientRects()];
+      const label = card.querySelector('.t').textContent.slice(0, 30);
+      if (lines.some((l) => l.right > box.right - 1 || l.left < box.left + 1)) out.push(`Text ragt aus dem Zettel: ${label}`);
+      for (const el of card.querySelectorAll('.who, .vdot')) {
+        const r = el.getBoundingClientRect();
+        const l = lines.find((l) => hit(l, r));
+        if (l) out.push(`${el.className} verdeckt Text (${Math.round(r.bottom - l.top)} px): ${label}`);
+      }
+      for (const v of card.querySelectorAll('.vdot .avatar')) {
+        const r = v.getBoundingClientRect();
+        if (r.bottom > box.bottom + 1 || r.top < box.top - 1) out.push(`Stimme hängt aus dem Zettel: ${label}`);
+      }
+    }
+    return out;
+  });
+  assert.deepEqual(clash, []);
   assert.deepEqual(errors, []);
 });
 

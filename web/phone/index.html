@@ -1,22 +1,38 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" class="phone">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0a0f26">
+  <meta name="theme-color" content="#1D1A3A">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Silvester-Arena</title>
   <link rel="icon" href="data:,">
+  <link rel="preload" href="/shared/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/shared/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/shared/fonts/caveat-brush.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/shared/theme.css">
   <link rel="stylesheet" href="/phone/phone.css">
+  <link rel="stylesheet" href="/games/golf/phone.css">
+  <link rel="stylesheet" href="/games/tiel/phone.css">
+  <link rel="stylesheet" href="/games/kork/phone.css">
+  <link rel="stylesheet" href="/games/draw/phone.css">
+  <link rel="stylesheet" href="/games/estimate/phone.css">
+  <link rel="stylesheet" href="/games/emoji/phone.css">
+  <link rel="stylesheet" href="/games/fib/phone.css">
+  <link rel="stylesheet" href="/games/confess/phone.css">
+  <link rel="stylesheet" href="/games/whowould/phone.css">
+  <link rel="stylesheet" href="/games/timing/phone.css">
+  <link rel="stylesheet" href="/games/blei/phone.css">
+  <link rel="stylesheet" href="/games/slk/phone.css">
 </head>
 <body>
   <header id="bar">
-    <div id="me"><span class="dot"></span><span class="name">Silvester-Arena</span></div>
+    <div id="me"><span class="brand-dot" aria-hidden="true"></span><span class="name">Silvester-Arena</span></div>
     <div id="bar-right"></div>
   </header>
-  <main id="view"><div class="center"><div class="spinner"></div><p class="muted">Verbinde …</p></div></main>
   <div id="conn" hidden>Verbindung wird wiederhergestellt …</div>
+  <main id="view"><div class="center"><div class="spinner"></div><p class="muted">Verbinde …</p></div></main>
   <script type="module" src="/phone/main.js"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@
 //   Sonst (Lobby, Regelkarte, Warten, Zuschauen, Ergebnis, Siegerehrung) → an.
 import { REACTIONS, ReactLimiter } from '../core/reactions.js';
 import { esc, h, store, vibrate } from './ui.js';
+import { icon } from '../shared/icons.js';
 
 /** So lange nach dem Erscheinen nimmt die Leiste keine Tipps an (Doppeltipp auf „Abschicken“, Pad-Gehämmer). */
 export const GRACE_MS = 600;
@@ -52,7 +53,7 @@ export class ReactionBar {
     this.open = store.get('reactOpen') !== '0';
     this.el = h(`<nav id="reactbar" aria-label="Reaktionen an den Fernseher" hidden>
       <div class="rx-row">${REACTIONS.map((r) => `<button class="rx" data-r="${r.id}" aria-label="${esc(r.label)}">${r.emoji}</button>`).join('')}</div>
-      <button class="rx-toggle" aria-label="Reaktionen einklappen" aria-expanded="true"><span class="rx-toggle-ic">😂</span><span class="rx-chev">▾</span></button>
+      <button class="rx-toggle" aria-label="Reaktionen einklappen" aria-expanded="true"><span class="rx-toggle-ic">😂</span><span class="rx-chev">${icon('chevronDown')}</span></button>
       <div class="rx-cool" hidden><i></i><span>Kurz durchatmen …</span></div>
     </nav>`);
     root.after(this.el);
@@ -81,6 +82,19 @@ export class ReactionBar {
     this.view = name;
     this.inst = inst;
     this.refresh();
+  }
+
+  /**
+   * Vor dem Aufbau einer neuen Ansicht: Ist die Leiste dort sicher aus (Gesten-/Sperr-Ansicht), schon jetzt
+   * ausblenden – sonst misst die Ansicht (z. B. die Zeichenfläche) ihren Platz noch mit Leiste und springt danach.
+   */
+  prepare(name) {
+    if (this.el.hidden || !(OFF_VIEWS.has(name) || GESTURE_VIEWS.has(name))) return;
+    this.view = name;
+    this.inst = null;
+    this.el.hidden = true;
+    document.body.classList.remove('rx-on');
+    this.measure();
   }
 
   setSeated(on) {

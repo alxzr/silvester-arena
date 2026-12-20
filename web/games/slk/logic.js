@@ -3,13 +3,13 @@
 // Ablauf je Kategorie: Antworten, die leer sind oder nicht mit dem Buchstaben beginnen, sind automatisch
 // ungültig (der Buchstabe darf vor oder nach einem Artikel stehen: „Den Haag“ bei D geht zur Abstimmung).
 // Gleiche Antworten (normalisiert) werden zu einem Eintrag zusammengelegt; über jeden Eintrag stimmen
-// alle ab, die ihn nicht selbst geschrieben haben (👍 gilt / 👎 gilt nicht). Jede:r weitere Mitautor:in
+// alle ab, die ihn nicht selbst geschrieben haben (👍 gilt / 👎 gilt nicht). Jeder weitere Mitautor
 // eines zusammengelegten Eintrags zählt als stilles 👍 (zwei, die unabhängig dasselbe schreiben, kippt
 // nicht eine einzelne Gegenstimme). Mehr 👎 als 👍 → gilt nicht; Gleichstand oder keine Stimme → gilt
 // (im Zweifel für die Antwort). Zu zweit entscheidet so bei einer Einzelantwort die eine Gegenstimme.
 //
-// Punkte: gültig und einzigartig 10, gültig aber doppelt 5, als Einzige:r überhaupt gültig 20.
-// In Party-Kategorien vergibt jede:r ein 😂 an die witzigste fremde Antwort: +5 für deren Autor:innen.
+// Punkte: gültig und einzigartig 10, gültig aber doppelt 5, als Einziger überhaupt gültig 20.
+// In Party-Kategorien vergibt jeder ein 😂 an die witzigste fremde Antwort: +5 für deren Autoren.
 import { normalizeGuess, shuffle } from '../../shared/util.js';
 
 export const MAX_LEN = 40;
@@ -148,7 +148,7 @@ export function judge(ballot, votes, funny) {
     }
     if (funny && v.lol != null && Object.hasOwn(byKey, v.lol) && !byKey[v.lol].authors.includes(voter)) byKey[v.lol].lols.push(voter);
   }
-  // Mitautor:innen zählen als stilles 👍 (eine:r davon ist die Antwort selbst)
+  // Mitautoren zählen als stilles 👍 (einer davon ist die Antwort selbst)
   for (const it of items) it.valid = it.downs.length <= upCount(it);
   const valid = items.filter((it) => it.valid);
   const gains = {};

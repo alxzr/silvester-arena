@@ -6,7 +6,7 @@ const rngOf = (seed = 1) => {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 };
-const players = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: '#ffcc33' }));
+const players = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, color: '#FF7A3D' }));
 const run = (game, secs, fn) => {
   for (let t = 0; t < secs; t += 1 / 60) {
     fn?.(t);
@@ -412,4 +412,58 @@ test('Computer-Sittiche fliehen vor dem Staubsauger nach oben', () => {
   g.t = 26.95;
   run(g, VAC_WARN + VAC_SWEEP + 0.5);
   for (const b of g.birds.filter((x) => x.bot)) assert.equal(b.stats.sucked, 0, `${b.id} entkommt`);
+});
+
+// ---- Bastelparty: flache Farben statt Canvas-Verläufe (web/games/tiel/flat.js) ----
+import { flatColor, flat } from '../web/games/tiel/flat.js';
+
+test('flatColor: deckende Stopps werden gemittelt, Leuchtschleier verschwinden', () => {
+  assert.equal(flatColor(['#000000', '#ffffff']), '#808080');
+  assert.equal(flatColor(['#f2892a', '#f2892a', 'rgba(242,137,42,0)']), '#f2892a'); // Wange bleibt
+  assert.equal(flatColor(['rgba(255, 200, 120, 0.22)', 'rgba(255, 200, 120, 0)']), 'rgba(0, 0, 0, 0)'); // Lampenlicht weg
+  // flat() liefert einen echten String – alte WebViews nehmen als fillStyle kein Objekt mit toString() an
+  assert.equal(typeof flat('#102030', '#304050'), 'string');
+  assert.equal(flat('#102030', '#304050'), '#203040');
+  assert.equal(flat('#102030', '#304050'), flat('#102030', '#304050'));
+});
+
+/**
+ * Zeichenfläche als Attrappe: Jede Zuweisung an fillStyle/strokeStyle muss ein String sein (kein Verlauf,
+ * kein Objekt, das sich erst per toString() in eine Farbe verwandelt). Alle anderen Aufrufe tun nichts.
+ */
+function strictCtx(bad) {
+  const state = {};
+  const noop = () => {};
+  return new Proxy(state, {
+    get(t, k) {
+      if (k === 'measureText') return (s) => ({ width: String(s).length * 10 });
+      if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern') return () => { bad.push(String(k)); return {}; };
+      if (k in t) return t[k];
+      return noop;
+    },
+    set(t, k, v) {
+      if ((k === 'fillStyle' || k === 'strokeStyle') && typeof v !== 'string') bad.push(`${String(k)} = ${typeof v}`);
+      t[k] = v;
+      return true;
+    },
+  });
+}
+
+test('Haubenalarm-Kulissen und Vögel setzen nur echte Farb-Strings (keine Verläufe)', async () => {
+  const bad = [];
+  const fakeCanvas = () => ({ width: 1, height: 1, getContext: () => strictCtx(bad) });
+  const had = 'document' in globalThis;
+  const prev = globalThis.document;
+  globalThis.document = { createElement: fakeCanvas, fonts: undefined };
+  try {
+    const { paintArena } = await import('../web/games/tiel/scenes.js');
+    const { drawBird } = await import('../web/games/tiel/render.js');
+    for (const id of ARENA_IDS) for (const season of [false, true]) paintArena(strictCtx(bad), id, { season, top: 92 });
+    const bird = { x: 400, y: 600, facing: 1, vx: 0, vy: 0, ground: true, stun: 0, happy: 1, eat: 0, walk: 0, flap: 0 };
+    for (const variant of [0, 1, 2, 3]) drawBird(strictCtx(bad), bird, '#e04f6b', 0, { variant, hat: true, scale: 1.2 });
+  } finally {
+    if (had) globalThis.document = prev;
+    else delete globalThis.document;
+  }
+  assert.deepEqual([...new Set(bad)], []);
 });

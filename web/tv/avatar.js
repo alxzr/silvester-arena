@@ -17,7 +17,8 @@ export function setAvatarFestive(on) {
  * Avatar als HTML.
  * @param {{name:string,color:string,avatar?:{strokes:any[],bg?:string}|null}} p
  * @param {number} size Kantenlänge in px
- * @param {{turn?:boolean, festive?:boolean}} [o] turn = sanft hüpfen (wer dran ist)
+ * @param {{turn?:boolean, festive?:boolean, hi?:boolean}} [o] turn = sanft hüpfen (wer dran ist);
+ *   hi = einmalig in 512 px rendern (Sieger-Porträt), statt das 256-px-Bild hochzuskalieren
  */
 export function avatarHtml(p, size, o = {}) {
   if (!p) return '';
@@ -28,7 +29,7 @@ export function avatarHtml(p, size, o = {}) {
   const cls = `avatar ${drawn ? 'av-drawn' : 'av-face'}${o.turn ? ' av-turn' : ''}`;
   // Wer sich selbst schon einen Partyhut gemalt hat (Sticker), bekommt keinen zweiten.
   const hat = (o.festive ?? festive) && size >= 48 && !(drawn && p.avatar.hat) ? hatSvg(p) : '';
-  const url = avatarUrl(p);
+  const url = avatarUrl(p, o.hi && size > 256 ? 512 : 256);
   if (!url) return `<span class="${cls}" style="${style}"><i class="av-letter">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</i>${hat}</span>`;
   // Gemalte Avatare als <img> (darauf warten Tests), Standard-Figuren als Hintergrundbild
   const art = drawn ? `<img src="${url}" alt="">` : `<i class="av-art" style="background-image:url(${url})"></i>`;
@@ -86,26 +87,21 @@ const AVATAR_CSS = `
 .avatar {
   position: relative; display: inline-block; flex: none; vertical-align: middle;
   box-sizing: border-box; border-radius: 50%; padding: var(--ring, 3px); background: var(--pc, #888);
-  background: conic-gradient(from 210deg, var(--pc-l, #fff), var(--pc, #888) 30%, var(--pc-d, #333) 55%, var(--pc, #888) 80%, var(--pc-l, #fff));
-  box-shadow: 0 0.06em 0.22em rgba(0, 0, 0, 0.45);
-  overflow: visible; font-weight: 900; color: #10132a; line-height: 1;
+  /* Bastelparty: Tintenrand + harter Schatten statt Glanz */
+  box-shadow: 0 0 0 max(2px, calc(var(--ring, 3px) * 0.6)) var(--ink, #1B1630), 0.05em 0.06em 0 max(2px, calc(var(--ring, 3px) * 0.6)) var(--shadow-ink, #0E0C22);
+  overflow: visible; font-weight: 900; color: var(--ink, #1B1630); line-height: 1;
 }
 .avatar > img, .avatar > .av-art, .avatar > .av-letter {
   display: block; width: 100%; height: 100%; border-radius: 50%; background: #fffdf7 center / cover no-repeat;
 }
-.avatar > .av-letter { display: grid; place-items: center; font-style: normal; background: var(--pc, #888); }
-.avatar::after {
-  content: ''; position: absolute; inset: var(--ring, 3px); border-radius: 50%; pointer-events: none;
-  box-shadow: inset 0 -0.08em 0.16em rgba(0, 0, 0, 0.28), inset 0 0.05em 0.08em rgba(255, 255, 255, 0.45);
-  background: radial-gradient(ellipse 60% 42% at 34% 20%, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 70%);
-}
+.avatar > .av-letter { display: grid; place-items: center; font-style: normal; background: var(--pc, #888); font-family: var(--font-display, sans-serif); }
 .avatar > .av-hat {
   position: absolute; z-index: 1; width: 46%; height: 55%; left: 52%; top: -32%;
   transform: translateX(-10%) rotate(var(--tilt, 18deg)); transform-origin: 50% 100%;
   pointer-events: none;
 }
 .avatar > .av-hat svg { display: block; width: 100%; height: 100%; }
-.avatar.av-turn { animation: av-bob 1.4s ease-in-out infinite; box-shadow: 0 0 0 0.08em #fff, 0 0 0.5em 0.06em var(--pc, #fff); }
+.avatar.av-turn { animation: av-bob 1.4s ease-in-out infinite; }
 @keyframes av-bob { 0%, 100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-10%) rotate(-4deg); } 60% { transform: translateY(0) rotate(3deg); } }
 @media (prefers-reduced-motion: reduce) { .avatar.av-turn { animation: none; } }
 `;

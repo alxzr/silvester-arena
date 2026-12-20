@@ -1,23 +1,39 @@
-// Neujahrs-Minigolf – Handy-Ansichten (Zielpad: in Schlagrichtung ziehen).
+// Minigolf – Handy-Ansichten (Zielpad: in Schlagrichtung ziehen). Bastel-Optik: Filz-Pad im Holzrahmen,
+// Zustände als Papierkarten/Stempel. Stile: web/games/golf/phone.css (alles unter .golf-ph).
 import { esc, h, countdown } from '../../phone/ui.js';
+import { badge } from '../../shared/art.js';
 
-function stats(d) {
-  return `<div class="stats">
+const HELP = 'Irgendwo antippen und <b>in Schlagrichtung ziehen</b> – je weiter, desto fester. Loslassen = Schlag';
+const TAU = Math.PI * 2;
+const INK = '#1B1630';
+
+/** Kopfzeile des Spiels: Bahn, Par, Schlag, Gesamt (mit Stand zu Par). */
+function stats(d, aiming) {
+  const stroke = aiming ? (d.strokes ?? 0) + 1 : d.strokes ?? 0;
+  return `<div class="gp-stats">
     <div class="s"><b>${d.hole}/${d.holes}</b><span>Bahn</span></div>
     <div class="s"><b>${d.par ?? '–'}</b><span>Par</span></div>
-    <div class="s"><b>${d.strokes}</b><span>Schläge</span></div>
-    <div class="s"><b>${d.total}</b><span>Gesamt</span></div>
+    <div class="s now"><b>${stroke}</b><span>${aiming ? 'Schlag' : 'Schläge'}</span></div>
+    <div class="s"><b>${d.total}${d.rel ? `<i>${esc(d.rel)}</i>` : ''}</b><span>Gesamt</span></div>
   </div>`;
+}
+
+function waitCard(x) {
+  const st = x.state ?? 'other';
+  if (st === 'done') return `<div class="gp-card paper ink tilt-l"><span class="stamp good slam">Eingelocht!</span><p>Warte auf die anderen …</p></div>`;
+  if (st === 'picked') return `<div class="gp-card paper ink tilt-l"><span class="stamp neutral">Aufgehoben</span><p>Warte auf die anderen …</p></div>`;
+  if (st === 'intro') return `<div class="gp-card paper ink tilt-r">${badge('golf')}<span class="kicker">Gleich geht's los</span><h2>${esc(x.text)}</h2><p>Schau auf den Fernseher.</p></div>`;
+  if (st === 'card') return `<div class="gp-card paper ink tilt-r">${badge('golf')}<h2>Zwischenstand</h2><p>Die Zählkarte hängt am Fernseher.</p></div>`;
+  if (st === 'rolling') return `<div class="gp-card paper ink tilt-l" style="--c:var(--me)"><span class="ball"></span><h2>Der Ball rollt …</h2><p>Schau auf den Fernseher.</p></div>`;
+  const who = x.who ? `<em>${esc(x.who)}</em> ist dran` : esc(x.text);
+  return `<div class="gp-card gp-other paper ink tilt-r"${x.color ? ` style="--c:${x.color}"` : ''}><span class="ball"></span><h2>${who}</h2><p>Schau auf den Fernseher.</p></div>`;
 }
 
 export const views = {
   'golf.wait'(el, d) {
     const render = (x) => {
       el.innerHTML = '';
-      el.append(h(stats(x)));
-      el.append(h(`<div class="center"><div class="big-emoji">⛳</div>
-        <h2 ${x.color ? `style="color:${x.color}"` : ''}>${esc(x.text)}</h2>
-        <p class="muted">Schau auf den Fernseher.</p></div>`));
+      el.append(h(`<div class="golf-ph wait">${stats(x, false)}${waitCard(x)}</div>`));
     };
     render(d);
     return { update: render };
@@ -27,31 +43,38 @@ export const views = {
 };
 
 function aimView(el, d, api) {
-  el.append(h(stats(d)));
-  const pad = h(`<div class="pad"><canvas></canvas>
-    <div class="help">Irgendwo antippen und <b>in Schlagrichtung ziehen</b><br>je weiter, desto fester – loslassen zum Schlagen</div></div>`);
-  el.append(pad);
-  const title = h(`<div><h2 style="text-align:center">Du bist dran! <span class="muted" id="secs"></span></h2><div class="timerbar" style="margin-top:8px"><div></div></div></div>`);
-  el.insertBefore(title, pad);
+  const root = h(`<div class="golf-ph aim">
+    ${stats(d, true)}
+    <div class="gp-turn"><span class="ball"></span><b>Du bist dran!</b><div class="time-capsule" style="--p:1"><b>60</b><i></i></div></div>
+    <div class="pad"><canvas></canvas><div class="gp-power" hidden><span>Stärke</span><b>0 %</b></div><div class="help">${HELP}</div></div>
+  </div>`);
+  el.append(root);
   api.attention();
   let turn = d.turn;
   let stopTimer = () => {};
+  const cap = root.querySelector('.time-capsule');
+  let shown = null;
   const startTimer = (x) => {
     stopTimer();
-    const bar = title.querySelector('.timerbar');
-    const secs = title.querySelector('#secs');
+    shown = null;
     stopTimer = countdown(x.remaining ?? 0, x.turnMs ?? 60000, (left, frac) => {
-      bar.firstElementChild.style.width = `${frac * 100}%`;
-      bar.classList.toggle('low', frac < 0.25);
-      secs.textContent = left < 20000 ? `${Math.ceil(left / 1000)} s` : '';
+      const secs = Math.ceil(left / 1000);
+      if (secs === shown) return;
+      shown = secs;
+      cap.firstElementChild.textContent = String(secs);
+      cap.style.setProperty('--p', frac.toFixed(3));
+      cap.classList.toggle('warn', secs <= 10 && secs > 5);
+      cap.classList.toggle('hot', secs <= 5);
     });
   };
   startTimer(d);
 
+  const pad = root.querySelector('.pad');
   const canvas = pad.querySelector('canvas');
   const g = canvas.getContext('2d');
   const help = pad.querySelector('.help');
-  const myColor = getComputedStyle(document.documentElement).getPropertyValue('--me').trim() || '#ffcc33';
+  const pw = pad.querySelector('.gp-power');
+  const myColor = getComputedStyle(document.documentElement).getPropertyValue('--me').trim() || '#FF7A3D';
   let start = null;
   let cur = null;
   let pointer = null;
@@ -77,97 +100,82 @@ function aimView(el, d, api) {
     return { angle: Math.atan2(dy, dx), power };
   }
 
+  const powerColor = (p) => (p > 0.85 ? '#E8473F' : p > 0.5 ? '#FFB020' : '#3FBF7F');
+
   function paint() {
     const w = pad.clientWidth;
     const hgt = pad.clientHeight;
     g.clearRect(0, 0, w, hgt);
     const s = shot();
+    pw.hidden = !s;
     if (!s) return;
     const [sx, sy] = start;
-    const col = s.power > 0.85 ? '#ff6b6b' : s.power > 0.5 ? '#ffcc33' : '#7be35a';
-    const TAU = Math.PI * 2;
+    const col = powerColor(s.power);
+    pw.style.setProperty('--pc', col);
+    pw.lastElementChild.textContent = `${Math.round(s.power * 100)} %`;
 
-    // Kraftring um den Ball (füllt sich im Uhrzeigersinn)
+    // Kraftring um den Ball (füllt sich im Uhrzeigersinn), Tintenrand
     g.lineCap = 'round';
+    g.lineWidth = 16;
+    g.strokeStyle = INK;
+    g.beginPath();
+    g.arc(sx, sy, 58, 0, TAU);
+    g.stroke();
     g.lineWidth = 10;
-    g.strokeStyle = 'rgba(0,0,0,0.25)';
-    g.beginPath();
-    g.arc(sx, sy, 46, 0, TAU);
+    g.strokeStyle = 'rgba(255, 244, 220, 0.18)';
     g.stroke();
-    g.strokeStyle = col;
-    g.beginPath();
-    g.arc(sx, sy, 46, -Math.PI / 2, -Math.PI / 2 + TAU * s.power);
-    g.stroke();
-    // Rasterstriche bei 25/50/75 %
-    g.strokeStyle = 'rgba(255,255,255,0.6)';
-    g.lineWidth = 2;
-    for (const q of [0.25, 0.5, 0.75]) {
-      const a = -Math.PI / 2 + TAU * q;
+    if (s.power > 0.005) {
+      g.strokeStyle = myColor;
       g.beginPath();
-      g.moveTo(sx + Math.cos(a) * 39, sy + Math.sin(a) * 39);
-      g.lineTo(sx + Math.cos(a) * 53, sy + Math.sin(a) * 53);
+      g.arc(sx, sy, 58, -Math.PI / 2, -Math.PI / 2 + TAU * s.power);
       g.stroke();
     }
 
-    // Schlagpfeil – zeigt in Schlagrichtung, bleibt innerhalb des Pads; Punkte statt Linie
-    let len = 60 + s.power * Math.min(w, hgt) * 0.3;
+    // Schlagpfeil – zeigt in Schlagrichtung, bleibt innerhalb des Pads
+    let len = 80 + s.power * Math.min(w, hgt) * 0.3;
     const room = (v, lo, hi) => (v > 0 ? hi : v < 0 ? lo : Infinity);
     const cx = Math.cos(s.angle);
     const cy = Math.sin(s.angle);
-    const maxX = cx ? Math.abs((room(cx, 24, w - 24) - sx) / cx) : Infinity;
-    const maxY = cy ? Math.abs((room(cy, 70, hgt - 24) - sy) / cy) : Infinity;
-    len = Math.max(30, Math.min(len, maxX, maxY));
-    g.fillStyle = col;
-    for (let d = 62; d < len - 14; d += 18) {
-      const f = d / len;
-      g.globalAlpha = 0.4 + 0.6 * f;
-      g.beginPath();
-      g.arc(sx + cx * d, sy + cy * d, 3 + 3 * f, 0, TAU);
-      g.fill();
+    const maxX = cx ? Math.abs((room(cx, 28, w - 28) - sx) / cx) : Infinity;
+    const maxY = cy ? Math.abs((room(cy, 28, hgt - 28) - sy) / cy) : Infinity;
+    len = Math.max(40, Math.min(len, maxX, maxY));
+    g.fillStyle = '#FFF4DC';
+    g.beginPath();
+    for (let dd = 76; dd < len - 18; dd += 20) {
+      const r = 3.5 + 2.5 * (dd / len);
+      g.moveTo(sx + cx * dd + r, sy + cy * dd);
+      g.arc(sx + cx * dd, sy + cy * dd, r, 0, TAU);
     }
-    g.globalAlpha = 1;
+    g.fill();
     const ex = sx + cx * len;
     const ey = sy + cy * len;
     g.beginPath();
-    g.moveTo(ex + cx * 6, ey + cy * 6);
-    g.lineTo(ex + Math.cos(s.angle + 2.5) * 20, ey + Math.sin(s.angle + 2.5) * 20);
-    g.lineTo(ex + Math.cos(s.angle - 2.5) * 20, ey + Math.sin(s.angle - 2.5) * 20);
+    g.moveTo(ex + cx * 8, ey + cy * 8);
+    g.lineTo(ex + Math.cos(s.angle + 2.5) * 22, ey + Math.sin(s.angle + 2.5) * 22);
+    g.lineTo(ex + Math.cos(s.angle - 2.5) * 22, ey + Math.sin(s.angle - 2.5) * 22);
     g.closePath();
+    g.lineJoin = 'round';
+    g.lineWidth = 6;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.fillStyle = '#FFF4DC';
     g.fill();
 
-    // Ball am Startpunkt: Schatten, Farbverlauf, Glanzpunkt
-    g.fillStyle = 'rgba(0,0,0,0.35)';
+    // Ball am Startpunkt: harter Schatten, Tintenrand, Ring in Spielerfarbe
+    g.fillStyle = 'rgba(12, 10, 32, 0.5)';
     g.beginPath();
-    g.ellipse(sx + 4, sy + 6, 19, 14, 0.4, 0, TAU);
+    g.arc(sx + 4, sy + 6, 26, 0, TAU);
     g.fill();
-    const body = g.createRadialGradient(sx - 7, sy - 8, 2, sx, sy, 20);
-    body.addColorStop(0, '#ffffff');
-    body.addColorStop(0.35, myColor);
-    body.addColorStop(1, 'rgba(0,0,0,0.55)');
-    g.fillStyle = myColor;
-    g.beginPath();
-    g.arc(sx, sy, 20, 0, TAU);
-    g.fill();
-    g.fillStyle = body;
-    g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.85)';
-    g.beginPath();
-    g.ellipse(sx - 7, sy - 8, 5, 3.5, -0.6, 0, TAU);
-    g.fill();
-
-    // Kraftanzeige oben (Segmente)
-    const segs = 20;
-    const bw = (w - 32 - (segs - 1) * 3) / segs;
-    for (let i = 0; i < segs; i++) {
-      const on = (i + 1) / segs <= s.power + 1e-9;
-      const f = i / (segs - 1);
-      g.fillStyle = on ? (f > 0.85 ? '#ff6b6b' : f > 0.5 ? '#ffcc33' : '#7be35a') : 'rgba(255,255,255,0.13)';
-      g.fillRect(16 + i * (bw + 3), 16, bw, 14);
+    for (const [r, c] of [[26, INK], [23, myColor], [18, INK], [16, '#FFFDF5']]) {
+      g.fillStyle = c;
+      g.beginPath();
+      g.arc(sx, sy, r, 0, TAU);
+      g.fill();
     }
-    g.font = 'bold 18px system-ui, sans-serif';
-    g.fillStyle = '#fff';
-    g.textAlign = 'left';
-    g.fillText(`${Math.round(s.power * 100)} %`, 16, 52);
+    g.fillStyle = '#FFFFFF';
+    g.beginPath();
+    g.ellipse(sx - 5, sy - 6, 4.5, 3, -0.6, 0, TAU);
+    g.fill();
   }
 
   const local = (e) => {
@@ -228,14 +236,14 @@ function aimView(el, d, api) {
 
   return {
     update(nd) {
-      el.firstElementChild.outerHTML = stats(nd);
+      root.firstElementChild.outerHTML = stats(nd, true);
       startTimer(nd);
       // Neuer Zug (oder Schlag ging verloren): Pad wieder freigeben
       if (nd.turn !== turn || done) {
         turn = nd.turn;
         done = false;
         help.hidden = false;
-        help.innerHTML = 'Irgendwo antippen und <b>in Schlagrichtung ziehen</b><br>je weiter, desto fester – loslassen zum Schlagen';
+        help.innerHTML = HELP;
       }
     },
     destroy: () => {

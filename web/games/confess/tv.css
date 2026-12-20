@@ -1,0 +1,65 @@
+/* Hand aufs Herz – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Kulisse „Beichtstuhl“ (scene.js): dunkles Holz, Gitterfenster, Lichtschein. Die Aussage ist der Witz – groß. */
+.confess { --cf-pink: #FF5F8A; --cf-wood: #6B2A3E; --cf-no: #3A3570; }
+
+/* Runden-Einleitung: Holzschild, bei doppelten Punkten ein goldener Sticker */
+.confess .rounds-intro .n { background: var(--cf-wood); color: var(--paper); }
+.confess .rounds-intro .sub { color: var(--paper); font-family: var(--font-hand); font-size: 56px; }
+.cf-double { padding: 34px 46px; font-family: var(--font-display); font-size: 48px; font-weight: 800; color: var(--ink); --sticker-rot: -6deg; }
+
+/* Aussage: Beichtzettel mit großen Anführungszeichen */
+.confess .rounds-prompt { gap: 40px; }
+.confess .rounds-main .q.cf-q,
+.confess .rounds-reveal > .q.cf-rq {
+  position: relative;
+  max-width: 1580px;
+  padding: 40px 116px 46px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--ink-w) solid var(--ink);
+  border-radius: var(--r-paper);
+  box-shadow: var(--hard-lg);
+  font-family: var(--font-display);
+  font-size: var(--tv-q);
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+  rotate: -1deg;
+}
+.confess .rounds-main .q.cf-q::before,
+.confess .rounds-reveal > .q.cf-rq::before { content: '„'; position: absolute; left: 22px; top: -30px; width: auto; height: auto; margin: 0; background: none; transform: none; font-family: var(--font-display); font-size: 170px; line-height: 1; color: var(--cf-pink); }
+.confess .rounds-main .q.cf-q::after,
+.confess .rounds-reveal > .q.cf-rq::after { content: '“'; position: absolute; right: 18px; bottom: -104px; font-family: var(--font-display); font-size: 170px; line-height: 1; color: var(--cf-pink); }
+.confess .rounds-main .q.cf-q.long { font-size: 64px; }
+.confess .rounds-reveal > .q.cf-rq { padding: 26px 112px 32px; font-size: 64px; rotate: -0.6deg; animation: rp-in 0.45s both; }
+.cf-x2 { position: absolute; right: -34px; top: -40px; padding: 22px 26px; font-family: var(--font-display); font-size: 44px; font-weight: 800; color: var(--ink); --sticker-rot: 10deg; }
+.confess .rounds-prompt .cf-hint { gap: 16px; padding: 10px 30px 12px; background: var(--paper); color: var(--ink); font-size: 32px; font-weight: 700; rotate: 1deg; }
+.cf-hint .ico { width: 46px; height: 46px; flex: none; }
+
+/* Auflösung: Karten drehen sich, rutschen in JA (links) und NEIN (rechts), die Zahl steht dazwischen */
+.confess .rounds-reveal { gap: 34px; }
+.cf-board { position: relative; width: 1700px; height: 330px; margin-top: 20px; }
+.cf-hands { position: absolute; left: 0; right: 0; top: 64px; height: 250px; }
+.cf-hand { position: absolute; left: 50%; top: 0; width: 196px; height: 240px; margin-left: -98px; perspective: 1100px; transform: translateX(var(--x0)); animation: cf-sort 0.6s var(--ease-out) both; animation-delay: var(--sort); }
+@keyframes cf-sort { from { transform: translateX(var(--x0)); } to { transform: translateX(var(--x1)); } }
+.cf-inner { position: absolute; inset: 0; transform-style: preserve-3d; animation: cf-flip 0.7s var(--ease-pop) both; animation-delay: var(--d); }
+@keyframes cf-flip { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
+.cf-hand .face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: var(--ink-w) solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.cf-hand .back { background-color: var(--cf-wood); background-image: repeating-linear-gradient(45deg, transparent 0 22px, #5A2235 22px 30px), repeating-linear-gradient(-45deg, transparent 0 22px, #5A2235 22px 30px); color: var(--paper); font-family: var(--font-display); font-size: 110px; font-weight: 800; }
+.cf-hand .front { transform: rotateY(180deg); }
+.cf-hand.yes .front { background: var(--tape); color: var(--ink); }
+.cf-hand.no .front { background: var(--cf-no); color: var(--paper); }
+.cf-hand .front .ico { width: 128px; height: 128px; }
+.cf-hand .lb { font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
+.cf-side { position: absolute; left: 50%; top: 0; transform: translateX(calc(-50% + var(--x))); font-family: var(--font-display); font-size: 40px; font-weight: 800; white-space: nowrap; animation: rp-in 0.45s both; animation-delay: var(--count); }
+.cf-side.yes { color: var(--tape); }
+.cf-side.no { color: #CDBBFF; }
+.cf-count { position: absolute; left: 50%; top: 64px; width: 300px; height: 240px; margin-left: -150px; display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translateX(var(--x)); animation: cf-count 0.55s var(--ease-pop) both; animation-delay: var(--count); }
+@keyframes cf-count { from { opacity: 0; transform: translateX(var(--x)) scale(0.3); } }
+.cf-count .big { font-family: var(--font-display); font-size: var(--tv-hero); font-weight: 800; line-height: 0.9; color: var(--tape); font-variant-numeric: tabular-nums; }
+.cf-count .of { font-family: var(--font-display); font-size: 48px; font-weight: 800; color: var(--paper); }
+.cf-count .txt { font-size: 30px; font-weight: 800; color: var(--muted); }
+.cf-say { padding: 6px 30px 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 48px; rotate: 1deg; animation: rp-in 0.5s both; }
+body.eco .cf-hand, body.eco .cf-inner { animation-duration: 0.01s; }

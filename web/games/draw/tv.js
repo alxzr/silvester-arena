@@ -1,4 +1,6 @@
 // Malen & Raten – TV-Seite.
+import { icon } from '../../shared/icons.js';
+import { stageHeadHtml, StageHead } from '../../tv/stage.js';
 import { rememberDrawing } from '../../tv/gallery.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { DrawGame, DEFAULTS, ORDER_BONUS } from './logic.js';
@@ -21,19 +23,19 @@ const CHOOSE_MS = DEFAULTS.chooseTimeMs;
 /** So lange wartet ein Zug auf einen getrennten Zeichner, dann geht es weiter. */
 const AWAY_MS = 25_000;
 const MIN_CUSTOM = 6;
-const RING_R = 44;
-const RING_C = 2 * Math.PI * RING_R;
-/** Breite für die Buchstaben-Kacheln (Seitenleiste abzüglich Rand). */
-const HINT_W = 820;
-/** Sprechblasen je Spieler (neueste groß, ältere klein daneben). */
+/** Zettel je Spieler an der Pinnwand (neuester groß, ältere klein darunter). */
 const BUBBLES = 3;
+/** Staffelei: Leinwand so groß wie möglich (gemessen), aber nie größer als die Zeichnung selbst. */
+const BOARD_MAX = 844;
+const BOARD_MIN = 520;
+/** Platz außer der Leinwand in der Höhe: Rahmen, Ablage, Buchstaben-Kacheln, Zeile mit Länge/Schwierigkeit, Ränder */
+const UNDER_BOARD = 240;
 const secs = (ms) => Math.max(1, Math.round(ms / 1000));
 const levelLabel = (level) => `${LEVELS[level].label} ×${String(LEVELS[level].mult).replace('.', ',')}`;
 
 export default {
   id: 'draw',
   title: 'Malen & Raten',
-  icon: '🎨',
   blurb: 'Einer malt auf dem Handy, alle anderen raten auf ihrem.',
   rules: [
     'Reihum malt jemand am Handy – die Zeichnung erscheint live auf dem Fernseher. Keine Buchstaben malen!',
@@ -52,7 +54,7 @@ export default {
       choices: [
         { value: 'mixed', label: 'Standard + eigene' },
         { value: 'party', label: 'Silvester & Party' },
-        { value: 'adult', label: 'Ab 18 😏' },
+        { value: 'adult', label: 'Ab 18' },
         { value: 'custom', label: 'Nur eigene' },
         { value: 'standard', label: 'Nur Standard' },
       ],
@@ -159,13 +161,13 @@ class DrawTv {
     const s = this.logic.stats();
     const n = (id) => this.names[id];
     const out = [];
-    for (const id of lowestOf(s.picasso)) out.push({ id, icon: '🎨', title: 'Picasso des Abends', text: `Bilder von ${n(id)} wurden im Schnitt nach ${secs(s.picasso[id])} s erraten` });
-    if (s.seer) out.push({ id: s.seer.id, icon: '🔮', title: 'Hellseher', text: `${n(s.seer.id)} erriet „${s.seer.word}“ schon nach ${secs(s.seer.ms)} s` });
+    for (const id of lowestOf(s.picasso)) out.push({ id, icon: 'palette', title: 'Picasso des Abends', text: `Bilder von ${n(id)} wurden im Schnitt nach ${secs(s.picasso[id])} s erraten` });
+    if (s.seer) out.push({ id: s.seer.id, icon: 'eye', title: 'Hellseher', text: `${n(s.seer.id)} erriet „${s.seer.word}“ schon nach ${secs(s.seer.ms)} s` });
     for (const id of topOf(s.abstract)) {
       const k = s.abstract[id];
-      out.push({ id, icon: '🖼️', title: 'Abstrakte Kunst', text: k > 1 ? `${k} Bilder von ${n(id)} erkannte niemand` : `Ein Bild von ${n(id)} erkannte niemand` });
+      out.push({ id, icon: 'image', title: 'Abstrakte Kunst', text: k > 1 ? `${k} Bilder von ${n(id)} erkannte niemand` : `Ein Bild von ${n(id)} erkannte niemand` });
     }
-    for (const id of topOf(s.chatter, { min: 8 })) out.push({ id, icon: '💬', title: 'Ideen-Feuerwerk', text: `${n(id)} tippte ${s.chatter[id]} Begriffe` });
+    for (const id of topOf(s.chatter, { min: 8 })) out.push({ id, icon: 'bubble', title: 'Ideen-Feuerwerk', text: `${n(id)} tippte ${s.chatter[id]} Begriffe` });
     return out;
   }
 
@@ -356,7 +358,8 @@ class DrawTv {
       this.ctx.sound.ding();
       this.ctx.send(id, { type: 'event', event: 'draw.result', result: 'correct', points: c.points });
       this.ctx.send(l.drawer, { type: 'event', event: 'draw.tip', name: this.names[id], result: 'correct' });
-      this.bubble(id, { kind: 'good', html: `<b>✓ hat es!</b><span class="plus">+${c.points}</span><span class="t">${secs(c.ms)} s</span>` });
+      this.bubble(id, { kind: 'good', html: `<span class="stamp good slam">Hat’s!</span><span class="plus">+${c.points}</span><span class="t">${secs(c.ms)} s</span>` });
+      this.renderHead();
       this.pulse(id);
       this.pulse(l.drawer);
       if (l.phase === 'reveal') return this.onReveal();
@@ -440,41 +443,32 @@ class DrawTv {
   // ---- Darstellung ----
   buildDom() {
     this.ctx.stage.innerHTML = `
-      <div class="game-head">
-        <span class="title">🎨 Malen &amp; Raten</span>
-        <span class="sub" data-ref="round"></span>
-        <span class="right" data-ref="drawer"></span>
-      </div>
-      <div class="draw atelier">
-        <div class="easel" data-ref="easel">
-          <div class="board" style="--grain:url(${paperGrain()})">
-            <canvas class="fill-layer" width="${BOARD_W}" height="${BOARD_H}"></canvas>
-            <canvas class="ink-layer" width="${BOARD_W}" height="${BOARD_H}"></canvas>
-            <div class="pen" data-ref="pen"></div>
-            <div class="sign" data-ref="sign" hidden></div>
-            <div class="overlay" data-ref="overlay" hidden></div>
-          </div>
-          <div class="plate overlay" data-ref="plate" hidden></div>
-        </div>
-        <div class="side">
-          <div class="hint panel">
-            <div class="hint-top">
-              <div class="ring" data-ref="ring">
-                <svg viewBox="0 0 100 100" aria-hidden="true">
-                  <circle class="track" cx="50" cy="50" r="${RING_R}"></circle>
-                  <circle class="bar" data-ref="ringBar" cx="50" cy="50" r="${RING_R}" stroke-dasharray="${RING_C.toFixed(1)}" stroke-dashoffset="0"></circle>
-                </svg>
-                <span class="secs" data-ref="secs"></span>
+      <div class="draw-root">
+        ${stageHeadHtml({ gameId: 'draw', title: 'Malen & Raten', players: this.ctx.players })}
+        <div class="draw atelier">
+          <div class="studio">
+            <div class="draw-polaroid polaroid" data-ref="polaroid"></div>
+            <div class="easel-col">
+              <div class="easel" data-ref="easel">
+                <div class="board" style="--grain:url(${paperGrain()})">
+                  <canvas class="fill-layer" width="${BOARD_W}" height="${BOARD_H}"></canvas>
+                  <canvas class="ink-layer" width="${BOARD_W}" height="${BOARD_H}"></canvas>
+                  <div class="pen" data-ref="pen"></div>
+                  <div class="sign" data-ref="sign" hidden></div>
+                  <div class="overlay" data-ref="overlay" hidden></div>
+                </div>
+                <div class="plate overlay" data-ref="plate" hidden></div>
               </div>
-              <div class="hint-info">
-                <div class="label" data-ref="hintLabel"></div>
-                <div class="meta" data-ref="hintMeta"></div>
+              <div class="ledge"></div>
+              <div class="hint">
+                <div class="pattern" data-ref="hint"></div>
+                <div class="hint-meta"><span class="meta" data-ref="hintMeta"></span><span class="level" data-ref="level" hidden></span></div>
               </div>
-              <div class="level" data-ref="level" hidden></div>
             </div>
-            <div class="pattern" data-ref="hint"></div>
           </div>
-          <div class="crowd panel" data-ref="crowd"></div>
+          <div class="corkboard">
+            <div class="crowd" data-ref="crowd"></div>
+          </div>
         </div>
       </div>`;
     this.refs = {};
@@ -483,6 +477,49 @@ class DrawTv {
     this.painter = new Painter(fill, ink);
     this.painter.ops = this.ops;
     this.byId = Object.fromEntries(this.ctx.players.map((p) => [p.id, p]));
+    this.buildHead();
+    this.layout();
+  }
+
+  /** Leinwand an die verfügbare Höhe/Breite anpassen (Bühne 992 px unter der Kopfleiste). */
+  layout() {
+    const atelier = this.ctx.stage.querySelector('.draw');
+    const col = this.ctx.stage.querySelector('.easel-col');
+    const h = atelier.clientHeight || 896;
+    const w = col.clientWidth || 760;
+    const size = Math.round(Math.max(BOARD_MIN, Math.min(BOARD_MAX, h - UNDER_BOARD, w - 100)));
+    atelier.style.setProperty('--bs', `${size}px`);
+    atelier.style.setProperty('--k', (size / BOARD_W).toFixed(4));
+    this.hintW = Math.max(400, w - 20);
+  }
+
+  /** Gemeinsame Kopfleiste (web/tv/stage.js): Zug als Untertitel, Zeit-Kapsel, feste Plätze (wer malt, ist markiert). */
+  buildHead() {
+    this.head = new StageHead(this.ctx.stage.querySelector('.stage-head'), this.ctx.players);
+    this.refs.timer = this.head.ref.time;
+    this.refs.timer.classList.add('draw-timer');
+    this.shownScores = Object.fromEntries(this.ctx.players.map((p) => [p.id, this.logic.scores[p.id]]));
+    this.renderHead();
+  }
+
+  /** Punkte in der Kopfleiste; Zuwachs seit dem letzten Stand erscheint kurz als „+n“. */
+  renderHead() {
+    if (!this.head) return;
+    const l = this.logic;
+    const rows = l.ranking();
+    const top = rows[0];
+    const leadId = top && top.score > 0 && rows.filter((r) => r.score === top.score).length === 1 ? top.id : null;
+    this.head.setSeats(this.ctx.players.map((p) => {
+      const score = l.scores[p.id] ?? 0;
+      const gain = score - (this.shownScores[p.id] ?? score);
+      this.shownScores[p.id] = score;
+      return { id: p.id, score, gain: gain || null, lead: p.id === leadId, off: !this.ctx.isConnected(p.id), active: p.id === l.drawer };
+    }));
+  }
+
+  /** Zeit-Kapsel: läuft beim Malen (warnt ab 10 s), ruhig beim Aussuchen und solange der Zeichner weg ist, „–“ danach. */
+  setTime(left, total, { calm = false, text = null } = {}) {
+    this.head?.setTime(left, total, { keep: true, calm, text });
   }
 
   /** Stiftspitze: zeigt live, wo gerade gemalt wird, und blendet kurz danach aus. */
@@ -517,33 +554,33 @@ class DrawTv {
     const r = this.refs;
     const turnNo = l.turnIndex + 1;
     const perRound = l.players.length;
-    r.round.textContent = `Runde ${Math.min(this.rounds, Math.floor(l.turnIndex / perRound) + 1)} von ${this.rounds} · Zug ${turnNo}/${l.turns.length}`;
+    this.head.setSub(`Runde ${Math.min(this.rounds, Math.floor(l.turnIndex / perRound) + 1)}/${this.rounds} · Zug ${turnNo}/${l.turns.length}`);
     const d = l.drawer;
-    r.drawer.innerHTML = `<span class="chip drawer-chip" style="--c:${this.colors[d]}"><span class="dot"></span><b>${esc(this.names[d])}</b> malt ✏️</span>`;
+    const away = this.awayUntil !== null;
     r.sign.hidden = l.phase !== 'draw';
-    r.sign.innerHTML = `<span style="color:${this.colors[d]}">${esc(this.names[d])}</span>`;
+    r.sign.innerHTML = `– <span style="--c:${this.colors[d]}">${esc(this.names[d])}</span>`;
+    this.renderPolaroid();
 
     const ov = r.overlay;
-    const away = this.awayUntil !== null;
     ov.className = `overlay ${away ? 'away' : l.phase}`;
     if (away) {
       ov.hidden = false;
       ov.innerHTML = `<div class="away-card">
-          <div class="plug">📵</div>
-          <div class="line"><b style="color:${this.colors[d]}">${esc(this.names[d])}</b> ist nicht mehr verbunden</div>
+          <div class="plug">${icon('offline')}</div>
+          <div class="line"><b style="--c:${this.colors[d]}">${esc(this.names[d])}</b> ist nicht mehr verbunden</div>
           <div class="sub" data-ref="awayLeft"></div>
         </div>`;
       this.renderAway();
     } else if (l.phase === 'choose') {
       ov.hidden = false;
       ov.innerHTML = `<div class="choosing">
-          <div class="cards">${l.options.map((o) => `<span class="lv${o.level}"><i>?</i><em>${LEVELS[o.level].label}</em></span>`).join('')}</div>
-          <div class="line"><b style="color:${this.colors[d]}">${esc(this.names[d])}</b> sucht sich einen Begriff aus …</div>
+          <div class="cards">${l.options.map((o) => `<span class="lv${o.level} paper ink"><i>?</i><em>${LEVELS[o.level].label}</em></span>`).join('')}</div>
+          <div class="line"><b style="--c:${this.colors[d]}">${esc(this.names[d])}</b> sucht sich einen Begriff aus …</div>
           <div class="sub">Gleich wird gemalt – Handys bereithalten!</div>
         </div>`;
     } else if (l.phase === 'reveal' && !l.word) {
       ov.hidden = false;
-      ov.innerHTML = `<div class="skip-card"><div class="kicker">Zug übersprungen</div><div class="line">${esc(this.names[d])} ist diesmal nicht dran</div></div>`;
+      ov.innerHTML = `<div class="skip-card"><span class="stamp neutral">Übersprungen</span><div class="line">${esc(this.names[d])} ist diesmal nicht dran</div></div>`;
     } else {
       ov.hidden = true;
       ov.innerHTML = '';
@@ -555,6 +592,24 @@ class DrawTv {
     r.plate.innerHTML = reveal ? this.plateHtml() : '';
     this.renderSide();
     this.renderCrowd();
+    this.renderHead();
+  }
+
+  /** Polaroid der Person, die malt – links an der Staffelei. */
+  renderPolaroid() {
+    const l = this.logic;
+    const d = l.drawer;
+    if (!d) return;
+    const state = this.awayUntil !== null ? 'ist weg' : l.phase === 'choose' ? 'sucht aus' : l.phase === 'draw' ? 'malt' : 'hat gemalt';
+    const key = `${d}|${state}`;
+    if (this.polaroidKey === key) return;
+    this.polaroidKey = key;
+    const p = this.byId[d];
+    this.refs.polaroid.style.setProperty('--c', this.colors[d]);
+    this.refs.polaroid.innerHTML = `<span class="tape top"></span>
+      <span class="photo">${avatarHtml(p, 150, { turn: true })}</span>
+      <span class="name">${esc(this.names[d])}</span>
+      <span class="what">${state}</span>`;
   }
 
   renderAway() {
@@ -563,22 +618,28 @@ class DrawTv {
     setText(n, `Wir warten noch ${Math.max(0, Math.ceil((this.awayUntil - this.now()) / 1000))} s – dann geht’s weiter.`);
   }
 
-  /** Schild unter dem Bild: Begriff und wer ihn wann erraten hat. */
+  /** Schild unter dem Bild: Begriff, Stempel und wer ihn wann erraten hat. */
   plateHtml() {
     const l = this.logic;
     const chars = [...l.word];
-    const size = Math.max(44, Math.min(92, Math.floor(1300 / (chars.length * 0.62 + 2))));
+    const size = Math.max(44, Math.min(104, Math.floor(1300 / (chars.length * 0.62 + 2))));
     const letters = chars.map((ch, i) => (ch === ' '
       ? '<span class="sp"> </span>'
       : `<span style="animation-delay:${250 + i * 45}ms">${esc(ch)}</span>`)).join('');
     const hits = l.correct.map((c) => `<span class="hit" style="--c:${this.colors[c.id]}"><b>${esc(this.names[c.id])}</b> ${secs(c.ms)} s</span>`).join('');
     const who = l.correct.length
       ? `<span class="lead">Erraten von</span>${hits}`
-      : this.ops.length ? '<span class="none">Niemand hat’s erkannt – abstrakte Kunst! 🖼️</span>' : '<span class="none">Diesmal blieb die Leinwand leer</span>';
-    return `<div class="plate-in">
+      : this.ops.length ? '<span class="none">Niemand hat’s erkannt – abstrakte Kunst!</span>' : '<span class="none">Diesmal blieb die Leinwand leer</span>';
+    const guessers = l.history.at(-1)?.guessers ?? l.guessers.length;
+    const stamp = !l.correct.length ? '<span class="stamp slam">Nicht erkannt</span>'
+      : l.correct.length >= guessers ? `<span class="stamp good slam">${guessers > 1 ? 'Alle hatten’s!' : 'Erraten!'}</span>`
+        : `<span class="stamp good slam">${l.correct.length} von ${guessers}</span>`;
+    return `<div class="plate-in paper ink">
+        <span class="pin" style="--pin:${this.colors[l.drawer]}"></span>
         <div class="kicker">Gesucht war <span class="lvl lv${l.level}">${levelLabel(l.level)}</span></div>
         <div class="word" style="font-size:${size}px">${letters}</div>
         <div class="who">${who}</div>
+        <div class="plate-stamp">${stamp}</div>
       </div>`;
   }
 
@@ -589,20 +650,17 @@ class DrawTv {
     const away = this.awayUntil !== null;
     if (l.phase === 'draw') {
       const left = l.remaining(now);
-      this.setRing(left / l.drawTimeMs, String(Math.ceil(left / 1000)), away ? 'choose' : left < 10_000 ? 'low' : '');
+      this.setTime(left, l.drawTimeMs, { calm: away });
       this.setHint(l.hint(now));
-      setText(r.hintLabel, 'Gesucht');
       setText(r.hintMeta, wordMeta(l.word));
     } else if (l.phase === 'choose') {
       const left = away ? this.chooseLeft ?? CHOOSE_MS : Math.max(0, this.chooseDeadline - now);
-      this.setRing(left / CHOOSE_MS, String(Math.ceil(left / 1000)), 'choose');
+      this.setTime(left, CHOOSE_MS, { calm: true });
       this.setHint('');
-      setText(r.hintLabel, 'Begriff');
-      setText(r.hintMeta, 'wird gerade ausgesucht …');
+      setText(r.hintMeta, 'Begriff wird gerade ausgesucht …');
     } else {
-      this.setRing(0, l.word && l.correct.length ? '✓' : '–', 'done');
+      this.setTime(0, 1, { calm: true, text: '–' });
       this.setHint(l.word ? l.hint(now) : '');
-      setText(r.hintLabel, l.word ? 'Aufgelöst' : 'Begriff');
       setText(r.hintMeta, l.word ? verdict(l) : '');
     }
     const lvl = l.word ? `lv${l.level}` : '';
@@ -610,21 +668,12 @@ class DrawTv {
       r.level.dataset.lv = lvl;
       r.level.hidden = !lvl;
       r.level.className = `level ${lvl}`;
-      r.level.innerHTML = lvl ? `<b>${LEVELS[l.level].label}</b><span>×${String(LEVELS[l.level].mult).replace('.', ',')}</span>` : '';
+      r.level.innerHTML = lvl ? `${LEVELS[l.level].label} ×${String(LEVELS[l.level].mult).replace('.', ',')}` : '';
     }
     this.renderCrowd();
   }
 
-  setRing(frac, label, mode) {
-    const r = this.refs;
-    const off = (RING_C * (1 - Math.max(0, Math.min(1, frac)))).toFixed(1);
-    if (r.ringBar.getAttribute('stroke-dashoffset') !== off) r.ringBar.setAttribute('stroke-dashoffset', off);
-    setText(r.secs, label);
-    const cls = `ring ${mode}`;
-    if (r.ring.getAttribute('class') !== cls) r.ring.setAttribute('class', cls);
-  }
-
-  /** Buchstaben-Kacheln; neu aufgedeckte Buchstaben klappen auf. */
+  /** Lückentext unter der Staffelei; neu aufgedeckte Buchstaben klappen auf. */
   setHint(hint) {
     if (hint === this.shownHint) return;
     const prev = hintTiles(this.shownHint ?? '');
@@ -632,19 +681,21 @@ class DrawTv {
     const node = this.refs.hint;
     if (!hint) {
       node.style.removeProperty('--tile');
+      node.classList.remove('wrap');
       node.innerHTML = '<span class="placeholder"><i></i><i></i><i></i></span>';
       return;
     }
+    const W = this.hintW ?? 760;
     const tiles = hintTiles(hint);
     const words = hint.split('   ').map((w) => hintTiles(w).length);
     const units = tiles.reduce((n, t) => n + (t.kind === 'gap' ? 0.6 : 1), 0);
-    let size = Math.floor(HINT_W / units) - 8;
+    let size = Math.floor(W / units) - 10;
     let wrap = false;
-    if (size < 40 && words.length > 1) {
+    if (size < 44 && words.length > 1) {
       wrap = true;
-      size = Math.floor(HINT_W / Math.max(...words)) - 8;
+      size = Math.floor(W / Math.max(...words)) - 10;
     }
-    size = Math.max(22, Math.min(64, size));
+    size = Math.max(26, Math.min(wrap ? 30 : 64, size));
     node.style.setProperty('--tile', `${size}px`);
     node.classList.toggle('wrap', wrap);
     const same = prev.length === tiles.length;
@@ -657,7 +708,7 @@ class DrawTv {
     }).join('');
   }
 
-  // ---- Publikum: eine Zeile je Spieler mit Sprechblasen ----
+  // ---- Pinnwand: ein Feld je Spieler mit Zetteln (Tipps, Status) und Spielerkärtchen ----
   buildCrowd() {
     const l = this.logic;
     this.drawerBase = l.scores[l.drawer];
@@ -665,36 +716,40 @@ class DrawTv {
     const box = this.refs.crowd;
     box.innerHTML = '';
     const order = [l.drawer, ...l.players.map((p) => p.id).filter((id) => id !== l.drawer)];
-    box.style.setProperty('--rows', order.length);
-    for (const id of order) {
+    box.style.setProperty('--rows', Math.ceil(order.length / 2));
+    box.dataset.n = order.length;
+    order.forEach((id, i) => {
       const row = document.createElement('div');
       row.className = `who-row${id === l.drawer ? ' drawer' : ''}`;
       row.dataset.id = id;
       row.style.setProperty('--c', this.colors[id]);
-      row.innerHTML = `${avatarHtml(this.byId[id], 64, { turn: id === l.drawer })}
-        <div class="id"><span class="name">${esc(this.names[id])}</span><span class="pts">${l.scores[id]}</span></div>
-        <div class="talk"></div>`;
+      row.style.setProperty('--tilt', `${[-1.5, 1.2, 0.8, -1][i % 4]}deg`);
+      row.innerHTML = `<div class="talk"></div>
+        <div class="id">${avatarHtml(this.byId[id], 56)}<span class="name">${esc(this.names[id])}</span><span class="pts">${l.scores[id]}</span></div>`;
       box.append(row);
       this.rows[id] = { row, talk: row.querySelector('.talk'), pts: row.querySelector('.pts'), shown: null };
       this.setRowState(id);
-    }
+    });
   }
 
   setRowState(id) {
     const r = this.rows?.[id];
     if (r) r.row.classList.toggle('off', !this.ctx.isConnected(id));
+    this.renderHead();
   }
 
-  /** Neue Sprechblase eines Spielers (die älteren rücken nach rechts und verblassen). */
+  /** Neuer Zettel eines Spielers (ältere rutschen klein darunter, höchstens drei). */
   bubble(id, { kind, html }) {
     const r = this.rows?.[id];
     if (!r) return;
     if (kind === 'good') r.talk.innerHTML = '';
     const el = document.createElement('div');
     el.className = `bubble ${kind}`;
-    el.innerHTML = html;
+    el.innerHTML = `<span class="pin"></span>${html}`;
     r.talk.prepend(el);
     while (r.talk.children.length > BUBBLES) r.talk.lastElementChild.remove();
+    // langer Tipp („Schneemann“): Schrift stufenweise kleiner, bis er ganz auf den Zettel passt (nicht unter 28 px)
+    if (kind === 'tip') for (let fs = 40; el.scrollWidth > el.clientWidth + 1 && fs >= 28; fs -= 2) el.style.setProperty('--fs', `${fs}px`);
     r.shown = 'tips';
   }
 
@@ -706,7 +761,7 @@ class DrawTv {
     row.classList.add('pop');
   }
 
-  /** Punktestände und Status-Blasen (Zeichner, Auflösung, offline) aktualisieren. */
+  /** Punktestände und Status-Zettel (Zeichner, Auflösung, offline) aktualisieren. */
   renderCrowd() {
     const l = this.logic;
     if (!this.rows) return;
@@ -722,24 +777,25 @@ class DrawTv {
       if (state === r.state) continue;
       r.state = state;
       const kind = state?.split(':')[0];
-      if (state === 'off') this.status(r, 'sys', '📵 nicht verbunden');
-      else if (kind === 'drawing') this.status(r, 'pen', `✏️ malt gerade${this.turnGain[id] ? ` <span class="plus">+${this.turnGain[id]}</span>` : ''}`);
-      else if (kind === 'choosing') this.status(r, 'pen', '🤔 sucht einen Begriff aus');
-      else if (kind === 'reveal-drawer') this.status(r, 'pen', this.turnGain[id] ? `🎨 Bild erkannt <span class="plus">+${this.turnGain[id]}</span>` : l.word ? '🎨 Bild nicht erkannt' : '⏭️ übersprungen');
+      const plus = this.turnGain[id] ? ` <span class="plus">+${this.turnGain[id]}</span>` : '';
+      if (state === 'off') this.status(r, 'sys', `${icon('offline')} nicht verbunden`);
+      else if (kind === 'drawing') this.status(r, 'pen', `malt gerade${plus}`);
+      else if (kind === 'choosing') this.status(r, 'pen', 'sucht einen Begriff aus …');
+      else if (kind === 'reveal-drawer') this.status(r, 'pen', this.turnGain[id] ? `Bild erkannt${plus}` : l.word ? 'Bild nicht erkannt' : 'übersprungen');
       else if (!state && r.shown === 'status') {
         r.talk.innerHTML = '';
         r.statusKey = null;
         r.shown = null;
-      } else if (state === 'miss' && l.word) this.status(r, 'sys', r.shown === 'tips' ? null : '✗ nicht erraten', true);
+      } else if (state === 'miss' && l.word) this.status(r, 'sys', r.shown === 'tips' ? null : `${icon('cross')} nicht erraten`, true);
     }
   }
 
-  /** Status-Blase (ersetzt Tipps nur, wenn `keep` nicht gesetzt ist bzw. keine Tipps da sind). */
+  /** Status-Zettel (ersetzt Tipps nur, wenn `keep` nicht gesetzt ist bzw. keine Tipps da sind). */
   status(r, kind, html, keep = false) {
     if (keep && r.shown === 'tips') {
       const tag = document.createElement('div');
       tag.className = 'bubble sys small';
-      tag.textContent = '✗ nicht erraten';
+      tag.innerHTML = `${icon('cross')} nicht erraten`;
       r.talk.prepend(tag);
       while (r.talk.children.length > BUBBLES) r.talk.lastElementChild.remove();
       return;
@@ -748,7 +804,7 @@ class DrawTv {
     const key = `${kind}:${html}`;
     if (r.statusKey === key) return;
     r.statusKey = key;
-    r.talk.innerHTML = `<div class="bubble ${kind}">${html}</div>`;
+    r.talk.innerHTML = `<div class="bubble ${kind}"><span class="pin"></span>${html}</div>`;
     r.shown = 'status';
   }
 }
@@ -766,8 +822,8 @@ function wordMeta(word) {
 function verdict(l) {
   const guessers = l.history.at(-1)?.guessers ?? l.guessers.length;
   const hits = l.correct.length;
-  if (!hits) return 'Niemand hat’s erraten 😅';
-  if (hits >= guessers) return guessers > 1 ? 'Alle haben es erraten! 🎉' : 'Erraten! 🎉';
+  if (!hits) return 'Niemand hat’s erraten';
+  if (hits >= guessers) return guessers > 1 ? 'Alle haben es erraten!' : 'Erraten!';
   return `${hits} von ${guessers} haben es erraten`;
 }
 

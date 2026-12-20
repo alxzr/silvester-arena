@@ -1,6 +1,6 @@
 // Zeitgefühl – Wertung und Rundenplan (ohne DOM, testbar).
 //
-// Jede:r startet am eigenen Handy eine Stoppuhr und stoppt sie, wenn die Zielzeit erreicht scheint.
+// Jeder startet am eigenen Handy eine Stoppuhr und stoppt sie, wenn die Zielzeit erreicht scheint.
 // Gemessen wird nur auf dem Handy (Start bis Stopp) – WLAN-Verzögerung spielt keine Rolle.
 
 /** Punkte nach Genauigkeit (Abweichung in Sekunden). */

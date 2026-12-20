@@ -1,14 +1,16 @@
 // Bleigießen – zufällige „gegossene“ Figur als SVG (TV und Handy, deterministisch aus einem Seed).
 //
 // Die Figur besteht aus vielen Kreisen (Kern, verzweigte Arme, Tropfen). Ein SVG-Filter lässt sie
-// zu einer Fläche zusammenfließen („Goo“) und beleuchtet sie metallisch.
+// zu einer Fläche zusammenfließen („Goo“) und malt sie im Bastel-Stil: flache Metallfarbe, dunkle
+// Schattenseite unten rechts, helle Glanzkante oben links, dicker Tintenrand und harter Schatten
+// (versetzte Silhouette, nicht weichgezeichnet). Dazu ein paar Glanzpunkte auf den dicksten Stellen.
 import { makeRng } from '../../shared/util.js';
 
 /** Metallsorten: Grundfarbe fürs diffuse Licht, Glanzfarbe. */
 export const METALS = [
-  { key: 'zinn', label: 'Zinn', body: '#c9cfda', shine: '#ffffff' },
-  { key: 'gold', label: 'Gold', body: '#e8b84a', shine: '#fff3c4' },
-  { key: 'kupfer', label: 'Kupfer', body: '#d98a5f', shine: '#ffe0cc' },
+  { key: 'zinn', label: 'Zinn', body: '#C9CDE4', dark: '#8A8FB4', shine: '#FFFFFF', warm: '#FFE2B0' },
+  { key: 'gold', label: 'Gold', body: '#E8B84A', dark: '#A8741E', shine: '#FFF3C4', warm: '#FFF3C4' },
+  { key: 'kupfer', label: 'Kupfer', body: '#D98A5F', dark: '#9C5236', shine: '#FFE0CC', warm: '#FFE0CC' },
 ];
 
 /**
@@ -67,24 +69,46 @@ export function makeShape(seed) {
 
 let uid = 0;
 
+/** Glanzpunkte: auf den drei dicksten Kreisen, oben links versetzt (Licht kommt von der Kerze links oben). */
+function glints(circles) {
+  return [...circles]
+    .sort((a, b) => b[2] - a[2])
+    .filter((c, i, all) => all.findIndex((o) => Math.hypot(o[0] - c[0], o[1] - c[1]) < o[2] * 0.9) === i)
+    .slice(0, 3)
+    .map(([x, y, r], i) => {
+      const gx = (x - r * 0.38).toFixed(1);
+      const gy = (y - r * 0.42).toFixed(1);
+      const rx = Math.max(4, r * (i ? 0.16 : 0.22)).toFixed(1);
+      const ry = Math.max(3, r * (i ? 0.1 : 0.13)).toFixed(1);
+      return `<ellipse cx="${gx}" cy="${gy}" rx="${rx}" ry="${ry}" transform="rotate(-35 ${gx} ${gy})"/>`;
+    })
+    .join('');
+}
+
 /** Fertiges SVG (eigene Filter-ID je Aufruf, damit mehrere Figuren auf einer Seite gehen). */
 export function shapeSvg(seed, { size = 400, cls = '' } = {}) {
   const { circles, metal } = makeShape(seed);
   const id = `blei-${++uid}`;
+  const blobs = circles.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('');
   return `<svg class="blei-svg ${cls}" viewBox="0 0 400 400" width="${size}" height="${size}" role="img" aria-label="gegossene Figur">
-  <defs><filter id="${id}" x="-12%" y="-12%" width="124%" height="134%" color-interpolation-filters="sRGB">
+  <defs><filter id="${id}" x="-8%" y="-8%" width="120%" height="124%" color-interpolation-filters="sRGB">
     <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b"/>
-    <feColorMatrix in="b" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 26 -11" result="goo"/>
-    <feGaussianBlur in="goo" stdDeviation="4.5" result="smooth"/>
-    <feTurbulence baseFrequency=".054" numOctaves="2" seed="3" result="grain"/>
-    <feDisplacementMap in="smooth" in2="grain" scale="6" xChannelSelector="R" yChannelSelector="G" result="soft"/>
-    <feDiffuseLighting in="soft" surfaceScale="6" diffuseConstant="1" lighting-color="${metal.body}" result="diff"><feDistantLight azimuth="235" elevation="48"/></feDiffuseLighting>
-    <feSpecularLighting in="soft" surfaceScale="9" specularConstant="1.35" specularExponent="24" lighting-color="${metal.shine}" result="spec"><feDistantLight azimuth="235" elevation="38"/></feSpecularLighting>
-    <feComposite in="diff" in2="goo" operator="in" result="body"/>
-    <feComposite in="spec" in2="goo" operator="in" result="shine"/>
-    <feComposite in="body" in2="shine" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="metal"/>
-    <feDropShadow in="metal" dx="0" dy="14" stdDeviation="12" flood-color="#000" flood-opacity="0.45"/>
+    <feColorMatrix in="b" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 30 -13" result="goo"/>
+    <feMorphology in="goo" operator="dilate" radius="5" result="rim"/>
+    <feOffset in="rim" dx="9" dy="13" result="drop"/>
+    <feFlood flood-color="#0E0C22"/><feComposite in2="drop" operator="in" result="shadow"/>
+    <feFlood flood-color="#1B1630"/><feComposite in2="rim" operator="in" result="ink"/>
+    <feFlood flood-color="${metal.body}"/><feComposite in2="goo" operator="in" result="body"/>
+    <feOffset in="goo" dx="-10" dy="-13" result="up"/>
+    <feComposite in="goo" in2="up" operator="out" result="lowside"/>
+    <feFlood flood-color="${metal.dark}"/><feComposite in2="lowside" operator="in" result="shade"/>
+    <feMorphology in="goo" operator="erode" radius="4" result="inner"/>
+    <feOffset in="inner" dx="7" dy="9" result="down"/>
+    <feComposite in="inner" in2="down" operator="out" result="edge"/>
+    <feFlood flood-color="${metal.shine}"/><feComposite in2="edge" operator="in" result="shine"/>
+    <feMerge><feMergeNode in="shadow"/><feMergeNode in="ink"/><feMergeNode in="body"/><feMergeNode in="shade"/><feMergeNode in="shine"/></feMerge>
   </filter></defs>
-  <g filter="url(#${id})">${circles.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>
+  <g filter="url(#${id})">${blobs}</g>
+  <g fill="${metal.shine}" stroke="#1B1630" stroke-width="2.5">${glints(circles)}</g>
 </svg>`;
 }

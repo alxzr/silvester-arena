@@ -1,0 +1,166 @@
+/* Haubenalarm – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Aufbau wie Korkenknall: gemeinsame Kopfleiste 88 px (web/tv/stage.js) + Bühne mit zwei
+   Canvas-Ebenen (1920×992 = ganze Bühne; Spielfeld 1920×900 unten, darüber 92 px Kulisse) + Ansagen und
+   Pfeif-Finale darüber. Die Kulisse bleibt. */
+
+.tiel { position: relative; height: 100%; display: flex; flex-direction: column; }
+.tiel .tiel-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #2A2148; }
+.tiel canvas.tiel-bg, .tiel canvas.tiel-fg { position: absolute; left: 0; bottom: 0; width: 1920px; height: 992px; }
+
+/* Kopfleiste: Arena-Name als Untertitel, Endspurt pulsiert, im Finale Ansage statt Zeit */
+.tiel-head .tiel-timer.rush { animation: tiel-rush 0.5s infinite alternate; }
+@keyframes tiel-rush { to { transform: scale(1.08); } }
+.tiel-head .sh-call b { color: var(--g-tiel); }
+
+/* ---------- Ansagen auf Papier ---------- */
+.tiel .tiel-banners { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.tiel .tiel-call {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: 1500px;
+  padding: 22px 60px 26px;
+  --rot: -2deg;
+  transform: translate(-50%, -50%) rotate(var(--rot));
+  box-shadow: var(--hard-lg);
+  animation: tiel-call var(--ms, 1.9s) var(--ease-out) both;
+}
+.tiel .tiel-call .display { font-size: var(--tv-answer); line-height: 1; white-space: nowrap; }
+.tiel .tiel-call .hand { font-size: 48px; color: var(--muted-paper); line-height: 1; }
+.tiel .tiel-call.title { --rot: 2deg; }
+.tiel .tiel-call.title .hand { order: -1; color: var(--stamp-red); }
+.tiel .tiel-call.count {
+  justify-content: center;
+  width: 280px;
+  height: 280px;
+  padding: 0;
+  border-radius: 50%;
+}
+.tiel .tiel-call.count .display { font-size: 200px; color: var(--g-tiel); -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; margin-top: -10px; }
+.tiel .tiel-call.go { --rot: 3deg; background: var(--g-tiel); }
+.tiel .tiel-call.go .display { font-size: var(--tv-hero); }
+.tiel .tiel-call.rush .display { color: var(--stamp-red); }
+.tiel .tiel-call.warn { --rot: -3deg; top: 30%; background: var(--stamp-red); color: var(--paper); }
+.tiel .tiel-call.warn .hand { color: var(--paper); }
+.tiel .tiel-call.end .hand { color: var(--ink); }
+@keyframes tiel-call {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--rot)) scale(1.3); }
+  12% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(0.97); }
+  18%, 84% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--rot)) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -58%) rotate(var(--rot)) scale(1); }
+}
+
+/* ---------- Pfeif-Finale: in der Arena, Kulisse gedimmt dahinter ---------- */
+.tiel-finale {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 440px 1fr 420px;
+  gap: 36px;
+  align-items: center;
+  padding: 30px 56px;
+  background: rgba(14, 12, 34, 0.7);
+  animation: tiel-fade 0.5s both;
+}
+.tiel-finale[hidden] { display: none; }
+@keyframes tiel-fade { from { opacity: 0; } }
+
+/* Vorpfeifer auf einem Papier-Podest */
+.tiel-finale .tf-left { position: relative; display: grid; place-items: end center; height: 100%; max-height: 640px; }
+.tiel-finale .tf-left::before {
+  content: '';
+  position: absolute;
+  left: 30px;
+  right: 30px;
+  bottom: 40px;
+  height: 380px;
+  background: var(--card-dark);
+  border: var(--ink-w) solid var(--ink);
+  border-radius: 50% 50% var(--r-card) var(--r-card);
+  box-shadow: var(--hard-lg);
+}
+.tiel-finale .tf-singer { position: relative; width: 420px; height: 420px; margin-bottom: 40px; }
+
+.tiel-finale .tf-main { display: flex; flex-direction: column; align-items: center; gap: 40px; }
+.tiel-finale .tf-card {
+  width: 100%;
+  max-width: 900px;
+  padding: 22px 40px 26px;
+  text-align: center;
+  box-shadow: var(--hard-lg);
+  transform: rotate(-1deg);
+}
+.tiel-finale .tf-card .kicker { font-size: var(--tv-hint); }
+.tiel-finale .tf-card h2 { margin: 6px 0 10px; font-family: var(--font-display); font-weight: 800; font-size: var(--tv-q); line-height: 1.02; }
+.tiel-finale .tf-card p { margin: 0; min-height: 2.7em; font-size: var(--tv-line); font-weight: 700; line-height: 1.3; color: var(--muted-paper); }
+.tiel-finale .tf-card p .ico { font-size: 1em; vertical-align: -0.12em; }
+.tiel-finale .tf-name { color: var(--c); -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; }
+.tiel-finale .plus { color: var(--good); }
+
+/* Vier Ton-Pads: satte Farben, Tintenrand, harter Schatten; der klingende Ton springt hoch */
+.tf-pads { display: flex; gap: 34px; justify-content: center; }
+/* deckend: ruhende Pads dunkelt eine Tinten-Lage im Pad ab, statt sie durchsichtig zu machen */
+.tf-pad {
+  position: relative;
+  overflow: hidden;
+  width: 168px;
+  height: 168px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: var(--c);
+  border: var(--ink-w) solid var(--ink);
+  border-radius: 28px;
+  box-shadow: var(--hard);
+  transform: scale(0.92);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.tf-pad::after { content: ''; position: absolute; inset: 0; background: rgba(27, 22, 48, 0.55); transition: opacity 0.12s; }
+.tf-pad.on::after { opacity: 0; }
+.tf-pad:nth-child(odd) { --tilt: -3deg; }
+.tf-pad:nth-child(even) { --tilt: 2deg; }
+.tf-pad { transform: rotate(var(--tilt)) scale(0.92); }
+.tf-pad .note-ic { width: 96px; height: 96px; }
+.tf-pad.on { transform: rotate(var(--tilt)) translateY(-18px) scale(1.12); box-shadow: 0 0 0 8px var(--paper), var(--hard-lg); }
+
+.tf-bar { width: 70%; height: 22px; border-radius: var(--r-pill); background: var(--card-dark); border: 3px solid var(--ink); overflow: hidden; }
+.tf-bar > div { height: 100%; width: 100%; background: var(--g-tiel); transform-origin: left; transform: scaleX(0); }
+.tf-bar.run > div { animation: tiel-bar var(--ms, 8s) linear both; }
+@keyframes tiel-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* Status je Spieler: Papierschild mit Farbstreifen, Ergebnis als Stempel */
+.tf-status { display: flex; flex-direction: column; gap: 18px; }
+.tf-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 84px;
+  padding: 8px 16px 8px 10px;
+  font-size: 30px;
+  box-shadow: var(--hard), inset 10px 0 0 var(--c);
+  padding-left: 22px;
+}
+.tf-row:nth-child(odd) { transform: rotate(-1deg); }
+.tf-row:nth-child(even) { transform: rotate(1deg); }
+.tf-row .n { flex: 1; min-width: 0; font-family: var(--font-display); font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-row .stamp { display: inline-flex; align-items: center; gap: 6px; font-size: 26px; }
+.tf-row .stamp .ico { font-size: 1em; }
+.tf-row .ok { color: var(--good); }
+.tf-row .bad { color: var(--stamp-red); }
+.tf-row .out { color: var(--muted-paper); font-weight: 800; text-decoration: line-through; }
+.tf-row .muted { color: var(--muted-paper); font-weight: 700; }
+.tf-row .busy { color: var(--ink); font-weight: 800; animation: tiel-busy 0.8s infinite alternate; }
+@keyframes tiel-busy { to { opacity: 0.4; } }
+.tf-row.is-out { opacity: 0.6; }
+
+body.eco .tiel .tiel-call,
+body.eco .tiel-finale,
+body.eco .tiel-head .tiel-timer.rush,
+body.eco .tf-row .busy { animation: none; }

@@ -44,7 +44,7 @@ test('Flunkerfakten: Tipps mit Einsatz, Reconnect, Stempel, persönliches Ergebn
   await shot(anna, 'fib-phone-answer');
   await anna.click('.fib-send');
   await anna.waitForSelector('text=Antwort ist drin');
-  assert.match(await anna.locator('.kw-mine b').textContent(), /WAHR · 🔥 sicher/);
+  assert.match(await anna.locator('.kw-mine b').textContent(), /WAHR · sicher/);
   await shot(anna, 'fib-phone-sent');
   await tv.waitForSelector('.rs-player.done');
   await shot(tv, 'fib-1-prompt');
@@ -80,7 +80,8 @@ test('Flunkerfakten: Tipps mit Einsatz, Reconnect, Stempel, persönliches Ergebn
 
   // Runde 2: niemand tippt → Zeitablauf, Auflösung ohne Punkte
   await anna.waitForSelector('.fib-btn', { timeout: 15000 });
-  await tv.waitForSelector('.rounds-secs:not([hidden])', { timeout: 15000 });
+  // Zeit-Kapsel in der Kopfleiste läuft die ganze Antwortphase – warten, bis die letzten 10 Sekunden laufen
+  await tv.waitForFunction(() => { const s = document.querySelector('.rounds-secs:not([hidden])'); return s && Number(s.textContent) <= 10; }, null, { timeout: 45000 });
   await shot(tv, 'fib-3-countdown');
   await tv.waitForSelector('.fib-stamp', { timeout: 12000 });
   await anna.waitForSelector('.fib-res.none', { timeout: 10000 });

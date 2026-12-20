@@ -1,15 +1,17 @@
 // Zeitgefühl – wer stoppt die unsichtbare Uhr am genauesten? (TV-Seite)
 import { seasonInfo } from '../kit/season.js';
-import { RoundGame, ROW_STEP, scaleHtml } from '../kit/rounds.js';
+import { RoundGame, ROW_STEP } from '../kit/rounds.js';
+import { resultLines } from '../kit/result-lines.js';
 import { scoreTimes, planRounds, fmtSec, precisionLabel } from './logic.js';
 import { lowestOf } from '../../core/highlights.js';
+import { icon } from '../../shared/icons.js';
+import { avatarHtml } from '../../tv/avatar.js';
 
 const ROUNDS = [5, 8, 12];
 
 export default {
   id: 'timing',
   title: 'Zeitgefühl',
-  icon: '⏱️',
   blurb: 'Stoppuhr starten, sie verschwindet – und genau bei der Zielzeit stoppen. Wer hat die beste innere Uhr?',
   rules: ["Am Handy auf START tippen – die Uhr läuft und verschwindet nach ein paar Sekunden, später ist sie von Anfang an unsichtbar.", "Bei der Zielzeit (oder bei 0 im Countdown) auf STOPP tippen – im Kopf mitzählen!", "Je genauer, desto mehr Punkte – bis 0,05\u00a0s: Punktlandung! Ab 2 Spielern kriegen die Genauesten (max. 1\u00a0s daneben) +1."],
   minPlayers: 1,
@@ -22,7 +24,7 @@ export default {
 
 class TimingTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Zeitgefühl', icon: '⏱️', answerMs: 30000, revealMs: 8000, className: 'timing' });
+    super(ctx, { title: 'Zeitgefühl', answerMs: 30000, revealMs: 8000, className: 'timing' });
     this.count = ROUNDS.includes(ctx.options.rounds) ? ctx.options.rounds : 8;
     this.season = seasonInfo(ctx).season; // Countdown-Runde nur in der Saison mit Mitternacht/🎆
     this.errors = {}; // id → Summe der Abweichungen
@@ -30,9 +32,45 @@ class TimingTv extends RoundGame {
     this.running = new Set(); // Stoppuhr läuft, noch nicht gestoppt
   }
 
+  /** Uhrwerk-Kulisse (Messing-Zahnräder auf Petrol) – einmal gebaut, bleibt über alle Phasen. */
+  buildDom() {
+    super.buildDom();
+    this.refs.root.insertAdjacentHTML('afterbegin', clockworkHtml());
+  }
+
   openAnswers() {
     this.running.clear();
+    this.coverTimer = null;
     super.openAnswers();
+    // Blind-Runde: Tuch liegt von Anfang an drauf; sonst fällt es, sobald jemand gestartet hat
+    this.cover(!this.round.visible);
+  }
+
+  render() {
+    if (this.phase !== 'answer' && this.phase !== 'closing') this.cover(this.phase === 'intro');
+    super.render();
+  }
+
+  /** Tuch über die Stoppuhr (Klasse am Bühnen-Element, überlebt das Neuzeichnen der Frage). */
+  cover(on) {
+    this.refs?.root.classList.toggle('tm-covered', !!on);
+  }
+
+  /** Die Zeit-Kapsel würde die verstrichene Zeit verraten – hier gibt es keine. */
+  renderTimer() {
+    this.head.setTime(null);
+  }
+
+  renderStatus() {
+    super.renderStatus();
+    this.refs?.root.classList.toggle('tm-ticking', this.phase === 'answer' && this.running.size > 0);
+    // Hinweis nur, solange noch jemand starten muss
+    const hint = this.refs?.main?.querySelector?.('.tm-start');
+    if (hint) {
+      const waiting = this.players.filter((p) => this.ctx.isConnected(p.id) && !this.running.has(p.id) && !this.answers[p.id]);
+      hint.hidden = !waiting.length;
+      hint.textContent = this.running.size ? 'Noch nicht gestartet? Am Handy START tippen' : 'Am Handy START tippen, wenn du bereit bist';
+    }
   }
 
   onMessage(id, msg) {
@@ -40,6 +78,12 @@ class TimingTv extends RoundGame {
     if (msg.action === 'started') {
       if (this.phase !== 'answer' || msg.round !== this.index || this.answers[id]) return;
       this.running.add(id);
+      if (!this.coverTimer) {
+        // Wie am Handy: nach „visible“ Sekunden verschwindet die Uhr – am TV fällt das Tuch drüber
+        const cancel = this.ctx.after(this.round.visible * 1000, () => this.cover(true));
+        this.coverTimer = cancel;
+        this.timers.push(cancel);
+      }
       this.renderStatus();
       // Wer spät startet, wird nicht mitten im Zählen abgeschnitten
       const later = this.ctx.now() + (this.round.target * 2 + 6) * 1000;
@@ -63,12 +107,16 @@ class TimingTv extends RoundGame {
 
   onPause() {
     this.running.clear(); // Handys setzen ihre Uhr bei Pause zurück
+    // … also auch das Tuch: es fällt nach dem nächsten START wieder im Takt der Handy-Uhr
+    this.coverTimer?.();
+    this.coverTimer = null;
+    if (this.phase === 'answer') this.cover(!this.round.visible);
     this.renderStatus();
   }
 
   /** Statuszeile: wer seine Stoppuhr gerade laufen hat. */
   statusMark(id) {
-    return this.running.has(id) ? '<span class="tm-run">⏱️ läuft</span>' : null;
+    return this.running.has(id) ? `<span class="tm-run">${icon('clock')} zählt</span>` : null;
   }
 
   buildRounds() {
@@ -81,15 +129,18 @@ class TimingTv extends RoundGame {
   }
 
   introHtml(r) {
-    return `<div class="sub">${r.mode === 'down' ? (this.season ? '🎆 Countdown-Runde' : '⏳ Countdown-Runde') : r.visible ? `Die Uhr verschwindet nach ${r.visible} s` : '🙈 Blind – die Uhr ist von Anfang an unsichtbar'}</div>`;
+    const what = r.mode === 'down' ? `Countdown-Runde${this.season ? ' – bis Mitternacht' : ''}`
+      : r.visible ? `Die Uhr verschwindet nach ${r.visible} s` : 'Blind – die Uhr bleibt zugedeckt';
+    return `<div class="sub tm-isub">${icon('clock')} ${what}</div>`;
   }
 
   promptHtml(r) {
-    const goal = r.mode === 'down'
-      ? `<div class="tm-goal">Countdown ab <b class="gold">${r.target}</b></div><div class="tm-sub">Tippe genau bei <b>0</b>${this.season ? ' – Mitternacht' : ''}!</div>`
-      : `<div class="tm-goal">Stoppe bei <b class="gold">${fmtSec(r.target)} s</b></div>`;
-    const hide = r.visible ? `🙈 Die Uhr verschwindet nach ${r.visible} s` : '🙈 Die Uhr ist unsichtbar – nur zählen!';
-    return `<div class="clockwork" aria-hidden="true"><i>⚙︎</i><i>⚙︎</i></div><div class="tm-stage">${stopwatchSvg(r)}<div class="tm-text">${goal}<div class="tm-hide">${hide}</div></div></div><div class="hint">Am Handy START tippen, wenn du bereit bist</div>`;
+    const down = r.mode === 'down';
+    const goal = down
+      ? `<div class="tm-kick">Countdown ab ${r.target} – tippe genau bei</div><div class="tm-goal"><b class="tnum">0</b></div><div class="tm-sub">${this.season ? 'Mitternacht! Wer trifft den Jahreswechsel?' : 'Null ist das Ziel.'}</div>`
+      : `<div class="tm-kick">Stoppe bei genau</div><div class="tm-goal"><b class="tnum">${fmtSec(r.target)}</b><span>Sekunden</span></div>`;
+    const hide = r.visible ? `Die Uhr verschwindet nach ${r.visible} s – dann im Kopf weiterzählen.` : 'Die Uhr ist zugedeckt – im Kopf zählen!';
+    return `<div class="tm-stage">${watchHtml(r)}<div class="tm-text">${goal}<div class="tm-hide">${hide}</div><div class="hint tm-start">Am Handy START tippen, wenn du bereit bist</div></div></div>`;
   }
 
   inputView(r) {
@@ -116,27 +167,32 @@ class TimingTv extends RoundGame {
     const shown = (o) => (down
       ? (o.err < 0.005 ? 'genau bei 0' : `${fmtSec(o.err)} s ${late(o) ? 'nach' : 'vor'} 0`)
       : `${fmtSec(o.time)} s <span class="muted">(${late(o) ? '+' : '−'}${fmtSec(o.err)})</span>`);
-    const rows = order
-      .map((o) => this.resultRow(o.id, `${shown(o)}${o.err < .1 ? ` · ${Math.round(o.err*1000)} ms` : ''}${o.best ? ' <span class="gold">· am genauesten!</span>' : ''}`, o.points))
-      .join('');
-    const span = Math.max(.025, ...order.map((o) => o.err));
-    const pos = (o) => 50 + Math.max(-1, Math.min(1, (o.time - r.target) / span)) * 38;
     const n = order.length;
-    const rowsAt = 0.55 + n * 0.14 + 0.5;
-    const scale = n ? scaleHtml(order.map((o) => ({ p: this.byId[o.id], at: pos(o), best: o.best })), span < .5 ? [`−${Math.round(span*1000)} ms`,`+${Math.round(span*1000)} ms`] : ['zu früh', 'zu spät'], 0.1) : '';
+    // Zeiger schnellen nacheinander von der Zielmarke auf ihre Zeit: der Weiteste zuerst, der Genaueste zuletzt
+    const handsAt = 0.6;
+    const HAND_STEP = 0.38;
+    const rowsAt = handsAt + n * HAND_STEP + 0.3;
+    const rows = order
+      .map((o) => this.resultRow(o.id, `<b class="tm-t tnum">${down ? (o.err < 0.005 ? '±0,00' : `${late(o) ? '+' : '−'}${fmtSec(o.err)}`) : fmtSec(o.time)} s</b>${down ? '' : ` <span class="tm-d tnum ${late(o) ? 'late' : 'early'}">${late(o) ? '+' : '−'}${fmtSec(o.err)}</span>`}<span class="tm-l">${o.best ? 'am genauesten!' : precisionLabel(o.err) || (late(o) ? 'zu spät' : 'zu früh')}</span>`, o.points))
+      .join('');
+    const silent = this.players.filter((p) => !(p.id in times)).map((p) => this.name(p.id));
+    const goal = down ? `Countdown ab ${r.target} · Ziel <b>0</b>` : `Ziel <b class="tnum">${fmtSec(r.target)} s</b>`;
+    const html = `<div class="tm-res">
+        ${dialHtml(order.map((o) => ({ p: this.byId[o.id], d: o.time - r.target, best: o.best })), handsAt, HAND_STEP, down ? '0' : fmtSec(r.target))}
+        <div class="tm-side">
+          <div class="tm-target">${goal}</div>
+          ${rows ? `<div class="rr-list" style="--rr-base:${rowsAt.toFixed(2)}s">${rows}</div>` : '<div class="note">Niemand hat gestoppt.</div>'}
+          ${silent.length ? `<div class="note">Keine Zeit: ${silent.join(', ')}</div>` : ''}
+        </div>
+      </div>`;
+    const revealDelayMs = n ? Math.round((rowsAt + (n - 1) * ROW_STEP + 0.6) * 1000) : 0;
     const lines = {};
     for (const o of order) {
       const label = precisionLabel(o.err);
-      const what = down ? `Du hast ${fmtSec(o.err)} s ${late(o) ? 'nach' : 'vor'} 0 getippt` : `Du: ${fmtSec(o.time)} s statt ${fmtSec(r.target)} s – ${late(o) ? 'zu spät' : 'zu früh'} um ${fmtSec(o.err)} s`;
-      lines[o.id] = `${what}${label ? ` · ${label}` : ''}`;
+      lines[o.id] = down
+        ? resultLines([['Getippt', o.err < 0.005 ? 'genau bei 0' : `${fmtSec(o.err)} s ${late(o) ? 'nach' : 'vor'} 0`]], label)
+        : resultLines([['Du', `${fmtSec(o.time)} s`], ['Ziel', `${fmtSec(r.target)} s`], [late(o) ? 'Zu spät um' : 'Zu früh um', `${fmtSec(o.err)} s`]], label);
     }
-    const silent = this.players.filter((p) => !(p.id in times)).map((p) => this.name(p.id));
-    const html = `
-      <div class="tm-target">${r.mode === 'down' ? `Countdown ab ${r.target} · Ziel: <b class="gold">0</b>` : `Ziel: <b class="gold">${fmtSec(r.target)} s</b>`}</div>
-      ${scale}
-      ${rows ? `<div class="rr-list" style="--rr-base:${rowsAt.toFixed(2)}s">${rows}</div>` : '<div class="note">Niemand hat gestoppt.</div>'}
-      ${silent.length ? `<div class="note">Keine Zeit: ${silent.join(', ')}</div>` : ''}`;
-    const revealDelayMs = n ? Math.round((rowsAt + (n - 1) * ROW_STEP + 0.6) * 1000) : 0;
     return { gains, html, lines, revealDelayMs };
   }
 
@@ -145,11 +201,16 @@ class TimingTv extends RoundGame {
     const avg = {};
     for (const [id, n] of Object.entries(this.played)) if (n >= Math.ceil(this.rounds.length / 2)) avg[id] = this.errors[id] / n;
     if (Object.keys(avg).length < 2) return [];
-    return lowestOf(avg).map((id) => ({ id, icon: '⏱️', title: 'Innere Uhr', text: `${this.byId[id].name} lag im Schnitt nur ${fmtSec(avg[id])} s daneben` }));
+    return lowestOf(avg).map((id) => ({ id, icon: 'clock', title: 'Innere Uhr', text: `${this.byId[id].name} lag im Schnitt nur ${fmtSec(avg[id])} s daneben` }));
   }
 }
 
-// ---- Gezeichnete Stoppuhr: Ziel golden, unsichtbarer Bereich schraffiert ----
+// ---- Gezeichnete Stoppuhr (Papier-Collage: flaches Messing, Tintenrand, harter Schatten) ----
+const INK = '#1B1630';
+const BRASS = '#D9A441';
+const BRASS_D = '#A8742A';
+const BRASS_L = '#F2CF7A';
+const PAPER = '#FFF4DC';
 const DIAL = 20; // Sekunden pro Umdrehung
 const C = 200;
 const R = 150;
@@ -164,45 +225,148 @@ const arc = (from, to, r = R) => {
   return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 };
 
+/** Gehäuse: Schatten, Krone, Drücker, Messingring, Zifferblatt-Papier. cx/cy Mitte, r Radius des Zifferblatts. */
+function caseSvg(cx, cy, r, crown = true) {
+  const k = r / R;
+  const btn = (deg) => `<g transform="rotate(${deg} ${cx} ${cy})"><rect x="${cx - 16 * k}" y="${cy - r - 58 * k}" width="${32 * k}" height="${34 * k}" rx="4" fill="${BRASS}" stroke="${INK}" stroke-width="5"/></g>`;
+  return `<circle cx="${cx + 12}" cy="${cy + 16}" r="${r + 34 * k}" fill="#0E0C22"/>
+    ${crown ? `${btn(-42)}${btn(42)}<rect x="${cx - 22 * k}" y="${cy - r - 74 * k}" width="${44 * k}" height="${40 * k}" rx="6" fill="${BRASS}" stroke="${INK}" stroke-width="5"/>
+    <rect x="${cx - 40 * k}" y="${cy - r - 86 * k}" width="${80 * k}" height="${24 * k}" rx="10" fill="${BRASS}" stroke="${INK}" stroke-width="5"/>
+    <rect x="${cx - 30 * k}" y="${cy - r - 81 * k}" width="${34 * k}" height="${7 * k}" rx="3" fill="${BRASS_L}"/>` : ''}
+    <circle cx="${cx}" cy="${cy}" r="${r + 30 * k}" fill="${BRASS}" stroke="${INK}" stroke-width="6"/>
+    <path d="M${cx + (r + 22 * k) * Math.cos(2.4)} ${cy + (r + 22 * k) * Math.sin(2.4)}A${r + 22 * k} ${r + 22 * k} 0 0 0 ${cx + (r + 22 * k) * Math.cos(-0.6)} ${cy + (r + 22 * k) * Math.sin(-0.6)}" stroke="${BRASS_D}" stroke-width="${12 * k}" fill="none"/>
+    <path d="M${cx + (r + 20 * k) * Math.cos(3.6)} ${cy + (r + 20 * k) * Math.sin(3.6)}A${r + 20 * k} ${r + 20 * k} 0 0 1 ${cx + (r + 20 * k) * Math.cos(4.4)} ${cy + (r + 20 * k) * Math.sin(4.4)}" stroke="${BRASS_L}" stroke-width="${7 * k}" stroke-linecap="round" fill="none"/>
+    <circle cx="${cx}" cy="${cy}" r="${r + 8 * k}" fill="${PAPER}" stroke="${INK}" stroke-width="5"/>`;
+}
+
 export function stopwatchSvg(r) {
   const down = r.mode === 'down';
   const target = r.target;
   // Im Countdown läuft die Uhr von „target“ nach 0 – gezeigt wird die verstrichene Zeit, Ziel ist also auch hier target
   const visible = Math.min(r.visible ?? 0, target);
   const ticks = Array.from({ length: DIAL }, (_, i) => {
-    const [x1, y1] = pt(i, R - (i % 5 ? 10 : 20));
+    const [x1, y1] = pt(i, R - (i % 5 ? 10 : 22));
     const [x2, y2] = pt(i, R);
-    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#3a3350" stroke-width="${i % 5 ? 3 : 6}" stroke-linecap="round"/>`;
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${INK}" stroke-width="${i % 5 ? 3 : 7}" stroke-linecap="round"/>`;
   }).join('');
   const nums = [0, 5, 10, 15].map((n) => {
-    const [x, y] = pt(n, R - 44);
+    const [x, y] = pt(n, R - 46);
     const label = down ? Math.max(0, target - n) : n;
-    return n <= target || !down ? `<text x="${x.toFixed(1)}" y="${(y + 12).toFixed(1)}" text-anchor="middle" font-size="34" font-weight="800" fill="#3a3350">${label}</text>` : '';
+    return n <= target || !down ? `<text x="${x.toFixed(1)}" y="${(y + 12).toFixed(1)}" text-anchor="middle" font-family="'Bricolage Grotesque',sans-serif" font-size="36" font-weight="800" fill="${INK}">${label}</text>` : '';
   }).join('');
-  const [hx, hy] = pt(target, R - 34);
-  return `<svg class="tm-watch" viewBox="0 0 400 440" aria-hidden="true">
-    <defs>
-      <linearGradient id="glass" x2=".6" y2="1"><stop stop-color="#fff" stop-opacity=".85"/><stop offset=".48" stop-color="#fff" stop-opacity=".1"/><stop offset=".49" stop-color="#fff" stop-opacity="0"/></linearGradient>
-      <pattern id="tm-hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect width="12" height="12" fill="#cfd3e6"/><rect width="5" height="12" fill="#9aa1c0"/>
-      </pattern>
-      <radialGradient id="tm-face" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e1ee"/></radialGradient>
-      <linearGradient id="tm-case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a0"/><stop offset=".5" stop-color="#e0a800"/><stop offset="1" stop-color="#9a6c00"/></linearGradient>
-    </defs>
-    <rect x="178" y="0" width="44" height="34" rx="8" fill="url(#tm-case)"/>
-    <rect x="160" y="26" width="80" height="22" rx="10" fill="url(#tm-case)"/>
-    <circle cx="${C}" cy="${C + 20}" r="${R + 34}" fill="rgba(0,0,0,.35)"/>
-    <g transform="translate(0 20)">
-      <circle cx="${C}" cy="${C}" r="${R + 30}" fill="url(#tm-case)"/>
-      <circle cx="${C}" cy="${C}" r="${R + 8}" fill="url(#tm-face)"/>
+  const [hx, hy] = pt(target, R - 74);
+  const [tx, ty] = pt(target, R - 12);
+  return `<svg class="tm-watch" viewBox="0 0 400 440" aria-hidden="true" focusable="false">
+    <defs><pattern id="tm-hatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="14" height="14" fill="${PAPER}"/><rect width="6" height="14" fill="#C9BFA3"/>
+    </pattern></defs>
+    <g transform="translate(0 36)">
+      ${caseSvg(C, C, R)}
       ${visible < target ? `<path d="${arc(visible, target, R - 12)}" stroke="url(#tm-hatch)" stroke-width="26" fill="none"/>` : ''}
-      ${visible > 0 ? `<path d="${arc(0, visible, R - 12)}" stroke="#8fd3ff" stroke-width="26" fill="none" opacity=".55"/>` : ''}
+      ${visible > 0 ? `<path d="${arc(0, visible, R - 12)}" stroke="#9ED9C8" stroke-width="26" fill="none"/>` : ''}
       ${ticks}${nums}
-      <line x1="${C}" y1="${C}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#e0a800" stroke-width="9" stroke-linecap="round"/>
-      <circle cx="${pt(target, R - 12)[0].toFixed(1)}" cy="${pt(target, R - 12)[1].toFixed(1)}" r="17" fill="#ffcc33" stroke="#fff" stroke-width="5"/>
-      <text x="${C}" y="${C + 62}" text-anchor="middle" font-size="40">${visible < target ? '🙈' : ''}</text>
-      <circle cx="${C}" cy="${C}" r="13" fill="#3a3350"/>
-      <circle cx="${C}" cy="${C}" r="${R+8}" fill="url(#glass)" stroke="#654124" stroke-width="4"/>
+      <line x1="${C}" y1="${C}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="${INK}" stroke-width="14" stroke-linecap="round"/>
+      <line x1="${C}" y1="${C}" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#E8473F" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="18" fill="#E8473F" stroke="${INK}" stroke-width="5"/>
+      <circle cx="${C}" cy="${C}" r="15" fill="${INK}"/><circle cx="${C}" cy="${C}" r="6" fill="${BRASS}"/>
     </g>
   </svg>`;
+}
+
+/** Stoppuhr mit Tuch (fällt drüber, sobald die Uhr am Handy verschwindet) und kleinem Zahnrad, das tickt. */
+function watchHtml(r) {
+  return `<div class="tm-watchbox">${stopwatchSvg(r)}
+    <svg class="tm-cog" viewBox="0 0 64 64" aria-hidden="true"><use href="#tm-gear"/></svg>
+    <div class="tm-cloth" aria-hidden="true">${clothSvg()}</div></div>`;
+}
+
+function clothSvg() {
+  const folds = [70, 130, 190, 250, 310].map((x, i) => `<path d="M${x} ${40 + (i % 2) * 14}C${x - 10} 200 ${x + 16} 320 ${x - 4} ${430 + (i % 2) * 10}" stroke="#7A1A24" stroke-width="16" fill="none" stroke-linecap="round"/>`).join('');
+  return `<svg viewBox="0 0 380 480" focusable="false">
+    <path d="M60 60C120 6 260 6 320 60C356 150 352 330 366 432q-30 26-58 0q-28 24-56 0q-30 26-60 0q-28 24-58 0q-28 26-58 0C30 330 22 150 60 60z" fill="#C8352D" stroke="${INK}" stroke-width="7" stroke-linejoin="round"/>
+    ${folds}
+    <path d="M86 70C140 34 236 34 290 66" stroke="#E86A5C" stroke-width="12" fill="none" stroke-linecap="round"/>
+    ${[18, 76, 134, 192, 250, 308, 366].map((x) => `<path d="M${x} 438v26" stroke="${INK}" stroke-width="5"/><circle cx="${x}" cy="470" r="9" fill="${BRASS}" stroke="${INK}" stroke-width="4"/>`).join('')}
+    <text x="190" y="300" text-anchor="middle" font-family="'Bricolage Grotesque',sans-serif" font-size="230" font-weight="800" fill="var(--accent,#FFD23F)" stroke="${INK}" stroke-width="9" paint-order="stroke">?</text>
+  </svg>`;
+}
+
+/** Zahnrad-Umriss (64×64) für Kulisse und kleines Tick-Rad. */
+function gearPath(teeth = 10, ro = 30, ri = 24, hole = 9) {
+  const d = [];
+  for (let i = 0; i < teeth * 2; i++) {
+    const a0 = (i / (teeth * 2)) * Math.PI * 2;
+    const a1 = ((i + 1) / (teeth * 2)) * Math.PI * 2;
+    const r = i % 2 ? ri : ro;
+    d.push(`${i ? 'L' : 'M'}${(32 + Math.cos(a0 + 0.08) * r).toFixed(2)} ${(32 + Math.sin(a0 + 0.08) * r).toFixed(2)}L${(32 + Math.cos(a1 - 0.08) * r).toFixed(2)} ${(32 + Math.sin(a1 - 0.08) * r).toFixed(2)}`);
+  }
+  return `<path d="${d.join('')}Z" fill="${BRASS}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="32" cy="32" r="${ri - 7}" fill="none" stroke="${BRASS_D}" stroke-width="3"/>
+    <circle cx="32" cy="32" r="${hole}" fill="#0E2030" stroke="${INK}" stroke-width="2.2"/>`;
+}
+
+/** Kulisse: Petrol, zwei große angeschnittene Messing-Zahnräder (statisch), Nieten. */
+function clockworkHtml() {
+  return `<div class="tm-scene" aria-hidden="true">
+    <svg width="0" height="0" style="position:absolute"><defs><g id="tm-gear">${gearPath(10)}</g>
+      <g id="tm-gear-big">${gearPath(14, 30.5, 26, 6)}<circle cx="21" cy="32" r="3.2" fill="#0E2030" stroke="${INK}" stroke-width="1.4"/><circle cx="43" cy="32" r="3.2" fill="#0E2030" stroke="${INK}" stroke-width="1.4"/><circle cx="32" cy="21" r="3.2" fill="#0E2030" stroke="${INK}" stroke-width="1.4"/><circle cx="32" cy="43" r="3.2" fill="#0E2030" stroke="${INK}" stroke-width="1.4"/></g></defs></svg>
+    <svg class="tm-gear g1" viewBox="0 0 64 64"><use href="#tm-gear-big"/></svg>
+    <svg class="tm-gear g2" viewBox="0 0 64 64"><use href="#tm-gear-big"/></svg>
+    <svg class="tm-gear g3" viewBox="0 0 64 64"><use href="#tm-gear"/></svg>
+    <div class="confetti-bits"></div>
+  </div>`;
+}
+
+/**
+ * Auflösung: dasselbe Zifferblatt, Zielmarke oben (12 Uhr), Skala ± span als Bogen (±135°).
+ * marks: [{p, d (Abweichung in s, Vorzeichen), best}] – sortiert nach Genauigkeit (Bester zuerst).
+ */
+function dialHtml(marks, at, step, goal) {
+  const SPANS = [0.2, 0.5, 1, 2, 5];
+  const worst = Math.max(0, ...marks.map((m) => Math.abs(m.d)));
+  const span = SPANS.find((s) => s >= worst) ?? SPANS[SPANS.length - 1];
+  const RD = 220; // Zifferblatt-Radius in px (Box 700 × 740, Mitte 350/380)
+  const cx = 350;
+  const cy = 380;
+  const ang = (d) => (Math.max(-1, Math.min(1, d / span)) * 135);
+  const xy = (deg, rr) => [cx + Math.sin((deg * Math.PI) / 180) * rr, cy - Math.cos((deg * Math.PI) / 180) * rr];
+  const fmt = (v) => `${v > 0 ? '+' : '−'}${String(Math.abs(v)).replace('.', ',')} s`;
+  // Skalenmarken als Papierschildchen über den Zeigern – ein Zeiger genau auf der Marke verdeckt sie nicht
+  const labels = [-0.5, 0.5].map((f) => {
+    const [x, y] = xy(f * 135, RD - 62);
+    return `<span class="tm-scale" style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px">${fmt(f * span)}</span>`;
+  }).join('');
+  const ticks = Array.from({ length: 21 }, (_, i) => {
+    const f = (i - 10) / 10;
+    const [x1, y1] = xy(f * 135, RD - (i % 5 ? 12 : 26));
+    const [x2, y2] = xy(f * 135, RD - 2);
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${INK}" stroke-width="${i % 5 ? 3 : 7}" stroke-linecap="round"/>`;
+  }).join('');
+  const [ex1, ey1] = xy(-135, RD - 18);
+  const [ex2, ey2] = xy(135, RD - 18);
+  const [zx, zy] = xy(0, RD + 64);
+  // Marker um das Zifferblatt: Zeiger in Spielerfarbe, Avatar außen; zu dichte Nachbarn rücken eine Bahn nach außen
+  const sorted = marks.map((m, i) => ({ ...m, a: ang(m.d), i })).sort((a, b) => a.a - b.a);
+  let prev = null;
+  for (const m of sorted) {
+    m.lane = prev && Math.abs(m.a - prev.a) < 14 && prev.lane === 0 ? 1 : 0;
+    prev = m;
+  }
+  const hands = sorted.map((m) => {
+    const k = marks.length - 1 - m.i; // Weitester zuerst
+    return `<div class="tm-hand ${m.best ? 'best' : ''} ${m.lane ? 'out' : ''}" style="--a:${m.a.toFixed(1)}deg;--c:${m.p.color};--hd:${(at + k * step).toFixed(2)}s">
+        <i></i><span class="tm-hav">${avatarHtml(m.p, 64)}</span></div>`;
+  }).join('');
+  return `<div class="tm-dial">
+    <svg viewBox="0 0 700 740" aria-hidden="true" focusable="false">
+      ${caseSvg(cx, cy, RD, false)}
+      <path d="M${ex1.toFixed(1)} ${ey1.toFixed(1)}A${RD - 18} ${RD - 18} 0 1 1 ${ex2.toFixed(1)} ${ey2.toFixed(1)}" stroke="#9ED9C8" stroke-width="22" fill="none" opacity=".7"/>
+      ${ticks}
+      <path d="M${cx - 26} ${cy - RD - 46}h52l-26 36z" fill="#E8473F" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>
+      ${[[`${fmt(-span)} früh`, -1], [`${fmt(span)} spät`, 1]].map(([t, f]) => { const [x, y] = xy(f * 144, RD + 82); return `<text x="${x.toFixed(1)}" y="${(y + 10).toFixed(1)}" text-anchor="middle" font-family="'Bricolage Grotesque',sans-serif" font-size="30" font-weight="800" fill="#FFF4DC">${t}</text>`; }).join('')}
+    </svg>
+    <div class="tm-goalmark"><small>Ziel</small><b class="tnum">${goal}</b></div>
+    ${hands}
+    <span class="tm-hub"></span>${labels}
+  </div>`;
 }

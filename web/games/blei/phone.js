@@ -1,6 +1,7 @@
 // Bleigießen – Handy: Figur ansehen und deuten.
-import { esc, h } from '../../phone/ui.js';
-import { liveInput, header, remember } from '../../phone/kit.js';
+import { esc, h, personOf } from '../../phone/ui.js';
+import { liveInput, header, remember, promptHtml } from '../../phone/kit.js';
+import { icon } from '../../shared/icons.js';
 import { shapeSvg } from './shape.js';
 import { genitive } from './logic.js';
 
@@ -14,14 +15,18 @@ const IDEAS = [
 export const views = {
   'blei.write'(el, d, api) {
     const idea = IDEAS[Math.floor((d.round ?? 0) / 2) % IDEAS.length];
+    // Name der Person, deren Figur es ist, in ihrer Spielerfarbe (unterstrichen – auf Papier lesbar)
+    const owner = personOf({ name: String(d.owner ?? '') });
+    const ask = d.mine ? 'Deine Figur! Was bedeutet sie für <b>dein</b> Jahr?'
+      : `Was bedeutet die Figur für <b class="blei-owner" style="--pc:${esc(owner.color ?? 'var(--ga)')}">${esc(genitive(String(d.owner ?? '')))}</b> Jahr?`;
     const wrap = h(`<div class="kit blei-phone">${header(d)}<div class="timerbar"><div></div></div>
-      <div class="blei-phone-fig">${shapeSvg(d.seed, { size: 220 })}</div>
-      <h2 class="kit-prompt">${d.mine ? 'Deine Figur! Was bedeutet sie für <b class="gold">dein</b> Jahr?' : `Was bedeutet die Figur für <b class="gold">${esc(genitive(String(d.owner ?? '')))}</b> Jahr?`}</h2>
-      <textarea id="t" rows="3" maxlength="${d.maxLength ?? 90}" placeholder="z. B. ${esc(idea)}"></textarea>
-      <div class="blei-count muted"><span id="n">0</span>/${d.maxLength ?? 90}</div>
-      <button id="s" class="kit-send">Deutung abgeben 🔮</button></div>`);
+      <div class="blei-phone-fig"><span class="blei-turn">${icon('refresh')}drehen</span>${shapeSvg(d.seed, { size: 220 })}</div>
+      ${promptHtml('', { html: ask })}
+      <label class="blei-note"><span class="sr">Deine Deutung</span><textarea id="t" rows="3" maxlength="${d.maxLength ?? 90}" placeholder="z. B. ${esc(idea)}"></textarea>
+        <span class="blei-count"><span id="n">0</span>/${d.maxLength ?? 90}</span></label>
+      <button id="s" class="kit-send">Deutung abgeben</button></div>`);
     const figure = wrap.querySelector('.blei-phone-fig');
-    const metal = figure.querySelector('svg');
+    const metal = figure.querySelector('.blei-svg');
     let angle = 0;
     let start;
     figure.style.touchAction = 'pan-y';
@@ -73,7 +78,7 @@ export const views = {
       sent = true;
       remember(d, value);
       wrap.querySelectorAll('button, textarea').forEach((x) => { x.disabled = true; });
-      btn.textContent = 'Abgeschickt ✓';
+      btn.innerHTML = `${icon('check')} Abgeschickt`;
       api.game({ action: 'answer', round: d.round, value });
     };
     el.append(wrap);
@@ -87,7 +92,7 @@ export const views = {
         if (sent) {
           sent = false;
           wrap.querySelectorAll('button, textarea').forEach((x) => { x.disabled = false; });
-          btn.textContent = 'Deutung abgeben 🔮';
+          btn.textContent = 'Deutung abgeben';
         }
         return true;
       },

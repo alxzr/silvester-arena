@@ -1,0 +1,92 @@
+/* Stadt, Land, Knall – Stile am Handy (Bastelparty). Wird nach web/phone/phone.css geladen.
+   Ansichten: web/games/slk/phone.js – Tafel mit Buchstabe, drei Zettel-Felder, Knall-Knopf; Wertung mit Daumen. */
+
+body[data-theme="slk"] {
+  --tbl: #183327;
+  background-color: var(--tbl);
+  --slk-board: #1F3A2C;
+  --slk-wood: #8A5A32;
+  --slk-chalk: #F4F1E6;
+}
+/* Holzleisten oben und unten (flach) wie der Tafelrahmen am TV */
+body[data-theme="slk"]::before { background: linear-gradient(var(--slk-wood), var(--slk-wood)) left top / 100% 6px no-repeat, linear-gradient(var(--slk-wood), var(--slk-wood)) left bottom / 100% 6px no-repeat; }
+
+.slk-phone { gap: 12px; }
+
+/* Tafel mit dem Buchstaben, daneben die Regel bzw. der Knall-Alarm */
+.slk-ptop { display: flex; align-items: center; gap: 14px; padding: 4px 4px 0; }
+.slk-pletter { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 96px; height: 96px; background: var(--slk-board); border: 6px solid var(--slk-wood); border-radius: var(--r-paper); box-shadow: 0 0 0 3px var(--ink), var(--hard-lg); transform: rotate(-2deg); }
+.slk-pletter small { font-family: var(--font-hand); font-size: 17px; line-height: 1; color: rgba(244, 241, 230, .7); }
+.slk-pletter b { font-family: var(--font-display); font-size: 54px; font-weight: 800; line-height: .95; color: var(--slk-chalk); }
+.slk-prule { flex: 1; min-width: 0; font-size: var(--ph-small); line-height: 1.35; color: var(--muted); }
+.slk-prule b { font-family: var(--font-hand); font-size: 24px; font-weight: 400; color: var(--accent); }
+.slk-write.knalled .slk-prule { display: none; }
+.slk-pknall { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--stamp-red); color: var(--paper); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-size: var(--ph-text); font-weight: 800; line-height: 1.2; transform: rotate(1.5deg); animation: slk-alarm .5s var(--ease-pop) both; }
+.slk-pknall .ico { flex: none; width: 34px; height: 34px; }
+.slk-pknall b { color: var(--paper); }
+@keyframes slk-alarm { 0% { transform: scale(.6) rotate(-6deg); opacity: 0; } 60% { transform: scale(1.08) rotate(3deg); opacity: 1; } }
+
+/* Drei Felder als Papierstreifen: leer gestrichelt, gültig grün mit Haken, ungültig rot */
+.slk-field { display: flex; flex-direction: column; gap: 5px; padding: 0 4px; }
+.slk-flabel { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.slk-flabel b { font-family: var(--font-display); font-size: var(--ph-text); font-weight: 800; line-height: 1.2; color: var(--text); overflow-wrap: anywhere; }
+.slk-flabel em { flex: none; font-style: normal; font-size: var(--ph-label); font-weight: 800; padding: 1px 9px 2px; border: 2px solid var(--ink); border-radius: var(--r-pill); color: var(--ink); background: var(--paper); white-space: nowrap; transform: rotate(-2deg); }
+.slk-field.funny .slk-flabel em { background: var(--warn); }
+.slk-field input[type=text] { font-size: 19px; font-weight: 800; padding: 11px 42px 11px 14px; background: var(--paper); color: var(--ink); border: 3px dashed #9A90A8; border-radius: var(--r-paper); box-shadow: var(--hard-sm); }
+.slk-field input[type=text]::placeholder { color: #9A90A8; }
+.slk-field input[type=text]:focus { border-style: solid; border-color: var(--ink); box-shadow: 0 0 0 3px var(--accent), var(--hard-sm); }
+.slk-field input.bad:focus { border-color: var(--bad); }
+.slk-field input.ok { border-style: solid; border-color: var(--good);
+  background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%233FBF7F' stroke='%231B1630' stroke-width='2'/%3E%3Cpath d='M7 12.5l3.5 3.5L17 9' fill='none' stroke='%231B1630' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 10px center / 24px no-repeat; }
+.slk-field input.bad { border-style: solid; border-color: var(--bad); }
+.slk-warn { font-size: var(--ph-label); font-weight: 800; color: #FF8A80; }
+.slk-warn:empty { display: none; }
+.slk-write.sent input { background-color: var(--paper-locked); }
+
+/* Knall-Knopf: scharf = Stempelrot mit pochendem Ring (nur transform/opacity) */
+.slk-go { position: relative; margin-top: 4px; }
+.slk-go .ico { width: 28px; height: 28px; }
+.slk-go.armed { background: var(--stamp-red); color: var(--paper); border: 3px solid var(--ink); box-shadow: 0 6px 0 #7A1B16, 0 0 0 14px var(--tbl); font-size: 24px; letter-spacing: .04em; }
+.slk-go.armed::after { content: ''; position: absolute; inset: -4px; border: 4px solid var(--stamp-red); border-radius: calc(var(--r-ph) + 4px); opacity: 0; animation: slk-ring 1.1s ease-out infinite; pointer-events: none; }
+.slk-go.armed:active::after { animation: none; }
+.slk-go.armed:active:not(:disabled) { box-shadow: 0 1px 0 #7A1B16, 0 -5px 0 14px var(--tbl); }
+@keyframes slk-ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.08, 1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .slk-go.armed::after, .slk-pknall { animation: none; } } /* das Handy kennt kein body.eco */
+
+/* Wertung */
+.slk-jtop { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+.slk-jtop b { font-family: var(--font-display); font-size: 21px; line-height: 1.2; color: var(--text); overflow-wrap: anywhere; }
+.slk-pl { display: grid; place-items: center; width: 54px; height: 54px; flex: none; border-radius: var(--r-paper); font-family: var(--font-display); font-size: 32px; font-weight: 800; color: var(--slk-chalk); background: var(--slk-board); border: 4px solid var(--slk-wood); box-shadow: 0 0 0 2px var(--ink), var(--hard-sm); transform: rotate(-3deg); }
+.slk-jhint { font-size: var(--ph-small); color: var(--muted); text-align: center; line-height: 1.5; }
+.slk-jhint .ico { width: 22px; height: 22px; vertical-align: -6px; }
+.slk-items { display: flex; flex-direction: column; gap: 14px; padding: 4px 6px 6px 4px; }
+.slk-item { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); }
+.slk-item:nth-child(odd) { transform: rotate(-.5deg); }
+.slk-item:nth-child(even) { transform: rotate(.5deg); }
+.slk-item.yes { border-color: #23845A; }
+.slk-item.no { border-color: var(--bad); }
+.slk-itext { font-family: var(--font-display); font-size: var(--ph-answer); font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.slk-itext small { display: block; font-family: var(--font-text); font-size: var(--ph-label); color: var(--muted-paper); font-weight: 800; margin-top: 2px; }
+.slk-ibtns { display: flex; gap: 8px; }
+.slk-ibtns button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 6px 4px; font-family: var(--font-text); font-size: var(--ph-small); font-weight: 800; line-height: 1.1; background: #F1E3BF; color: var(--ink); border: 2px solid var(--ink); border-radius: var(--r-btn); box-shadow: var(--hard-sm); }
+.slk-ibtns button .ico { flex: none; width: 26px; height: 26px; }
+.slk-ibtns .slk-up { color: var(--ink); }
+.slk-ibtns .slk-up .ico { color: var(--good); }
+.slk-ibtns .slk-down .ico { color: var(--bad); }
+.slk-ibtns .slk-lolb { flex: 0 0 56px; }
+.slk-ibtns .slk-lolb .ico { width: 30px; height: 30px; }
+.slk-ibtns button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 var(--shadow-ink); }
+.slk-ibtns .slk-up.on { background: var(--good); }
+.slk-ibtns .slk-up.on .ico { color: var(--paper); }
+.slk-ibtns .slk-down.on { background: var(--stamp-red); color: var(--paper); }
+.slk-ibtns .slk-down.on .ico { color: var(--paper); }
+.slk-ibtns .slk-lolb.on { background: var(--accent); }
+.slk-mine { font-size: var(--ph-small); color: var(--muted); text-align: center; }
+.slk-mine b { color: var(--text); }
+.slk-mbad { color: #FF8A80; }
+
+@media (max-height: 720px) {
+  .slk-pletter { width: 80px; height: 80px; }
+  .slk-pletter b { font-size: 44px; }
+  .slk-field input[type=text] { padding-top: 9px; padding-bottom: 9px; }
+}

@@ -198,6 +198,7 @@ test('Kopfzeile, Pausenleiste und Regelkarte bleiben bei Sync-Wellen stehen; Tip
   await p.click('#back');
   await p.click('.avatar-nudge');
   for (const sel of ['.av-editor .palette .c', '.av-bgs .c']) {
+    if (sel === '.av-bgs .c') await p.click('.av-tabs [data-tab="bg"]');
     const b = await box(p, sel);
     assert.ok(b.width >= 44 && b.height >= 44, `${sel} ${b.width}×${b.height}`);
   }
@@ -245,8 +246,8 @@ test('Ergebnis und Siegerehrung: Einzahl, Gleichstand, „Weiter“ nur einmal, 
   await p.waitForFunction(() => !document.querySelector('.rules-phone #go').disabled, null, { timeout: 2500 });
   // Menü im Rundenspiel: „Überspringen“ statt „Zug überspringen“; Ton mit Zielzustand
   tv.view({ view: 'timing.play', theme: null });
-  await p.click('text=☰ Menü');
-  await p.waitForSelector('.sheet >> text=/^⏭️ Überspringen$/');
+  await p.click('#menu-btn');
+  await p.waitForSelector('.sheet >> text=/^Überspringen$/');
   await p.click('.sheet >> text=Ton am TV aus');
   await sleep(200);
   assert.deepEqual(tv.inbox.filter((m) => m.type === 'mute').at(-1), { type: 'mute', on: true });
@@ -322,6 +323,13 @@ test('Verbindungsbanner und Hinweise fangen keine Tipps ab; Ton wird auch beim L
 test('Ältere Handys: Rückfall für color-mix() und dvh', () => {
   const css = fs.readFileSync(new URL('../web/phone/phone.css', import.meta.url), 'utf8');
   assert.match(css, /max-height: 92vh; max-height: min\(92vh, 92dvh\)/);
-  const fallback = css.match(/@supports not \(color: color-mix\([^)]*\)\) \{([^}]*\}[^}]*)\}/)?.[1] ?? '';
-  assert.match(fallback, /\.tw-pad \{ background: var\(--c\); \}/);
+  // Klebestreifen in Spielfarbe: einfarbiger Grundwert, color-mix() nur hinter @supports – und nirgends sonst
+  assert.match(css, /\.kit \{ --tape-c: var\(--tape-alpha\);/);
+  assert.match(css, /\.kit-page \{ --tape-c: var\(--tape-alpha\);/);
+  const guarded = /@supports \(color: color-mix\([^)]*\)\) \{[^\n]*\}\n/g;
+  assert.ok(css.match(guarded)?.length, 'color-mix()-Variante hinter @supports fehlt');
+  assert.doesNotMatch(css.replace(guarded, '').replace(/\/\*[\s\S]*?\*\//g, ''), /color-mix\(/, 'color-mix() ohne Rückfall');
+  // Haubenalarm-Tasten brauchen keinen Rückfall mehr: flache Farbe ohne color-mix()
+  const tiel = fs.readFileSync(new URL('../web/games/tiel/phone.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(tiel, /color-mix/);
 });

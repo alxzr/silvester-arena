@@ -194,7 +194,7 @@ try {
     for (const [i, p] of phones.entries()) await typeNumber(p, String(Number(tips[i]) * (round + 1)));
     await tv.waitForSelector('.rounds-reveal', { timeout: 10000 });
     if (round === 0) {
-      await wait(1500);
+      await wait(4500);
       await snap(tv, 'tv-estimate');
       await snap(cleo, 'phone-estimate-result');
     }

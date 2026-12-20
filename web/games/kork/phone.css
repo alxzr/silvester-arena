@@ -1,0 +1,130 @@
+/* Korkenknall – Stile am Handy (Bastelparty). Wird nach web/phone/phone.css geladen.
+   Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
+   Alles unter .kork-ph / .kork-wait (web/games/kork/phone.js). */
+
+/* Nachthimmel wie am Fernseher (flach, keine Verläufe) */
+body[data-theme="kork"] { background: #161B4A; }
+
+.kork-ph { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; height: 100%; user-select: none; -webkit-user-select: none; touch-action: none; }
+
+/* Punkte · Rekord · Zeit-Kapsel */
+.kork-ph .kp-top { display: flex; align-items: center; gap: 10px; }
+.kork-ph .kp-score {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 14px 6px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--ink-w) solid var(--ink);
+  border-radius: var(--r-card);
+  box-shadow: var(--hard-sm);
+  transform: rotate(-1deg);
+}
+.kork-ph .kp-score b { display: inline-block; font-family: var(--font-display); font-weight: 800; font-size: 40px; line-height: 1; color: var(--me); -webkit-text-stroke: 1.5px var(--ink); font-variant-numeric: tabular-nums; }
+.kork-ph .kp-score i { font-style: normal; font-weight: 800; font-size: var(--ph-text); }
+.kork-ph .kp-score b.bump { animation: kp-bump .35s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes kp-bump { 40% { transform: scale(1.35); } }
+.kork-ph .kp-best { display: flex; align-items: center; gap: 4px; padding: 6px 10px; background: var(--card-dark); border: 2px solid var(--card-dark-line); border-radius: var(--r-pill); color: var(--accent); font-weight: 800; font-size: var(--ph-text); }
+.kork-ph .kp-best .ico { width: 20px; height: 20px; }
+.kork-ph .kp-time { flex: none; font-size: 24px; }
+
+/* Schleuder-Pad: Tonpapier-Nacht im Holzrahmen, größtes Element */
+.kork-ph .kp-pad {
+  position: relative;
+  flex: 1;
+  min-height: 260px;
+  border: 10px solid #C98B4E;
+  border-radius: 18px;
+  outline: var(--ink-w) solid var(--ink);
+  box-shadow: var(--hard-lg);
+  touch-action: none;
+  overflow: hidden;
+  background-color: #262566;
+  background-image:
+    linear-gradient(0deg, #3A2A5E 0 14%, transparent 14%),
+    radial-gradient(circle at 18% 22%, #FFF4DC 0 2px, transparent 3px),
+    radial-gradient(circle at 76% 14%, #FFF4DC 0 2px, transparent 3px),
+    radial-gradient(circle at 60% 40%, #FFD34D 0 2px, transparent 3px),
+    radial-gradient(circle at 30% 58%, #FFF4DC 0 1.5px, transparent 2.5px);
+  background-size: 100% 100%, 180px 180px, 220px 200px, 160px 240px, 140px 150px;
+}
+.kork-ph .kp-pad::before { content: ''; position: absolute; inset: 0; border: 3px solid rgba(10, 8, 30, 0.4); border-radius: 8px; pointer-events: none; }
+.kork-ph .kp-pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kork-ph .kp-help {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 14px;
+  padding: 8px 12px;
+  text-align: center;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: var(--r-card);
+  font-size: var(--ph-small);
+  font-weight: 700;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.kork-ph .kp-help b { color: var(--g-kork); }
+.kork-ph .kp-help[hidden] { display: none; }
+
+/* Eine Statuszeile: Ladebalken + Text (Kurzmeldungen ersetzen den Text kurz) */
+.kork-ph .kp-load { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.kork-ph .kp-load-bar { flex: 1; height: 20px; border-radius: var(--r-pill); background: var(--card-dark); border: 3px solid var(--ink); overflow: hidden; }
+.kork-ph .kp-load-bar > div { height: 100%; background: #C98B4E; transform-origin: left; }
+.kork-ph.loaded .kp-load-bar > div { background: var(--good); }
+.kork-ph.jammed .kp-load-bar > div { background: var(--bad); }
+.kork-ph .kp-status { flex: none; min-width: 9.5em; text-align: right; font-weight: 800; font-size: var(--ph-text); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kork-ph.loaded .kp-status { color: var(--good); }
+.kork-ph.jammed .kp-status { color: var(--bad); }
+.kork-ph .kp-status.flash {
+  flex: 1 1 auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 12px;
+  text-align: center;
+  background: var(--paper);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: var(--r-card);
+  box-shadow: var(--hard-sm);
+  transform: rotate(-1.5deg);
+  animation: kp-flash .3s cubic-bezier(.3, 1.6, .5, 1);
+}
+.kork-ph .kp-status.flash.good { background: var(--accent); }
+.kork-ph .kp-status.flash.bad { background: var(--bad); color: var(--paper); }
+@keyframes kp-flash { from { transform: rotate(-1.5deg) scale(.7); } }
+/* Kurzmeldung nimmt die ganze Zeile (der Balken pausiert so lange) – auch lange Meldungen wie
+   „Ladehemmung – warte kurz!“ passen auf schmale Handys */
+.kork-ph .kp-load.flashing .kp-load-bar { display: none; }
+
+/* Ergebnis-Karte nach der Runde */
+.kork-wait {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: auto 6px;
+  padding: 24px 18px;
+  text-align: center;
+}
+.kork-wait .emblem { --emblem: 72px; }
+.kork-wait h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: var(--ph-title); line-height: 1.05; overflow-wrap: anywhere; }
+.kork-wait .kw-score { margin: 0; font-size: var(--ph-answer); font-weight: 800; }
+.kork-wait .kw-score b { font-family: var(--font-display); font-size: 60px; line-height: 1; color: var(--me); -webkit-text-stroke: 2px var(--ink); }
+.kork-wait .kw-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; font-size: var(--ph-small); font-weight: 700; color: var(--muted-paper); }
+.kork-wait .kw-stats span { padding: 4px 10px; border: 2px solid var(--ink); border-radius: var(--r-pill); }
+.kork-wait .kw-stats b { color: var(--ink); }
+
+body.eco .kork-ph .kp-score b.bump,
+body.eco .kork-ph .kp-status.flash { animation: none; }
+
+@media (max-height: 680px) {
+  .kork-ph { gap: 8px; }
+  .kork-ph .kp-score b { font-size: 32px; }
+  .kork-ph .kp-pad { min-height: 200px; }
+}

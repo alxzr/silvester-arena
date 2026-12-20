@@ -27,7 +27,7 @@ test('Einstellungsblatt: jede Einstellung wirkt am TV und bleibt nach TV-Neustar
   assert.equal(await ben.locator('#settings-open').count(), 0, 'nur die Spielleitung sieht die Einstellungen');
 
   // auch über das Menü erreichbar
-  await anna.click('text=☰ Menü');
+  await anna.click('#menu-btn');
   await anna.click('.sheet >> text=Einstellungen');
   const sheet = await openSettings(anna);
   await shot(anna, 'lobby-settings');
@@ -115,7 +115,7 @@ test('Party-Mix: abgewählte Spiele kommen im Plan nicht vor, mindestens zwei bl
   await tv.waitForFunction(() => JSON.parse(localStorage.getItem('silvester-arena.mixOff')).includes('golf'));
 
   await anna.locator('.mix-count button:text-is("7")').click();
-  await anna.locator('.mix-card button', { hasText: 'Party starten' }).click();
+  await anna.locator('#party-start').click();
   await tv.waitForFunction(() => window.__arena?.mixPlan);
   const plan = await tv.evaluate(() => window.__arena.mixPlan);
   assert.equal(plan.length, 7);
@@ -157,7 +157,7 @@ test('Ruhmeshalle am TV: OK schließt sie, ohne verbundene Handys schließt sie 
   await tv.waitForSelector('.fame');
   await tv.keyboard.press('Enter');
   await tv.waitForSelector('.fame', { state: 'detached' });
-  await anna.waitForSelector('#fame-open:has-text("🏆 Ruhmeshalle")');
+  await anna.waitForSelector('#fame-open:has-text("Ruhmeshalle")');
   await anna.click('#fame-open');
   await tv.waitForSelector('.fame');
   await anna.context().close(); // Spielleitung sperrt das Handy
