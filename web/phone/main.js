@@ -6,6 +6,7 @@ import { PHONE_VIEWS } from '../games/phone-registry.js';
 import { COLORS, drawStroke } from '../games/draw/shared.js';
 import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown, face, rememberPeople, setSelfFace } from './ui.js';
 import { gameTitles, setMyName, confetti, plain } from './kit.js';
+import { backCloses } from './backnav.js';
 import { Sketch } from './sketch.js';
 import { avatarHtml, avatarThumb, BAR_FACE } from '../tv/avatar.js';
 import { AVATAR_BGS, DEFAULT_BG, STICKERS, resolveBg, stickerStrokes } from '../shared/avatar-art.js';
@@ -400,6 +401,7 @@ function setAsk(ask) {
     bar.style.transform = `scaleX(${k.toFixed(3)})`;
   }, { pausable: false });
   document.body.append(askEl);
+  backCloses(askEl, () => false); // Frage braucht eine Antwort (oder die Frist) – Zurück verlässt die Seite nicht, schließt aber auch nicht
   vibrate([80, 60, 80]);
   attention();
 }
@@ -427,6 +429,7 @@ function showRulesSheet(d) {
   // Schließen erst beim Loslassen, damit der Tipp nicht auf dem Knopf darunter landet
   rulesEl.addEventListener('click', (e) => { e.stopPropagation(); closeRulesSheet(); });
   document.body.append(rulesEl);
+  backCloses(rulesEl, closeRulesSheet);
 }
 /** Läuft gerade ein Spiel (Spielansicht oder Zuschauen)? Dann gibt es das „?“ in der Kopfzeile. */
 const inGameView = () => !!current && (current.name.includes('.') || current.name === 'spectate');
@@ -623,6 +626,7 @@ function menuModal(title, buttons, extra = null, onOpen = null) {
     back.querySelector('.sheet-close').onclick = () => done(null);
     back.addEventListener('click', (e) => { if (e.target === back) done(null); });
     document.body.append(back);
+    backCloses(back, () => done(null));
     onOpen?.(() => { if (back.isConnected) done(null); });
   });
 }
@@ -1328,6 +1332,7 @@ function openSettings() {
   back.querySelector('.set-close').onclick = close;
   back.addEventListener('click', (e) => { if (e.target === back) close(); });
   document.body.append(back);
+  backCloses(back, close);
   back.querySelector('.set-close').focus({ preventScroll: true });
   settings = { update, close };
 }
