@@ -27,20 +27,27 @@
 //
 // Nachzügler-Bremse: Sind ab drei Aktiven (verbunden, nicht aussetzend) alle bis auf einen fertig,
 // schrumpft die Restzeit auf höchstens finishMs(round) (Standard 20 s, cfg.finishMs; 0 = aus); ein Hinweis
-// am TV sagt, auf wen noch gewartet wird. Sind danach wieder zwei oder mehr offen (z. B. jemand ist nach
+// am TV sagt in einer eigenen, freigehaltenen Zeile über der Rampe, auf wen noch gewartet wird (hurryText,
+// höchstens zwei Zeilen). Er bleibt stehen, solange genau einer offen ist, und verschwindet, sobald wieder zwei
+// offen sind, die Runde schließt oder die Bremse zurückgenommen wird. Sind danach wieder zwei oder mehr offen (z. B. jemand ist nach
 // kurzem Funkloch zurück), gilt wieder die ursprüngliche Frist – nie mehr als die. Punkte ändert das Gerüst nicht.
 //
 // Optionale Haken fürs Aussehen:
 //   sceneHtml()            → statische Kulisse (randlos, 1920 × 992 unter Frage/Auflösung/Rampe), einmal gebaut
 //   statusMark(id)         → eigener Zwischenstand auf der Rampe, solange jemand noch antwortet
 //   revealMark(id)         → eigene Zeile auf der Rampe in der Auflösung (statt „+3 Punkte“), z. B. „tippt 2“
+//
+// Bühnenaufteilung (web/tv/stage.js, Phasentabelle): cfg.revealLayout = 'cards' gibt in der Auflösung die Rampe
+// frei, wenn die Auflösung für jede Person eine vollständige Karte zeigt (Antwort, Gewinn, Auszeichnung). Die Rampe
+// bleibt trotzdem, solange jemand getrennt ist oder aussetzt (das steht nur dort). Jede andere Phase und jedes neue
+// Spiel nutzt die Standardaufteilung. Derzeit schaltet nur Flunkerfakten die Variante ein.
 import { badge } from '../../shared/art.js';
 import { plural } from './plural.js';
 import { markUsed } from '../../core/used-store.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { icon } from '../../shared/icons.js';
-import { stageHeadHtml, StageHead, countUp, restart } from '../../tv/stage.js';
+import { stageHeadHtml, StageHead, countUp, restart, stageLayout } from '../../tv/stage.js';
 
 const INTRO_MS = 2600;
 const ALL_IN_DELAY = 900;
@@ -264,12 +271,34 @@ export class RoundGame {
     if (ms <= 0) return;
     const capped = this.ctx.now() + ms;
     if (!(this.deadline > capped)) return;
-    this.hurry = { from: this.hurry?.to === this.deadline ? this.hurry.from : this.deadline, to: capped };
+    this.hurry = { from: this.hurry?.to === this.deadline ? this.hurry.from : this.deadline, to: capped, ms };
     this.deadline = capped;
     this.renderTimer(this.deadline - this.ctx.now());
     this.syncPlayer(open[0].id); // Handy des Letzten: Uhr springt auf die verkürzte Zeit (Eingabe bleibt stehen)
-    // Sonst springt die Uhr ohne Erklärung (z. B. 55 → 20): sagen, auf wen gewartet wird
-    this.ctx.toast?.(`Nur noch ${this.name(open[0].id)} fehlt – noch ${Math.round(ms / 1000)} Sekunden`);
+    // Sonst springt die Uhr ohne Erklärung (z. B. 55 → 20): sagen, auf wen gewartet wird (eigene Zeile, kein Toast)
+    this.renderHurry();
+  }
+
+  /**
+   * Hinweis zur Nachzügler-Bremse (HTML, Name escapt) oder '' – nur in der Antwortphase, solange die Bremse gilt und
+   * genau eine aktive Person offen ist.
+   */
+  hurryText() {
+    if (this.phase !== 'answer' || !this.hurry) return '';
+    const open = this.players.filter((p) => this.ctx.isConnected(p.id) && !this.isDone(p.id));
+    if (open.length !== 1) return '';
+    return `Nur noch <b>${this.name(open[0].id)}</b> fehlt – Zeit auf ${Math.round((this.hurry.ms ?? this.finishMs(this.round)) / 1000)} Sekunden verkürzt`;
+  }
+
+  /** Reservierte Hinweiszeile über der Rampe füllen bzw. leeren (bleibt im Layout, nichts rutscht). */
+  renderHurry() {
+    const el = this.refs?.hurry;
+    if (!el) return;
+    const html = this.hurryText();
+    if (el.dataset.v === html) return;
+    el.dataset.v = html;
+    el.innerHTML = html;
+    el.classList.toggle('on', !!html);
   }
 
   /**
@@ -288,6 +317,7 @@ export class RoundGame {
     this.deadline = h.from;
     this.renderTimer(this.deadline - this.ctx.now());
     for (const p of open) this.syncPlayer(p.id); // Uhren der Offenen wieder auf die volle Restzeit
+    this.renderHurry();
   }
 
   reveal() {
@@ -396,6 +426,7 @@ export class RoundGame {
         ${scene ? `<div class="rounds-scene" aria-hidden="true">${scene}</div>` : ''}
         <div class="rounds-main" data-ref="main"></div>
         <div class="rounds-foot">
+          <div class="rounds-hurry" data-ref="hurry" role="status"></div>
           <div class="rounds-status" data-ref="status"></div>
         </div>
       </div>`;
@@ -430,6 +461,18 @@ export class RoundGame {
     this.renderStatus();
   }
 
+  /**
+   * Bühnenaufteilung dieser Phase (web/tv/stage.js stageLayout). Auflösung mit cfg.revealLayout 'cards': Rampe frei –
+   * außer jemand ist getrennt oder setzt aus (diesen Status zeigt nur die Rampe). Sonst Standard.
+   */
+  applyLayout() {
+    const root = this.refs?.root;
+    if (!root) return;
+    const cards = this.phase === 'reveal' && this.cfg.revealLayout === 'cards';
+    const keepFoot = cards && this.players.some((p) => !this.ctx.isConnected(p.id));
+    stageLayout(root, cards ? 'reveal-cards' : 'default', { keepFoot });
+  }
+
   /** Feste Plätze in der Kopfleiste. before = Punktestand vorher → hochzählen, „+N“ zeigen. */
   renderScores(before = null) {
     this.head.setScores(this.scores, before);
@@ -438,6 +481,8 @@ export class RoundGame {
   /** Spielerrampe: vier feste Plätze. Einmal aufbauen, danach nur Zustände umschalten. */
   renderStatus() {
     if (!this.refs) return;
+    this.applyLayout(); // Verbindung weg/zurück kann die Rampe in der Auflösung zurückholen bzw. freigeben
+    this.renderHurry();
     const box = this.refs.status;
     const showTicks = this.phase === 'answer' || this.phase === 'closing';
     if (box.childElementCount !== this.players.length) {

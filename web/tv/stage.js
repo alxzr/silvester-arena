@@ -23,10 +23,66 @@
 //   head.chip(id)                           // Element des Platzes (Ziel für fliegende Punkte)
 // Stile: tv.css, Abschnitt „Gemeinsame Kopfleiste“. Es gibt nur diese eine Kopfleiste (Rundenspiele, Golf,
 // Korkenknall, Haubenalarm, Malen & Raten).
+//
+// Wird der Titelbereich eng (lange Runden-Punkte, Untertitel, breite Spielstände), weichen zuerst der
+// Saison-Countdown, dann die Uhr (fitHead – nie die Runden-Punkte oder der Titel). Das Ton-aus-Zeichen bleibt.
+//
+// Phasentabelle der Bühne (ui-plan 2B) – wer steht wo, damit dieselbe Information nicht dreimal erscheint:
+//
+//   Phase                     │ oben (Kopfleiste)                    │ Mitte                      │ unten
+//   ──────────────────────────┼──────────────────────────────────────┼────────────────────────────┼──────────────────────────────
+//   Eingabe        'input'    │ Titel, Runde, Zeit, kompakte Stände  │ Frage oder Objekt          │ Rampe: antwortet/abgegeben/fehlt
+//   Auflösung      'reveal'   │ Titel, kumulierter Spielstand        │ Antwort, Begründung,       │ Rampe – oder frei, wenn die
+//                             │                                      │ Gewinn je Person (Karten)  │ Karten alles zeigen ('cards')
+//   Bewegungsspiel 'action'   │ Titel, Zeit, aktiver Spieler, Stand  │ unverdecktes Spielfeld     │ nur spielrelevante Anzeigen
+//   Pause          'pause'    │ (Pausenschild main.js: Grund, Person, Anweisung, Verbindungsstatus)
+//
+// Standard ist überall die bisherige Aufteilung. Ein Spiel schaltet eine Variante selbst ein – derzeit nur
+// Flunkerfakten (Auflösung 'cards'): stageLayout(root, 'reveal-cards', { keepFoot }). Bei Rundenspielen reicht
+// cfg.revealLayout = 'cards' (web/games/kit/rounds.js erledigt Umschalten und Zurückstellen je Phase).
 import { badge } from '../shared/art.js';
 import { icon } from '../shared/icons.js';
 import { esc } from './dom.js';
 import { avatarHtml, BAR_FACE } from './avatar.js';
+
+/** Phasen der Bühne (Spalten der Tabelle oben) – zum Nachschlagen in Spielen und Tests. */
+export const STAGE_PHASES = Object.freeze({
+  input: Object.freeze({ top: 'Titel, Runde, Zeit, kompakte Spielstände', mid: 'Frage oder Objekt', foot: 'Wer antwortet, abgegeben hat oder fehlt' }),
+  reveal: Object.freeze({ top: 'Titel und kumulierter Spielstand', mid: 'Antwort, Begründung und Gewinn je Person', foot: 'Rampe – bei vollständigen Karten frei' }),
+  action: Object.freeze({ top: 'Titel, Zeit, aktiver Spieler, nötiger Stand', mid: 'Unverdecktes Spielfeld', foot: 'Nur spielrelevante Anzeigen' }),
+  pause: Object.freeze({ top: 'Pausengrund und verantwortliche Person', mid: 'Anweisung zur Fortsetzung', foot: 'Verbindungsstatus, falls nötig' }),
+});
+
+/** Aufteilungen der Bühne: 'default' (Standard) und 'reveal-cards' (Auflösung mit Personenkarten, Rampe frei). */
+export const STAGE_LAYOUTS = Object.freeze(['default', 'reveal-cards']);
+
+/**
+ * Bühnenaufteilung setzen (data-layout an der Spielfläche, Stile: tv.css „Bühnenaufteilung“).
+ * 'reveal-cards' gibt die Rampe unten frei – die Spielfläche reicht dann bis zum Bildrand, keine leere Leiste.
+ * keepFoot: Die Rampe trägt etwas, das sonst nirgends steht (Verbindungsstatus, Auszeichnung, nötige Zahl) –
+ * dann bleibt es bei der Standardaufteilung. Neuer Bildschirm (nächstes Spiel, Lobby) = neues Element = Standard.
+ * @param {HTMLElement} root  @param {string} layout  @returns {string} tatsächlich gesetzte Aufteilung
+ */
+export function stageLayout(root, layout, { keepFoot = false } = {}) {
+  const want = layout === 'reveal-cards' && !keepFoot ? 'reveal-cards' : 'default';
+  if (root?.dataset && root.dataset.layout !== want) root.dataset.layout = want;
+  return want;
+}
+
+/**
+ * Titelbereich der Kopfleiste einpassen: Wird es eng (Runden-Punkte oder Untertitel abgeschnitten), weicht zuerst der
+ * Saison-Countdown (sh-tight-1), dann die Uhr (sh-tight-2). Misst nur bei echtem Layout (Tests ohne DOM: nichts).
+ */
+export function fitHead(head) {
+  const left = head?.querySelector?.('.sh-left');
+  if (!left || !left.clientWidth) return;
+  const cut = (el) => !!el && el.scrollWidth > el.clientWidth + 1;
+  const tight = () => cut(head.querySelector('.sh-round')) || cut(head.querySelector('.sh-sub')) || left.scrollWidth > left.clientWidth + 1;
+  head.classList.remove('sh-tight-1', 'sh-tight-2');
+  if (!tight()) return;
+  head.classList.add('sh-tight-1');
+  if (tight()) head.classList.add('sh-tight-2');
+}
 
 /** Gesicht eines Platzes: Avatar, für Bots (Haubenalarm) ein gezeichneter Roboter. */
 function faceHtml(p) {
@@ -80,10 +136,13 @@ export class StageHead {
       const at = Number(m[1]) - 1;
       box.innerHTML = `<span class="pips">${Array.from({ length: n }, (_, i) => `<i class="${i < at ? 'done' : i === at ? 'now' : ''}"></i>`).join('')}</span>`;
     } else box.textContent = label ?? '';
+    fitHead(this.root);
   }
 
   setSub(text = '') {
-    if (this.ref.sub.textContent !== text) this.ref.sub.textContent = text;
+    if (this.ref.sub.textContent === text) return;
+    this.ref.sub.textContent = text;
+    fitHead(this.root);
   }
 
   /**
@@ -95,8 +154,10 @@ export class StageHead {
     const cap = this.ref.time;
     const num = cap.firstElementChild;
     const show = left != null && (left > 0 || keep);
+    const was = !cap.hidden;
     cap.hidden = !show;
     num.hidden = !show;
+    if (was !== show) fitHead(this.root); // Kapsel kommt/geht: Mitte ändert ihre Breite
     if (!show) {
       this.lastSec = null;
       this.lastTime = '';
@@ -126,6 +187,7 @@ export class StageHead {
     if (el.dataset.v !== html) {
       el.dataset.v = html;
       el.innerHTML = html;
+      fitHead(this.root);
     }
   }
 
@@ -164,6 +226,7 @@ export class StageHead {
       } else num.textContent = String(now).replace('-', '−'); // typografisches Minus
       el.classList.toggle('lead', lead && now === top);
     }
+    fitHead(this.root);
   }
 
   /**
@@ -219,6 +282,7 @@ function showGain(el, gain) {
 function syncGot(el) {
   const head = el.closest('.stage-head');
   head?.classList.toggle('sh-got', !!head.querySelector('.chip.got'));
+  fitHead(head);
 }
 
 /** Zahl in el von → bis hochzählen (requestAnimationFrame, nur Text). */

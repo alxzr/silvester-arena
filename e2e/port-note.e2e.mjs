@@ -36,7 +36,8 @@ async function tvWithBridge(season, errors) {
   await tv.goto(`${server.base}/tv/?debug=1&season=${season}`);
   await tv.addStyleTag({ content: '#debug, #perf-badge { display: none !important; }' });
   await tv.waitForSelector('.lobby');
-  await tv.waitForFunction((addr) => document.querySelector('.join-card')?.textContent.includes(addr), LONG_ADDR);
+  // ui-plan 2A: beim Ankommen steht die Adresse groß in der rechten Spalte, in der Auswahl auf dem Zettel
+  await tv.waitForFunction((addr) => document.querySelector('.lobby')?.textContent.includes(addr), LONG_ADDR);
   return tv;
 }
 

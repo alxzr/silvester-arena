@@ -99,21 +99,28 @@ test('Bremse: Aussetzen/Verbindungsverlust – löst aus, Rückkehr stellt die u
   online.delete('p4');
   g.game.onPlayerLeft('p4');
   assert.equal(left(g), 20_000);
-  assert.match(g.toasts.at(-1), /Nur noch Cem fehlt – noch 20 Sekunden/);
+  // Hinweis am TV steht in der reservierten Zeile über der Rampe (kein Toast mehr), solange nur Cem offen ist
+  const hint = () => g.game.hurryText().replace(/<[^>]+>/g, '');
+  assert.match(hint(), /Nur noch Cem fehlt – Zeit auf 20 Sekunden verkürzt/);
+  assert.equal(g.toasts.length, 0, 'kein zusätzlicher Toast');
   g.advance(5000);
-  // p4 kommt zurück → wieder zwei offen: die ursprüngliche Frist gilt wieder (nicht mehr)
+  assert.match(hint(), /Nur noch Cem fehlt/, 'bleibt stehen, solange die Lage gleich ist');
+  // p4 kommt zurück → wieder zwei offen: die ursprüngliche Frist gilt wieder (nicht mehr), der Hinweis verschwindet
   online.add('p4');
   const sent = g.sent.length;
   g.game.onPlayerReturned('p4');
+  assert.equal(hint(), '', 'zwei offen → kein Hinweis');
   assert.equal(g.game.deadline, full, 'zurück auf die ursprüngliche Frist');
   assert.ok(g.sent.slice(sent).some(([to, d]) => to === 'p3' && d.remaining === full - g.ctx.now()), 'Uhr des anderen Offenen springt zurück');
   // p3 gibt ab → p4 ist der Letzte: Bremse greift erneut
   g.msg('p3', { action: 'answer', round: 0, value: 3 });
   assert.equal(left(g), 20_000);
+  assert.match(hint(), /Nur noch Dana fehlt/, 'neuer Letzter, neuer Hinweis');
   // der Nachzügler geht → alle Aktiven fertig, Runde schließt
   online.delete('p4');
   g.game.onPlayerLeft('p4');
   assert.equal(g.game.phase, 'closing');
+  assert.equal(hint(), '', 'Runde schließt → kein Hinweis');
   assert.equal(g.error, null);
 });
 

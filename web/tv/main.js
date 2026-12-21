@@ -17,7 +17,7 @@ import { audio } from './audio.js';
 import { MusicDirector, GAME_MOODS, MOODS } from './music.js';
 import { esc } from './dom.js';
 import { renderLobby, renderResults, renderFinale, stopScreenFx, drawQr, shortUrl, addrHtml, offlineTv } from './screens.js';
-import { markSitout } from './stage.js';
+import { markSitout, fitHead } from './stage.js';
 import { Mix, planMix, cleanMixOff, MIX_LABELS, mixWinners, mixSettings } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
 import { initDebug, logError, logClientError } from './debug.js';
@@ -181,10 +181,13 @@ function syncStageClock() {
   const left = document.getElementById('clock-left').dataset.short ?? '';
   for (const el of document.querySelectorAll('.stage-mute')) if (el.hidden !== !sound.muted) el.hidden = !sound.muted;
   for (const el of document.querySelectorAll('.stage-clock')) if (el.textContent !== hm) el.textContent = hm;
+  let changed = false;
   for (const el of document.querySelectorAll('.stage-left')) {
-    if (el.hidden !== !left) el.hidden = !left;
-    if (el.lastChild.textContent !== left) el.lastChild.textContent = left;
+    if (el.hidden !== !left) { el.hidden = !left; changed = true; }
+    if (el.lastChild.textContent !== left) { el.lastChild.textContent = left; changed = true; }
   }
+  // Countdown kam dazu oder wurde breiter: Titelbereich neu einpassen (Countdown/Uhr weichen zuerst)
+  if (changed) for (const head of document.querySelectorAll('.stage-head')) fitHead(head);
 }
 audio.onLevels(showMute);
 showMute();
