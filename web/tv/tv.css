@@ -188,6 +188,8 @@ h2 { font-size: 44px; font-weight: 800; }
 .lobby.choose.port-note .standings { top: 560px; padding-top: 18px; }
 .lobby.choose.port-note .standings ol { gap: 6px; margin-top: 8px; }
 .lobby.choose.port-note .standings li { padding-bottom: 7px; }
+/* Zwei QR-Codes + Hinweis (bis drei Zeilen): kleinere Codes, damit der Zettel nicht in die Abendwertung ragt */
+.lobby.choose.port-note .qr-pair .qr { width: 160px; height: 160px; }
 
 /* Polaroids */
 .slot.polaroid { min-width: 0; transform: rotate(var(--tilt, 0deg)); }

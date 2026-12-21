@@ -16,8 +16,8 @@ after(async () => {
 });
 
 /** TV in eigenem Kontext (eigener localStorage = „anderer Port“) mit nachgebildeter Brücke. */
-async function tvWithBridge(initial, errors) {
-  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+async function tvWithBridge(initial, errors, viewport = { width: 1920, height: 1080 }) {
+  const ctx = await browser.newContext({ viewport });
   await ctx.addInitScript((text) => {
     window.ArenaBackup = { text, saves: 0, load() { return this.text; }, save(json) { this.saves++; this.text = json; return true; } };
   }, initial);
@@ -43,6 +43,11 @@ test('Abend und Einstellungen kommen nach einem Portwechsel aus der Sicherung zu
   const keys = await savedKeys(tv);
   assert.ok(!('silvester-arena.perf' in keys), 'Grafik-Messwerte bleiben draußen');
   const backup = await tv.evaluate(() => window.ArenaBackup.text);
+  // Ankommen (noch keine Punkte, nichts wiederhergestellt): lange Fassung als Zettel unten links
+  await tv.evaluate(() => window.__arenaPortNote(8080, 8081));
+  const longNote = tv.locator('.lobby.arrive #port-note:not(.pn-card)');
+  await longNote.waitFor({ state: 'visible' });
+  assert.match(await longNote.innerText(), /Port 8080 ist belegt.*Port 8081.*QR-Code.*gesichert/s);
   await tv.context().close();
   await anna.context().close();
 
@@ -53,14 +58,53 @@ test('Abend und Einstellungen kommen nach einem Portwechsel aus der Sicherung zu
   assert.equal(await tv2.evaluate(() => localStorage.getItem('silvester-arena.customWords')), '["Bleigießen"]');
   assert.equal(await tv2.evaluate(() => window.ArenaBackup.saves), 0, 'eingespielt, nicht gleich wieder geschrieben');
 
-  // bleibender Hinweis in der Lobby (MainActivity ruft das nach dem Laden auf)
+  // bleibender Hinweis in der Lobby (MainActivity ruft das nach dem Laden auf). Der fortgesetzte Abend zeigt die
+  // Auswahl-Ansicht (Plakat „Abend fortgesetzt“) – dort steht die Kurzfassung im QR-Zettel, auch sie beruhigt.
   await tv2.evaluate(() => window.__arenaPortNote(8080, 8081));
-  const note = tv2.locator('#port-note');
+  const note = tv2.locator('.lobby.choose .join-card #port-note.pn-card');
   await note.waitFor({ state: 'visible' });
-  assert.match(await note.innerText(), /Port 8080 ist belegt.*Port 8081.*QR-Code.*gesichert/s);
-  await shot(tv2, 'backup-port-note');
+  assert.match(await note.innerText(), /Port 8080 belegt.*8081.*QR-Code.*gesichert/s);
+  for (const [width, height] of [[1920, 1080], [1280, 720]]) {
+    await tv2.setViewportSize({ width, height });
+    const fit = await tv2.evaluate(() => {
+      const n = document.getElementById('port-note').getBoundingClientRect();
+      const c = document.querySelector('.join-card').getBoundingClientRect();
+      return n.left >= c.left && n.right <= c.right + 0.5 && n.bottom <= c.bottom + 0.5 && n.bottom <= innerHeight;
+    });
+    assert.ok(fit, `Kurzfassung passt in den QR-Zettel (${width}×${height})`);
+    await shot(tv2, `backup-port-note-${width}`);
+  }
   await tv2.waitForTimeout(4500);
   assert.ok(await note.isVisible(), 'Hinweis bleibt stehen');
+  assert.deepEqual(errors, []);
+});
+
+test('Port-Hinweis mit zwei QR-Codes (Gäste-WLAN) bleibt im QR-Zettel, über der Abendwertung', async () => {
+  const errors = [];
+  const tv = await tvWithBridge('', errors);
+  // langer WLAN-Name ohne Leerzeichen bricht um – der engste Fall
+  await tv.evaluate(() => localStorage.setItem('silvester-arena.wifi', JSON.stringify({ ssid: 'Party-WLAN-mit-langem-Namen', pass: 'geheim123' })));
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  await tv.waitForSelector('.slot.filled');
+  await tv.waitForFunction(() => /Anna/.test(JSON.parse(window.ArenaBackup.text || '{"keys":{}}').keys['silvester-arena.room'] || ''), null, { timeout: 12000 });
+  const backup = await tv.evaluate(() => window.ArenaBackup.text);
+  await tv.context().close();
+  await anna.context().close();
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }]) {
+    const tv2 = await tvWithBridge(backup, errors, viewport);
+    await tv2.waitForSelector('#qr-wifi svg');
+    await tv2.evaluate(() => window.__arenaPortNote(8080, 8081));
+    const note = tv2.locator('.lobby.choose .join-card #port-note.pn-card');
+    await note.waitFor({ state: 'visible' });
+    assert.match(await note.innerText(), /gesichert/);
+    const box = await tv2.evaluate(() => ({
+      card: document.querySelector('.join-card').getBoundingClientRect().bottom,
+      standings: document.querySelector('.standings').getBoundingClientRect().top,
+    }));
+    assert.ok(box.card <= box.standings, `QR-Zettel ragt nicht in die Abendwertung (${viewport.width}×${viewport.height}: ${box.card} > ${box.standings})`);
+    await shot(tv2, `backup-port-note-wifi-${viewport.width}`);
+    await tv2.context().close();
+  }
   assert.deepEqual(errors, []);
 });
 

@@ -205,8 +205,9 @@ export function portNoteText(preferred, actual, saved) {
 }
 
 /** Kurzfassung für den schmalen QR-Zettel der Auswahl-Lobby (die lange Fassung steht beim Ankommen). */
-export function portNoteShort(preferred, actual) {
-  return `Port ${preferred} belegt, heute ${actual}: Handys neu per QR-Code verbinden.`;
+export function portNoteShort(preferred, actual, saved) {
+  return `Port ${preferred} belegt, heute ${actual}: Handys neu per QR-Code verbinden`
+    + (saved ? ' – euer Stand ist gesichert.' : '.');
 }
 
 /**

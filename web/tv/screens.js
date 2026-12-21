@@ -250,7 +250,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
         <span class="tape top"></span>
         <h2 class="join-kicker">${kicker}</h2>
         ${join}
-        ${choose ? (note ? `<div id="port-note" class="pn-card" role="status">${noteHtml(portNoteShort(note.preferred, note.actual))}</div>`
+        ${choose ? (note ? `<div id="port-note" class="pn-card" role="status">${noteHtml(portNoteShort(note.preferred, note.actual, note.saved))}</div>`
           : offline ? '' : `<div class="hint hand">${wifi ? 'Erst Code 1, dann Code 2.' : 'Handy ins gleiche WLAN'}</div>`) : ''}
       </section>
       ${call}
