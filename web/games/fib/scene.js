@@ -47,7 +47,7 @@ export function officeScene() {
   return sceneSvg(`<defs>${stripes}</defs><rect width="1920" height="992" fill="${WALL}"/><rect width="1920" height="700" fill="url(#fib-wall)"/>${cone}${notes}${desk}${lamp}${props}`, 'fib-scene');
 }
 
-/** Lügendetektor: Skala mit ausschlagender Nadel und Papierstreifen mit Kurve (nur CSS-Transform). */
+/** Lügendetektor: Skala mit neutraler Nadel und Papierstreifen mit Kurve (nur CSS-Transform). */
 export function detectorHtml() {
   const ticks = Array.from({ length: 11 }, (_, i) => {
     const a = (-60 + i * 12) * (Math.PI / 180);
@@ -62,7 +62,7 @@ export function detectorHtml() {
     d += ` L${x} ${y.toFixed(1)}`;
   }
   return `<div class="fib-detector" aria-hidden="true">
-    <div class="fib-dlabel">Detektor<span class="fib-lamp g"></span><span class="fib-lamp"></span></div>
+    <div class="fib-dlabel">Detektor<span class="fib-lamp"></span><span class="fib-lamp"></span></div>
     <div class="fib-gauge">
       <svg viewBox="0 0 300 180">
         <path d="M30 160 A120 120 0 0 1 150 40" stroke="${GREEN}" stroke-width="18" fill="none"/>

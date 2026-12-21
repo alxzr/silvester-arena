@@ -41,6 +41,9 @@ test('Flunkerfakten: Tipps mit Einsatz, Reconnect, Stempel, persönliches Ergebn
   assert.equal(await anna.locator('.fib-send').isDisabled(), true, 'ohne Wahl kein Abgeben');
   await anna.click('.fib-btn.w');
   await anna.click('.fib-bet-opt.sure');
+  assert.match(await anna.textContent('.fib-risk'), /sicher · richtig \+3 · falsch −1/);
+  assert.equal(await anna.getAttribute('.fib-btn.w', 'aria-pressed'), 'true');
+  assert.equal(await tv.locator('.fib-needle').evaluate((el) => getComputedStyle(el).animationName), 'none');
   await shot(anna, 'fib-phone-answer');
   await anna.click('.fib-send');
   await anna.waitForSelector('text=Antwort ist drin');
@@ -68,6 +71,8 @@ test('Flunkerfakten: Tipps mit Einsatz, Reconnect, Stempel, persönliches Ergebn
   const expect = truth ? { Anna: 3 + 1, Ben: 0 } : { Anna: -1, Ben: 1 + 1 };
   await anna.waitForSelector('.fib-res', { timeout: 8000 });
   await ben.waitForSelector('.fib-res', { timeout: 8000 });
+  const summary = await anna.locator('.fib-summary b').allTextContents();
+  assert.deepEqual(summary.slice(0, 2), ['WAHR', truth ? 'WAHR' : 'GELOGEN']);
   await shot(anna, 'fib-phone-result');
   await shot(ben, 'fib-phone-result-2');
   const pts = (g) => (g > 0 ? `+${g}` : g < 0 ? `−${-g}` : '±0');

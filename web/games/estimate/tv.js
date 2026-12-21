@@ -91,10 +91,11 @@ class EstimateTv extends RoundGame {
     for (const o of order) {
       const unit = q.year ? '' : ` ${q.u ?? ''}`;
       const dist = Math.abs(o.guess - q.a);
+      const direction = q.u === '°C' && fmt(dist) !== '0' ? (o.guess > q.a ? ' zu hoch' : ' zu niedrig') : '';
       lines[o.id] = resultLines([
         ['Du', `${fmt(o.guess, q.year)}${unit}`.trim()],
         ['Richtig', `${fmt(q.a, q.year)}${unit}`.trim()],
-        ['Abstand', `${fmt(dist)}${q.year ? '' : ` ${distUnit(q, dist)}`}`.trim()],
+        ['Abstand', `${fmt(dist)}${q.year ? '' : ` ${distUnit(q, dist)}`}${direction}`.trim()],
       ], o.closest ? 'am nächsten!' : '');
     }
     // Ablauf: Zählwerk rollt hoch → Zollstock klappt auf → Fähnchen stecken (Weiteste zuerst, Bester zuletzt) → Punkte
@@ -151,45 +152,55 @@ class EstimateTv extends RoundGame {
   ruler(q, order, at = 0) {
     if (!order.length) return '';
     const W = 1340;
-    const FLAG_W = 176; // Mindestabstand zweier Fähnchen in einer Reihe
     const absolute = q.year || q.tol || q.a <= 0;
-    const span = absolute ? Math.max(...order.map((o) => Math.abs(o.guess - q.a)), (q.tol?.[2] ?? Math.abs(q.a) * 0.3) || 1) : 1;
-    const flags = order.map((o, i) => {
-      let t = absolute ? (o.guess - q.a) / span : o.guess > 0 ? Math.log10(o.guess / q.a) : -2;
-      const out = t < -1 ? -1 : t > 1 ? 1 : 0;
-      t = Math.max(-1.07, Math.min(1.07, t));
-      return { o, x: W / 2 + t * W * 0.44, out, k: order.length - 1 - i };
-    });
-    // Weit außerhalb der Skala: nebeneinander vom Rand nach innen (der Extremste ganz außen) statt alle auf einem Punkt
-    const edge = W * 0.44 * 1.07;
-    const outer = (side, dir) => flags.filter((f) => f.out === side).sort((a, b) => dir * (a.o.guess - b.o.guess))
-      .forEach((f, i) => { f.x = W / 2 + side * edge - side * i * FLAG_W; });
-    outer(-1, 1);
-    outer(1, -1);
-    // Reihen: links nach rechts, jede Fahne in die unterste Reihe, in der sie Platz hat; sind alle drei Reihen
-    // belegt (z. B. vier gleiche Tipps), rückt sie daneben
-    const ends = [];
-    for (const f of [...flags].sort((a, b) => a.x - b.x || a.o.guess - b.o.guess)) {
-      let row = ends.findIndex((x) => f.x - x >= FLAG_W);
-      if (row < 0 && ends.length < 3) row = ends.length;
-      if (row < 0) {
-        row = ends.indexOf(Math.min(...ends));
-        f.x = ends[row] + FLAG_W;
+    const groups = new Map();
+    for (const [i, o] of order.entries()) {
+      if (!groups.has(o.guess)) {
+        const delta = absolute ? o.guess - q.a : o.guess > 0 ? Math.log10(o.guess / q.a) : -Infinity;
+        groups.set(o.guess, { delta, faces: [], best: o.closest, value: fmt(o.guess, q.year), k: order.length - 1 - i });
       }
-      ends[row] = f.x;
-      f.row = row;
+      groups.get(o.guess).faces.push(this.byId[o.id]);
     }
-    const rows = Math.min(3, ends.length);
-    const html = flags
-      .map((f) => {
-        const p = this.byId[f.o.id];
-        const val = `${f.out < 0 ? '≪ ' : ''}${fmt(f.o.guess, q.year)}${f.out > 0 ? ' ≫' : ''}`;
-        const best = f.o.closest ? ' best' : '';
-        return `<div class="est-flag${best}" style="left:${f.x.toFixed(0)}px;--c:${p.color};--row:${f.row};--k:${f.k}">
-          ${best ? `<span class="est-crown">${icon('crown')}</span>` : ''}${avatarHtml(p, f.o.closest ? 76 : 62)}<span class="v">${val}</span><i class="pole"></i></div>`;
-      })
-      .join('');
-    return `<div class="est-ruler rows-${rows}" style="--at:${at}s">
+    const flags = [...groups.values()].sort((a, b) => a.delta - b.delta);
+    // Eine gemeinsame Skala, auch für Ausreißer. Null liegt außerhalb der logarithmischen Skala.
+    const minSpan = absolute ? (q.tol?.[2] ?? Math.abs(q.a) * 0.3) || 1 : 1;
+    const span = Math.max(minSpan, ...flags.map(({ delta }) => Number.isFinite(delta) ? Math.abs(delta) : 0));
+    // Dichte Nachbarn abwechselnd höher stellen. Jede Leitung bekommt eine eigene Spur.
+    let left = 0;
+    let previous;
+    for (const f of flags) {
+      f.anchor = Number.isFinite(f.delta) ? W / 2 + f.delta / span * W * 0.44 : 0;
+      f.width = Math.max(136, f.faces.length * 68 + 12, Math.min(330, f.value.length * 20 + 48));
+      f.row = previous && !previous.row && f.anchor - previous.anchor < (previous.width + f.width) / 2 ? 1 : 0;
+      f.x = Math.max(f.anchor, left + f.width / 2);
+      left = f.x + f.width / 2;
+      previous = f;
+    }
+    // Mittel aus Links- und Rechtsanordnung zentriert dichte Gruppen über ihren Messpunkten.
+    // Am Rand bleibt Platz für die übrigen Etiketten (höchstens vier à 330 px).
+    let right = W;
+    let limit = W;
+    let required = flags.reduce((sum, f) => sum + f.width, 0);
+    for (const f of [...flags].reverse()) {
+      required -= f.width;
+      const fromRight = Math.min(f.anchor, right - f.width / 2);
+      right = fromRight - f.width / 2;
+      f.x = Math.max(required + f.width / 2, Math.min((fromRight + f.x) / 2, limit - f.width / 2));
+      limit = f.x - f.width / 2;
+    }
+    const html = flags.map((f) => {
+      const height = 32 + f.row * 128;
+      const style = `--k:${f.k};--c:${f.faces.length === 1 ? f.faces[0].color : 'var(--paper)'}`;
+      return `<svg class="est-lead" aria-hidden="true" width="${W}" height="${height}" style="${style}">
+        <polyline fill="none" points="${f.x},0 ${f.x},${height - 28} ${f.anchor},${height}"/>
+        <circle cx="${f.anchor}" cy="${height}" r="6"/></svg>
+        <div class="est-flag${f.best ? ' best' : ''}" style="${style};left:${f.x}px;bottom:${height}px">
+          ${f.best ? `<span class="est-crown">${icon('crown')}</span>` : ''}
+          <div class="est-faces">${f.faces.map((p) => avatarHtml(p, 64)).join('')}</div>
+          <span class="v${f.value.length > 15 ? ' xlong' : f.value.length > 9 ? ' long' : ''}">${f.value}</span></div>`;
+    }).join('');
+    const count = flags.some((f) => f.row) ? 2 : 1;
+    return `<div class="est-ruler rows-${count}" style="--at:${at}s">
       <span class="lbl l">← viel zu wenig</span>
       <div class="est-stick"><div class="est-flags">${html}</div><div class="bar"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="target"></div></div>
       <span class="lbl r">viel zu viel →</span>

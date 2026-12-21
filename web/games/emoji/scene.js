@@ -49,7 +49,7 @@ export function ballSvg() {
     <circle cx="100" cy="100" r="96" fill="#7D5BCB" stroke="${INK}" stroke-width="3"/>
     <circle cx="112" cy="112" r="74" fill="#8C6BD6"/>
     <circle cx="86" cy="118" r="50" fill="#9A7CDF" opacity=".8"/>
-    <path d="M34 82C42 50 70 26 104 22C80 34 60 54 52 86z" fill="${PAPER}" opacity=".85"/>
-    <circle cx="50" cy="104" r="7" fill="${PAPER}" opacity=".7"/>
+    <path d="M20 69C32 32 70 12 102 13C62 23 42 39 28 70z" fill="${PAPER}" opacity=".85"/>
+    <circle cx="16" cy="84" r="5" fill="${PAPER}" opacity=".7"/>
   </svg>`;
 }
