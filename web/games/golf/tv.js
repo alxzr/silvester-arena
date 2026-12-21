@@ -7,11 +7,12 @@ import { GolfGame } from './logic.js';
 import { COURSES, HOLE_COUNTS, pickHoles, worldName, courseName } from './courses.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { topOf } from '../../core/highlights.js';
-import { zoneAt, HOLE_R, PORTAL_R } from './physics.js';
+import { zoneAt, PORTAL_R } from './physics.js';
 import {
   fitView, paintBackdrop, paintCourse, drawBelt, drawWind, drawMover, drawPortal, drawSpinner, drawRipples,
   drawBall, drawTrail, drawFlag, drawSnow, drawAim, drawTag, makeTag, makeNameTag, makeConfetti, drawConfetti,
-  PORTAL_COLORS, BALL_SCREEN_R,
+  drawSinking, placePowerPlate, firstWallDistance, tagLayout, aimLength,
+  PORTAL_COLORS, BALL_SCREEN_R, SINK_S, AIM_DOTS,
 } from './render.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml, avatarThumb } from '../../tv/avatar.js';
@@ -27,6 +28,8 @@ const STAGE_W = 1920;
 const STAGE_H = 992; // Bühne unter der 88-px-Kopfleiste (Fallback, gemessen wird die echte Größe)
 
 const season = () => isSilvesterSeason(Date.now());
+/** Sparmodus oder reduzierte Bewegung: Endzustand ohne Zusatzanimation (kein Einsinken, kein Zoom). */
+const calm = () => !!globalThis.document?.body?.classList.contains('eco') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export default {
   id: 'golf',
@@ -282,6 +285,8 @@ class GolfTv {
         this.zoomPending = true;
         this.ctx.sound.sunk();
         const id = this.sunkPlayer;
+        // erst jetzt (Treffer bestätigt) sinkt der Ball hinter den vorderen Lochrand
+        this.sinking = { id, t0: this.clock ?? 0 };
         const [hx, hy] = l.course.hole;
         this.ripple(hx, hy, '#FFF4DC');
         this.burst(hx, hy, this.colors[id]);
@@ -313,6 +318,8 @@ class GolfTv {
     this.lastCurrent = l.current;
     this.sunkPlayer = l.current;
     this.aim = null;
+    this.plateQ = null; // neuer Zug: Stärketafel sucht sich ihren Platz neu
+    this.plateMemo = null;
     this.turnSeq++;
     this.stopWaiting();
     if (l.current && !this.ctx.isConnected(l.current) && this.anyoneOnline()) {
@@ -681,6 +688,8 @@ class GolfTv {
     this.trails = {};
     this.fx = [];
     this.confetti = [];
+    this.sinking = null;
+    this.plateQ = null;
   }
 
   /**
@@ -714,6 +723,39 @@ class GolfTv {
     g.restore();
   }
 
+  /**
+   * Stärketafel im freien Quadranten neben dem aktiven Ball (Feldkoordinaten der Mitte). Freigehalten werden
+   * Pfeil + Verlängerung bis zur ersten Bande, Fähnchen und Namensschild; der Quadrant bleibt (Hysterese),
+   * bis die Richtungslinie deutlich hineinragt.
+   */
+  platePos(b, aim, W, H) {
+    // nur neu rechnen, wenn sich Ziel, Ball, Bühne oder Fähnchen ändern (das Handy schickt ~20 Ziele/s, der TV malt 60 Bilder/s)
+    const key = `${aim.angle}|${aim.power}|${b.x}|${b.y}|${W}|${H}|${this.tagK}|${this.view.s}`;
+    if (this.plateMemo?.key === key) return this.plateMemo.at;
+    const v = this.view;
+    const s = v.s;
+    const sx = (x) => x * s + v.ox;
+    const sy = (y) => y * s + v.oy;
+    const bx = sx(b.x);
+    const by = sy(b.y);
+    const len = aimLength(aim.power);
+    const wall = firstWallDistance(this.logic.course, b.x, b.y, aim.angle);
+    const reach = Math.min(Math.max(len + AIM_DOTS, wall + 24), 1200) * s;
+    const avoid = [];
+    const tag = this.tags?.[this.logic.current];
+    if (tag) {
+      const k = this.tagK || 1;
+      const lay = tagLayout(bx, by, { tw: tag.big.width / k, nw: tag.name.width / k, nh: tag.name.height / k, flip: by < 120, minX: 8, maxX: W - 8 });
+      avoid.push({ cx: lay.tx, cy: lay.ty, w: lay.tw, h: lay.tw });
+      avoid.push({ cx: lay.nx + lay.nw / 2, cy: lay.ny + lay.nh / 2, w: lay.nw, h: lay.nh });
+    }
+    const p = placePowerPlate({ bx, by, angle: aim.angle, reach, bounds: { x0: 12, y0: 12, x1: W - 12, y1: H - 90 }, avoid, prev: this.plateQ });
+    this.plateQ = p.q;
+    const at = { x: (p.cx - v.ox) / s, y: (p.cy - v.oy) / s };
+    this.plateMemo = { key, at };
+    return at;
+  }
+
   /** Kurzer Ring-Effekt (Einlochen, Platsch) an einer Stelle. */
   ripple(x, y, color) {
     this.fx = (this.fx ?? []).filter((f) => this.clock - f.t0 < 1);
@@ -733,6 +775,7 @@ class GolfTv {
     g.clearRect(0, 0, W, H);
     this.tickCapsule();
     const eco = document.body.classList.contains('eco');
+    const still = eco || calm();
     // Einloch-Zoom: die ganze Szene (beide Ebenen) per CSS-Transform – kostet kein Neumalen
     if (this.zoomPending) {
       this.zoomPending = false;
@@ -740,7 +783,7 @@ class GolfTv {
       w.style.transformOrigin = `${c.hole[0] * v.s + v.ox}px ${c.hole[1] * v.s + v.oy}px`;
       w.classList.remove('zoom');
       void w.offsetWidth;
-      if (!eco) w.classList.add('zoom');
+      if (!still) w.classList.add('zoom');
     }
     const u = 1 / v.s;
     g.setTransform(k * v.s, 0, 0, k * v.s, k * v.ox, k * v.oy);
@@ -765,6 +808,9 @@ class GolfTv {
       const trail = (this.trails[id] ?? (this.trails[id] = []));
       if (!b || b.sunk) {
         trail.length = 0;
+        const sk = this.sinking;
+        const age = sk && sk.id === id ? t - sk.t0 : Infinity;
+        if (b && !still && age >= 0 && age < SINK_S) drawSinking(g, c.hole, this.colors[id], age / SINK_S, { u, k });
         continue;
       }
       if (b.moving) {
@@ -786,9 +832,7 @@ class GolfTv {
         g.stroke();
         g.globalAlpha = 1;
       }
-      // nahe am Loch rollt der Ball „über die Kante“ – kleiner zeichnen
-      const dh = Math.hypot(b.x - c.hole[0], b.y - c.hole[1]);
-      const scale = dh < HOLE_R ? 0.7 + 0.3 * (dh / HOLE_R) : 1;
+      // kein Vorab-Einsinken am Lochrand: ein zu schneller Ball rollt in voller Größe darüber
       if (this.season && !eco && b.moving && zoneAt(c, b.x, b.y)?.type === 'snow') {
         g.fillStyle = '#ffffffaa';
         for (let j = 0; j < 7; j++) {
@@ -799,7 +843,7 @@ class GolfTv {
         }
       }
       const dim = this.stage === 'play' && !cur;
-      drawBall(g, b.x, b.y, this.colors[id], { alpha: dim ? 0.55 : 1, scale, u, k });
+      drawBall(g, b.x, b.y, this.colors[id], { alpha: dim ? 0.55 : 1, u, k });
       shown.push({ id, b, cur, dim });
     }
 
@@ -818,7 +862,8 @@ class GolfTv {
     // Zielhilfe
     const cb = l.currentBall;
     if (this.aim && cb && !cb.moving && this.stage === 'play') {
-      drawAim(g, cb.x, cb.y, this.aim.angle, this.aim.power, this.colors[l.current], t, u);
+      const plate = this.platePos(cb, this.aim, W, H);
+      drawAim(g, cb.x, cb.y, this.aim.angle, this.aim.power, this.colors[l.current], t, u, plate);
     }
     if (this.confetti?.length) this.confetti = drawConfetti(g, this.confetti, t, u);
 

@@ -163,16 +163,30 @@ test('Minigolf: wer wartet, zielt vor – beim eigenen Zug liegt der Schlag an, 
     ben.waitForSelector('.golf-ph.aim .pad', { timeout: 20000 }).then(() => [ben, anna]),
   ]);
   assert.ok(Number((await me.locator('.gp-turn .time-capsule b').textContent()).trim()) <= 40, 'Bedenkzeit 40 s');
-  // Der Wartende hat ein eigenes Vorziel-Pad (kein .pad – das bleibt dem Zug vorbehalten)
+  // Erster Zug: Erklärung der echten Geste statt des Hinweisstreifens
+  assert.ok(await me.locator('.pad .gp-demo').isVisible(), 'Erklärung beim ersten Zug');
+  assert.match(await me.locator('.pad .gp-demo').textContent(), /ziehen, wohin der Ball soll/);
+  assert.equal(await me.locator('.pad .help').isVisible(), false);
+  // Der Wartende hat ein eigenes Vorziel-Pad (kein .pad – das bleibt dem Zug vorbehalten), deutlich als „Vorzielen“
   await other.waitForSelector('.golf-ph.wait .prepad');
   assert.equal(await other.locator('.pad').count(), 0);
+  assert.equal((await other.locator('.prepad .gp-mode').textContent()).trim(), 'Vorzielen');
+  assert.ok(await other.locator('.prepad .gp-demo').isVisible(), 'Erklärung auch beim Vorzielen, solange noch nicht gezogen');
   const box = await other.locator('.prepad').boundingBox();
   const x0 = box.x + box.width / 2;
   const y0 = box.y + box.height / 2;
   await other.mouse.move(x0, y0);
   await other.mouse.down();
-  await other.mouse.move(x0 + Math.min(box.width, box.height) * 0.45 * 0.9, y0, { steps: 6 });
+  const fx = x0 + Math.min(box.width, box.height) * 0.45 * 0.9;
+  await other.mouse.move(fx, y0, { steps: 6 });
+  // Richtung und Prozent stehen über dem Finger (der Finger verdeckt Pfeil und Ring)
+  const tip = await other.locator('.prepad .gp-tip').boundingBox();
+  assert.ok(tip, 'Anzeige über dem Finger sichtbar');
+  assert.ok(tip.y + tip.height < y0 - 8, `Anzeige über dem Finger (unten ${tip.y + tip.height}, Finger ${y0})`);
+  assert.match(await other.locator('.prepad .gp-tip b').textContent(), /^\d+ %$/);
+  assert.equal(await other.locator('.prepad .gp-demo').isVisible(), false, 'Erklärung weg, sobald gezogen wird');
   await other.mouse.up();
+  assert.equal(await other.locator('.prepad .gp-tip').isVisible(), false, 'ohne Finger keine Anzeige');
   await other.waitForSelector('.prepad .help:has-text("Vorgemerkt")');
   await other.waitForSelector('.gp-clear:not([hidden])');
   await shot(other, 'golf-phone-preaim');
@@ -180,6 +194,10 @@ test('Minigolf: wer wartet, zielt vor – beim eigenen Zug liegt der Schlag an, 
   await golfShot(me, 0, 1.3);
   await other.waitForSelector('.golf-ph.aim .gp-fire:not([hidden])', { timeout: 20000 });
   assert.match(await other.locator('.pad .help').textContent(), /Vorgemerkt/);
+  // Wechsel vom Vorzielen zum eigenen Zug: „Du bist dran!“, keine Erklärung mehr, kein „Vorzielen“-Etikett
+  assert.match(await other.locator('.gp-turn').textContent(), /Du bist dran/);
+  assert.equal(await other.locator('.pad .gp-demo').isVisible(), false);
+  assert.equal(await other.locator('.gp-mode').count(), 0);
   await tv.waitForTimeout(400);
   await shot(other, 'golf-phone-prepared');
   await shot(tv, 'golf-tv-prepared');

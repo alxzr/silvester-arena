@@ -143,12 +143,12 @@ function grain(g) {
   return grainTile ? g.createPattern(grainTile, 'repeat') : null;
 }
 
-// ---------- Ansicht: Spielfeld in die Bühne einpassen ----------
-/**
- * Maßstab und Versatz, damit die Bahn (nicht das ganze 1600 × 900-Feld) die Bühne W × H füllt.
- * @returns {{s:number, ox:number, oy:number, W:number, H:number}}
- */
-export function fitView(c, W, H, { top = 28, bottom = 78, side = 56, maxS = 1.5 } = {}) {
+/** Ruhige Randzone unten mittig für das Bahnschild (.golf-label in tv.css): Bildschirm-px, ohne Requisiten. */
+export const LABEL_ZONE = { w: 960, h: 96 };
+const BACKDROP_WASH = 'rgba(14, 11, 34, 0.24)';
+
+/** Umriss aller Banden, Bumper und Portale (Spielfeld-Koordinaten, ohne Fahne). */
+export function courseBounds(c) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (x, y, r = 0) => {
     x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r);
@@ -157,7 +157,20 @@ export function fitView(c, W, H, { top = 28, bottom = 78, side = 56, maxS = 1.5 
   for (const w of c.walls) for (const [x, y] of w.points ?? w) add(x, y, 14);
   for (const b of c.bumpers ?? []) add(b.x, b.y, b.r);
   for (const p of c.portals ?? []) { add(...p.a, PORTAL_R); add(...p.b, PORTAL_R); }
-  add(c.hole[0], c.hole[1] - 70, 0); // Fahne
+  return { x0, y0, x1, y1 };
+}
+
+// ---------- Ansicht: Spielfeld in die Bühne einpassen ----------
+/**
+ * Maßstab und Versatz, damit die Bahn (nicht das ganze 1600 × 900-Feld) die Bühne W × H füllt.
+ * @returns {{s:number, ox:number, oy:number, W:number, H:number}}
+ */
+export function fitView(c, W, H, { top = 28, bottom = 78, side = 56, maxS = 1.5 } = {}) {
+  const cb = courseBounds(c);
+  const x0 = Math.min(cb.x0, c.hole[0]);
+  const y0 = Math.min(cb.y0, c.hole[1] - 70); // Fahne
+  const x1 = Math.max(cb.x1, c.hole[0]);
+  const y1 = Math.max(cb.y1, c.hole[1] - 70);
   const bw = x1 - x0;
   const bh = y1 - y0;
   const s = Math.min((W - 2 * side) / bw, (H - top - bottom) / bh, maxS);
@@ -209,13 +222,18 @@ export function paintBackdrop(g, c, holeNo, view, { season = false } = {}) {
     g.fillRect(0, 0, W, H);
   }
 
-  // Requisiten: nur dort, wo keine Bahn liegt (Spielfeld-Koordinaten prüfen)
+  // Requisiten: nur dort, wo keine Bahn liegt (Spielfeld-Koordinaten prüfen). Zwischen getrennten Räumen
+  // und hinter dem Bahnschild (unten mittig) bleibt der Boden leer – dort sähe ein Fass oder Stein wie ein
+  // Hindernis auf der Bahn aus bzw. machte die ruhige Randzone unruhig.
   const areas = courseAreas(c);
   const segs = wallSegments(c);
+  const hull = c.rooms ? courseBounds(c) : null;
   const free = (x, y, r) => {
+    if (y + r > H - LABEL_ZONE.h && Math.abs(x - W / 2) < LABEL_ZONE.w / 2 + r) return false;
     const fx = (x - ox) / s;
     const fy = (y - oy) / s;
-    const R = (r + 26) / s;
+    const R = (r + 34) / s;
+    if (hull && fx > hull.x0 - R && fx < hull.x1 + R && fy > hull.y0 - R && fy < hull.y1 + R) return false;
     if (areas.some((a) => inPoly(fx, fy, a))) return false;
     if (segs.some(([a, b]) => segDist(fx, fy, a, b) < R)) return false;
     for (const p of c.portals ?? []) for (const q of [p.a, p.b]) if (Math.hypot(fx - q[0], fy - q[1]) < R + PORTAL_R) return false;
@@ -242,6 +260,10 @@ export function paintBackdrop(g, c, holeNo, view, { season = false } = {}) {
   }
   items.sort((p, q) => p.y - q.y);
   for (const it of items) PROPS[it.kind]?.(g, it, season, rnd);
+  // Kulisse eine Stufe zurücknehmen (flache Lasur, einmal pro Bahn): Requisiten lesen sich als Hintergrund,
+  // die Bahn als Hauptfläche – kein Stein und kein Fass wirkt wie ein Hindernis.
+  g.fillStyle = BACKDROP_WASH;
+  g.fillRect(0, 0, W, H);
 
   // Silvester-Schicht: Papier-Wimpel am oberen Bühnenrand (Ganzjahr nur beim Dorffest)
   if (season || world === 1) bunting(g, W, season, rnd);
@@ -929,22 +951,90 @@ function paintTee(g, c, u) {
   g.setLineDash([]);
 }
 
+/** Lochöffnung: Ellipse (leicht von schräg oben gesehen), Breite = Fangradius der Physik. */
+export function cupRadii() {
+  return [HOLE_R + 2, HOLE_R * 0.82];
+}
+
+function cupPath(g, hx, hy, grow = 0) {
+  const [rx, ry] = cupRadii();
+  g.beginPath();
+  g.ellipse(hx, hy, rx + grow, ry + grow, 0, 0, TAU);
+}
+
 function paintCup(g, [hx, hy], u) {
+  // gemähter Lochrand
   g.fillStyle = '#3AA36B';
   circle(g, hx, hy, HOLE_R + 16);
   g.fill();
   g.lineWidth = 2 * u;
   g.strokeStyle = 'rgba(8, 30, 18, 0.4)';
   g.stroke();
-  cut(g, (gg) => circle(gg, hx, hy, HOLE_R), '#0B0A18', { ink: 0, shadow: null });
-  g.lineWidth = 4 * u;
-  g.strokeStyle = PAPER;
-  circle(g, hx, hy, HOLE_R - 2 * u);
-  g.stroke();
+  const [rx, ry] = cupRadii();
+  // dunkle Öffnung
+  cupPath(g, hx, hy);
+  g.fillStyle = '#0B0A18';
+  g.fill();
+  // sichtbare Innenkante: hintere Lochwand als flache, etwas hellere Sichel (oben), Boden bleibt dunkel
+  g.save();
+  cupPath(g, hx, hy);
+  g.clip();
+  g.fillStyle = CUP_WALL;
+  g.beginPath();
+  g.ellipse(hx, hy, rx, ry, 0, 0, TAU);
+  g.ellipse(hx, hy + ry * 0.42, rx * 0.92, ry * 0.86, 0, 0, TAU, true);
+  g.fill();
+  g.restore();
+  // Tintenrand + helle Kante des vorderen Rands (dieselbe Kante übermalt später den sinkenden Ball)
+  cupPath(g, hx, hy);
   g.lineWidth = 2.5 * u;
   g.strokeStyle = INK;
-  circle(g, hx, hy, HOLE_R + 0.5 * u);
   g.stroke();
+  drawCupFront(g, [hx, hy], u);
+}
+
+const CUP_WALL = '#3A3656';
+
+/** Vorderer Lochrand (untere Hälfte): heller Grasrand mit Tinte – liegt vor einem sinkenden Ball. */
+export function drawCupFront(g, [hx, hy], u = 1) {
+  const [rx, ry] = cupRadii();
+  g.lineCap = 'round';
+  g.beginPath();
+  g.ellipse(hx, hy, rx + 2 * u, ry + 2 * u, 0, 0.12, Math.PI - 0.12);
+  g.lineWidth = 4 * u;
+  g.strokeStyle = '#7FD39C';
+  g.stroke();
+  g.beginPath();
+  g.ellipse(hx, hy, rx, ry, 0, 0.05, Math.PI - 0.05);
+  g.lineWidth = 2.5 * u;
+  g.strokeStyle = INK;
+  g.stroke();
+}
+
+/** Dauer des Einsinkens nach bestätigtem Treffer (s). */
+export const SINK_S = 0.45;
+
+/**
+ * Ball sinkt hinter den vorderen Lochrand – nur nach dem Ereignis „sunk“ der Logik, p = 0..1 (Anteil an SINK_S).
+ * Sichtbar bleibt, was oberhalb der vorderen Randkurve liegt; danach wird der vordere Rand neu darübergelegt.
+ */
+export function drawSinking(g, [hx, hy], color, p, { u = 1, k = 1 } = {}) {
+  const [rx, ry] = cupRadii();
+  const big = 400 * u;
+  const q = Math.min(1, Math.max(0, p));
+  g.save();
+  g.beginPath();
+  g.moveTo(hx - big, hy);
+  g.lineTo(hx - rx, hy);
+  g.ellipse(hx, hy, rx, ry, 0, Math.PI, 0, true); // untere Hälfte = vorderer Rand
+  g.lineTo(hx + big, hy);
+  g.lineTo(hx + big, hy - big);
+  g.lineTo(hx - big, hy - big);
+  g.closePath();
+  g.clip();
+  drawBall(g, hx, hy + q * (ry + BALL_SCREEN_R * u * 1.1), color, { u, k, scale: 1 - 0.25 * q, alpha: 1 - 0.3 * q });
+  g.restore();
+  drawCupFront(g, [hx, hy], u);
 }
 
 function paintBlock(g, pts, u) {
@@ -979,26 +1069,55 @@ function paintWalls(g, c, u) {
   g.lineWidth = 20 * u;
   strokeAll();
   g.restore();
-  // Tintenrand, Holzleiste, helle Oberkante
+  // Tintenrand und Holzleiste – alle Banden in einem Zug je Schicht, damit Ecken und Stöße nahtlos verbinden
   g.strokeStyle = INK;
   g.lineWidth = 20 * u;
   strokeAll();
-  g.strokeStyle = '#C98B4E';
+  g.strokeStyle = WOOD;
   g.lineWidth = 13 * u;
   strokeAll();
+  // dunkle Innenkante: nur die Hälfte der Leiste, die zum Rasen zeigt (Clip auf die Spielfläche)
   g.save();
-  g.translate(-1.5 * u, -2 * u);
-  g.strokeStyle = '#E8B47A';
-  g.lineWidth = 4 * u;
+  greenPath(g, c);
+  g.clip('evenodd');
+  g.strokeStyle = WOOD_DARK;
+  g.lineWidth = 13 * u;
   strokeAll();
   g.restore();
-  // Nägel an den Ecken
+  g.strokeStyle = WOOD;
+  g.lineWidth = 6 * u;
+  strokeAll();
+  // schmale helle Oberkante (Licht von links oben)
+  g.save();
+  g.translate(-1 * u, -1.5 * u);
+  g.strokeStyle = WOOD_LIGHT;
+  g.lineWidth = 2.5 * u;
+  strokeAll();
+  g.restore();
+  // Eckverbindung: Nagel an jedem Stoß und jeder Ecke
   g.fillStyle = INK;
   for (const w of c.walls) for (const [x, y] of w.points ?? w) {
     circle(g, x, y, 2.6 * u);
     g.fill();
   }
   g.restore();
+}
+
+const WOOD = '#C98B4E';
+const WOOD_DARK = '#7A4E2A';
+const WOOD_LIGHT = '#F2C890';
+
+/** Spielfläche als Pfad: Räume/Hauptfläche, innere Blöcke als Löcher (mit clip('evenodd') nutzen). */
+function greenPath(g, c) {
+  areaPath(g, courseAreas(c));
+  if (c.rooms) return;
+  for (const w of c.walls.slice(1)) {
+    if (!w.closed) continue;
+    const pts = w.points;
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (const [x, y] of pts.slice(1)) g.lineTo(x, y);
+    g.closePath();
+  }
 }
 
 function paintBumper(g, b, season, u) {
@@ -1410,8 +1529,10 @@ function ballSprite(color, k) {
   const g = c.getContext('2d');
   g.scale(k, k);
   const m = R + pad;
-  g.fillStyle = SHADOW;
-  circle(g, m + 4, m + 6, R);
+  // kurzer Kontaktschatten: der Ball liegt auf dem Filz, er schwebt nicht
+  g.fillStyle = 'rgba(12, 10, 32, 0.55)';
+  g.beginPath();
+  g.ellipse(m + 2.5, m + 3.5, R - 0.5, R - 2, 0, 0, TAU);
   g.fill();
   g.fillStyle = INK;
   circle(g, m, m, R);
@@ -1435,9 +1556,9 @@ function ballSprite(color, k) {
     circle(g, m + dx, m + dy, 1.3);
     g.fill();
   }
+  // feste helle Papierfacette oben links (dreht nicht mit – Licht kommt immer von links oben)
   g.fillStyle = '#FFFFFF';
-  g.beginPath();
-  g.ellipse(m - 4, m - 5, 3.5, 2.2, -0.6, 0, TAU);
+  path(g, [[m - 9.5, m - 2], [m - 7, m - 8], [m - 1, m - 10], [m - 3.5, m - 4.5]], true);
   g.fill();
   if (ballCache.size > 40) ballCache.clear();
   ballCache.set(key, c);
@@ -1474,30 +1595,114 @@ export function drawTrail(g, pts, color, u = 1) {
  * dort der Platz bis minX (linker Bildrand in Feldkoordinaten) nicht, steht es rechts neben dem Fähnchen.
  */
 export function drawTag(g, x, y, tag, { u = 1, k = 1, alpha = 1, name = null, flip = false, minX = -Infinity, maxX = Infinity } = {}) {
-  const dir = flip ? 1 : -1;
-  const tx = x + 26 * u;
-  const ty = y + dir * 38 * u;
+  const tw = tag ? (tag.width / k) * u : 0;
+  const lay = tagLayout(x, y, { u, tw, nw: name ? (name.width / k) * u : 0, nh: name ? (name.height / k) * u : 0, flip, minX, maxX });
+  const { tx, ty } = lay;
   g.globalAlpha = alpha;
   g.lineCap = 'round';
   g.strokeStyle = INK;
   g.lineWidth = 5 * u;
   g.beginPath();
-  g.moveTo(x + 8 * u, y + dir * 8 * u);
+  g.moveTo(x + 8 * u, y + (flip ? 1 : -1) * 8 * u);
   g.lineTo(tx, ty);
   g.stroke();
   g.strokeStyle = PAPER;
   g.lineWidth = 2 * u;
   g.stroke();
-  const tw = tag ? (tag.width / k) * u : 0;
   if (tag) g.drawImage(tag, tx - tw / 2, ty - tw / 2, tw, tw);
-  if (name) {
-    const w = (name.width / k) * u;
-    const h = (name.height / k) * u;
-    let nx = x - w + 6 * u;
-    if (nx < minX) nx = Math.min(tx + tw / 2 + 2 * u, maxX - w);
-    g.drawImage(name, nx, y + dir * 64 * u - h / 2, w, h);
-  }
+  if (name) g.drawImage(name, lay.nx, lay.ny, lay.nw, lay.nh);
   g.globalAlpha = 1;
+}
+
+/**
+ * Lage von Fähnchen (Mitte tx/ty, Breite tw) und Namensschild (links oben nx/ny, nw × nh) an einem Ball –
+ * dieselbe Rechnung für das Zeichnen und für das Freihalten (Stärketafel).
+ */
+export function tagLayout(x, y, { u = 1, tw = 0, nw = 0, nh = 0, flip = false, minX = -Infinity, maxX = Infinity } = {}) {
+  const dir = flip ? 1 : -1;
+  const tx = x + 26 * u;
+  const ty = y + dir * 38 * u;
+  let nx = x - nw + 6 * u;
+  if (nx < minX) nx = Math.min(tx + tw / 2 + 2 * u, maxX - nw);
+  return { tx, ty, tw, nx, ny: y + dir * 64 * u - nh / 2, nw, nh };
+}
+
+// ---------- Stärketafel: freier Quadrant neben dem Ball ----------
+/** Größe der Stärketafel in Bildschirm-px. */
+export const PLATE_W = 210;
+export const PLATE_H = 54;
+// Lücke zwischen Ball und Tafelecke: mehr als der pulsierende Ring am Ball (bis ~49 px)
+const PLATE_GAP_X = 38;
+const PLATE_GAP_Y = 40;
+/** Quadranten in fester Vorzugsreihenfolge: unten (frei vom Fähnchen) vor oben. [sx, sy] */
+export const PLATE_QUADS = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+/** frei = Zielhilfe mindestens so weit entfernt; behalten wird ein Platz, bis die Linie deutlich hineinragt */
+const PLATE_FREE = 16;
+const PLATE_KEEP = -10;
+
+/** Vorzeichenbehafteter Abstand eines Punkts zum Rechteck (negativ = innen). */
+function rectDist(px, py, r) {
+  const dx = Math.abs(px - r.cx) - r.w / 2;
+  const dy = Math.abs(py - r.cy) - r.h / 2;
+  return dx > 0 || dy > 0 ? Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) : Math.max(dx, dy);
+}
+
+function rectsOverlap(a, b) {
+  return Math.abs(a.cx - b.cx) * 2 < a.w + b.w && Math.abs(a.cy - b.cy) * 2 < a.h + b.h;
+}
+
+/**
+ * Stärketafel neben den Ball setzen – in den Quadranten, den Zielhilfe (Pfeil, Verlängerung bis zur ersten
+ * Bande), Fähnchen und Namensschild freilassen. Mit Hysterese: der bisherige Quadrant bleibt, bis die
+ * Richtungslinie deutlich (PLATE_KEEP) in die Tafel hineinragt. Alles in Bildschirm-px.
+ * @param {{bx:number, by:number, angle:number, reach:number, bounds:{x0:number,y0:number,x1:number,y1:number},
+ *   avoid?:{cx:number,cy:number,w:number,h:number}[], prev?:number|null}} o
+ * @returns {{q:number, cx:number, cy:number, w:number, h:number, clear:number}}
+ */
+export function placePowerPlate({ bx, by, angle, reach, bounds, avoid = [], prev = null }) {
+  const ca = Math.cos(angle);
+  const sa = Math.sin(angle);
+  const clearance = (r) => {
+    let m = Infinity;
+    for (let d = 18; d <= reach; d += 6) m = Math.min(m, rectDist(bx + ca * d, by + sa * d, r));
+    return m;
+  };
+  const spots = PLATE_QUADS.map(([qx, qy], q) => {
+    const r = { cx: bx + qx * (PLATE_W / 2 + PLATE_GAP_X), cy: by + qy * (PLATE_H / 2 + PLATE_GAP_Y), w: PLATE_W, h: PLATE_H };
+    const inside = r.cx - r.w / 2 >= bounds.x0 && r.cx + r.w / 2 <= bounds.x1 && r.cy - r.h / 2 >= bounds.y0 && r.cy + r.h / 2 <= bounds.y1;
+    const hidden = avoid.some((a) => rectsOverlap(r, a));
+    return { ...r, q, inside, hidden, clear: clearance(r) };
+  });
+  const keep = prev != null ? spots[prev] : null;
+  if (keep && keep.inside && keep.clear >= PLATE_KEEP) return keep;
+  const ok = (s) => s.inside && !s.hidden && s.clear >= PLATE_FREE;
+  const good = spots.find(ok) ?? spots.find((s) => s.inside && s.clear >= PLATE_FREE);
+  if (good) return good;
+  // Notfall (Ball in einer Ecke, Linie überall): größter Abstand zur Linie, ins Bild geschoben
+  const best = [...spots].sort((a, b) => (b.inside - a.inside) || (b.clear - a.clear))[0];
+  const cx = Math.max(bounds.x0 + PLATE_W / 2, Math.min(bounds.x1 - PLATE_W / 2, best.cx));
+  const cy = Math.max(bounds.y0 + PLATE_H / 2, Math.min(bounds.y1 - PLATE_H / 2, best.cy));
+  return { ...best, cx, cy };
+}
+
+/**
+ * Abstand vom Ball entlang der Zielrichtung bis zur ersten Bande (Spielfeld-Einheiten, Infinity ohne Treffer).
+ * Nur Geometrie für die Darstellung – kein Abprall, keine Bahnvorhersage.
+ */
+export function firstWallDistance(c, x, y, angle) {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  let best = Infinity;
+  for (const [[ax, ay], [bx, by]] of wallSegments(c)) {
+    const ex = bx - ax;
+    const ey = by - ay;
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((ax - x) * ey - (ay - y) * ex) / den;
+    const s = ((ax - x) * dy - (ay - y) * dx) / den;
+    if (t > 0 && s >= 0 && s <= 1 && t < best) best = t;
+  }
+  return best;
 }
 
 /** Avatar-Fähnchen (rund, Ring in Spielerfarbe, Tintenrand). img darf fehlen (dann Anfangsbuchstabe). */
@@ -1567,12 +1772,19 @@ export function makeNameTag(name, color, k = 1) {
   return c;
 }
 
+/** Länge des Zielpfeils (Feldeinheiten); die gepunktete Verlängerung reicht AIM_DOTS weiter. */
+export function aimLength(power) {
+  return 40 + power * 280;
+}
+export const AIM_DOTS = 220;
+
 /**
  * Zielhilfe: dicker weißer Pfeil mit Rand in Spielerfarbe, gepunktete Verlängerung, Stärke als
  * Farbbalken mit Zahl (gut lesbar aus 3 m).
+ * @param {{x:number, y:number}|null} [plate] Mitte der Stärketafel in Feldkoordinaten
  */
-export function drawAim(g, bx, by, angle, power, color, t, u = 1) {
-  const len = 40 + power * 280;
+export function drawAim(g, bx, by, angle, power, color, t, u = 1, plate = null) {
+  const len = aimLength(power);
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
   const x0 = bx + ca * 24 * u;
@@ -1583,7 +1795,7 @@ export function drawAim(g, bx, by, angle, power, color, t, u = 1) {
   g.fillStyle = 'rgba(255, 244, 220, 0.6)';
   const off = (t * 40) % 24;
   g.beginPath();
-  for (let d = len + 34 * u + off; d < len + 220; d += 24) {
+  for (let d = len + 34 * u + off; d < len + AIM_DOTS; d += 24) {
     g.moveTo(bx + ca * d + 3.5 * u, by + sa * d);
     g.arc(bx + ca * d, by + sa * d, 3.5 * u, 0, TAU);
   }
@@ -1617,14 +1829,22 @@ export function drawAim(g, bx, by, angle, power, color, t, u = 1) {
   g.fillStyle = '#FFFFFF';
   g.fill();
 
-  // Stärke: Pille neben dem Schaft (Seite, die nach oben zeigt)
-  let nx = -sa;
-  let ny = ca;
-  if (ny > 0) { nx = -nx; ny = -ny; }
-  const mx = bx + ca * Math.max(60 * u, len * 0.45) + nx * 58 * u;
-  const my = by + sa * Math.max(60 * u, len * 0.45) + ny * 58 * u;
-  const w = 210 * u;
-  const h = 54 * u;
+  // Stärke: Tafel im freien Quadranten neben dem Ball (plate, Feldkoordinaten der Mitte; siehe placePowerPlate).
+  // Ohne plate wie früher neben dem Schaft auf der Seite, die nach oben zeigt.
+  let mx;
+  let my;
+  if (plate) {
+    mx = plate.x;
+    my = plate.y;
+  } else {
+    let nx = -sa;
+    let ny = ca;
+    if (ny > 0) { nx = -nx; ny = -ny; }
+    mx = bx + ca * Math.max(60 * u, len * 0.45) + nx * 58 * u;
+    my = by + sa * Math.max(60 * u, len * 0.45) + ny * 58 * u;
+  }
+  const w = PLATE_W * u;
+  const h = PLATE_H * u;
   const px = mx - w / 2;
   const py = my - h / 2;
   g.fillStyle = SHADOW;

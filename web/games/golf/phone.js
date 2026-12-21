@@ -4,6 +4,43 @@ import { esc, h, countdown } from '../../phone/ui.js';
 import { badge } from '../../shared/art.js';
 
 const HELP = 'Irgendwo antippen und <b>in Schlagrichtung ziehen</b> – je weiter, desto fester. Loslassen = Schlag';
+// Erklärung beim ersten Zug: zeigt genau die echte Geste – Finger setzt den Ball, Ziehrichtung = Schlagrichtung
+const DEMO = `<div class="gp-demo"><svg viewBox="0 0 200 116" aria-hidden="true">
+    <path class="trail" d="M52 86 L150 30"/>
+    <path class="tip" d="M162 23 L141 26 L153 42 Z"/>
+    <circle class="ring" cx="52" cy="86" r="17"/><circle class="ball" cx="52" cy="86" r="11"/>
+    <g class="finger"><path class="skin" d="M42 86 a10 10 0 0 1 20 0 v34 h-20 z"/><path class="nail" d="M46 85 a6 6 0 0 1 12 0"/></g>
+  </svg><p>Finger auflegen, <b>dorthin ziehen, wohin der Ball soll</b>, loslassen. Je weiter, desto fester.</p></div>`;
+// Richtung + Stärke über dem Finger (der Finger verdeckt Pfeilspitze und Ring, die Ecke oben links ist weit weg)
+const TIP = '<div class="gp-tip" hidden><i class="gp-dir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg></i><b>0 %</b></div>';
+/** Abstand der Anzeige über dem Finger (Mitte) und Mindestluft zum Padrand, in CSS-px */
+export const TIP_LIFT = 74;
+const TIP_EDGE = 8;
+
+/**
+ * Lage der Anzeige über dem Finger: zentriert über dem Finger; reicht der Platz oben nicht, seitlich
+ * daneben (zur Padmitte hin) und trotzdem höher als der Finger. Immer ganz im Pad.
+ * @returns {{x:number, y:number, side:boolean}} Mitte der Anzeige
+ */
+export function tipSpot(fx, fy, w, h, tw, th) {
+  const minY = TIP_EDGE + th / 2;
+  let x = fx;
+  let y = fy - TIP_LIFT;
+  let side = false;
+  if (y < minY) {
+    side = true;
+    y = Math.max(minY, fy - th / 2 - 12);
+    x = fx + (fx > w / 2 ? -1 : 1) * (tw / 2 + 40);
+  }
+  x = Math.max(TIP_EDGE + tw / 2, Math.min(w - TIP_EDGE - tw / 2, x));
+  y = Math.min(h - TIP_EDGE - th / 2, y);
+  return { x, y, side };
+}
+
+/** Spielpartie aus dem Vorziel-Schlüssel („Partie:Bahn:Schläge“). */
+const matchOf = (key) => String(key ?? '').split(':')[0];
+// Partie, in der diese Person schon einmal geschlagen oder vorgezielt hat → keine Erklärung mehr
+let taught = null;
 const TAU = Math.PI * 2;
 const INK = '#1B1630';
 
@@ -35,7 +72,7 @@ function waitCard(x) {
 // { key, angle, power, sx, sy } – sx/sy: Startpunkt als Anteil der Pad-Größe (die Pads sind verschieden groß)
 let prepared = null;
 let leaving = 0;
-const PREP_HELP = 'Schon mal zielen: <b>ziehen und loslassen</b> – der Schlag wird gespielt, sobald du dran bist';
+const PREP_HELP = '<b>Vorzielen:</b> ziehen und loslassen – der Schlag wird gespielt, sobald du dran bist';
 
 /** Vorbereiteter Schlag für diesen Schlüssel – ein alter (anderer Zug, andere Partie) wird dabei verworfen. */
 function preparedFor(key) {
@@ -53,7 +90,7 @@ function leave() {
 }
 
 /** Nur für Tests. */
-export const _prep = { get: () => prepared, set: (p) => { prepared = p; }, preparedFor, enter, leave };
+export const _prep = { get: () => prepared, set: (p) => { prepared = p; }, preparedFor, enter, leave, taught: (k) => taught === matchOf(k), forget: () => { taught = null; } };
 
 export const views = {
   'golf.wait': waitView,
@@ -83,8 +120,8 @@ function waitView(el, d) {
       return;
     }
     const root = h(`<div class="golf-ph wait pre">${stats(x, false)}${waitCard(x)}
-      <div class="prepad"><canvas></canvas><div class="gp-power" hidden><span>Stärke</span><b>0 %</b></div>
-        <button class="gp-clear" hidden>Verwerfen</button><div class="help">${PREP_HELP}</div></div></div>`);
+      <div class="prepad"><canvas></canvas><span class="gp-mode">Vorzielen</span><div class="gp-power" hidden><span>Stärke</span><b>0 %</b></div>
+        ${TIP}<button class="gp-clear" hidden>Verwerfen</button>${DEMO}<div class="help">${PREP_HELP}</div></div></div>`);
     el.append(root);
     pad = prepPad(root.querySelector('.prepad'), x.prep);
   };
@@ -97,10 +134,13 @@ function prepPad(padEl, key0) {
   let key = key0;
   const clear = padEl.querySelector('.gp-clear');
   const help = padEl.querySelector('.help');
+  const demo = padEl.querySelector('.gp-demo');
   const show = () => {
     const ok = !!preparedFor(key);
     clear.hidden = !ok;
-    help.hidden = false;
+    const teach = !ok && taught !== matchOf(key);
+    demo.hidden = !teach;
+    help.hidden = teach;
     help.innerHTML = ok ? `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – gilt, sobald du dran bist. Neu ziehen überschreibt.` : PREP_HELP;
     if (ok) pad.show(prepared);
     else pad.reset();
@@ -109,11 +149,15 @@ function prepPad(padEl, key0) {
     onRelease(s, cancel) {
       if (!cancel && s && s.power >= 0.04) {
         prepared = { key, ...s };
+        taught = matchOf(key);
         navigator.vibrate?.(15);
       }
       show();
     },
-    onStart() { help.hidden = true; },
+    onStart() {
+      help.hidden = true;
+      demo.hidden = true;
+    },
   });
   clear.addEventListener('click', () => {
     prepared = null;
@@ -136,7 +180,7 @@ function aimView(el, d, api) {
     ${stats(d, true)}
     <div class="gp-turn"><span class="ball"></span><b>Du bist dran!</b><div class="time-capsule" style="--p:1"><b>${Math.round((d.turnMs ?? 60000) / 1000)}</b><i></i></div></div>
     <div class="pad"><canvas></canvas><div class="gp-power" hidden><span>Stärke</span><b>0 %</b></div>
-      <button class="gp-fire" hidden>Schlag!</button><div class="help">${HELP}</div></div>
+      ${TIP}<button class="gp-fire" hidden>Schlag!</button>${DEMO}<div class="help">${HELP}</div></div>
   </div>`);
   el.append(root);
   api.attention();
@@ -163,6 +207,14 @@ function aimView(el, d, api) {
   const padEl = root.querySelector('.pad');
   const help = padEl.querySelector('.help');
   const fire = padEl.querySelector('.gp-fire');
+  const demo = padEl.querySelector('.gp-demo');
+  /** Ruhezustand ohne vorbereiteten Schlag: beim ersten Zug der Partie die Erklärung, sonst der Hinweis. */
+  const idleHelp = (text = HELP) => {
+    const teach = !done && taught !== matchOf(key);
+    demo.hidden = !teach;
+    help.hidden = teach;
+    help.innerHTML = text;
+  };
   let done = false;
   let lastSend = 0;
   let resend = 0;
@@ -170,6 +222,8 @@ function aimView(el, d, api) {
   const shoot = (s) => {
     done = true;
     prepared = null;
+    taught = matchOf(key);
+    demo.hidden = true;
     fire.hidden = true;
     navigator.vibrate?.(30);
     api.game({ action: 'shoot', angle: s.angle, power: s.power });
@@ -182,6 +236,7 @@ function aimView(el, d, api) {
     const ok = !done && !!preparedFor(key);
     fire.hidden = !ok;
     if (!ok) return false;
+    demo.hidden = true;
     pad.show(prepared);
     help.hidden = false;
     help.innerHTML = `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – <b>Schlag!</b> tippen oder neu ziehen`;
@@ -197,6 +252,7 @@ function aimView(el, d, api) {
     onStart() {
       help.hidden = true;
       fire.hidden = true;
+      demo.hidden = true;
     },
     onMove(s) {
       const now = performance.now();
@@ -211,14 +267,13 @@ function aimView(el, d, api) {
       if (applyPrep()) return;
       pad.reset();
       api.gameVolatile({ action: 'aim', angle: 0, power: 0 });
-      help.hidden = false;
-      help.innerHTML = cancel ? 'Abgebrochen – nochmal zielen' : 'Zu wenig Kraft – nochmal weiter ziehen';
+      idleHelp(cancel ? 'Abgebrochen – nochmal zielen' : 'Zu wenig Kraft – nochmal weiter ziehen');
     },
   });
   fire.addEventListener('click', () => {
     if (!done && prepared && prepared.key === key) shoot(prepared);
   });
-  applyPrep();
+  if (!applyPrep()) idleHelp();
 
   return {
     update(nd) {
@@ -230,10 +285,7 @@ function aimView(el, d, api) {
         turn = nd.turn;
         done = false;
         pad.reset();
-        if (!applyPrep()) {
-          help.hidden = false;
-          help.innerHTML = HELP;
-        }
+        if (!applyPrep()) idleHelp();
       }
     },
     destroy: () => {
@@ -254,6 +306,9 @@ function makePad(pad, opts = {}) {
   const canvas = pad.querySelector('canvas');
   const g = canvas.getContext('2d');
   const pw = pad.querySelector('.gp-power');
+  const tipEl = pad.querySelector('.gp-tip');
+  const tipDir = tipEl?.querySelector('.gp-dir');
+  const tipVal = tipEl?.lastElementChild;
   const myColor = getComputedStyle(document.documentElement).getPropertyValue('--me').trim() || '#FF7A3D';
   let start = null;
   let cur = null;
@@ -291,6 +346,26 @@ function makePad(pad, opts = {}) {
     cur = [start[0] + Math.cos(p.angle) * len, start[1] + Math.sin(p.angle) * len];
   }
 
+  /** Anzeige über dem Finger: nur solange der Finger liegt (bei gespeicherten Schlägen gibt es keinen Finger). */
+  function placeTip(s) {
+    if (!tipEl) return;
+    const live = !!s && pointer !== null;
+    tipEl.hidden = !live;
+    if (!live) return;
+    tipEl.style.setProperty('--pc', powerColor(s.power));
+    tipVal.textContent = `${Math.round(s.power * 100)} %`;
+    tipDir.hidden = s.power < 0.04; // ohne Kraft keine Richtung
+    tipDir.style.transform = `rotate(${s.angle.toFixed(3)}rad)`;
+    const tw = tipEl.offsetWidth || 110;
+    const th = tipEl.offsetHeight || 44;
+    const p = tipSpot(cur[0], cur[1], pad.clientWidth, pad.clientHeight, tw, th);
+    tipEl.style.transform = `translate(${Math.round(p.x - tw / 2)}px, ${Math.round(p.y - th / 2)}px)`;
+    // liegt die Anzeige auf der Eck-Pille „Stärke“, zeigt nur sie die Werte (dieselben Zahlen)
+    const hit = Math.abs(p.x - (pw.offsetLeft + pw.offsetWidth / 2)) * 2 < tw + pw.offsetWidth
+      && Math.abs(p.y - (pw.offsetTop + pw.offsetHeight / 2)) * 2 < th + pw.offsetHeight;
+    if (hit) pw.hidden = true;
+  }
+
   const powerColor = (p) => (p > 0.85 ? '#E8473F' : p > 0.5 ? '#FFB020' : '#3FBF7F');
 
   function paint() {
@@ -299,6 +374,7 @@ function makePad(pad, opts = {}) {
     g.clearRect(0, 0, w, hgt);
     const s = shot();
     pw.hidden = !s;
+    placeTip(s);
     if (!s) return;
     const [sx, sy] = start;
     const col = powerColor(s.power);
