@@ -3,8 +3,8 @@
 // sind vorgerenderte Sprites; pro Bild nur drawImage, ein paar Pfade und die Papierschnipsel (hartes Limit).
 // Ziele und Korken sind größer gezeichnet als früher (aus 3 m lesbar); die Trefferkreise der Logik
 // (logic.js TARGETS/CORK_R) bleiben unverändert – die Zeichnung reicht etwa bis zum Trefferkreis + Korken.
-import { W, H, BASE_Y, BOTTLE_H, tiltOf, muzzle, trajectory } from './logic.js';
-import { Bits, makePopText, INK, PAPER, SHADOW, SCENE_TOP } from '../kit/bits.js';
+import { W, H, BASE_Y, BOTTLE_H, tiltOf, trajectory } from './logic.js';
+import { Bits, makeBits, BITS_LIFE, makePopText, INK, PAPER, SHADOW, SCENE_TOP } from '../kit/bits.js';
 
 const TAU = Math.PI * 2;
 /** Einblendungen: Lebensdauer (s) und Anstieg (px) über diese Zeit */
@@ -22,6 +22,12 @@ export function seeded(seed) {
   let s = seed >>> 0 || 1;
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
+
+/**
+ * Eigener Zufall nur für Deko (Schnipsel, Rauch, Wackeln, Himmelsfeuerwerk). Die Spiellogik zieht aus
+ * Math.random – die Darstellung darf diese Folge nie weiterdrehen (sonst ändern Effekte das Spiel).
+ */
+export const decoRandom = seeded(31);
 
 function canvas(w, h) {
   return typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -138,7 +144,8 @@ export function paintScene(g, { season = false, year = null, top = 0 } = {}) {
     const x = 80 + r() * (W - 160);
     const y = 40 + r() * 230;
     starPath(g, x, y, 9 + r() * 5);
-    ink(g, '#FFE9A8', 2.5);
+    // Deko-Sterne in blassem Lila statt Gold: nie mit den goldenen Stern-Zielen verwechselbar
+    ink(g, '#8E88C8', 2);
   }
   // Mond: Papierkreis mit Kratern und hartem Schatten
   g.fillStyle = SHADOW;
@@ -196,8 +203,11 @@ export function paintScene(g, { season = false, year = null, top = 0 } = {}) {
   g.moveTo(0, BASE_Y + 10);
   g.lineTo(W, BASE_Y + 10);
   g.stroke();
-  g.fillStyle = 'rgba(255, 244, 220, 0.35)';
-  g.fillRect(0, BASE_Y - 4, W, 3);
+  // schmale Tischkante: helle Oberkante (Licht von links oben), dunkle Unterseite – darauf stehen die Flaschen
+  g.fillStyle = '#E8B57A';
+  g.fillRect(0, BASE_Y - 6, W, 5);
+  g.fillStyle = '#5A3320';
+  g.fillRect(0, BASE_Y + 6, W, 4);
   if (season) {
     const cols = [GOLD, '#FF5FA2', '#2ED3E6', PAPER, '#B38CFF'];
     for (let i = 0; i < 60; i++) {
@@ -394,6 +404,10 @@ function starSprite() {
   });
 }
 
+/**
+ * Böller: als Gefahr auch ohne Farbe erkennbar – stachelige Kontur (kein anderes Ziel hat Zacken) und
+ * Warnstreifen-Muster im Band, dazu „BUMM“ auf einem Papierschild und die Lunte.
+ */
 function bombSprite() {
   return sprite(130, 140, (g) => {
     g.scale(SC, SC);
@@ -407,33 +421,56 @@ function bombSprite() {
     g.strokeStyle = '#C9A36A';
     g.lineWidth = 3.5;
     g.stroke();
+    // Zacken rundum (Kontur)
+    g.beginPath();
+    for (let i = 0; i < 20; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 10 + Math.PI / 20;
+      const rr = i % 2 ? 31 : 39;
+      g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    g.closePath();
+    ink(g, '#8A83B8', 3.5);
     roundRect(g, -10, -42, 20, 13, 3);
     ink(g, '#5A5278', 3);
     g.beginPath();
-    g.arc(0, 0, 33, 0, TAU);
+    g.arc(0, 0, 31, 0, TAU);
     ink(g, '#2B2757', 4);
+    // Band mit schrägen Warnstreifen (Muster)
     g.save();
     g.beginPath();
-    g.arc(0, 0, 33, 0, TAU);
+    g.arc(0, 0, 31, 0, TAU);
     g.clip();
     g.fillStyle = '#E8473F';
-    g.fillRect(-40, -10, 80, 20);
+    g.fillRect(-40, -12, 80, 24);
+    g.fillStyle = INK;
+    for (let x = -46; x < 46; x += 12) {
+      g.beginPath();
+      g.moveTo(x, 12);
+      g.lineTo(x + 6, 12);
+      g.lineTo(x + 14, -12);
+      g.lineTo(x + 8, -12);
+      g.closePath();
+      g.fill();
+    }
     g.restore();
     g.beginPath();
-    g.moveTo(-32, -10);
-    g.lineTo(32, -10);
-    g.moveTo(-32, 10);
-    g.lineTo(32, 10);
+    g.moveTo(-29, -12);
+    g.lineTo(29, -12);
+    g.moveTo(-29, 12);
+    g.lineTo(29, 12);
     g.lineWidth = 3;
     g.stroke();
-    g.fillStyle = PAPER;
-    g.font = `800 14px ${FONT}`;
+    // Schild so groß wie das Band erlaubt: „BUMM“ bleibt aus Sofa-Abstand lesbar
+    roundRect(g, -24, -9, 48, 18, 4);
+    ink(g, PAPER, 2);
+    g.fillStyle = INK;
+    g.font = `800 13px ${FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('BUMM', 0, 1);
     g.fillStyle = 'rgba(255, 244, 220, 0.4)';
     g.beginPath();
-    g.ellipse(-13, -18, 7, 4, -0.6, 0, TAU);
+    g.ellipse(-13, -19, 6, 3.5, -0.6, 0, TAU);
     g.fill();
   });
 }
@@ -626,7 +663,32 @@ export function bottleSprite(color, name) {
   g.fill();
   g.restore();
   path();
-  ink(g, '#1F6B4A', 4);
+  g.fillStyle = '#1F6B4A';
+  g.fill();
+  // zweite Papierfläche an der Glasflanke (Licht von links oben → rechte Flanke im Schatten)
+  g.save();
+  path();
+  g.clip();
+  g.fillStyle = '#165238';
+  g.beginPath();
+  g.moveTo(half - 15, 0);
+  g.lineTo(half - 15, -126);
+  g.bezierCurveTo(half - 15, -158, neck - 5, -160, neck - 5, -196);
+  g.lineTo(neck - 5, -BOTTLE_H);
+  g.lineTo(half + 4, -BOTTLE_H);
+  g.lineTo(half + 4, 4);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = 'rgba(27, 22, 48, 0.45)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(half - 15, -4);
+  g.lineTo(half - 15, -126);
+  g.bezierCurveTo(half - 15, -158, neck - 5, -160, neck - 5, -190);
+  g.stroke();
+  g.restore();
+  path();
+  ink(g, null, 4);
   // Folie (Spielerfarbe)
   g.beginPath();
   g.moveTo(-neck - 2, -BOTTLE_H + 4);
@@ -695,16 +757,37 @@ export function bottleSprite(color, name) {
   g.quadraticCurveTo(-30, -160, -half + 9, -126);
   g.closePath();
   g.fill();
+  // kleine unregelmäßige Schaumkante am Hals (Papierbläschen um die Mündung)
+  g.lineWidth = 2;
+  for (const [fx, fy, fr] of [[-neck - 1, -BOTTLE_H + 9, 5], [-neck + 6, -BOTTLE_H + 5, 6.5], [-2, -BOTTLE_H + 3, 5], [5, -BOTTLE_H + 5, 6], [neck - 1, -BOTTLE_H + 8, 4.5], [neck + 3, -BOTTLE_H + 13, 3.5]]) {
+    g.beginPath();
+    g.arc(fx, fy, fr, 0, TAU);
+    g.fillStyle = '#FFF6DC';
+    g.fill();
+    g.strokeStyle = INK;
+    g.stroke();
+  }
   return c;
 }
 
-/** Mündungsknall: gezackter Papierstern (statt Leuchtblitz). */
+/**
+ * Mündungsknall: kurze Papierstrahlen rund um die Mündung (bewusst kein Stern – Sterne sind Ziele).
+ * Ursprung = Mündung, Strahlen zeigen von ihr weg.
+ */
 function flashSprite() {
-  return sprite(150, 150, (g) => {
-    starPath(g, 0, 0, 62, 0.55, 9, 0.2);
-    ink(g, '#FFF1C2', 4);
-    starPath(g, 0, 0, 34, 0.55, 7, 0.5);
-    ink(g, GOLD, 3);
+  return sprite(120, 120, (g) => {
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU + 0.2;
+      g.save();
+      g.rotate(a);
+      g.beginPath();
+      g.moveTo(22, -4);
+      g.lineTo(46, 0);
+      g.lineTo(22, 4);
+      g.closePath();
+      ink(g, '#FFF1C2', 2.5);
+      g.restore();
+    }
   }, { sx: 0, sy: 0 });
 }
 
@@ -754,6 +837,44 @@ function smokeSprite() {
   }, { sx: 0, sy: 0 });
 }
 
+/** Kontaktfläche der Flasche (flaches Oval, einmal gemalt). */
+function contactSprite() {
+  const c = canvas(96, 14);
+  const g = c.getContext('2d');
+  g.beginPath();
+  g.ellipse(48, 7, 46, 6, 0, 0, TAU);
+  g.fillStyle = SHADOW;
+  g.fill();
+  return c;
+}
+
+/** Treffermarke: Tuschering mit vier kurzen Kerben (wie ein Stempel), Mitte in Farbe – je Spielerfarbe. */
+const marks = new Map();
+function markSprite(color) {
+  let c = marks.get(color);
+  if (!c) {
+    c = sprite(124, 124, (g) => {
+      g.lineCap = 'round';
+      for (const [lw, st] of [[13, INK], [7, color]]) {
+        g.lineWidth = lw;
+        g.strokeStyle = st;
+        g.beginPath();
+        g.arc(0, 0, 44, 0, TAU);
+        g.stroke();
+        for (let i = 0; i < 4; i++) {
+          const a = Math.PI / 4 + (i * Math.PI) / 2;
+          g.beginPath();
+          g.moveTo(Math.cos(a) * 34, Math.sin(a) * 34);
+          g.lineTo(Math.cos(a) * 54, Math.sin(a) * 54);
+          g.stroke();
+        }
+      }
+    }, { sx: 3, sy: 4 });
+    marks.set(color, c);
+  }
+  return c;
+}
+
 let SPR = null;
 export function sprites() {
   if (SPR) return SPR;
@@ -772,6 +893,7 @@ export function sprites() {
     flash: flashSprite(),
     boom: boomSprite(),
     smoke: smokeSprite(),
+    contact: contactSprite(),
   };
   return SPR;
 }
@@ -828,43 +950,80 @@ export function drawTray(g, tr) {
   blit(g, sprites().tray, tr.x, tr.y);
 }
 
+/** Höchstlänge (px) der Flugspur – unabhängig von der Bildrate gleich lang. */
+export const TRAIL_LEN = 170;
+/** Lücke (px) zwischen Schweifende und Korkenmitte: der Schweif endet hinter dem Korken. */
+const TRAIL_GAP = 24;
+
 /**
- * Korken mit Flugspur in Spielerfarbe (durchgehender Schweif, nach hinten dünner und blasser).
- * @param {string} [color] Farbe des Schützen
+ * Flugspur fortschreiben (nur Darstellung; die Logik kennt sie nicht): neuer Punkt vorn, hinten so weit
+ * kürzen, dass die Spur höchstens TRAIL_LEN lang ist – bei 20 wie bei 60 Bildern pro Sekunde.
  */
-export function drawCork(g, c, color = PAPER) {
+export function pushTrail(tr, x, y, max = TRAIL_LEN) {
+  tr.push([x, y]);
+  let len = 0;
+  for (let i = tr.length - 1; i > 0; i--) {
+    len += Math.hypot(tr[i][0] - tr[i - 1][0], tr[i][1] - tr[i - 1][1]);
+    if (len > max) {
+      tr.splice(0, i - 1);
+      break;
+    }
+  }
+  if (tr.length > 24) tr.splice(0, tr.length - 24);
+  return tr;
+}
+
+/**
+ * Korken mit Flugspur in Spielerfarbe. Der Schweif (nach hinten dünner und blasser) endet ein Stück hinter
+ * dem Korken; der Korken selbst bleibt ein scharfes Sprite und startet mit dem Kopf in Flugrichtung.
+ * @param {string} [color] Farbe des Schützen
+ * @param {{trail:number[][], a0:number}} [look] Darstellungsdaten des Korkens (tv.js)
+ */
+export function drawCork(g, c, color = PAPER, look = null) {
   const S = sprites();
-  const tr = c.trail;
+  const tr = look?.trail ?? c.trail ?? [];
   if (tr.length > 1) {
+    // Endpunkt hinter dem Korken: entlang der Spur TRAIL_GAP zurück
+    const pts = tr.slice();
+    let gap = TRAIL_GAP;
+    while (pts.length > 1 && gap > 0) {
+      const [ax, ay] = pts[pts.length - 2];
+      const [bx, by] = pts[pts.length - 1];
+      const d = Math.hypot(bx - ax, by - ay);
+      if (d <= gap) {
+        pts.pop();
+        gap -= d;
+      } else {
+        const k = (d - gap) / d;
+        pts[pts.length - 1] = [ax + (bx - ax) * k, ay + (by - ay) * k];
+        gap = 0;
+      }
+    }
     // Drei Bänder statt Einzelsegmente: je ein Pfad für Tusche und Farbe (6 statt ~2·n Striche pro Korken)
     g.lineCap = 'round';
     g.lineJoin = 'round';
-    const n = tr.length;
+    const n = pts.length;
     const B = Math.min(3, n - 1);
     for (let b = 0; b < B; b++) {
       const i0 = Math.floor((b * (n - 1)) / B);
       const i1 = Math.floor(((b + 1) * (n - 1)) / B);
       const k = (b + 1) / B;
       g.beginPath();
-      g.moveTo(tr[i0][0], tr[i0][1]);
-      for (let i = i0 + 1; i <= i1; i++) g.lineTo(tr[i][0], tr[i][1]);
+      g.moveTo(pts[i0][0], pts[i0][1]);
+      for (let i = i0 + 1; i <= i1; i++) g.lineTo(pts[i][0], pts[i][1]);
       g.globalAlpha = 0.25 + 0.75 * k;
       g.strokeStyle = INK;
-      g.lineWidth = 6 + 10 * k;
+      g.lineWidth = 5 + 8 * k;
       g.stroke();
       g.strokeStyle = color;
-      g.lineWidth = 2 + 8 * k;
+      g.lineWidth = 2 + 6 * k;
       g.stroke();
     }
     g.globalAlpha = 1;
   }
-  blit(g, S.cork, c.x, c.y, c.rot);
+  blit(g, S.cork, c.x, c.y, (look ? look.a0 + Math.PI / 2 : 0) + c.rot);
 }
 
-/**
- * Flasche zeichnen: geneigt in Zielrichtung, Rückstoß, Ladehemmung, Korken steckt (bereit) oder kommt hoch.
- * @param {{x:number,angle:number,recoil:number,reload:number,jam:number,lucky:number,aim:any,away:boolean}} b
- */
 // Zielpunkte als vorgerenderte Sprites (Farbe + Tuschering), eins pro Spielerfarbe
 const aimDots = new Map();
 function aimDot(color) {
@@ -884,13 +1043,20 @@ function aimDot(color) {
   return c;
 }
 
-export function drawBottle(g, b, img, color, time, { reloadMax = 0.8, preview = true } = {}) {
+/**
+ * Flasche zeichnen: geneigt in Zielrichtung, kurzer Rückstoß am Boden (höchstens 4 px), Ladehemmung,
+ * Korken steckt (bereit) oder kommt hoch. Davor die kurze Kontaktfläche auf der Theke.
+ * calm = Sparmodus/reduzierte Bewegung: kein Rückstoß, kein Zittern, kein Knall – nur der Endzustand.
+ * @param {{x:number,angle:number,recoil:number,reload:number,jam:number,lucky:number,aim:any,away:boolean}} b
+ */
+export function drawBottle(g, b, img, color, time, { reloadMax = 0.8, preview = true, calm = false } = {}) {
   const S = sprites();
   const tilt = tiltOf(b.angle);
-  const shake = b.jam > 0 ? Math.sin(time * 60) * 3 : 0;
+  const shake = b.jam > 0 && !calm ? Math.sin(time * 60) * 3 : 0;
+  const kick = calm ? 0 : b.recoil * b.recoil; // schnell abklingend
   if (b.lucky > 0) {
     g.globalAlpha = Math.min(1, b.lucky);
-    blit(g, S.lucky, b.x, BASE_Y - 130, time * 0.6);
+    blit(g, S.lucky, b.x, BASE_Y - 130, calm ? 0 : time * 0.6);
     g.globalAlpha = 1;
   }
   if (b.aim && preview) {
@@ -903,12 +1069,14 @@ export function drawBottle(g, b, img, color, time, { reloadMax = 0.8, preview = 
     });
     g.globalAlpha = 1;
   }
+  // Kontaktfläche: kurzes dunkles Oval unter dem Flaschenboden (beim Rückstoß etwas breiter)
+  g.globalAlpha = b.away ? 0.3 : 0.6;
+  g.drawImage(S.contact, b.x + shake - 48 - kick * 3, BASE_Y - 6, 96 + kick * 6, 14);
+  g.globalAlpha = 1;
   g.save();
   g.translate(b.x + shake, BASE_Y);
   g.rotate(tilt);
-  const back = b.recoil * 16;
-  g.translate(0, back * 0.6);
-  g.scale(1 + b.recoil * 0.06, 1 - b.recoil * 0.08);
+  g.translate(0, kick * 4);
   g.globalAlpha = b.away ? 0.45 : 1;
   g.drawImage(img, -img.width / 2 + 2, -img.height + 8);
   // Korken in der Mündung: kommt beim Nachladen hoch
@@ -920,22 +1088,39 @@ export function drawBottle(g, b, img, color, time, { reloadMax = 0.8, preview = 
     const vh = Math.min(ck.height, -BOTTLE_H + 6 - y0);
     if (vh > 0) g.drawImage(ck, 0, 0, ck.width, vh, -ck.width / 2, y0, ck.width, vh);
   }
+  // Mündungsknall: kurze Strahlen genau an der Mündung (Achse Hals → Korken), nur die ersten ~0,1 s
+  if (b.recoil > 0.7 && !calm) {
+    g.globalAlpha = (b.recoil - 0.7) / 0.3;
+    blit(g, S.flash, 0, -BOTTLE_H, 0, 0.7 + 0.5 * (1 - b.recoil));
+  }
   g.globalAlpha = 1;
   g.restore();
-  if (b.recoil > 0.5) {
-    const m = muzzle(b.x, b.angle);
-    const a = (b.recoil - 0.5) * 2;
-    g.globalAlpha = a;
-    blit(g, S.flash, m.x, m.y, time * 3, 0.6 + 0.5 * (1 - a));
-    g.globalAlpha = 1;
-  }
+}
+
+/**
+ * Thekenfront vor den Flaschenböden nachziehen: Eine stark geneigte Flasche taucht mit der unteren Ecke
+ * hinter die Thekenkante statt über sie hinaus (die Flaschen stehen auf der Platte).
+ */
+export function drawCounterFront(g) {
+  g.fillStyle = '#7A4A2A';
+  g.fillRect(0, BASE_Y + 10, W, H - BASE_Y - 10);
+  g.fillStyle = '#5A3320';
+  g.fillRect(0, BASE_Y + 6, W, 4);
+  g.strokeStyle = INK;
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(0, BASE_Y + 10);
+  g.lineTo(W, BASE_Y + 10);
+  g.stroke();
 }
 
 // ---- Effekte ------------------------------------------------------------------------------------
 
 /**
- * Treffer-Effekte: Ring, Papierschnipsel (gemeinsames Limit), Knallstern, Schaum, Rauch und Treffer-Zahlen
- * (vorgerenderte Text-Sprites). eco = Sparmodus: keine Schnipsel/Ringe/Wackler – nur die Zahlen.
+ * Treffer-Effekte: Ring, Papierschnipsel (gemeinsames Limit), Knallstern, Halsschnipsel, Rauch, Treffermarke
+ * und Treffer-Zahlen (vorgerenderte Text-Sprites). eco = Sparmodus: keine Schnipsel/Ringe/Wackler – nur Zahlen
+ * und Marken. calm = Sparmodus oder reduzierte Bewegung: Marken und Zahlen ohne Aufknallen.
+ * Zufall nur aus decoRandom – nie aus Math.random (daraus zieht die Spiellogik).
  */
 export class Fx {
   constructor() {
@@ -944,6 +1129,7 @@ export class Fx {
     this.shake = 0;
     this.t = 0;
     this.eco = false;
+    this.calm = false;
     this.texts = new Map();
     /** Flächen, die Einblendungen nicht verdecken dürfen ({x, y, w, h}, Mitte) – vom Spiel je Bild gesetzt. */
     this.blocked = [];
@@ -1006,7 +1192,18 @@ export class Fx {
 
   burst(x, y, colors, n = 14, opts) {
     if (this.eco) return;
-    this.bits.burst(x, y, colors, this.t, n, opts);
+    // wie Bits.burst, aber mit dem Deko-Zufall
+    const b = this.bits;
+    b.list = [...b.list.filter((p) => this.t - p.t0 < BITS_LIFE), ...makeBits(x, y, colors, this.t, n, decoRandom, opts)].slice(-b.max);
+  }
+
+  /**
+   * Treffer kurz am Ziel markieren (Stempelring in Spielerfarbe, ca. 0,4 s). Bleibt auch im Sparmodus –
+   * dann ohne Aufknallen.
+   */
+  mark(x, y, color) {
+    // vorn in die Liste: Marken liegen unter allen Zahlen, auch unter denen früherer Treffer
+    this.list.unshift({ k: 'mark', x, y, spr: markSprite(color), life: 0.42, max: 0.42 });
   }
 
   /** Ballon platzt: Ring + Gummifetzen */
@@ -1032,22 +1229,30 @@ export class Fx {
     if (!this.eco) this.shake = Math.max(this.shake, 0.45);
     this.list.push({ k: 'boom', x, y, life: 0.55, max: 0.55 });
     this.burst(x, y, ['#FF9D3D', GOLD, '#E8473F', PAPER], 24, { spread: 6.2, speed: 1.3 });
-    if (!this.eco) for (let i = 0; i < 4; i++) this.list.push({ k: 'smoke', x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 40, vx: (Math.random() - 0.5) * 60, vy: -40 - Math.random() * 40, life: 1.2, max: 1.2, r: 26 + Math.random() * 16 });
+    const r = decoRandom;
+    if (!this.eco) for (let i = 0; i < 4; i++) this.list.push({ k: 'smoke', x: x + (r() - 0.5) * 60, y: y + (r() - 0.5) * 40, vx: (r() - 0.5) * 60, vy: -40 - r() * 40, life: 1.2, max: 1.2, r: 26 + r() * 16 });
   }
 
-  /** Sektschaum aus der Mündung */
-  foam(x, y, angle, color) {
-    if (this.eco) return;
-    for (let i = 0; i < 10; i++) {
-      const a = angle + (Math.random() - 0.5) * 0.7;
-      const v = 140 + Math.random() * 380;
-      this.list.push({ k: 'foam', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5 + Math.random() * 0.3, max: 0.8, c: i % 4 ? '#FFF6DC' : color });
+  /**
+   * Abschuss: zwei bis vier helle Papierschnipsel nur am Hals – sie lösen sich seitlich von der Mündung und
+   * fallen nach höchstens ~0,35 s (bleiben in Halsnähe, klein und eckig: nie mit Zielen verwechselbar).
+   */
+  shreds(x, y, angle) {
+    if (this.calm) return;
+    const r = decoRandom;
+    const n = 2 + Math.floor(r() * 3);
+    for (let i = 0; i < n; i++) {
+      const side = i % 2 ? 1 : -1;
+      const a = angle + side * (1.1 + r() * 0.5);
+      const v = 70 + r() * 70;
+      this.list.push({ k: 'shred', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: r() * TAU, vr: (r() - 0.5) * 16, life: 0.3 + r() * 0.08, max: 0.38, c: i % 2 ? PAPER : '#FFE9A8' });
     }
   }
 
   puff(x, y) {
     if (this.eco) return;
-    for (let i = 0; i < 3; i++) this.list.push({ k: 'smoke', x, y, vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 40, life: 0.9, max: 0.9, r: 14 + Math.random() * 10 });
+    const r = decoRandom;
+    for (let i = 0; i < 3; i++) this.list.push({ k: 'smoke', x, y, vx: (r() - 0.5) * 40, vy: -30 - r() * 40, life: 0.9, max: 0.9, r: 14 + r() * 10 });
   }
 
   draw(g, dt) {
@@ -1063,19 +1268,30 @@ export class Fx {
       if (p.k === 'text') {
         const age = p.max - p.life;
         p.y -= (POP_RISE / POP_LIFE) * dt;
-        const sc = age < 0.12 ? 0.6 + (age / 0.12) * 0.6 : age < 0.22 ? 1.2 - (age - 0.12) * 2 : 1;
+        const sc = this.calm ? 1 : age < 0.12 ? 0.6 + (age / 0.12) * 0.6 : age < 0.22 ? 1.2 - (age - 0.12) * 2 : 1;
         g.globalAlpha = Math.min(1, a * 2.5);
         const { c, w, h } = p.spr;
         g.drawImage(c, p.x - (w * sc) / 2, p.y - (h * sc) / 2, w * sc, h * sc);
-      } else if (p.k === 'foam') {
-        p.vy += 700 * dt;
+      } else if (p.k === 'shred') {
+        p.vy += 500 * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        g.globalAlpha = a;
+        p.rot += p.vr * dt;
+        g.globalAlpha = Math.min(1, a * 2);
+        g.save();
+        g.translate(p.x, p.y);
+        g.rotate(p.rot);
         g.fillStyle = p.c;
-        g.beginPath();
-        g.arc(p.x, p.y, 8 * a + 3, 0, TAU);
-        g.fill();
+        g.fillRect(-5, -3, 10, 6);
+        g.lineWidth = 1.5;
+        g.strokeStyle = INK;
+        g.strokeRect(-5, -3, 10, 6);
+        g.restore();
+      } else if (p.k === 'mark') {
+        const age = p.max - p.life;
+        const sc = this.calm ? 1 : age < 0.08 ? 0.75 + (age / 0.08) * 0.25 : 1;
+        g.globalAlpha = Math.min(1, a * 3);
+        blit(g, p.spr, p.x, p.y, 0, sc);
       } else if (p.k === 'ring') {
         const r = p.r0 + (1 - a) * (p.r1 - p.r0);
         g.globalAlpha = Math.min(1, a * 1.6);
@@ -1115,12 +1331,13 @@ export class SkyFireworks {
   draw(g, dt, busy = 0) {
     this.next -= dt;
     if (this.next <= 0) {
-      this.next = 1.4 + Math.random() * 2.4;
+      const r = decoRandom;
+      this.next = 1.4 + r() * 2.4;
       // Wenn gerade viele Treffer-Schnipsel fliegen, diesmal aussetzen (gemeinsames Partikel-Budget)
       if (busy < 30) {
-        const x = 120 + Math.random() * (W - 240);
-        const y = 110 + Math.random() * 200;
-        const c = [GOLD, '#FF5FA2', '#2ED3E6', '#3FBF7F', '#B38CFF'][Math.floor(Math.random() * 5)];
+        const x = 120 + r() * (W - 240);
+        const y = 110 + r() * 200;
+        const c = [GOLD, '#FF5FA2', '#2ED3E6', '#3FBF7F', '#B38CFF'][Math.floor(r() * 5)];
         for (let i = 0; i < 24; i++) {
           const a = (i / 24) * TAU;
           const v = 90 + (i % 3) * 30;
@@ -1148,4 +1365,5 @@ export class SkyFireworks {
 /** Sprites neu erzeugen (z. B. nachdem die Display-Schrift geladen ist). */
 export function resetSprites() {
   SPR = null;
+  marks.clear();
 }

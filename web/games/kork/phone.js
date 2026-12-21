@@ -15,6 +15,13 @@ const FLASH = {
 };
 const KIND_TEXT = { balloon: 'Ballon', goldBalloon: 'Goldballon', star: 'Stern', glass: 'Sektglas', clover: 'Kleeblatt – doppelte Punkte!', pig: 'Glücksschwein' };
 const pts = (n) => (n === 1 ? 'Punkt' : 'Punkte');
+/** Ladezeile: Bereit / Lädt – Zustand auch über Haken bzw. Warnzeichen, nicht nur über Farbe. */
+const STATUS = {
+  ready: `${icon('check')}Bereit`,
+  load: 'Lädt …',
+  queued: 'Lädt · Korken kommt …',
+  jam: `${icon('cross')}Ladehemmung`,
+};
 
 export const views = {
   'kork.pad': padView,
@@ -142,12 +149,12 @@ function padView(el, d, api) {
     g.arc(px, py, 13, 0, TAU);
     g.fill();
     g.stroke();
-    // Schusspfeil (Punkte), bleibt im Pad
+    // Schusspfeil (Punkte), bleibt im Pad und unter der Stärke-Pille
     const cx = Math.cos(s.angle);
     const cy = Math.sin(s.angle);
     const room = (v, lo, hi) => (v > 0 ? hi : v < 0 ? lo : Infinity);
     const maxX = cx ? Math.abs((room(cx, 20, w - 20) - sx) / cx) : Infinity;
-    const maxY = cy ? Math.abs((room(cy, 20, hh - 20) - sy) / cy) : Infinity;
+    const maxY = cy ? Math.abs((room(cy, 62, hh - 20) - sy) / cy) : Infinity;
     const len = Math.max(30, Math.min(60 + s.power * Math.min(w, hh) * 0.35, maxX, maxY));
     g.fillStyle = col;
     g.strokeStyle = INK;
@@ -172,18 +179,58 @@ function padView(el, d, api) {
     g.stroke();
     // Korken am Startpunkt
     cork(g, sx, sy, 1.35);
-    // Kraftanzeige oben links: Tinten-Pille
-    const label = `${Math.round(s.power * 100)} %`;
+    strength(w, s, col, ex);
+  }
+
+  /**
+   * Tinten-Pille oben: Pfeil in Flugrichtung, „Stärke“ und Prozent – oben, wo beim Zurückziehen kein Finger
+   * liegt, und auf der Seite, zu der der Schusspfeil nicht zeigt. So bleiben Richtung und Stärke sichtbar,
+   * auch wenn der Daumen Startpunkt und Pfeil verdeckt.
+   */
+  function strength(w, s, col, tipX) {
+    const num = `${Math.round(s.power * 100)} %`;
+    g.font = `800 15px ${FONT}`;
+    const lw = g.measureText('Stärke').width;
     g.font = `800 22px ${FONT}`;
-    const tw = g.measureText(label).width;
+    const nw = g.measureText(num).width;
+    const pw = 12 + 26 + 8 + lw + 8 + nw + 14;
+    const x = tipX > w / 2 ? 10 : w - 10 - pw;
+    const y = 10;
     g.fillStyle = INK;
     g.beginPath();
-    g.roundRect ? g.roundRect(10, 10, tw + 28, 36, 18) : g.rect(10, 10, tw + 28, 36);
+    g.roundRect ? g.roundRect(x, y, pw, 40, 20) : g.rect(x, y, pw, 40);
     g.fill();
-    g.fillStyle = col;
+    // Richtungspfeil im Kreis
+    const cx = x + 12 + 13;
+    const cy = y + 20;
+    g.fillStyle = '#FFF4DC';
+    g.beginPath();
+    g.arc(cx, cy, 13, 0, TAU);
+    g.fill();
+    const ux = Math.cos(s.angle);
+    const uy = Math.sin(s.angle);
+    g.strokeStyle = INK;
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(cx - ux * 7, cy - uy * 7);
+    g.lineTo(cx + ux * 5, cy + uy * 5);
+    g.stroke();
+    g.fillStyle = INK;
+    g.beginPath();
+    g.moveTo(cx + ux * 10, cy + uy * 10);
+    g.lineTo(cx + Math.cos(s.angle + 2.4) * 7 + ux * 3, cy + Math.sin(s.angle + 2.4) * 7 + uy * 3);
+    g.lineTo(cx + Math.cos(s.angle - 2.4) * 7 + ux * 3, cy + Math.sin(s.angle - 2.4) * 7 + uy * 3);
+    g.closePath();
+    g.fill();
     g.textAlign = 'left';
     g.textBaseline = 'middle';
-    g.fillText(label, 24, 29);
+    g.font = `800 15px ${FONT}`;
+    g.fillStyle = '#FFF4DC';
+    g.fillText('Stärke', x + 12 + 26 + 8, y + 21);
+    g.font = `800 22px ${FONT}`;
+    g.fillStyle = col;
+    g.fillText(num, x + 12 + 26 + 8 + lw + 8, y + 21);
   }
 
   const local = (e) => {
@@ -273,8 +320,12 @@ function padView(el, d, api) {
     wrap.classList.toggle('loaded', left <= 0);
     wrap.classList.toggle('jammed', jam && left > 0);
     if (!flashing) {
-      const t = left <= 0 ? 'Geladen!' : jam ? 'Ladehemmung …' : queued ? 'Korken kommt …' : 'Nachladen …';
-      if (status.textContent !== t) status.textContent = t;
+      // „Bereit“ mit ruhendem Haken (kein Dauereffekt) – sonst ausgeschrieben, warum es noch nicht geht
+      const t = left <= 0 ? 'ready' : jam ? 'jam' : queued ? 'queued' : 'load';
+      if (status.dataset.state !== t) {
+        status.dataset.state = t;
+        status.innerHTML = STATUS[t];
+      }
     }
     raf = requestAnimationFrame(tick);
   }
@@ -307,6 +358,7 @@ function padView(el, d, api) {
     flashTimer = setTimeout(() => {
       flashing = false;
       status.className = 'kp-status';
+      delete status.dataset.state; // Ladezeile neu schreiben
       status.parentNode.classList.remove('flashing');
     }, ms);
   }

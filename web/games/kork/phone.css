@@ -76,11 +76,15 @@ body[data-theme="kork"] { background: #161B4A; }
 .kork-ph .kp-load-bar { flex: 1; height: 20px; border-radius: var(--r-pill); background: var(--card-dark); border: 3px solid var(--ink); overflow: hidden; }
 .kork-ph .kp-load-bar > div { height: 100%; background: #C98B4E; transform-origin: left; }
 .kork-ph.loaded .kp-load-bar > div { background: var(--good); }
-.kork-ph.jammed .kp-load-bar > div { background: var(--bad); }
-.kork-ph .kp-status { flex: none; min-width: 9.5em; text-align: right; font-weight: 800; font-size: var(--ph-text); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Ladehemmung auch am Muster erkennbar (schräge Warnstreifen mit harten Kanten), nicht nur an der Farbe */
+.kork-ph.jammed .kp-load-bar > div { background: repeating-linear-gradient(-45deg, var(--bad) 0 9px, var(--ink) 9px 14px); }
+/* „Bereit“ mit ruhendem Haken · „Lädt …“ · „Ladehemmung“ mit Kreuz – Text immer ausgeschrieben */
+.kork-ph .kp-status { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 9.5em; text-align: right; font-weight: 800; font-size: var(--ph-text); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kork-ph .kp-status .ico { width: 24px; height: 24px; }
 .kork-ph.loaded .kp-status { color: var(--good); }
 .kork-ph.jammed .kp-status { color: var(--bad); }
 .kork-ph .kp-status.flash {
+  display: block;
   flex: 1 1 auto;
   max-width: 100%;
   min-width: 0;
@@ -122,6 +126,9 @@ body[data-theme="kork"] { background: #161B4A; }
 
 body.eco .kork-ph .kp-score b.bump,
 body.eco .kork-ph .kp-status.flash { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .kork-ph .kp-score b.bump, .kork-ph .kp-status.flash { animation: none; }
+}
 
 @media (max-height: 680px) {
   .kork-ph { gap: 8px; }

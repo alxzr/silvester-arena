@@ -39,8 +39,11 @@ test('Korkenknall: schießen, Pause, Reconnect, Wertung', async () => {
   for (const p of [anna, ben]) await p.waitForSelector('.kp-pad', { timeout: 10000 });
   await tv.waitForTimeout(3500); // 3 … 2 … 1 … Feuer frei!
 
+  // Ladezeile spricht Klartext: „Bereit“ mit ruhendem Haken, nach dem Schuss „Lädt …“
+  await anna.waitForFunction(() => document.querySelector('.kp-status')?.textContent === 'Bereit' && document.querySelector('.kp-status .ico'));
   // Beide schießen; zu schwaches Ziehen zählt nicht
   await sling(anna, -1.4, 0.9);
+  await anna.waitForFunction(() => /^Lädt/.test(document.querySelector('.kp-status')?.textContent ?? ''), null, { timeout: 700 });
   await sling(ben, -1.9, 0.6);
   await tv.waitForFunction(() => Number(document.querySelector('.kork').dataset.shots) === 2, null, { timeout: 5000 });
   await sling(anna, -1.4, 0.02);
