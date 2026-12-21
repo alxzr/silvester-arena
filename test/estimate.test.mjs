@@ -73,23 +73,19 @@ test('Zollstock: Fähnchen weit außerhalb, vier gleiche Tipps – nichts liegt 
   const place = (guesses) => {
     const order = guesses.map((g, i) => ({ id: `p${i + 1}`, guess: g, closest: false }));
     const html = game.ruler({ a: 8891, u: 'km' }, order);
-    return [...html.matchAll(/left:(-?\d+)px;--c:[^;]+;--row:(\d+)/g)].map((m) => ({ x: Number(m[1]), row: Number(m[2]) }));
-  };
-  const apart = (flags) => {
-    for (const [i, a] of flags.entries()) {
-      for (const b of flags.slice(i + 1)) assert.ok(a.row !== b.row || Math.abs(a.x - b.x) >= 176, `${JSON.stringify(a)} ↔ ${JSON.stringify(b)}`);
+    const labels = [...html.matchAll(/left:([\d.]+)px;bottom:(\d+)px/g)].map((m) => ({ x: Number(m[1]), bottom: Number(m[2]) }));
+    assert.equal(labels.length, new Set(guesses).size);
+    assert.equal((html.match(/class="avatar /g) ?? []).length, guesses.length);
+    for (const [i, label] of labels.entries()) {
+      assert.ok(label.x >= 68 && label.x <= 1340 - 68);
+      if (i) assert.ok(label.x - labels[i - 1].x >= 135);
     }
+    return labels;
   };
-  // alle drei weit zu wenig: nebeneinander am linken Rand, eine Reihe
-  const low = place([42, 120, 300]);
-  apart(low);
-  assert.deepEqual(new Set(low.map((f) => f.row)), new Set([0]));
-  // vier weit zu viel auf derselben Seite
-  apart(place([1e9, 5e9, 1e10, 9e11]));
-  // vier identische Tipps im Bereich: höchstens drei Reihen, die vierte rückt daneben
-  const same = place([9000, 9000, 9000, 9000]);
-  apart(same);
-  assert.ok(same.every((f) => f.row <= 2));
+  place([42, 120, 300]);
+  place([1e9, 5e9, 1e10, 9e11]);
+  assert.equal(place([9000, 9000, 9000, 9000]).length, 1);
+  assert.equal(new Set(place([8891, 8892, 8893, 8894]).map((f) => f.bottom)).size, 2);
 });
 
 test('Schätzen statt Wissensquiz: nur wenige Fragen geben volle Punkte allein für den exakten Wert', () => {
@@ -122,4 +118,24 @@ test('Silvester-Fragen: keine Uhrzeit-Schablone, meist echtes Schätzen', () => 
   const step = (q) => (q.year || Number.isInteger(q.a) ? 1 : 0.1);
   const exact = sil.filter((q) => (q.tol ? q.tol[0] : 0.05 * q.a) < step(q));
   assert.ok(exact.length <= sil.length / 3, `${exact.length} von ${sil.length} nur exakt: ${exact.map((q) => q.q).join(' | ')}`);
+});
+
+test('Zollstock gruppiert gleiche Tipps und trennt Messpunkte von den Etiketten', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const { default: estimate } = await import('../web/games/estimate/tv.js');
+  const { game } = run(estimate, players(4));
+  const result = (q, values) => game.score(q, Object.fromEntries(values.map((value, i) => [`p${i + 1}`, { value }])));
+  const q = { q: 'Temperatur?', a: 232, u: '°C' };
+  const { html, lines } = result(q, [232, 232, 300, 999999]);
+  assert.equal((html.match(/class="est-flag best"/g) ?? []).length, 1);
+  assert.equal((html.match(/class="est-faces"/g) ?? []).length, 3);
+  assert.equal((html.match(/class="avatar /g) ?? []).length, 4);
+  assert.match(html, /rows-2/);
+  const anchors = [...html.matchAll(/<circle cx="([\d.]+)" cy="\d+" r="6"/g)].map((m) => Number(m[1]));
+  assert.equal(anchors[0], 670);
+  assert.ok(Math.abs(anchors[1] - (670 + 1340 * .44 * Math.log10(300 / 232) / Math.log10(999999 / 232))) < .001);
+  assert.equal(lines.p3.rows[2][1], '68 °C zu hoch');
+  assert.equal(result(q, [0]).lines.p1.rows[2][1], '232 °C zu niedrig');
+  assert.equal(result({ ...q, a: 12, u: 'Uhr' }, [10.5]).lines.p1.rows[2][1], '1,5 Stunden');
+  assert.equal(result({ ...q, a: 12, u: 'Uhr' }, [11]).lines.p1.rows[2][1], '1 Stunde');
 });

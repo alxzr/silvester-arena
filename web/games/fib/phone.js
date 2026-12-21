@@ -2,12 +2,10 @@
 import { esc, h } from '../../phone/ui.js';
 import { liveInput, header, remember, ART, plain, resultHtml } from '../../phone/kit.js';
 import { icon } from '../../shared/icons.js';
+import { BETS, FAST_BONUS } from './logic.js';
 
-// Einsatz: Zeichnung, Name, Punkte bei richtig / falsch (Regeln: web/games/fib/logic.js)
-const BET = {
-  safe: { art: ART.shield, label: 'vorsichtig', win: '+1', lose: '0' },
-  sure: { art: ART.flame, label: 'sicher', win: '+3', lose: '−1' },
-};
+const art = { safe: ART.shield, sure: ART.flame };
+const points = (n) => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0';
 const word = (t) => (t ? 'WAHR' : 'GELOGEN');
 
 export const views = {
@@ -28,18 +26,25 @@ export const views = {
       </div>
       <div class="kit-step"><i>2</i>Wie sicher bist du?</div>
       <div class="fib-bets" role="radiogroup" aria-label="Einsatz">
-        ${Object.entries(BET).map(([k, b]) => `<button class="fib-bet-opt ${k}" data-bet="${k}" role="radio">${b.art}<b>${b.label}</b>
-          <span class="fb-pts"><span><em>${b.win}</em>richtig</span><span><em>${b.lose}</em>falsch</span></span></button>`).join('')}
+        ${Object.entries(BETS).map(([k, b]) => `<button class="fib-bet-opt ${k}" data-bet="${k}" role="radio">${art[k]}<b>${b.label}</b>
+          <span class="fb-pts"><span><em>${points(b.right)}</em>richtig</span><span><em>${points(b.wrong)}</em>falsch</span></span></button>`).join('')}
       </div>
+      <div class="fib-risk" aria-live="polite"></div>
       <button class="kit-send fib-send" disabled>Tipp abgeben</button>
     </div>`);
     const send = wrap.querySelector('.fib-send');
     const refresh = () => {
-      wrap.querySelectorAll('.fib-btn').forEach((b) => b.classList.toggle('on', pick !== null && (b.dataset.pick === '1') === pick));
+      wrap.querySelectorAll('.fib-btn').forEach((b) => {
+        const selected = pick !== null && (b.dataset.pick === '1') === pick;
+        b.classList.toggle('on', selected);
+        b.setAttribute('aria-pressed', String(selected));
+      });
       wrap.querySelectorAll('.fib-bet-opt').forEach((b) => {
         b.classList.toggle('on', b.dataset.bet === bet);
         b.setAttribute('aria-checked', String(b.dataset.bet === bet));
       });
+      const { right, wrong, label } = BETS[bet];
+      wrap.querySelector('.fib-risk').textContent = `${label} · richtig ${points(right)} · falsch ${points(wrong)}`;
       send.disabled = pick === null;
       send.innerHTML = pick === null ? `${icon('lock')} Erst WAHR oder GELOGEN` : 'Tipp abgeben';
     };
@@ -59,7 +64,7 @@ export const views = {
       wrap.classList.add('sent');
       wrap.querySelectorAll('button').forEach((x) => { x.disabled = true; });
       send.innerHTML = `${icon('check')} Abgegeben`;
-      remember(d, `${word(pick)} · ${BET[bet].label}`);
+      remember(d, `${word(pick)} · ${BETS[bet].label}`);
       api.game({ action: 'answer', round: d.round, value: { pick, bet } });
     };
     refresh();
@@ -73,17 +78,18 @@ export const views = {
     const g = Number(d.gained) || 0;
     const state = !tip ? 'none' : tip.ok ? 'ok' : 'bad';
     const head = !tip ? 'Kein Tipp abgegeben' : tip.ok ? 'Richtig!' : 'Reingefallen!';
-    const pts = g > 0 ? `+${g}` : g < 0 ? `−${-g}` : '±0';
-    // Requisit: der Zettel mit dem Stempel der Wahrheit
-    const hero = `<div class="fib-slip"><span class="stamp slam fib-rstamp ${d.truth ? 'good w' : 'l'}">${word(d.truth)}</span></div>`;
-    const text = tip ? { rows: [['Dein Tipp', word(tip.pick)], ['Einsatz', BET[tip.bet]?.label ?? '']] } : 'Die Zeit ist abgelaufen.';
-    const extra = `${tip?.fast ? `<p class="fib-rfast">${icon('bolt')} Am schnellsten richtig: +1 Tempo-Bonus</p>` : ''}${d.text ? `<p class="kr-text fib-x">${esc(plain(d.text))}</p>` : ''}`;
+    const summary = `<div class="fib-summary">
+      <div>Dein Tipp<b>${tip ? word(tip.pick) : '–'}</b></div>
+      <div>Richtig<b class="fib-rstamp">${word(d.truth)}</b></div>
+      <div>Punkte<b class="fib-rpts">${g ? points(g) : '±0'}</b></div>
+    </div>`;
+    const text = tip ? { rows: [['Einsatz', BETS[tip.bet]?.label ?? '']] } : 'Die Zeit ist abgelaufen.';
+    const extra = `${tip?.fast ? `<p class="fib-rfast">${icon('bolt')} Am schnellsten richtig: +${FAST_BONUS} Tempo-Bonus</p>` : ''}${d.text ? `<p class="kr-text fib-x">${esc(plain(d.text))}</p>` : ''}`;
     el.append(h(resultHtml(d, {
       cls: `fib-res ${state}`,
-      hero,
       title: head,
       titleCls: 'fib-rhead',
-      pts: `<div class="fib-rpts ${g > 0 ? 'plus' : g < 0 ? 'minus' : 'zero'}">${pts} <small>${Math.abs(g) === 1 ? 'Punkt' : 'Punkte'}</small></div>`,
+      pts: summary,
       text,
       extra,
     })));

@@ -1,7 +1,7 @@
 /* Flunkerfakten – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
    Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
    Kulisse „Detektivbüro“ (scene.js): Tapete, Lampe, Schreibtisch mit Stempeln. Akte, Detektor und Stempel. */
-.fib { --manila: #D9B26A; --manila-d: #B98F45; --bakelite: #3A2F28; --true: #2F9E62; --false: #E8473F; }
+.fib { --manila: #D9B26A; --manila-d: #B98F45; --bakelite: #3A2F28; --true: #17653E; --false: #AF302D; }
 
 /* Kategorie als Aktenreiter */
 .fib-cat { display: inline-block; padding: 2px 18px 6px; background: var(--paper-2); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: 1.15; transform: rotate(-2deg); }
@@ -17,7 +17,7 @@
 /* Frage: Akte (Mappe + Blatt) links, Detektor rechts */
 .fib .rounds-main { padding-top: 28px; padding-bottom: 20px; }
 .fib-desk { display: flex; align-items: center; justify-content: center; gap: 44px; }
-.fib-card { position: relative; width: 1200px; min-height: 420px; padding: 44px 64px 70px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 22px; text-align: left; color: var(--ink); background: var(--paper); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: 0 0 0 14px var(--manila), 0 0 0 18px var(--ink), 14px 18px 0 18px var(--shadow-ink); --fib-tilt: -1deg; transform: rotate(var(--fib-tilt)); }
+.fib-card { position: relative; width: 1200px; min-height: 420px; padding: 44px 64px 70px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 22px; text-align: left; color: var(--ink); background: var(--paper); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: 0 0 0 14px var(--manila), 0 0 0 18px var(--ink), 14px 18px 0 18px var(--shadow-ink); --fib-tilt: 0deg; transform: rotate(var(--fib-tilt)); }
 .fib-card::before { content: ''; position: absolute; left: 90px; top: -26px; width: 150px; height: 42px; background: var(--tape-alpha); transform: rotate(-4deg); }
 .fib-card::after { content: ''; position: absolute; right: -18px; top: -62px; width: 260px; height: 46px; background: var(--manila); border: var(--ink-w) solid var(--ink); border-bottom: 0; border-radius: 12px 12px 0 0; }
 .fib .rounds-prompt .fib-card .fib-q { max-width: none; padding: 0; background: none; border: 0; box-shadow: none; transform: none; text-align: left; font-size: 64px; line-height: 1.1; text-wrap: balance; }
@@ -28,20 +28,15 @@
 .fib-detector { position: relative; width: 430px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 20px 24px 26px; background: var(--bakelite); border: var(--ink-w) solid var(--ink); border-radius: 22px; box-shadow: var(--hard-lg); transform: rotate(1.5deg); }
 .fib-dlabel { align-self: stretch; display: flex; align-items: center; gap: 12px; font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper); }
 .fib-dlabel .fib-lamp:first-of-type { margin-left: auto; }
-.fib-lamp { width: 24px; height: 24px; border-radius: 50%; background: var(--false); border: 3px solid var(--ink); }
-.fib-lamp.g { background: var(--true); opacity: 0.35; }
+.fib-lamp { width: 24px; height: 24px; border-radius: 50%; background: var(--tape); border: 3px solid var(--ink); }
 .fib-gauge { position: relative; width: 340px; height: 204px; border-radius: 170px 170px 12px 12px; background: var(--paper); border: var(--ink-w) solid var(--ink); overflow: hidden; }
 .fib-gauge svg { display: block; width: 100%; height: 100%; }
 .fib-needle { position: absolute; left: 167px; bottom: 22px; width: 7px; height: 134px; border-radius: 4px; background: var(--ink); transform-origin: 50% 100%; transform: rotate(0deg); }
-.fib-hub { position: absolute; left: 152px; bottom: 8px; width: 36px; height: 36px; border-radius: 50%; background: var(--false); border: var(--ink-w) solid var(--ink); }
-.rounds.fib[data-phase="answer"] .fib-needle { animation: fib-needle 3.1s ease-in-out infinite; }
-@keyframes fib-needle { 0% { transform: rotate(-8deg); } 12% { transform: rotate(34deg); } 20% { transform: rotate(14deg); } 31% { transform: rotate(-46deg); } 40% { transform: rotate(-20deg); } 52% { transform: rotate(52deg); } 60% { transform: rotate(28deg); } 72% { transform: rotate(-38deg); } 84% { transform: rotate(10deg); } 100% { transform: rotate(-8deg); } }
+.fib-hub { position: absolute; left: 152px; bottom: 8px; width: 36px; height: 36px; border-radius: 50%; background: var(--tape); border: var(--ink-w) solid var(--ink); }
 .fib-strip { width: 340px; height: 92px; overflow: hidden; border-radius: 6px; border: 3px solid var(--ink); background-color: var(--paper); background-image: repeating-linear-gradient(90deg, transparent 0 19px, rgba(232, 71, 63, 0.22) 19px 21px), repeating-linear-gradient(0deg, transparent 0 14px, rgba(232, 71, 63, 0.18) 14px 16px); }
 .fib-strip svg { display: block; width: 680px; height: 86px; }
 .rounds.fib[data-phase="answer"] .fib-strip svg { animation: fib-strip 4s linear infinite; }
 @keyframes fib-strip { to { transform: translateX(-340px); } }
-.rounds.fib[data-phase="answer"] .fib-lamp:not(.g) { animation: fib-lamp 1s steps(2, jump-none) infinite; }
-@keyframes fib-lamp { 50% { opacity: 0.3; } }
 
 /* Auflösung: Akte oben, Stempel knallt drauf, Erklärung als Notiz, Ergebnis als Karteikarten */
 .rounds.fib .rounds-reveal { gap: 30px; }
@@ -49,20 +44,20 @@
 .fib-verdict { animation: rp-in 0.45s both; }
 /* Gleiche linke Kante wie die Akte der Frage (Mappe 1200 + Abstand 44 + Detektor 430 = 1674 px, Innenabstand 64):
    Beim Rundenende springt die Behauptung nicht zur Seite, nur nach oben. */
-.fib-card.small { width: 1674px; min-height: 230px; padding: 30px 600px 34px 64px; gap: 14px; box-shadow: 0 0 0 12px var(--manila), 0 0 0 16px var(--ink), 12px 14px 0 16px var(--shadow-ink); --fib-tilt: -0.6deg; transform: rotate(var(--fib-tilt)); }
+.fib-card.small { width: 1674px; min-height: 230px; padding: 30px 600px 34px 64px; gap: 14px; box-shadow: 0 0 0 12px var(--manila), 0 0 0 16px var(--ink), 12px 14px 0 16px var(--shadow-ink); --fib-tilt: 0deg; transform: rotate(var(--fib-tilt)); }
 .fib-card.small::after { display: none; }
 .fib-card.small .fib-q { font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1.12; text-wrap: balance; }
 .fib-card.small.long .fib-q { font-size: 42px; }
-.fib-stamp { position: absolute; right: 44px; top: 50%; margin-top: -70px; height: 140px; display: grid; place-items: center; padding: 0 30px; border: 12px solid currentColor; border-radius: 20px; font-family: var(--font-display); font-size: 84px; font-weight: 800; letter-spacing: 0.06em; transform: rotate(-9deg); animation: fib-stamp 0.32s var(--ease-in) both; }
+.fib-stamp { position: absolute; right: 44px; top: 50%; margin-top: -70px; height: 140px; display: grid; place-items: center; padding: 0 30px; border: 12px solid currentColor; border-radius: 20px; font-family: var(--font-display); font-size: 76px; font-weight: 800; letter-spacing: 0.06em; transform: rotate(-6deg); animation: fib-stamp 0.26s var(--ease-in) both; }
 .fib-stamp span { display: block; }
 .fib-stamp::after { content: ''; position: absolute; inset: 6px; border: 3px solid currentColor; border-radius: 9px; opacity: 0.5; }
 .fib-stamp.true { color: var(--true); }
 .fib-stamp.false { color: var(--false); }
-@keyframes fib-stamp { 0% { opacity: 0; transform: rotate(-9deg) scale(2.6); } 70% { opacity: 1; transform: rotate(-9deg) scale(0.92); } 100% { opacity: 1; transform: rotate(-9deg) scale(1); } }
+@keyframes fib-stamp { 0% { opacity: 0; transform: rotate(-6deg) scale(1.1); } 70% { opacity: 1; transform: rotate(-6deg) scale(0.92); } 100% { opacity: 1; transform: rotate(-6deg) scale(1); } }
 .fib-verdict .fib-card { animation: fib-thump 0.36s 0.84s ease-out both; }
 @keyframes fib-thump { 0%, 100% { transform: rotate(var(--fib-tilt)) translateY(0) scale(1); } 35% { transform: rotate(var(--fib-tilt)) translateY(10px) scale(0.985); } }
-.fib-x { max-width: 1500px; padding: 10px 30px 14px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 34px; font-weight: 700; line-height: 1.25; text-wrap: balance; transform: rotate(0.5deg); animation: rp-in 0.5s both; }
-.fib-x b { font-family: var(--font-hand); font-weight: 400; font-size: 42px; margin-right: 6px; }
+.fib-x { width: 1674px; min-height: 120px; align-content: center; padding: 10px 30px 14px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 36px; font-weight: 700; line-height: 1.25; text-wrap: balance; animation: rp-in 0.5s both; }
+.fib-x b { font-family: var(--font-display); font-weight: 800; font-size: 36px; margin-right: 6px; }
 .fib-x b.yes { color: var(--true); }
 .fib-x b.no { color: var(--false); }
 
@@ -101,7 +96,10 @@
 .fib-bet .ico, .fib-fast .ico { width: 34px; height: 34px; }
 .fib-bet.sure { color: #B4431A; }
 .fib-fast { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 0 10px 2px 4px; background: var(--tape); border: 3px solid var(--ink); border-radius: var(--r-pill); font-size: 28px; font-weight: 800; transform: rotate(3deg); }
-body.eco .fib-needle, body.eco .fib-strip svg, body.eco .fib-lamp { animation: none !important; }
+body.eco .fib-strip svg, body.eco .fib-verdict .fib-card, body.eco .fib-stamp, body.eco .fib-x { animation: none !important; }
 /* Auflösung mit freier Rampe (kit/rounds.js revealLayout 'cards'): der gewonnene Platz geht an Karten und Abstände */
 .rounds.fib[data-layout="reveal-cards"] .rounds-reveal { gap: 40px; }
 .rounds.fib[data-layout="reveal-cards"] .fib-rows .rr { min-height: 214px; row-gap: 14px; padding-top: 30px; }
+@media (prefers-reduced-motion: reduce) {
+  .fib-strip svg, .fib-verdict .fib-card, .fib-stamp, .fib-x { animation: none !important; }
+}

@@ -19,7 +19,7 @@ body[data-theme="confess"]::before {
 
 /* Schritt 1: zwei Karten mit gezeichneter Hand */
 .cf-yn { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 0 4px; }
-.cf-opt { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 104px; padding: 12px 8px; font-family: var(--font-text); font-size: var(--ph-text); font-weight: 800; line-height: 1.2; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); transition: transform var(--t-fast), box-shadow var(--t-fast); }
+.cf-opt { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 96px; padding: 8px 4px; font-family: var(--font-text); font-size: var(--ph-text); font-weight: 800; line-height: 1.2; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); transition: transform var(--t-fast); }
 .cf-opt:nth-child(1) { transform: rotate(-.8deg); }
 .cf-opt:nth-child(2) { transform: rotate(.8deg); }
 .cf-opt > .ico { width: 44px; height: 44px; }
@@ -28,16 +28,15 @@ body[data-theme="confess"]::before {
 .cf-opt > span { text-align: center; }
 .cf-opt:active:not(:disabled) { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--shadow-ink); }
 .cf-opt.on, .cf-opt.on:disabled, .cf-g.on, .cf-g.on:disabled { background: var(--accent); color: var(--ink); }
-.cf-opt.on::after { content: ''; position: absolute; right: -9px; top: -11px; width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--ink); transform: rotate(-8deg);
+.cf-g.on::after, .cf-opt.on::after { content: ''; position: absolute; right: -9px; top: -11px; width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--ink); transform: rotate(-8deg);
   background: var(--good) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%231B1630' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 20px no-repeat; }
 .cf-secret { display: flex; align-items: center; gap: 8px; margin-top: -4px; padding: 0 6px; font-size: var(--ph-small); color: var(--muted); }
 .cf-secret .ico { flex: none; width: 18px; height: 18px; color: var(--g-confess); }
 
 /* Schritt 2: Zahlenreihe 0 … n */
-.cf-guess { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 10px; padding: 0 4px; }
+.cf-guess { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 6px; padding: 0; }
 .cf-g { min-height: 56px; padding: 0; font-family: var(--font-display); font-size: 28px; font-weight: 800; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); }
 .cf-g:active:not(:disabled) { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--shadow-ink); }
-.kit.cf.sent .cf-opt:not(.on), .kit.cf.sent .cf-g:not(.on) { background: var(--paper-locked); color: #6E6680; border-color: #8A8298; box-shadow: none; }
 
 @media (max-height: 720px) {
   .cf-stmt { font-size: 19px; }
@@ -46,4 +45,19 @@ body[data-theme="confess"]::before {
   .cf-opt > .ico { width: 34px; height: 34px; }
   .cf-opt > span { text-align: left; }
   .cf-g { min-height: 50px; }
+}
+
+.kit.cf { gap: 10px; }
+.kit.cf .cf-send { position: static; box-shadow: var(--hard-sm); }
+.kit.cf .cf-q { padding: 12px; transform: none; }
+.cf-step { display: grid; gap: 6px; padding: 8px 8px 10px; border: 2px solid var(--muted); border-radius: var(--r-card); }
+.cf-step p { margin: 0; font-size: 15px; }
+.cf-g { position: relative; min-width: 44px; }
+.cf-g.on::after { width: 19px; height: 19px; top: -8px; right: -5px; background-size: 14px; border-width: 2px; }
+.cf-g.on, .cf-opt.on { outline: 2px solid var(--accent); }
+@media (max-width: 360px), (max-height: 720px) {
+  .cf-step { gap: 5px; padding: 6px 4px 8px; }
+  .cf-opt > .ico { display: none; }
+  .cf-opt { min-height: 56px; padding: 5px; font-size: 15px; }
+  .cf-opt > span { text-align: center; }
 }

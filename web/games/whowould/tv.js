@@ -66,12 +66,12 @@ class WhoWouldTv extends RoundGame {
   buildDom() {
     super.buildDom();
     this.refs.root.insertAdjacentHTML('afterbegin', theaterHtml(seasonInfo(this.ctx).season));
-    this.refs.spot = this.refs.root.querySelector('.ww-spot');
+    this.refs.spots = this.refs.root.querySelectorAll('.ww-spot');
   }
 
   render() {
     super.render();
-    if (this.refs.spot && this.phase !== 'reveal') this.refs.spot.classList.remove('on');
+    if (this.phase !== 'reveal') this.refs.spots?.forEach((spot) => spot.classList.remove('on'));
   }
 
   introHtml(r) {
@@ -119,8 +119,8 @@ class WhoWouldTv extends RoundGame {
       const blocks = Array.from({ length: n }, (_, k) => `<i class="ww-vote" style="--d:${(at[p.id] + k * STEP).toFixed(2)}s"></i>`).join('');
       const cls = `${top.includes(p.id) ? 'top' : ''} ${king === p.id ? 'king' : ''}`;
       return `<div class="ww-stand ${cls}" style="--c:${p.color};--i:${i}">
-          <div class="ww-who">${king === p.id ? `<span class="ww-crown">${icon('crown')}</span>` : ''}${avatarHtml(p, 112)}</div>
-          <div class="ww-stack">${blocks}</div>
+          <div class="ww-who">${king === p.id ? `<span class="ww-crown">${icon('crown')}</span>` : ''}${avatarHtml(p, top.includes(p.id) ? 158 : 112)}</div>
+          <div class="ww-stack${n ? '' : ' empty'}">${blocks}</div>
           <div class="ww-base" style="--d:${(at[p.id] + n * STEP).toFixed(2)}s"><b class="tnum">${n}</b> ${n === 1 ? 'Stimme' : 'Stimmen'}</div>
           <div class="ww-name">${esc(p.name)}</div>
           ${honor === p.id ? `<span class="sticker pop ww-honor"><span>+1<small>Ehren-<br>punkt</small></span></span>` : ''}
@@ -131,7 +131,7 @@ class WhoWouldTv extends RoundGame {
     const headline = !total ? 'Niemand hat abgestimmt.'
       : !top.length ? 'Keine Mehrheit – ihr seid euch völlig uneins!'
       : top.length === 1 ? `Eindeutig: <b style="color:${this.byId[top[0]].color}">${names[0]}</b>!`
-      : `Unentschieden: ${names.join(' & ')}`;
+      : `Unentschieden!`;
     const lines = {};
     for (const p of this.players) {
       const notes = [];
@@ -147,13 +147,14 @@ class WhoWouldTv extends RoundGame {
       if (honor === p.id) notes.push('Und die Mehrheit zeigt auf dich! (+1 Ehrenpunkt)');
       lines[p.id] = resultLines([], ...notes);
     }
-    // Scheinwerfer auf die eindeutig Gewählte (ein Element, nur verschoben – kein Verlauf neu berechnen)
-    if (king && this.refs.spot) {
-      const k = ids.indexOf(king);
-      this.refs.spot.style.setProperty('--x', `${standX(k, ids.length)}px`);
-      this.refs.spot.style.setProperty('--d', `${late.toFixed(2)}s`);
-      this.later(0, () => this.refs.spot.classList.add('on'));
-    }
+    // Bei vier Stimmen können höchstens zwei Personen je zwei Stimmen haben.
+    top.forEach((id, i) => {
+      const spot = this.refs.spots?.[i];
+      if (!spot) return;
+      spot.style.setProperty('--x', `${standX(ids.indexOf(id), ids.length)}px`);
+      spot.style.setProperty('--d', `${late.toFixed(2)}s`);
+      this.later(0, () => spot.classList.add('on'));
+    });
     const html = `<div class="ww-top"><div class="ww-lead">Wer von uns würde am ehesten …</div>
         <div class="q ww-sign">${esc(tail(r))}</div></div>
       <div class="ww-head" style="--d:${late.toFixed(2)}s">${headline}</div>
@@ -214,7 +215,7 @@ function theaterHtml(season) {
       <path d="M0 766H1920V790H0z" fill="#9C6534" stroke="${INK}" stroke-width="5"/>
       ${planks}${joints}
     </svg>
-    <div class="ww-spot"></div>
+    <div class="ww-spot"></div><div class="ww-spot"></div>
     <div class="ww-drape l">${drapeSvg('l')}</div><div class="ww-drape r">${drapeSvg('r')}</div>
     <svg class="ww-valance" viewBox="0 0 1920 130" preserveAspectRatio="none" focusable="false">
       <path d="M0 0H1920V84${scal.replace(/q80 46 160 0/g, 'q-80 46 -160 0')}Z" transform="translate(0 0)" fill="${RED}"/>

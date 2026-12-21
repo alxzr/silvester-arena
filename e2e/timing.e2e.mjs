@@ -23,17 +23,23 @@ test('Zeitgefühl: Start/Stopp am Handy, Auflösung mit Zahlenstrahl', async () 
   await startGame(anna, 'Zeitgefühl', ['5']);
   for (const p of [anna, ben]) await p.waitForSelector('.tm-btn', { timeout: 10000 });
   await shot(tv, 'timing-1-prompt');
+  const start = await anna.locator('.tm-btn').boundingBox();
   await anna.locator('.tm-btn').dispatchEvent('pointerdown');
   await ben.locator('.tm-btn').dispatchEvent('pointerdown');
   await anna.waitForTimeout(1200);
   await shot(anna, 'timing-phone-running');
   await anna.waitForTimeout(3000);
+  await anna.waitForSelector('.tm-clock.hidden');
+  assert.deepEqual(await anna.locator('.tm-btn').boundingBox(), start);
+  assert.equal(await anna.locator('.kit-secs, .timerbar').evaluateAll((els) => els.every((el) => getComputedStyle(el).visibility === 'hidden')), true);
+  assert.equal(await anna.locator('.tm-clock, .tm-btn').evaluateAll((els) => els.every((el) => !el.getAnimations().length)), true);
   await shot(anna, 'timing-phone-hidden');
   await anna.locator('.tm-btn').dispatchEvent('pointerdown');
   await ben.waitForTimeout(800);
   await ben.locator('.tm-btn').dispatchEvent('pointerdown');
   await tv.waitForSelector('.rr-list .rr >> nth=1', { timeout: 10000 });
   await tv.waitForTimeout(800);
+  assert.equal(await tv.locator('.tm-l').count(), 2);
   await shot(tv, 'timing-2-reveal');
   await anna.waitForSelector('.kit-result, text=Du:', { timeout: 8000 }).catch(() => {});
   await shot(anna, 'timing-phone-result');
@@ -124,4 +130,23 @@ test('Zeitgefühl zu viert: Störuhr läuft am TV, Schlussrunde blind mit doppel
   assert.ok(sawFake && sawFinal, 'Störuhr und Schlussrunde gesehen');
   assert.deepEqual(errors, []);
   for (const p of [tv, ...phones]) await p.context().close();
+});
+
+test('Zeitgefühl: vier identische Zeiten im Sparmodus, Zeiger gleich und Gesichter getrennt', async () => {
+  const tv = await openTv(browser, server.base, '?season=off');
+  await tv.addStyleTag({ url: server.base + '/games/timing/tv.css' });
+  await tv.evaluate(async () => {
+    const { default: game } = await import('/games/timing/tv.js');
+    const players = ['Anna', 'Ben', 'Cara', 'Dana'].map((name) => ({ id: name, name, color: '#FFD44B' }));
+    const timing = game.create({ players, options: {} });
+    const answers = Object.fromEntries(players.map(({ id }) => [id, { value: 8 }]));
+    document.body.classList.add('eco');
+    document.body.innerHTML = '<div class="rounds timing">' + timing.score({ target: 8 }, answers).html + '</div>';
+  });
+  const angles = await tv.locator('.tm-hand').evaluateAll((els) => els.map((el) => el.style.getPropertyValue('--a')));
+  assert.deepEqual(angles, Array(4).fill('0.0deg'));
+  assert.deepEqual(await tv.locator('.tm-l').allTextContents(), Array(4).fill('im Ziel'));
+  const faces = await tv.locator('.tm-hav').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x));
+  for (let i = 1; i < faces.length; i++) assert.ok(faces[i] - faces[i - 1] > 78);
+  await tv.context().close();
 });

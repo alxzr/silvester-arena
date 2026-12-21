@@ -107,11 +107,16 @@ test('Podest: lange Namen und Gleichstand werden nicht abgeschnitten, Spiel- und
       pods,
       gains: [...document.querySelectorAll('.evening .ev-gain')].map((el) => el.textContent.trim()),
       cols: [...document.querySelectorAll('.evening .ev-cols span')].map((el) => el.textContent).join(' '),
+      colGap: (() => {
+        const [d, g] = [...document.querySelectorAll('.evening .ev-cols span')].map((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); });
+        return g.left - d.right;
+      })(),
     };
   }, clipped.toString());
   assert.deepEqual(res.clipped, [], 'Namen auf dem Podest und in der Abendwertung vollständig');
   assert.ok(res.stamps.every((t) => !/Abendpunkt/.test(t)), `Podest zeigt Spielpunkte: ${res.stamps}`);
   assert.equal(res.cols, 'Dazu Gesamt');
+  assert.ok(res.colGap >= 12, `„Dazu“ und „Gesamt“ sichtbar getrennt: ${res.colGap}px`);
   assert.deepEqual(res.gains, ['+10', '+10', '+3', '+1']);
   // Gleichstand auf Platz 1: gleich hohe Kartons, beide mit Krone
   const firsts = res.pods.filter((x) => x.place === '1');

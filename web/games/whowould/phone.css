@@ -10,3 +10,13 @@ body[data-theme="whowould"] {
 /* Polaroids etwas kräftiger verdreht – wie an die Wand gepinnt */
 body[data-theme="whowould"] .kit-choices.faces .kit-choice:nth-child(odd) { --rot: -1.5deg; }
 body[data-theme="whowould"] .kit-choices.faces .kit-choice:nth-child(even) { --rot: 1.2deg; }
+
+body[data-theme="whowould"] .kit-choices.faces { align-content: safe center; }
+body[data-theme="whowould"] .faces.n3 .kit-choice:last-child { grid-column: 1 / -1; justify-self: center; width: calc(50% - 7px); }
+body[data-theme="whowould"] .faces .kit-choice .kc-l { font-family: var(--font-text); white-space: normal; overflow-wrap: anywhere; color: var(--ink); }
+body[data-theme="whowould"] .faces .kit-choice .kc-l small { text-transform: capitalize; color: inherit; }
+body[data-theme="whowould"] .faces .kit-choice { transition: transform .12s; animation-fill-mode: backwards; }
+body[data-theme="whowould"] .faces .kit-choice:active:not(:disabled) { transform: translateY(2px); background: var(--tape); box-shadow: var(--hard-sm); }
+body[data-theme="whowould"] .faces .kit-choice:disabled { opacity: 1; }
+body[data-theme="whowould"] .faces .kit-choice.picked { outline: 3px solid var(--accent); animation-duration: .16s; }
+body[data-theme="whowould"] .kit.sent .faces .kit-choice:not(.picked) { background: var(--paper-locked); color: var(--ink); border-color: var(--ink); box-shadow: none; }

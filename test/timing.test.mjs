@@ -168,6 +168,7 @@ test('TV: Verbindung weg bei laufender Uhr → Runde läuft ohne sie weiter, Rü
   const last = g.sent.filter(([id]) => id === 'p3').pop()[1];
   assert.equal(last.view, 'kit.wait');
   assert.equal(last.kind, 'idle');
+  assert.match(last.text, /Verbindung verloren.*Messung wurde abgebrochen/);
   g.msg('p3', { action: 'answer', round: 0, value: 2 });
   g.msg('p1', { action: 'answer', round: 0, value: 2.1 });
   g.msg('p2', { action: 'answer', round: 0, value: 2.2 });

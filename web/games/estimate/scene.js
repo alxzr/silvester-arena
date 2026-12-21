@@ -58,5 +58,5 @@ export function workshopScene() {
   return sceneSvg(`<defs>${holes}</defs>
     <rect width="1920" height="992" fill="${WALL}"/>
     <rect width="1920" height="700" fill="url(#est-peg)"/>
-    ${hammer}${saw}${wrench}${level}${square}${bench}<g class="est-props">${ruler}${pencil}</g>`, 'est-scene');
+    <g opacity=".55">${hammer}${saw}${wrench}${level}${square}</g>${bench}<g class="est-props">${ruler}${pencil}</g>`, 'est-scene');
 }

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import WebSocket from 'ws';
 import { startDevServer } from '../server/dev-server.mjs';
-import { launch, watchErrors } from './harness.mjs';
+import { launch, watchErrors, shot } from './harness.mjs';
 
 let srv;
 let browser;
@@ -551,6 +551,21 @@ test('Ergebnis und Siegerehrung (ui-plan 3A): ganze Tabelle bei 390 × 780, Knop
     return [...document.querySelectorAll('.rank-board .board-row')].filter((r) => r.getBoundingClientRect().bottom > body.bottom + 1).length;
   });
   assert.equal(fin, 0, 'Abendwertung im Finale ganz sichtbar');
+  // Drei teilen sich den Sieg, Leitung mit beiden Knöpfen und Reaktionsleiste: alle vier Zeilen sichtbar
+  const tied = [
+    { id: 's1', name: 'Anna', color: '#ff5f6d', total: 13, place: 1 }, { id: 's2', name: 'Ben', color: '#5ab0ff', total: 13, place: 1 },
+    { id: 's3', name: 'Cleo', color: '#ff7ac8', total: 13, place: 1 }, { id: 's4', name: 'Dave', color: '#b18cff', total: 7, place: 4 },
+  ];
+  tv.view({ view: 'finale', place: 1, total: 13, count: 4, winners: 3, awards: [], board: tied });
+  await p.waitForSelector('.finale-phone.win .co-win');
+  await sleep(900);
+  const won = await p.evaluate(() => {
+    const body = document.querySelector('.finale-phone .page-body').getBoundingClientRect();
+    return { rx: !document.querySelector('#reactbar')?.hidden, hidden: [...document.querySelectorAll('.rank-board .board-row')].filter((r) => r.getBoundingClientRect().bottom > body.bottom + 1).length };
+  });
+  assert.equal(won.rx, true, 'Reaktionsleiste ist da');
+  assert.equal(won.hidden, 0, 'Abendwertung bei drei Siegern ganz sichtbar (390 × 780, Leitung)');
+  await shot(p, 'phone-client-3a-finale-tied-leader');
   assert.deepEqual(errors, []);
   tv.ws.close();
   await p.context().close();

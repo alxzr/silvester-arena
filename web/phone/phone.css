@@ -391,10 +391,11 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 /* Kopf in einer Zeile (Pokal bzw. Gesicht links, Text rechts) – die ganze Abendwertung passt darunter */
 .fin-hero { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 2px 0 4px; overflow: hidden; }
 .fin-txt { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.finale-phone.win .fin-hero { padding: 10px 14px; background: var(--me); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-ph-lg); box-shadow: 0 6px 0 var(--shadow-ink); }
+.finale-phone.win .fin-hero { padding: 8px 12px; background: var(--me); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-ph-lg); box-shadow: 0 6px 0 var(--shadow-ink); }
 .finale-phone.win .fin-hero .kicker { color: var(--ink); letter-spacing: .3em; }
 .finale-phone.win .fin-hero .pts-line, .finale-phone.win .fin-hero .pts-line b.gold { color: var(--ink); }
 .fin-hero h1 { font-size: 24px; line-height: 1.1; position: relative; }
+.finale-phone.win .fin-hero h1 { font-size: 22px; }
 .fin-hero .confetti-bits.always { display: block; position: absolute; inset: 0; pointer-events: none; background-image:
     linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--p3), var(--p3)), linear-gradient(var(--p2), var(--p2)),
     linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--p4), var(--p4));
@@ -405,12 +406,14 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
     linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--accent), var(--accent)),
     linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--p2), var(--p2)); }
 .fin-hero .kr-confetti { top: 40%; }
-.trophy { position: relative; flex: none; width: 210px; height: 200px; display: grid; place-items: center; zoom: .52; animation: pop-in .6s var(--ease-pop) both; }
+.trophy { position: relative; flex: none; width: 210px; height: 200px; display: grid; place-items: center; zoom: .46; animation: pop-in .6s var(--ease-pop) both; }
 .trophy > .ico { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--medal-1); }
 .trophy-face { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); }
 .trophy-face .face { border-color: var(--ink); }
 .trophy-plate { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); padding: 2px 12px; border-radius: 4px; background: var(--stamp-red); color: var(--paper); border: 2px solid var(--ink); font-family: var(--font-display); font-weight: 800; font-size: 15px; }
-.co-win { position: relative; flex: 1 0 100%; display: flex; align-items: center; gap: 6px; font-weight: 800; }
+/* Mitsieger in der Textspalte (kein eigener Streifen) – hält den Siegerkopf niedrig */
+.co-win { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--ph-small); font-weight: 800; line-height: 1.2; }
+.co-win .face { flex: none; }
 .fresh-block { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-top: 10px; border-top: 2px dashed var(--card-dark-line); }
 .fresh-note { font-size: var(--ph-label); }
 .fin-hero .pts-line { font-size: var(--ph-small); }

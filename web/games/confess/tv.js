@@ -18,7 +18,7 @@ const FLIP_START = 0.5; // s bis zur ersten Hand
 const FLIP_STEP = 0.75; // s zwischen den Händen
 const CARD_W = 196; // Kartenbreite (px, wie tv.css)
 const CARD_GAP = 24;
-const COUNT_W = 320; // Platz für die große Zahl zwischen JA und NEIN
+const COUNT_W = 520; // Platz für die große Zahl zwischen JA und NEIN
 
 export default {
   id: 'confess',
@@ -131,15 +131,16 @@ class ConfessTv extends RoundGame {
     // danach rutschen die JA-Karten nach links, die NEIN-Karten nach rechts, die Zahl steht dazwischen.
     const hands = shuffle([...Array(total)].map((_, i) => i < yes));
     const step = CARD_W + CARD_GAP;
-    const leftW = yes * step;
-    const rightW = (total - yes) * step;
-    const shift = (rightW - leftW) / 2;
-    let iy = 0;
-    let ino = 0;
+    // Bei Einstimmigkeit dieselben Karten symmetrisch um das Ergebnis verteilen.
+    const unanimous = yes === 0 || yes === total;
+    const left = unanimous ? Math.floor(total / 2) : yes;
+    let leftIndex = 0;
+    let rightIndex = 0;
     const handsHtml = hands
       .map((y, i) => {
         const x0 = (i - (total - 1) / 2) * step;
-        const x1 = y ? shift - COUNT_W / 2 - CARD_W / 2 - (yes - 1 - iy++) * step : shift + COUNT_W / 2 + CARD_W / 2 + ino++ * step;
+        const onLeft = unanimous ? i < left : y;
+        const x1 = (onLeft ? -1 : 1) * (COUNT_W / 2 + CARD_W / 2 + (onLeft ? leftIndex++ : rightIndex++) * step);
         return `<div class="cf-hand ${y ? 'yes' : 'no'}" style="--x0:${x0.toFixed(0)}px;--x1:${x1.toFixed(0)}px;--d:${(FLIP_START + i * FLIP_STEP).toFixed(2)}s">
           <div class="cf-inner"><div class="face back">?</div>
           <div class="face front">${icon(y ? 'handYes' : 'handNo')}<span class="lb">${y ? 'Ja' : 'Nein'}</span></div></div>
@@ -153,10 +154,8 @@ class ConfessTv extends RoundGame {
     else if (yes === total && total > 1) say = 'Alle! Ihr seid mir welche.';
     const html = `${this.statement(r, 'cf-rq')}
         <div class="cf-board" style="--sort:${sortAt.toFixed(2)}s;--count:${countAt.toFixed(2)}s">
-          ${yes ? `<div class="cf-side yes" style="--x:${(shift - COUNT_W / 2 - leftW / 2 + CARD_GAP / 2).toFixed(0)}px">Hab ich schon gemacht</div>` : ''}
-          ${yes < total ? `<div class="cf-side no" style="--x:${(shift + COUNT_W / 2 + rightW / 2 - CARD_GAP / 2).toFixed(0)}px">Noch nie</div>` : ''}
           <div class="cf-hands">${handsHtml}</div>
-          <div class="cf-count" style="--x:${shift.toFixed(0)}px"><span class="big">${yes}</span><span class="of">von ${total}</span><span class="txt">${yes === 1 ? 'sagt' : 'sagen'} Ja</span></div>
+          <div class="cf-count"><span class="big">${yes}</span> <span class="of">von ${total}</span> <span class="txt">${yes === 1 ? 'sagt' : 'sagen'} Ja</span></div>
         </div>
         ${say ? `<div class="cf-say" style="animation-delay:${(countAt + 0.3).toFixed(2)}s">${say}</div>` : ''}`;
     return { gains, html, lines, revealDelayMs: Math.round((countAt + 0.9) * 1000) };
