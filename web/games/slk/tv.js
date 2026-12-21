@@ -213,6 +213,7 @@ class SlkTv extends RoundGame {
     if (r.kind === 'judge' && a !== before && a?.final) this.noteDowns(id, cleanVote(a.value, r.ballot.items, id, r.cat.funny));
     if (r.kind !== 'write' || a === before || !a?.final) return;
     this.drafts[id] = cleanTexts(a.value?.texts) ?? this.drafts[id];
+    this.renderStatus(); // Haken an der Tafel erst mit dem abgegebenen Stand (Entwürfe kommen gedrosselt)
     if (a.value?.knall && !r.g.knaller && allFilled(this.drafts[id])) this.knall(id, phase);
   }
 

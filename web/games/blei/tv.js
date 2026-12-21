@@ -281,17 +281,18 @@ class BleiTv extends RoundGame {
     const step = 0.7;
     const oracleMark = `<span class="blei-oracle">${icon('star')}</span>`;
     const rows = order.map((b, i) => {
+      const pts = optionPts[b.key];
+      // Punkte stehen direkt am Namensetikett dessen, der sie bekommt (bei gleicher Deutung: jeder dieselben)
+      const gain = pts ? `<span class="gain" data-gain-for="${esc(b.authors[0])}" data-gain-pts="${pts}">${b.authors.length > 1 ? 'je ' : ''}+${pts}</span>` : '';
       const who = b.authors.length
-        ? b.authors.map((id) => `<span class="blei-au">${avatarHtml(this.byId[id], 50)}<span class="nm">${this.name(id)}</span></span>`).join('')
+        ? b.authors.map((id) => `<span class="blei-au">${avatarHtml(this.byId[id], 50)}<span class="nm">${this.name(id)}</span></span>`).join('') + gain
         : `<span class="blei-au oracle">${oracleMark}<span class="nm">Orakel</span></span>`;
       // Volltreffer (gleiche Wahl wie der Besitzer): „+1“ direkt am Stimm-Pin, fliegt von dort zur Kopfleiste
       const pins = voters[b.key].map((v, j) => `<span class="vdot ${v === fig.owner ? 'king' : ''}${match.includes(v) ? ' m' : ''}" style="--j:${j}" title="${this.name(v)}">${avatarHtml(this.byId[v], 44)}${v === fig.owner ? `<i>${icon('crown')}</i>` : ''}${match.includes(v) ? `<b class="blei-plus" data-gain-for="${esc(v)}" data-gain-pts="${MATCH_POINTS}">+${MATCH_POINTS}</b>` : ''}${found.includes(v) ? `<b class="blei-plus" data-gain-for="${esc(v)}" data-gain-pts="${foundPts[v]}">+${foundPts[v]}</b>` : ''}</span>`).join('');
-      const pts = optionPts[b.key];
       const d = 0.3 + i * step;
       return `<div class="blei-res ${!duo && top.includes(b.key) ? 'top' : ''} ${duo && b.authors.length ? 'real' : ''}" style="--d:${d}s;--i:${i}">
         <span class="k">${b.key}</span><span class="t">${esc(b.text)}</span>
         <span class="who">${who}</span><span class="votes">${pins}</span>
-        ${pts ? `<span class="gain" data-gain-for="${esc(b.authors[0])}" data-gain-pts="${pts}">+${pts}</span>` : ''}
         ${duo ? (b.authors.length ? `<span class="stamp slam blei-best">${counts[b.key] ? 'Erkannt' : 'Echt'}</span>` : '') : top.includes(b.key) ? `<span class="stamp slam blei-best">Beste Deutung</span>` : ''}</div>`;
     }).join('');
     const revealDelayMs = Math.round((0.3 + order.length * step + 0.3) * 1000);
@@ -338,7 +339,7 @@ class BleiTv extends RoundGame {
         ${missed.map((id) => `<div class="blei-fooled blei-missline" ${late}>${icon('hidden')}<span><b>${this.name(id)}</b> hat nicht abgestimmt – zählt wie reingefallen</span></div>`).join('')}
         ${gifted.map((id) => `<div class="blei-fooled blei-matchline blei-giftline" ${late}>${icon('star')}<span><b>${this.name(this.mateOf(fig, id)?.id)}</b> hat nichts gedeutet – Punkte für <b data-gain-for="${esc(id)}" data-gain-pts="${giftPts[id]}">${this.name(id)} (+${giftPts[id]})</b></span></div>`).join('')}
         ${match.length ? `<div class="blei-fooled blei-matchline" ${late}>${icon('crown')}<span>Volltreffer – wie ${esc(o.name)} (+${MATCH_POINTS}): <b>${match.map((id) => this.name(id)).join(', ')}</b></span></div>` : ''}</div>
-        <div class="blei-col"><div class="blei-results">${rows}</div></div>
+        <div class="blei-col">${duo ? `<div class="blei-ask blei-solved">${found.length ? 'Echte Deutung gefunden' : 'So war’s wirklich'}</div>` : ''}<div class="blei-results">${rows}</div></div>
       </div>`;
     return { gains, html, lines, revealDelayMs };
   }

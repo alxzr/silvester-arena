@@ -138,8 +138,8 @@ body.eco .foundry .ladle { transform: rotate(34deg); }
 .blei-results { gap: 12px; }
 .blei-res {
   display: grid;
-  grid-template-columns: 66px minmax(0, 1fr) auto auto;
-  grid-template-areas: "key who votes gain" "key text votes gain";
+  grid-template-columns: 66px minmax(0, 1fr) auto;
+  grid-template-areas: "key who votes" "key text votes";
   gap: 9px 16px;
   padding: 8px 14px;
   font-size: var(--reading, 36px);
@@ -147,7 +147,11 @@ body.eco .foundry .ladle { transform: rotate(34deg); }
   animation: rp-in .4s var(--d) var(--ease-out) both;
 }
 .blei-res .k { grid-area: key; }
-.blei-res .who { grid-area: who; display: flex; flex-wrap: wrap; gap: 6px; }
+.blei-res .who { grid-area: who; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+/* Punkte kleben am Etikett dessen, der sie bekommt */
+.blei-res .who .gain { width: auto; height: 40px; padding: 0 14px; border-width: 3px; border-radius: var(--r-pill); font-size: 28px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.blei-solved { font-size: 44px; }
+.blei-reveal.compact .blei-solved { font-size: 36px; }
 .blei-res .t { grid-area: text; }
 .blei-au .avatar, .blei-au.oracle .blei-oracle { width: 32px !important; height: 32px !important; }
 .blei-res .votes { grid-area: votes; justify-self: center; padding: 22px 10px 12px; }

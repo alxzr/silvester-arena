@@ -135,6 +135,13 @@ test('Malen & Raten: voller Ablauf mit 3 Handys (Füllen, Rückgängig, Radierer
   }
   await shot(anna, 'draw-2-canvas');
   await shot(ben, 'draw-2-guess');
+  // Eigene Versuche: jüngster markiert; bei offener Tastatur (kleiner Sichtbereich) wird zuerst der Verlauf kürzer
+  assert.equal(await ben.locator('.draw-fb > *').count() >= 4, true);
+  await ben.setViewportSize({ width: 360, height: 400 });
+  await ben.focus('#g');
+  assert.equal(await ben.locator('.draw-fb > *:visible').count(), 1, 'Tastatur: nur der jüngste Versuch');
+  assert.ok(await ben.locator('#g').isVisible());
+  await ben.setViewportSize({ width: 390, height: 780 });
   await shot(tv, 'draw-2-tv');
 
   // Hinweise: nach gut einem Drittel der Zeit füllen sich die ersten Kacheln

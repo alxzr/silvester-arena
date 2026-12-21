@@ -38,8 +38,19 @@ body[data-theme="blei"] {
 
 .blei-phone .kit-q { transform: none; }
 .blei-count { font-variant-numeric: tabular-nums; }
-.blei-phone:focus-within .blei-phone-fig { width: clamp(80px, 17vh, 132px); }
-.blei-phone:focus-within .blei-turn { left: 100%; top: 35%; }
+/* Figur und Frage: normal untereinander, bei offener Tastatur nebeneinander (Figur klein, weiter drehbar) */
+.blei-top { display: contents; }
+.blei-phone:focus-within .blei-top { flex: none; display: flex; align-items: center; gap: 12px; }
+.blei-phone:focus-within .blei-phone-fig { width: 84px; box-shadow: 0 0 0 4px #3A2A2C, var(--hard-sm); }
+.blei-phone:focus-within .blei-top .kit-q { flex: 1; min-width: 0; margin: 0 4px 0 0; padding: 7px 10px; }
+.blei-phone:focus-within .blei-top .kit-prompt { font-size: 15px; line-height: 1.2; }
+.blei-phone:focus-within .blei-note { padding-bottom: 22px; }
+.blei-phone:focus-within .blei-turn { left: auto; right: -8px; top: auto; bottom: -6px; font-size: 0; gap: 0; transform: none; }
+.blei-phone:focus-within .blei-turn .ico { width: 22px; height: 22px; color: var(--text); }
 .blei-phone:focus-within .blei-tip { display: none; }
-.blei-phone:focus-within .kit-prompt { font-size: 17px; }
-.blei-phone:focus-within { gap: 10px; }
+.blei-phone:focus-within { gap: 8px; }
+
+/* Fehlende Eingabe: Symbol und Text direkt unter dem Zettel */
+.blei-err { flex: none; display: flex; align-items: center; gap: 8px; margin: -4px 6px 0; font-size: var(--ph-small); font-weight: 800; line-height: 1.2; color: #FF8A80; }
+.blei-err[hidden] { display: none; }
+.blei-err .ico { flex: none; width: 22px; height: 22px; }

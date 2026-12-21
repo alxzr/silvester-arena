@@ -14,13 +14,13 @@ after(async () => {
   server?.stop();
 });
 
-async function checkClearance(tv) {
+async function checkClearance(tv, min = 32) {
   const gap = await tv.evaluate(() => {
     const status = document.querySelector('.rounds-status').getBoundingClientRect();
     const bottom = Math.max(...[...document.querySelectorAll('.blei-res, .blei-fig > *')].map((e) => e.getBoundingClientRect().bottom));
     return (status.top - bottom) * 1920 / document.querySelector('.rounds').getBoundingClientRect().width;
   });
-  assert.ok(gap >= 32, `Abstand zur Rampe inklusive Schatten: ${gap}px`);
+  assert.ok(gap >= min, `Abstand zur Rampe inklusive Schatten: ${gap}px`);
 }
 
 test('Bleigießen: deuten, abstimmen (nicht für sich selbst), Auflösung', async () => {
@@ -185,3 +185,97 @@ test('Bleigießen zu zweit: drei Zettel, „Welche ist echt?“, Wertung (TV 128
   assert.match(await tv.locator('.blei-reveal').innerText(), /Aufs Orakel reingefallen/);
   assert.deepEqual(errors, []);
 });
+
+test('Bleigießen zu zweit mit 90 Zeichen und langen Namen: Tastatur, fehlende Eingabe, Pause, Auflösung mit Etiketten (UI-Plan 4A)', async (t) => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const names = ['Wilhelmine W', 'Maximilian M'];
+  const anna = await openPhone(browser, server.base, names[0], errors);
+  const ben = await openPhone(browser, server.base, names[1], errors);
+  t.after(() => Promise.all([tv, anna, ben].map((p) => p.context().close().catch(() => {}))));
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await startGame(anna, 'Bleigießen');
+  for (const p of [anna, ben]) await p.waitForSelector('.blei-phone textarea', { timeout: 10000 });
+  const pad = (s) => (s + ' ' + 'x'.repeat(90)).slice(0, 90);
+  const texts = [pad('Ein Walross mit Wanderschuhen, das unbedingt auf den Brocken will – mehr Bewegung im Jahr'), pad('Ein Wohnwagen mit Flügeln, der jeden Morgen woanders aufwacht – endlich weg vom Alltag ja')];
+  assert.equal(texts[0].length, 90);
+
+  // Handy 360×640: fehlende Eingabe zeigt Symbol und Text, Fokus bleibt im Feld
+  await anna.setViewportSize({ width: 360, height: 640 });
+  const big = (await anna.locator('.blei-phone-fig').boundingBox()).width;
+  await anna.click('.blei-phone #s');
+  await anna.waitForSelector('.blei-err:not([hidden])');
+  assert.match(await anna.locator('.blei-err').innerText(), /mindestens 3 Zeichen/);
+  assert.equal(await anna.locator('textarea').evaluate((el) => el === document.activeElement), true);
+  // Tastatur offen (Fokus + kleiner Sichtbereich): Figur kompakter, Frage, Feld und Zähler bleiben sichtbar, Drehen geht weiter
+  await anna.setViewportSize({ width: 360, height: 360 });
+  await anna.fill('.blei-phone textarea', texts[0]);
+  await anna.waitForTimeout(300);
+  assert.equal(await anna.locator('.blei-err').isHidden(), true, 'Fehler verschwindet beim Tippen');
+  const fig = await anna.locator('.blei-phone-fig').boundingBox();
+  assert.ok(fig.width < big, `Figur kompakter: ${fig.width} < ${big}`);
+  assert.equal(await anna.locator('.blei-phone-fig').evaluate((el) => getComputedStyle(el).touchAction), 'pan-y');
+  await shot(anna, 'blei-duo-phone-keyboard');
+  const geo = await anna.evaluate(() => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    return { fig: r('.blei-phone-fig'), q: r('.kit-prompt'), note: r('.blei-note'), count: r('.blei-count'), send: r('.kit-send'), head: r('.kit').top };
+  });
+  assert.ok(geo.fig.right <= geo.q.left, 'Figur rückt neben die Frage');
+  assert.ok(geo.q.top >= geo.head - 1 && geo.q.bottom <= geo.note.top + 1, `Frage sichtbar über dem Feld: ${JSON.stringify(geo)}`);
+  assert.ok(geo.count.bottom <= geo.note.bottom && geo.count.top >= geo.note.top, 'Zähler im Feld');
+  assert.ok(geo.note.bottom <= geo.send.top, `Feld nicht unter dem Abgabeknopf: ${geo.note.bottom} > ${geo.send.top}`);
+  assert.equal(await anna.locator('#n').innerText(), '90');
+  await anna.setViewportSize({ width: 360, height: 640 });
+
+  // Pause und Rückkehr: der Entwurf bleibt, danach abschicken
+  await leaderMenu(anna, 'Pause');
+  await tv.waitForSelector('#pause:not([hidden])');
+  await leaderMenu(anna, 'Weiter');
+  await tv.waitForSelector('#pause', { state: 'hidden' });
+  await anna.waitForSelector('.blei-phone textarea');
+  assert.equal(await anna.locator('.blei-phone textarea').inputValue(), texts[0]);
+  await anna.click('.blei-phone #s');
+  await ben.fill('.blei-phone textarea', texts[1]);
+  await ben.click('.blei-phone #s');
+
+  for (const p of [anna, ben]) await p.waitForSelector('.kit-choice', { timeout: 10000 });
+  await tv.waitForSelector('.blei-vote');
+  await tv.waitForTimeout(1200);
+  await assertNoOverflow(tv, '.blei-opt .t');
+  await shot(tv, 'blei-duo-long-tv-vote');
+  // Vor der Auflösung: keine Etiketten am TV
+  assert.equal(await tv.locator('.blei-au').count(), 0);
+  // Wilhelmine findet Maximilians Deutung, Maximilian fällt aufs Orakel rein
+  await anna.click('.kit-choice:has-text("Wohnwagen")');
+  const pick = (await ben.locator('.kit-choice').allTextContents()).findIndex((l) => !l.includes('Walross'));
+  await ben.locator('.kit-choice').nth(pick).click();
+  await tv.waitForSelector('.blei-reveal', { timeout: 10000 });
+  await tv.waitForTimeout(4500);
+  // Szenenwechsel: aus „Welche ist echt?“ wird die Auflösung
+  assert.equal(await tv.locator('.blei-solved').innerText(), 'Echte Deutung gefunden');
+  assert.equal(await tv.locator('.blei-au.oracle').count(), 2, 'zwei Orakel-Etiketten');
+  for (const n of names) assert.equal(await tv.locator(`.blei-au .nm:text-is("${n}")`).count(), 1, `Etikett ${n}`);
+  // Punkte stehen am Etikett der Person, die sie bekommt
+  const gainRow = tv.locator('.blei-res', { has: tv.locator('.gain') });
+  assert.equal(await gainRow.count(), 1);
+  assert.equal(await gainRow.locator('.who .nm').innerText(), names[0]);
+  assert.match(await gainRow.locator('.t').innerText(), /Walross/);
+  for (const size of [[1920, 1080], [1280, 720]]) {
+    await tv.setViewportSize({ width: size[0], height: size[1] });
+    await tv.waitForTimeout(400);
+    await checkClearance(tv);
+    await assertNoOverflow(tv, '.blei-res .t, .blei-au .nm, .blei-head, .blei-fooled span');
+    const bad = await settledOverlaps(tv, { text: '.blei-res .t, .blei-head, .blei-fooled span, .blei-au', marks: '.blei-res .gain, .blei-best, .blei-plus', pins: '.blei-res .vdot' });
+    assert.deepEqual(bad, [], `Überlappungen bei ${size[0]}`);
+    await shot(tv, `blei-duo-long-tv-reveal-${size[0]}`);
+  }
+  assert.deepEqual(errors, []);
+});
+
+/** Kein Text läuft aus seinem Kasten (Breite oder Höhe). */
+async function assertNoOverflow(tv, sel) {
+  const out = await tv.evaluate((sel) => [...document.querySelectorAll(sel)]
+    .filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 6) // Ober- und Unterlängen dürfen über die Zeilenhöhe
+    .map((el) => `${el.textContent.slice(0, 20)} ${el.scrollWidth}/${el.clientWidth} ${el.scrollHeight}/${el.clientHeight}`), sel);
+  assert.deepEqual(out, []);
+}
