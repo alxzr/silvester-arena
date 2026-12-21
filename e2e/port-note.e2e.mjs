@@ -4,7 +4,7 @@
 // nie mitten im Wort, und beide stehen ganz im QR-Zettel.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openPhone, watchErrors, shot, openSettings } from './harness.mjs';
+import { startServer, launch, openPhone, watchErrors, shot, openSettings, singleGames } from './harness.mjs';
 
 let server;
 let browser;
@@ -164,6 +164,7 @@ for (const season of ['off', 'on']) {
     await tv.waitForSelector('#remote-menu', { state: 'hidden' });
 
     // Spiel angesehen (Auswahl-Lobby mit Plakat)
+    await singleGames(anna);
     await anna.locator('.catalog .game-card', { hasText: 'Schätzeisen' }).locator('.head').click();
     await tv.waitForSelector('.lobby.choose .poster');
     await look('auswahl');

@@ -2,7 +2,7 @@
 // gesperrtes Handy behält in der Lobby seinen Platz.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, golfShot, openSettings, handOver } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, golfShot, openSettings, handOver, singleGames } from './harness.mjs';
 
 let server;
 let browser;
@@ -115,6 +115,7 @@ test('Regelkarte: nur beim ersten Mal, OK auf der Fernbedienung startet sofort',
   const tv = await openTv(browser, server.base, '?season=off', errors);
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   await tv.waitForSelector('.slot.filled');
+  await singleGames(anna);
   const card = anna.locator('.game-card', { hasText: 'Schätzeisen' });
   await card.locator('.head').click();
   await anna.click('#party-start');
@@ -131,7 +132,8 @@ test('Regelkarte: nur beim ersten Mal, OK auf der Fernbedienung startet sofort',
   await anna.click('#menu-btn');
   await anna.click('.modal >> text=Spiel beenden');
   await anna.click('.modal-buttons >> text=Beenden');
-  await anna.waitForSelector('.game-card');
+  await singleGames(anna);
+  await anna.waitForSelector('.catalog .game-card');
   await anna.locator('.game-card', { hasText: 'Schätzeisen' }).locator('.head').click();
   await anna.click('#party-start');
   await tv.waitForSelector('.rounds');

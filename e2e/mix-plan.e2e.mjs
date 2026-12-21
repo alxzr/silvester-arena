@@ -2,7 +2,7 @@
 // Fortschrittsleiste mit Emblemen auf dem Zwischenstand.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, watchErrors } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, watchErrors, mixOptions } from './harness.mjs';
 import { MIX_OPTIONS, MIX_SHORT } from '../web/core/mix.js';
 
 let server;
@@ -30,6 +30,7 @@ test('Mix-Schalter wirken auf die Optionen, Spielplan erscheint, Fortschrittslei
   const anna = phones[0];
   await tv.waitForSelector('.slot.filled >> nth=3');
   await anna.click('.mix-card .seg[aria-label="Anzahl Spiele"] button:text-is("7")');
+  await mixOptions(anna);
   await anna.click('.mix-card .seg[aria-label="Ton"] button:text-is("Harmlos")');
   await anna.click('.mix-card .seg[aria-label="Länge"] button:text-is("Kurz")');
   await anna.waitForSelector('.mix-set-note >> text=weniger Runden');

@@ -2,7 +2,7 @@
 // Leitungswechsel (und für den Start per Fernbedienung) erhalten.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, handOver } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, handOver, singleGames } from './harness.mjs';
 
 let server;
 let browser;
@@ -29,6 +29,7 @@ test('Spielkarte: „1–4 Leute · Quiz · ca. … Min“, Optionen ans Plakat,
   t.after(closeAll([tv, anna, ben]));
   await tv.waitForSelector('.slot.filled >> nth=1');
   const card = (p) => p.locator('.catalog .game-card', { hasText: 'Schätzeisen' });
+  await singleGames(anna);
   await open(card(anna));
   assert.equal(await card(anna).locator('.gcf-full').textContent(), '1–4 Leute · Quiz · ca. 5 Min');
   await card(anna).locator('.seg[aria-label="Fragen"] button:text-is("12")').click();
@@ -56,6 +57,7 @@ test('Spielkarte: „1–4 Leute · Quiz · ca. … Min“, Optionen ans Plakat,
   await tv.keyboard.press('Enter');
   await tv.waitForFunction(() => window.__arena.mode === 'lobby');
   // Marke „heute gespielt“ auf der Kachel und dem Plakat
+  await singleGames(ben); // zurück in der Lobby steht wieder der Mix voreingestellt
   await ben.waitForSelector('.catalog .game-card:has-text("Schätzeisen") .played-tag');
   await open(card(ben));
   await tv.waitForSelector('.poster-facts .pf-played >> text=heute gespielt');
@@ -73,6 +75,7 @@ test('Kartenzeile „1–4 Leute · Quiz · ca. … Min“ bleibt am 360-px-Hand
   await anna.fill('#name', 'Anna');
   await anna.click('#go');
   t.after(closeAll([tv, anna]));
+  await singleGames(anna);
   await anna.waitForSelector('.catalog .game-card');
   const titles = await anna.locator('.catalog .game-card .gc-title > span').allTextContents();
   assert.ok(titles.length >= 12, `alle Spiele: ${titles}`);

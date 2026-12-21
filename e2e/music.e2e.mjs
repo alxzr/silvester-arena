@@ -3,7 +3,7 @@
 // und die Zielgrößen der Abmischung prüfen – im Speicher. WAV-Dateien nur mit ARENA_WAV=1 (Ordner wird ausgegeben).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, skipRules, leaderMenu, setting } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, skipRules, leaderMenu, setting, singleGames } from './harness.mjs';
 import { tmpDir } from './tmp.mjs';
 import { measureAudio, formatReport } from '../scripts/audio-report.mjs';
 import { FX_MIX } from '../web/tv/sound.js';
@@ -47,6 +47,7 @@ test('Je TV-Zustand das passende Stück, Pause duckt, Einstellungen am Handy', a
   assert.deepEqual((await music(tv)).levels, { music: 'quiet', fx: 'normal' });
 
   // Spielregeln → Jingle, danach Minigolf mit dezentem Groove
+  await singleGames(anna);
   const card = anna.locator('.catalog .game-card', { hasText: 'Minigolf' });
   await card.locator('.head').click();
   await card.locator('button', { hasText: '3 (kurz)' }).click();
@@ -79,6 +80,7 @@ test('Je TV-Zustand das passende Stück, Pause duckt, Einstellungen am Handy', a
   await waitMusic(tv, 'lobby');
 
   // Schätzeisen = Rätselspiel → ruhiger Denk-Loop
+  await singleGames(anna);
   const est = anna.locator('.game-card', { hasText: 'Schätzeisen' });
   await est.locator('.head').click();
   await anna.click('#party-start');

@@ -3,7 +3,7 @@
 // Geprüft: Lobby, Leitungs-Menü, Aussetz-Karte, Pausenschild, Ergebnis, Siegerehrung und Ruhmeshalle.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, shot } from './harness.mjs';
+import { startServer, launch, openTv, shot, singleGames } from './harness.mjs';
 
 const NAMES = ['Konstantinos', 'Maximilianus', 'Bartholomäus', 'Kunigundchen'];
 
@@ -192,6 +192,7 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
   await tv.waitForSelector('.slot.sitout', { state: 'detached' });
 
   // Spiel starten, Leitungs-Menü im Spiel
+  await singleGames(lead);
   await lead.locator('.catalog .game-card', { hasText: 'Schätzeisen' }).locator('.head').click();
   await lead.click('#party-start');
   const go = lead.locator('.rules-phone #go');

@@ -74,9 +74,14 @@
       document.body.insertAdjacentHTML('beforeend', `
         <div class="bl-cap">Runde</div>
         <div class="card lobby-card"><div class="lobby-top"><div class="opt-label">Dabei · 3 von 4</div></div><div class="players">${pchips}</div></div>
-        <div class="bl-cap">Warteansicht</div>
-        <div class="card wait-card"><div class="wait-lead">${face(PLAYERS[0], 30)}<span><b class="pname" style="--pc:${PLAYERS[0].color}">Anna</b> sucht ein Spiel aus</span></div>
-          <div class="wait-main"><div class="wait-pick idle">${face(me, 96)}</div><h2>Du bist dabei, Ben!</h2><p class="muted wait-blurb">Schau auf den Fernseher – gleich geht’s los!</p></div></div>
+        <div class="bl-cap">Startwege der Leitung</div>
+        <section class="lobby-pick"><h2 class="pick-title">Was spielen wir?</h2>
+          <div class="mode-tiles"><button class="mode-tile on" aria-pressed="true"><span class="mt-ic">${icon('party')}</span><span class="mt-t"><b>Party-Mix</b><small>3 bis 7 Spiele</small></span><span class="mt-tick">${icon('check')}</span></button>
+          <button class="mode-tile" aria-pressed="false"><span class="mt-ic">${icon('target')}</span><span class="mt-t"><b>Einzelspiel</b><small>12 zur Wahl</small></span><span class="mt-tick">${icon('check')}</span></button></div>
+          <button class="list-row vote-row"><span class="lr-ic">${icon('dice')}</span><span class="lr-t"><b>Gruppe abstimmen lassen</b><small>Alle wählen aus drei Spielen</small></span>${icon('chevron')}</button></section>
+        <div class="card mix-card"><div class="mix-sum"><p class="mix-sum-t"><span><b>Frech</b> ·</span> <span>normale Länge ·</span> <span>11 von 12 Spielen</span></p><button class="secondary small mix-adjust" aria-expanded="false">${icon('chevronDown')}<span>Mix anpassen</span></button></div></div>
+        <div class="bl-cap">Warteansicht (Gast)</div>
+        <div class="card wait-card"><div class="wait-lead">${face(PLAYERS[0], 40)}<span class="wl-t"><span class="wl-who"><b class="pname" style="--pc:${PLAYERS[0].color}">Anna</b> wählt das Spiel</span><small>Du musst nichts tun – gleich geht’s am Fernseher los.</small></span></div></div>
         <div class="bl-cap">Warteliste</div>
         <div class="kw-who"><p>Wir warten noch auf <b class="pname" style="--pc:${PLAYERS[2].color}">Cleo</b></p><div class="kw-faces">${PLAYERS.slice(0, 3).map((p, i) => `<span class="kw-p ${i < 2 ? 'done' : 'open'}">${face(p, 52)}${i < 2 ? `<span class="kw-tick">${icon('check')}</span>` : ''}<span class="kw-n">${p.name}</span><small>${i < 2 ? 'fertig' : 'tippt noch …'}</small></span>`).join('')}</div></div>
         <div class="bl-cap">Verbindungsleiste</div>

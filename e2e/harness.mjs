@@ -62,7 +62,24 @@ export async function shot(page, name) {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
 
+/** Lobby der Leitung: Startweg „Einzelspiel“ wählen (falls noch nicht) – erst dann steht die Spielliste da. */
+export async function singleGames(leader) {
+  const tile = leader.locator('#mode-single');
+  await tile.waitFor();
+  if (await tile.getAttribute('aria-pressed') !== 'true') await tile.click();
+  await leader.locator('.catalog').waitFor();
+}
+
+/** Party-Mix der Leitung: „Mix anpassen“ aufklappen (Ton, Länge, Spiele), falls noch zu. */
+export async function mixOptions(leader) {
+  const btn = leader.locator('.mix-adjust');
+  await btn.waitFor();
+  if (await btn.getAttribute('aria-expanded') !== 'true') await btn.click();
+  await leader.locator('.mix-more').waitFor();
+}
+
 export async function startGame(leader, title, optionLabels = []) {
+  await singleGames(leader);
   const card = leader.locator('.catalog .game-card', { hasText: title });
   if (await card.locator('.head').getAttribute('aria-expanded') !== 'true') await card.locator('.head').click();
   // nur Optionsknöpfe: der Kartenkopf enthält auch Zahlen („ca. 5 Min“)
