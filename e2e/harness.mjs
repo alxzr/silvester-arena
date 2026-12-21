@@ -4,20 +4,74 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { chromium } from 'playwright-core';
 import { useForBrowsers } from './tmp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SHOTS = path.join(ROOT, 'e2e', 'shots');
 
-export async function startServer() {
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  const proc = spawn(process.execPath, ['server/dev-server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(port) }, stdio: 'pipe' });
+async function freePort() {
+  const probe = createServer().listen(0, '0.0.0.0');
+  await once(probe, 'listening');
+  const { port } = probe.address();
   await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('Server startet nicht')), 8000);
-    proc.stdout.on('data', (d) => { if (String(d).includes('TV:')) { clearTimeout(t); resolve(); } });
+    probe.close((error) => { if (error) reject(error); else resolve(); });
   });
-  return { base: `http://localhost:${port}`, stop: () => proc.kill() };
+  return port;
+}
+
+async function startOnPort(port) {
+  const proc = spawn(process.execPath, ['server/dev-server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(port) }, stdio: 'pipe' });
+  let stdout = '';
+  let stderr = '';
+  let cleanup;
+  const ready = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error(`Server startet nicht auf Port ${port}`)), 8000);
+    const onData = (chunk) => {
+      stdout += chunk;
+      if (stdout.includes('TV:')) resolve();
+    };
+    const onStderr = (chunk) => { stderr += chunk; };
+    proc.stdout.on('data', onData);
+    proc.stderr.on('data', onStderr);
+    proc.once('error', reject);
+    // 'close' folgt nach dem Lesen von stderr, auch wenn der Prozess bereits beendet ist.
+    proc.once('close', (code, signal) => {
+      const error = new Error(`Server auf Port ${port} beendet (${signal ?? code}): ${stderr.trim()}`);
+      if (stderr.includes('EADDRINUSE')) error.code = 'EADDRINUSE';
+      reject(error);
+    });
+    cleanup = () => {
+      clearTimeout(timeout);
+      proc.stdout.off('data', onData);
+      proc.stderr.off('data', onStderr);
+      proc.stdout.resume();
+      proc.stderr.resume();
+    };
+  });
+  try {
+    await ready;
+    return { base: `http://localhost:${port}`, stop: () => proc.kill() };
+  } catch (error) {
+    proc.kill();
+    throw error;
+  } finally {
+    cleanup();
+  }
+}
+
+export async function startServer({ initialPort } = {}) {
+  const attempts = 5;
+  for (let attempt = 1; ; attempt++) {
+    const port = (attempt === 1 ? initialPort : undefined) ?? await freePort();
+    try {
+      return await startOnPort(port);
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE' || attempt >= attempts) throw error;
+    }
+  }
 }
 
 export async function launch() {
