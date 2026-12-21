@@ -43,11 +43,16 @@ test('Emoji-Orakel: falsch raten, richtig raten, Auflösung', async () => {
   await anna.fill('#t', 'Neuer Versuch');
   assert.notEqual(await border(), error);
   assert.equal(await anna.getAttribute('.wrong', 'data-v'), 'Quatsch mit Soße');
+  // Kurze Rückmeldung: Versuch separat, „Leider nicht.“ steckt nur noch in der Überschrift „Daneben“
+  assert.equal((await anna.locator('#fb .wrong .kf-v').innerText()).trim(), 'Quatsch mit Soße');
+  assert.equal(await anna.locator('#fb .wrong .kf-m').isVisible(), false);
+  // Geöffnete Tastatur (320 × 320): Rätsel, Feld, Senden und die letzte Rückmeldung bleiben im Bild
   await anna.setViewportSize({ width: 320, height: 320 });
-  for (const selector of ['#t', '#s']) {
+  for (const selector of ['#t', '#s', '.kit-pz', '#fb .wrong']) {
     const box = await anna.locator(selector).boundingBox();
-    assert.ok(box.y >= 0 && box.y + box.height <= 320 && box.x >= 0 && box.x + box.width <= 320);
+    assert.ok(box && box.y >= 0 && box.y + box.height <= 320 && box.x >= 0 && box.x + box.width <= 320, `${selector} ${JSON.stringify(box)}`);
   }
+  await shot(anna, 'emoji-phone-wrong-keyboard');
   await anna.setViewportSize({ width: 390, height: 780 });
 
   // Erste Tippstufe (Wortmuster) nach 40 % der Zeit

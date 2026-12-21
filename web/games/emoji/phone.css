@@ -21,16 +21,31 @@ body[data-theme="emoji"] .kit-t .wrong { transform: none; align-self: stretch; }
 body[data-theme="emoji"] .kit-t .wrong ~ .wrong { display: none; }
 body[data-theme="emoji"] .kit-t .wrong:not(.pending)::before { display: block; content: '× Daneben · Versuch es noch mal'; margin-bottom: 4px; }
 body[data-theme="emoji"] .kit-t .wrong.near::before { content: 'Knapp! Versuch es noch mal'; color: var(--ink); }
+/* Der eigene Versuch steht separat in Anführungszeichen; „– Leider nicht.“ wiederholt nur die Überschrift */
+body[data-theme="emoji"] .kit-t .wrong .kf-v::before { content: 'Dein Versuch: „'; font-weight: 700; color: var(--muted-paper); }
+body[data-theme="emoji"] .kit-t .wrong .kf-v::after { content: '“'; font-weight: 700; color: var(--muted-paper); }
+body[data-theme="emoji"] .kit-t .wrong:not(.pending) .kf-v + .kf-m { display: none; }
+body[data-theme="emoji"] .kit-t .wrong.pending .kf-v::before, body[data-theme="emoji"] .kit-t .wrong.pending .kf-v::after { color: inherit; }
 body[data-theme="emoji"] .kit-t .kit-input { flex: none; }
 body[data-theme="emoji"] .kit-t .kit-input.field.shake { border-color: var(--ink); }
-body[data-theme="emoji"] .kit-input.shake input:placeholder-shown { outline: 3px solid var(--stamp-red); outline-offset: -3px; }
+body[data-theme="emoji"] .kit-input.shake input { outline: 3px solid var(--stamp-red); outline-offset: -3px; }
 @media (max-height: 520px) {
   body[data-theme="emoji"] .kit-t { gap: 8px; }
   body[data-theme="emoji"] .kit-puzzle { margin-block: 0; padding-block: 6px; gap: 4px; }
   body[data-theme="emoji"] .kit-pz, body[data-theme="emoji"] .kit-pz > span { font-size: 32px; }
   body[data-theme="emoji"] .kit-puzzle .kq-tape { display: none; }
 }
+/* Geöffnete Tastatur: Rätsel bleibt als schmale Zeile sichtbar, Rückmeldung einzeilig unter dem Feld */
+@media (max-height: 420px) {
+  body[data-theme="emoji"] .kit-t .wrong { padding-block: 4px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body[data-theme="emoji"] .kit-t .wrong:not(.pending)::before { display: inline; content: '× Daneben · '; margin: 0; }
+  body[data-theme="emoji"] .kit-t .wrong.near::before { content: 'Knapp! · '; }
+  body[data-theme="emoji"] .kit-t .wrong .kf-v::before { content: '„'; }
+}
 @media (max-height: 340px) {
-  body[data-theme="emoji"] .kit-puzzle { display: none; }
+  body[data-theme="emoji"] .kit-puzzle { flex-direction: row; justify-content: center; margin: 0 4px; padding: 2px 8px; transform: none; box-shadow: var(--hard-sm); }
+  body[data-theme="emoji"] .kit-puzzle::before, body[data-theme="emoji"] .kit-puzzle::after { display: none; }
+  body[data-theme="emoji"] .kit-puzzle .kp-cat { flex: none; padding: 1px 8px 2px; border-width: 2px; font-size: 13px; }
+  body[data-theme="emoji"] .kit-pz, body[data-theme="emoji"] .kit-pz > span { font-size: 26px; }
 }
 body[data-theme="emoji"] .kit-t { overflow-x: hidden; }
