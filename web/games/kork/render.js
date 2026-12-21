@@ -460,10 +460,11 @@ function bombSprite() {
     g.lineTo(29, 12);
     g.lineWidth = 3;
     g.stroke();
-    roundRect(g, -17, -7, 34, 14, 3);
+    // Schild so groß wie das Band erlaubt: „BUMM“ bleibt aus Sofa-Abstand lesbar
+    roundRect(g, -24, -9, 48, 18, 4);
     ink(g, PAPER, 2);
     g.fillStyle = INK;
-    g.font = `800 10px ${FONT}`;
+    g.font = `800 13px ${FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('BUMM', 0, 1);
@@ -1201,7 +1202,8 @@ export class Fx {
    * dann ohne Aufknallen.
    */
   mark(x, y, color) {
-    this.list.push({ k: 'mark', x, y, spr: markSprite(color), life: 0.42, max: 0.42 });
+    // vorn in die Liste: Marken liegen unter allen Zahlen, auch unter denen früherer Treffer
+    this.list.unshift({ k: 'mark', x, y, spr: markSprite(color), life: 0.42, max: 0.42 });
   }
 
   /** Ballon platzt: Ring + Gummifetzen */

@@ -199,7 +199,7 @@ class KorkTv {
       }
       // Treffer kurz am Ziel markieren, Punkte in Spielerfarbe daneben (zur Bildmitte hin)
       this.fx.mark(e.x, e.y, color(e.id));
-      this.fx.popup(e.x + (e.x < W / 2 ? 78 : -78), e.y - 26, `+${e.points}`, color(e.id), e.points >= 5 ? 76 : e.points >= 3 ? 66 : 58);
+      this.fx.popup(e.x + (e.x < W / 2 ? 112 : -112), e.y - 30, `+${e.points}`, color(e.id), e.points >= 5 ? 76 : e.points >= 3 ? 66 : 58);
       gain[e.id] = e.points;
       // Höchstens ein Zusatz pro Treffer: Mehrfachtreffer schlägt Kombo
       if (e.multi >= 2) this.fx.popup(e.x, e.y + 30, e.multi === 2 ? 'Doppeltreffer!' : `${e.multi}er-Spieß!`, '#FFF4DC', 40);
