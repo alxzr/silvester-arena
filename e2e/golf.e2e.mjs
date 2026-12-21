@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu, golfShot, SHOTS } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu, golfShot, SHOTS, singleGames } from './harness.mjs';
 import { COURSES } from '../web/games/golf/courses.js';
 
 let server;
@@ -83,6 +83,7 @@ test('Minigolf knifflig: neue Elemente laufen auf dem TV, Themenwelt im Banner',
   await tv.reload();
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   await tv.waitForSelector('.slot.filled');
+  await singleGames(anna);
   const card = anna.locator('.catalog .game-card', { hasText: 'Minigolf' });
   await card.locator('.head').click();
   assert.match(await card.innerText(), /Schwierigkeit[\s\S]*Gemischt[\s\S]*Leicht[\s\S]*Knifflig/i);

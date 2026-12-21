@@ -216,6 +216,7 @@ function savedAvatar(saved, pc) {
 
 function setMe(m, c) {
   if (!m || m.color !== me?.color) portrait = '';
+  const wasLead = !!me?.leader;
   me = m;
   try {
     restoreAvatar();
@@ -237,6 +238,8 @@ function setMe(m, c) {
     meEl.innerHTML = html;
   }
   renderBar();
+  // Leitung kommt oder geht: Lobby sofort umbauen (Startknopf weg bzw. da), nicht erst mit der nächsten Lobby-Ansicht
+  if (wasLead !== !!m?.leader && current?.name === 'lobby') current.inst?.role?.();
 }
 
 /** Abendpunkte in der Kopfzeile (Stern + Zahl). */
@@ -642,6 +645,7 @@ function scrollHint(box) {
   requestAnimationFrame(check);
   setTimeout(check, 700);
   if (typeof ResizeObserver === 'function') (ro = new ResizeObserver(check)).observe(box);
+  return check; // Inhalt umgeschaltet (z. B. Mix ↔ Einzelspiel): neu prüfen
 }
 
 /** „Warte auf Anna“ – Fußleiste für Gäste, wenn die Spielleitung drücken muss. */
@@ -1146,30 +1150,59 @@ function reveal(el) {
   if (top !== null) sc.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
-function mixCard(d, onCount) {
+/**
+ * Party-Mix der Leitung: erst „3 / 5 / 7“, dann eine Zeile mit dem, was gerade gilt (Ton, Länge, Spiele – echte Werte,
+ * keine geschätzte Dauer). „Mix anpassen“ klappt die vorhandenen Schalter und Spiele an Ort und Stelle auf.
+ * more: aufgeklappt? onMore(open) merkt es sich über Neuaufbauten der Lobby hinweg.
+ */
+function mixCard(d, onCount, { more = false, onMore } = {}) {
   let count = Number(store.get('mixCount')) || 5;
   // Einträge werden beim Antippen direkt geändert: bestätigt der TV, gibt es nichts neu aufzubauen;
   // lehnt er ab, unterscheidet sich seine Antwort und die Lobby zeigt wieder den echten Stand
   const games = d.mix ?? [];
   const players = d.players.filter((p) => p.connected).length;
   const card = h(`<div class="card game-card mix-card">
-    <div class="head"><span class="mix-ic">${icon('party')}</span><div><h2>Party-Mix</h2>
-    <div class="blurb">Kurze Runden am Stück – am Ende die große Siegerehrung.</div></div></div>
     <div><div class="opt-label">Anzahl Spiele</div><div class="seg mix-count" role="group" aria-label="Anzahl Spiele"></div></div>
-    <div class="mix-sets"><div><div class="opt-label">Ton</div><div data-slot="tone"></div></div><div><div class="opt-label">Länge</div><div data-slot="length"></div></div></div>
-    <p class="mix-set-note"></p>
-    <div><div class="opt-label mix-label"></div><div class="mix-chips"></div><div class="mix-note"></div></div>
+    <div class="mix-sum"><p class="mix-sum-t"></p><button class="secondary small mix-adjust" aria-expanded="false" aria-controls="mix-more">${icon('chevronDown')}<span>Mix anpassen</span></button></div>
+    <p class="mix-note"></p>
+    <div class="mix-more" id="mix-more" hidden>
+      <div class="mix-sets"><div><div class="opt-label">Ton</div><div data-slot="tone"></div></div><div><div class="opt-label">Länge</div><div data-slot="length"></div></div></div>
+      <p class="mix-set-note"></p>
+      <div><div class="opt-label mix-label"></div><div class="mix-chips"></div></div>
+    </div>
   </div>`);
   // Ton: Schärfe von „Hand aufs Herz“ und „Wer von uns“ (Standard frech); Länge: weniger Runden je Spiel
   let tone = store.get('mixTone') === 'mild' ? 'mild' : 'spicy';
   let length = store.get('mixLength') === 'short' ? 'short' : 'normal';
   const setNote = card.querySelector('.mix-set-note');
+  const sum = card.querySelector('.mix-sum-t');
+  const syncSum = () => {
+    const picked = games.filter((g) => g.on).length;
+    // Umbruch nur zwischen den Angaben, nie mitten in „12 von 12 Spielen“
+    sum.innerHTML = `<span><b>${tone === 'mild' ? 'Harmlos' : 'Frech'}</b> ·</span> <span>${length === 'short' ? 'kurze Spiele' : 'normale Länge'} ·</span> <span>${picked} von ${games.length} Spielen</span>`;
+  };
   const syncSetNote = () => {
     setNote.textContent = `${tone === 'mild' ? 'Harmlose Fragen bei Hand aufs Herz und Wer von uns' : 'Frech: auch pikante Fragen bei Hand aufs Herz und Wer von uns'}${length === 'short' ? ' · weniger Runden je Spiel' : ''}.`;
+    syncSum();
   };
   card.querySelector('[data-slot="tone"]').replaceWith(segment('Ton', [['mild', 'Harmlos'], ['spicy', 'Frech']], tone, (v) => { tone = v; store.set('mixTone', v); syncSetNote(); }));
   card.querySelector('[data-slot="length"]').replaceWith(segment('Länge', [['short', 'Kurz'], ['normal', 'Normal']], length, (v) => { length = v; store.set('mixLength', v); syncSetNote(); }));
   syncSetNote();
+  const adjust = card.querySelector('.mix-adjust');
+  const moreBox = card.querySelector('.mix-more');
+  const setMore = (open) => {
+    moreBox.hidden = !open;
+    adjust.setAttribute('aria-expanded', String(open));
+    adjust.querySelector('span').textContent = open ? 'Fertig' : 'Mix anpassen';
+    card.classList.toggle('more', open);
+  };
+  setMore(more);
+  adjust.onclick = () => {
+    const open = moreBox.hidden;
+    setMore(open);
+    onMore?.(open);
+    if (open) requestAnimationFrame(() => reveal(moreBox));
+  };
   const seg = card.querySelector('.mix-count');
   for (const n of [3, 5, 7]) {
     const b = h(`<button data-v="${n}">${n}</button>`);
@@ -1192,13 +1225,17 @@ function mixCard(d, onCount) {
     note.textContent = !ready.length
       ? `Keins der gewählten Spiele passt zu ${players} ${players === 1 ? 'Person' : 'Leuten'}.`
       : games.some((g) => !g.fits) ? `Ausgegraut: passt nicht zu ${players} ${players === 1 ? 'Person' : 'Leuten'}.` : '';
+    // der Hinweis auf ausgegraute Spiele gehört zu den Spielen – zugeklappt nur, wenn gar nichts passt
+    note.hidden = !note.textContent || (!!ready.length && moreBox.hidden);
     for (const b of chips.children) {
       const g = games.find((x) => x.id === b.dataset.id);
       b.classList.toggle('on', g.on);
       b.setAttribute('aria-pressed', String(g.on));
     }
+    syncSum();
     onCount?.(count, ready.length);
   };
+  adjust.addEventListener('click', refresh);
   for (const g of games) {
     const b = h(`<button class="mix-chip ${g.fits ? '' : 'unfit'}" data-id="${esc(g.id)}" title="${esc(g.title)}" aria-label="${esc(g.title)}${g.fits ? '' : ' (passt gerade nicht)'}"><span class="ic" aria-hidden="true">${badge(g.id)}</span><span class="lb">${esc(g.label)}</span><span class="tick" aria-hidden="true">${icon('check')}</span></button>`);
     b.onclick = () => {
@@ -1231,18 +1268,18 @@ async function okToStart(d) {
   return confirmModal(`Bei ${who} ist die Verbindung weg – trotzdem starten?`, 'Wer keine Verbindung hat, schaut bei diesem Spiel nur zu.', 'Trotzdem starten');
 }
 
-/** Warteansicht für Mitspieler: wer leitet, was gerade ausgewählt wird (live). */
+/**
+ * Gast in der Lobby: kleine Karte „Anna wählt das Spiel“ statt eines zweiten großen Selbstporträts. Hat die Leitung
+ * schon ein Spiel offen (selection, kommt mit der Lobby), steht es darunter als Vorschau.
+ */
 function waitCard(d) {
   const game = d.selection ? d.games.find((g) => g.id === d.selection) : null;
-  const leader = d.players.find((p) => p.id === d.leaderId);
-  const who = leader ? `<b class="pname" style="--pc:${esc(leader.color)}">${esc(leader.name)}</b>` : esc(d.leaderName || 'Die Spielleitung');
+  // Gilt die Lobby noch für mich als Leitung (Wechsel unterwegs), keinen eigenen Namen als „wählt“ zeigen
+  const leader = d.leaderId !== d.myId ? d.players.find((p) => p.id === d.leaderId) : null;
+  const who = leader ? `<b class="pname" style="--pc:${esc(leader.color)}">${esc(leader.name)}</b>` : 'Die Spielleitung';
   return h(`<div class="card wait-card ${game ? 'picking' : ''}" style="${game ? `--ga:var(--g-${esc(game.id)})` : ''}">
-    <div class="wait-lead">${leader ? face(leader, 30) : ''}<span>${game ? `${who} schaut sich gerade an` : `${who} sucht ein Spiel aus`}</span>${game ? '<span class="live">Live</span>' : ''}</div>
-    <div class="wait-main">
-      ${game ? `<div class="wait-pick">${badge(game.id)}</div>` : `<div class="wait-pick idle">${meFace(96)}</div>`}
-      <h2>${game ? esc(game.title) : `Du bist dabei, ${esc(me?.name ?? '')}!`}</h2>
-      <p class="muted wait-blurb">${game ? esc(game.blurb) : 'Schau auf den Fernseher – gleich geht’s los!'}</p>
-    </div>
+    <div class="wait-lead">${leader ? face(leader, 40) : `<span class="wl-ic">${icon('star')}</span>`}<span class="wl-t"><span class="wl-who">${who} wählt das Spiel</span><small>${game ? 'Schaut sich gerade an:' : 'Du musst nichts tun – gleich geht’s am Fernseher los.'}</small></span>${game ? '<span class="live">Live</span>' : ''}</div>
+    ${game ? `<div class="wait-main"><div class="wait-pick">${badge(game.id)}</div><div class="wait-txt"><h2>${esc(game.title)}</h2><p class="muted wait-blurb">${esc(game.blurb)}</p></div></div>` : ''}
   </div>`);
 }
 
@@ -1284,6 +1321,12 @@ function lobbyView(el, data) {
   let selected = data.selection;
   let sketch = null;
   let footSync = () => {}; // Fußknopf der Spielleitung an die offene Karte anpassen
+  // Auswahl der Leitung über Neuaufbauten hinweg (neue Gäste, Spielerzahl, Leitungswechsel): Mix oder Einzelspiel
+  // ('mix' | 'single'), „Mix anpassen“ offen, Scrollstand je Weg
+  // Nach jedem Spiel steht wieder der Mix da (voreingestellt) – außer der TV meldet eine offene Spielvorschau
+  let lobbyMode = 'mix';
+  let mixMore = false;
+  const modeScroll = { mix: 0, single: 0 };
   lobbyData = data;
   noteTvClock(data);
 
@@ -1311,93 +1354,106 @@ function lobbyView(el, data) {
     const pg = h('<div class="page lobby-page"><div class="scroll lobby-phone"></div><div class="foot"></div></div>');
     const wrap = pg.querySelector('.lobby-phone');
     const foot = pg.querySelector('.foot');
-    scrollHint(wrap);
+    const hint = scrollHint(wrap);
     wrap.append(h(`<div class="card lobby-card"><div class="lobby-top"><div class="opt-label">Dabei · ${online} von 4</div>
       ${online === d.players.length && online > 1 ? '<span class="all-in">Alle da</span>' : ''}</div><div class="players${roomy ? ' roomy' : ''}">${players}</div></div>`));
 
-    if (!me?.hasAvatar) {
-      const nudge = h(`<button class="avatar-nudge"><span class="nudge-ic">${icon('pencil')}</span><span><b>Mal dir einen Avatar!</b><small>Erscheint auf dem Fernseher</small></span>${icon('chevron')}</button>`);
-      nudge.onclick = () => { sub = 'avatar'; render(); };
-      wrap.append(nudge);
-    }
+    // Leitung nur, wenn Kopfzeile (me) und Lobby übereinstimmen: Beim Wechsel sieht ein Gast nie den alten Startknopf
+    const lead = !!me?.leader && d.leaderId === d.myId;
+    const syncHint = hint;
+    if (lead) {
+      // „Was spielen wir?“ – Party-Mix oder Einzelspiel, beide gleich gewichtet; der Mix ist voreingestellt
+      if (selected) lobbyMode = 'single';
+      const pick = h(`<section class="lobby-pick" aria-labelledby="pick-title"><h2 id="pick-title" class="pick-title">Was spielen wir?</h2>
+        <div class="mode-tiles">
+          <button class="mode-tile" id="mode-mix" data-mode="mix"><span class="mt-ic">${icon('party')}</span><span class="mt-t"><b>Party-Mix</b><small>3 bis 7 Spiele</small></span><span class="mt-tick" aria-hidden="true">${icon('check')}</span></button>
+          <button class="mode-tile" id="mode-single" data-mode="single"><span class="mt-ic">${icon('target')}</span><span class="mt-t"><b>Einzelspiel</b><small>${d.games.length} zur Wahl</small></span><span class="mt-tick" aria-hidden="true">${icon('check')}</span></button>
+        </div></section>`);
+      wrap.append(pick);
+      const vote = voteButton(d, (m) => net.send(m), { flat: true }); // „Gruppe abstimmen lassen“ (web/phone/vote.js)
+      if (vote) pick.append(vote);
 
-    if (me?.leader) {
-      const tools = h('<div class="lead-tools"></div>');
-      // Ruhmeshalle offen: Einstellungen nur als Zeichen, damit „Ruhmeshalle schließen“ einzeilig bleibt
-      const setBtn = h(d.fame && d.page == null
-        ? `<button class="secondary icon-only" id="settings-open" aria-label="Einstellungen">${icon('gear')}</button>`
-        : `<button class="secondary" id="settings-open">${icon('gear')}Einstellungen</button>`);
-      setBtn.onclick = openSettings;
-      tools.append(setBtn);
-      // Ruhmeshalle am TV öffnen/schließen (nicht gleichzeitig mit der Galerie)
-      if (d.page == null) {
-        const fameBtn = h(`<button class="secondary" id="fame-open">${icon('trophy')}${d.fame ? 'Ruhmeshalle schließen' : 'Ruhmeshalle'}</button>`);
-        fameBtn.onclick = () => net.send({ type: 'fame', open: !d.fame });
-        tools.append(fameBtn);
-      }
-      if (d.pages && !d.fame) {
-        const galleryButton = (label, page, aria, ic = '') => {
-          const btn = h(`<button class="secondary" ${aria ? `aria-label="${aria}"` : ''}>${ic}${label}</button>`);
-          btn.onclick = () => net.send({ type: 'gallery', page });
-          tools.append(btn);
-        };
-        if (d.page == null) galleryButton('Galerie des Abends', 0, '', icon('image'));
-        else {
-          tools.classList.add('gallery-open');
-          if (d.page > 0) galleryButton('', d.page - 1, 'Vorige Seite', `<span class="flip">${icon('chevron')}</span>`);
-          galleryButton('Galerie schließen', null);
-          if (d.page + 1 < d.pages) galleryButton('', d.page + 1, 'Nächste Seite', icon('chevron'));
-        }
-      }
-      wrap.append(tools);
-      const vote = voteButton(d, (m) => net.send(m)); // „Abstimmen lassen“ (web/phone/vote.js)
-      if (vote) wrap.append(vote);
-      // Fußknopf folgt der offenen Karte: „Schätzeisen starten“, sonst „Party-Mix starten“ – startet, was man sieht
+      // Eine Haupttaste: startet, was oben gewählt ist – im Einzelspiel ohne Auswahl bleibt sie aus (kein Mix aus Versehen)
       const start = h(`<button class="pbtn mix-start" id="party-start">Party-Mix starten</button>`);
       const note = h('<p class="foot-note"></p>');
-      let mixState = { count: 5, ready: 0 };
+      let mixState = { count: Number(store.get('mixCount')) || 5, ready: 0 };
+      const ready = online === 1 ? 'du bist bereit' : `alle ${online} bereit`;
       const syncFoot = () => {
-        const g = selected ? d.games.find((x) => x.id === selected) : null;
-        if (g) {
+        if (lobbyMode === 'single') {
+          const g = selected ? d.games.find((x) => x.id === selected) : null;
+          if (!g) {
+            start.textContent = 'Erst ein Spiel antippen';
+            start.disabled = true;
+            note.innerHTML = '<b>Einzelspiel</b> · such dir unten eins aus';
+            return;
+          }
           start.textContent = g.playable ? `${g.title} starten` : `${g.title}: ${g.reason}`;
           start.disabled = !g.playable;
-          note.innerHTML = `<b>Einzelspiel</b> · ${online === 1 ? 'du bist bereit' : `alle ${online} bereit`}`;
+          note.innerHTML = `<b>Einzelspiel</b> · ${ready}`;
           return;
         }
-        start.textContent = 'Party-Mix starten';
+        start.textContent = `${mixState.count} Spiele starten`;
         start.disabled = !mixState.ready;
-        note.innerHTML = mixState.ready ? `<b>Party-Mix</b> · ${mixState.count} Spiele · ${online === 1 ? 'du bist bereit' : `alle ${online} bereit`}` : 'Kein passendes Spiel im Mix';
+        note.innerHTML = mixState.ready ? `<b>Party-Mix</b> · ${mixState.count} Spiele · ${ready}` : 'Kein passendes Spiel im Mix';
       };
-      const mix = mixCard(d, (count, ready = mix?.ready?.() ?? 0) => {
-        mixState = { count, ready };
+      const mix = mixCard(d, (count, n = mix?.ready?.() ?? 0) => {
+        mixState = { count, ready: n };
         syncFoot();
-      });
+      }, { more: mixMore, onMore: (open) => { mixMore = open; syncHint(); } });
       wrap.append(mix.card);
-      mix.refresh();
+      const grid = h('<div class="catalog" role="list" aria-label="Einzelspiele"></div>');
+      wrap.append(grid);
+      const setMode = (m, { send = true } = {}) => {
+        const sc = wrap;
+        if (m !== lobbyMode) modeScroll[lobbyMode] = sc.scrollTop;
+        const was = lobbyMode;
+        lobbyMode = m;
+        for (const t of pick.querySelectorAll('.mode-tile')) {
+          const on = t.dataset.mode === m;
+          t.classList.toggle('on', on);
+          t.setAttribute('aria-pressed', String(on));
+        }
+        mix.card.hidden = m !== 'mix';
+        grid.hidden = m !== 'single';
+        // Zurück zum Mix: offene Spielkarte schließen, damit TV-Plakat und Startknopf zum Mix passen
+        if (m === 'mix' && selected) {
+          selected = null;
+          for (const item of grid.children) {
+            item.classList.remove('open');
+            item.querySelector('.head').setAttribute('aria-expanded', 'false');
+          }
+          if (send) net.send({ type: 'previewGame', game: null });
+        }
+        syncFoot();
+        if (was !== m) sc.scrollTop = modeScroll[m] ?? 0;
+        syncHint();
+      };
+      for (const t of pick.querySelectorAll('.mode-tile')) t.onclick = () => setMode(t.dataset.mode);
       start.onclick = async () => {
+        if (!me?.leader) return;
         const g = selected ? d.games.find((x) => x.id === selected) : null;
+        if (lobbyMode === 'single' && !g) return; // ohne Auswahl nie den Mix starten
         if (!(await okToStart(d))) return;
         if (g) net.send({ type: 'startGame', game: g.id, options: optState[g.id] || {} });
         else net.send({ type: 'startMix', count: mix.count(), ...mix.settings() });
       };
       foot.append(note, start);
       footSync = syncFoot;
-      wrap.append(h(`<div class="sec-title"><span>Oder ein einzelnes Spiel</span><small>${d.games.length} Spiele</small></div>`));
-      const grid = h('<div class="catalog"></div>');
-      wrap.append(grid);
       for (const g of d.games) {
         const opts = optState[g.id] || (optState[g.id] = {});
         // Der TV merkt sich die heute gewählten Optionen (auch über einen Leitungswechsel) – die gelten
         if (g.chosen) Object.assign(opts, g.chosen);
-        const card = h(`<div class="card game-card ${g.playable ? '' : 'locked'}" style="--ga:var(--g-${esc(g.id)})">
+        const card = h(`<div class="card game-card ${g.playable ? '' : 'locked'}" role="listitem" style="--ga:var(--g-${esc(g.id)})">
           <button class="head secondary" aria-expanded="${selected === g.id}">${badge(g.id)}<span class="gc-title"><span>${esc(g.title)}</span><small class="gc-facts"><span class="gcf-full"></span><span class="gcf-min"></span></small>${g.played ? `<small class="played-tag" title="heute gespielt">${icon('check')}<span>${g.played > 1 ? `heute ${g.played}× gespielt` : 'heute gespielt'}</span></small>` : ''}</span>${g.playable ? '' : `<small class="lock-tag">${icon('lock')}${esc(g.reason)}</small>`}</button>
           <div class="blurb">${esc(g.blurb)}</div>
         </div>`);
-        // „1–4 · Quiz · ca. 8 Min“ – die Dauer folgt den gewählten Optionen und der Spielerzahl
+        // „1–4 Leute · Quiz · ca. 8 Min“ – die Dauer folgt den gewählten Optionen und der Spielerzahl
         const syncFacts = () => {
           const full = g.minPlayers ? gameFacts(g, opts, online || 3) : '';
           card.querySelector('.gcf-full').textContent = full;
-          card.querySelector('.gcf-min').textContent = full.split(' · ').filter((x) => x.startsWith('ca.')).join(''); // geschlossene Kachel: nur die Dauer
+          // geschlossene Kachel: Spielerzahl (gesperrt steht der Grund schon darunter) und Dauer
+          const parts = full.split(' · ');
+          card.querySelector('.gcf-min').innerHTML = [g.playable ? parts[0] : '', parts.find((x) => x.startsWith('ca.'))].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
         };
         syncFacts();
         for (const o of g.options) {
@@ -1433,9 +1489,44 @@ function lobbyView(el, data) {
             item.querySelector('.head').setAttribute('aria-expanded', String(active));
           }
           if (selected) requestAnimationFrame(() => reveal(card));
+          syncHint();
         };
         grid.append(card);
       }
+      setMode(lobbyMode, { send: false });
+      mix.refresh();
+
+      // Werkzeuge unter der Auswahl: Einstellungen (auch im Menü), Ruhmeshalle, Galerie
+      const tools = h('<div class="lead-tools"></div>');
+      // Ruhmeshalle offen: Einstellungen nur als Zeichen, damit „Ruhmeshalle schließen“ einzeilig bleibt
+      const setBtn = h(d.fame && d.page == null
+        ? `<button class="secondary icon-only" id="settings-open" aria-label="Einstellungen">${icon('gear')}</button>`
+        : `<button class="secondary" id="settings-open">${icon('gear')}Einstellungen</button>`);
+      setBtn.onclick = openSettings;
+      tools.append(setBtn);
+      // Ruhmeshalle am TV öffnen/schließen (nicht gleichzeitig mit der Galerie)
+      if (d.page == null) {
+        const fameBtn = h(`<button class="secondary" id="fame-open">${icon('trophy')}${d.fame ? 'Ruhmeshalle schließen' : 'Ruhmeshalle'}</button>`);
+        fameBtn.onclick = () => net.send({ type: 'fame', open: !d.fame });
+        tools.append(fameBtn);
+      }
+      if (d.pages && !d.fame) {
+        const galleryButton = (label, page, aria, ic = '') => {
+          const btn = h(`<button class="secondary" ${aria ? `aria-label="${aria}"` : ''}>${ic}${label}</button>`);
+          btn.onclick = () => net.send({ type: 'gallery', page });
+          tools.append(btn);
+        };
+        if (d.page == null) galleryButton('Galerie des Abends', 0, '', icon('image'));
+        else {
+          tools.classList.add('gallery-open');
+          if (d.page > 0) galleryButton('', d.page - 1, 'Vorige Seite', `<span class="flip">${icon('chevron')}</span>`);
+          galleryButton('Galerie schließen', null);
+          if (d.page + 1 < d.pages) galleryButton('', d.page + 1, 'Nächste Seite', icon('chevron'));
+        }
+      }
+      if (tools.children.length > 2) tools.classList.add('wrap');
+      wrap.append(tools);
+
       const away = d.players.filter((p) => !p.connected);
       if (away.length) {
         const card = h(`<div class="card away-card"><div class="opt-label">Verbindung weg</div></div>`);
@@ -1452,21 +1543,30 @@ function lobbyView(el, data) {
       if (sit) wrap.append(sit);
     } else {
       wrap.append(waitCard(d));
-      foot.innerHTML = waitPill(`${d.leaderName || 'Die Spielleitung'} startet das Spiel – du musst nichts tun`);
     }
 
-    // Persönliches: Avatar, eigene Begriffe, Name
+    // Persönliches: Avatar, Aussetzen (Gäste), Andenken, eigene Begriffe, Leitung übernehmen, Name
     const mine = h('<div class="me-tools"></div>');
-    if (me?.hasAvatar) {
+    if (!me?.hasAvatar) {
+      const nudge = h(`<button class="avatar-nudge"><span class="nudge-ic">${icon('pencil')}</span><span><b>Mal dir einen Avatar!</b><small>Erscheint auf dem Fernseher</small></span>${icon('chevron')}</button>`);
+      nudge.onclick = () => { sub = 'avatar'; render(); };
+      mine.append(nudge);
+    } else {
       const av = rowBtn('av-btn', 'pencil', 'Avatar bearbeiten');
       av.onclick = () => { sub = 'avatar'; render(); };
       mine.append(av);
     }
+    if (!lead && me && !me.away) {
+      // dasselbe wie „Ich setze aus“ im eigenen Menü – hier ohne Umweg sichtbar
+      const sitBtn = rowBtn('sitout-btn', 'pause2', 'Ich setze aus', 'Du schaust zu – zurück jederzeit');
+      sitBtn.onclick = () => { sitBtn.disabled = true; net.send({ type: 'away', on: true }); };
+      mine.append(sitBtn);
+    }
+    mine.append(keeps.row(d.keepsakes) ?? '');
     const wordsBtn = rowBtn('words-btn', 'image', 'Eigene Begriffe', `${d.myWords.length} für Malen &amp; Raten`);
     wordsBtn.onclick = () => { sub = 'words'; render(); };
     mine.append(wordsBtn);
-    mine.append(keeps.row(d.keepsakes) ?? '');
-    if (!me?.leader && d.players.length > 1) mine.append(askLeaderRow(d.leaderName));
+    if (!lead && d.players.length > 1) mine.append(askLeaderRow(d.leaderName));
     const rename = rowBtn('rename-btn', 'pencil', 'Namen ändern');
     rename.onclick = async () => {
       const n = await modal({ title: 'Neuer Name', input: { value: store.get('name') || '', maxLength: 12 }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Speichern', value: 'ok' }] });
@@ -1474,6 +1574,10 @@ function lobbyView(el, data) {
     };
     mine.append(rename);
     wrap.append(mine);
+    if (!lead) {
+      pg.classList.add('guest');
+      foot.remove(); // die Karte oben sagt schon, wer wählt – keine zweite „Warte auf …“-Leiste
+    }
     el.append(pg);
   }
 
@@ -1573,6 +1677,13 @@ function lobbyView(el, data) {
         const sc = el.querySelector('.scroll');
         if (sc) sc.scrollTop = top;
       }
+    },
+    role() {
+      if (sub) return; // Malen bzw. Begriffe: dort ändert sich nichts Wesentliches
+      const top = el.querySelector('.scroll')?.scrollTop ?? 0;
+      render();
+      const sc = el.querySelector('.scroll');
+      if (sc) sc.scrollTop = top;
     },
     destroy() {
       // Ansicht wechselt mitten im Malen (Spielstart, Mitternacht) → Avatar nicht wegwerfen, sondern speichern

@@ -1,7 +1,7 @@
 // Handy-Lobby: Einstellungsblatt der Spielleitung und Spielauswahl für den Party-Mix.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, openSettings, setting, leaderMenu } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, openSettings, setting, leaderMenu, singleGames, mixOptions } from './harness.mjs';
 
 let server;
 let browser;
@@ -83,6 +83,7 @@ test('Party-Mix: abgewählte Spiele kommen im Plan nicht vor, mindestens zwei bl
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   const ben = await openPhone(browser, server.base, 'Ben', errors);
   await tv.waitForSelector('.slot.filled >> nth=1');
+  await mixOptions(anna);
   const chips = anna.locator('.mix-chip');
   await chips.first().waitFor();
   const all = await chips.evaluateAll((els) => els.map((b) => ({ id: b.dataset.id, unfit: b.classList.contains('unfit') })));
@@ -106,6 +107,7 @@ test('Party-Mix: abgewählte Spiele kommen im Plan nicht vor, mindestens zwei bl
   await tv.reload();
   await tv.waitForSelector('.slot.filled >> nth=1');
   await anna.waitForTimeout(600);
+  await mixOptions(anna);
   assert.deepEqual(await anna.locator('.mix-chip[aria-pressed="true"]').evaluateAll((els) => els.map((b) => b.dataset.id).sort()), ['estimate', 'timing']);
 
   // wieder anwählen klappt auch
@@ -133,6 +135,7 @@ test('Start, während ein Platz gerade getrennt ist → Rückfrage an die Spiell
   await tv.waitForSelector('.slot.filled >> nth=1');
   await tom.context().close(); // Handy gesperrt / WhatsApp
   await tv.waitForFunction(() => window.__arena.players.some((p) => p.name === 'Tom' && !p.connected), null, { timeout: 15_000 });
+  await singleGames(anna);
   const card = anna.locator('.catalog .game-card', { hasText: 'Schätzeisen' });
   await card.locator('.head').click();
   await anna.click('#party-start');
@@ -205,6 +208,7 @@ test('Abendwertung zurücksetzen: Regelkarten gibt es wieder (Review F, 5)', asy
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   await tv.waitForSelector('.slot.filled');
   const start = async () => {
+    await singleGames(anna);
     const card = anna.locator('.catalog .game-card', { hasText: 'Zeitgefühl' });
     if (await card.locator('.head').getAttribute('aria-expanded') !== 'true') await card.locator('.head').click();
     await anna.click('#party-start');

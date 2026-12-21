@@ -1,7 +1,7 @@
 // Regeln nachlesen: Regelkarte mit Restzeit, „?“ am Handy (Spiel läuft weiter), „Regeln am TV zeigen“ der Spielleitung.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, singleGames } from './harness.mjs';
 
 let server;
 let browser;
@@ -20,6 +20,7 @@ test('Regelkarte zeigt die Restzeit; „?“ zeigt die Regeln am Handy, ohne das
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   const ben = await openPhone(browser, server.base, 'Maximilianus', errors);
   await tv.waitForSelector('.slot.filled >> nth=1');
+  await singleGames(anna);
   const card = anna.locator('.game-card', { hasText: 'Schätzeisen' });
   await card.locator('.head').click();
   await anna.click('#party-start');
@@ -51,6 +52,7 @@ test('Spielleitung zeigt die Regeln am TV: Spiel pausiert, „Weiter“ blendet 
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   const ben = await openPhone(browser, server.base, 'Ben', errors);
   await tv.waitForSelector('.slot.filled >> nth=1');
+  await singleGames(anna);
   const card = anna.locator('.catalog .game-card', { hasText: 'Emoji-Orakel' });
   await card.locator('.head').click();
   await anna.click('#party-start');

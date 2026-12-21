@@ -1,7 +1,7 @@
 // Kleine Abend-Funktionen: Avatar vom letzten Abend, Ton im Spiel, Abend beenden, eigene Begriffe (Spielleitung).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, singleGames } from './harness.mjs';
 
 let server;
 let browser;
@@ -107,6 +107,7 @@ test('Abend beenden: Menü → Siegerehrung, „Neue Wertung starten“; Einstel
   await anna.click('.modal-buttons >> text=Neu starten');
   await tv.waitForFunction(() => window.__arena.mode === 'lobby');
   assert.deepEqual(await tv.evaluate(() => window.__arena.players.map((p) => p.total)), [0, 0]);
+  await singleGames(anna);
   await anna.locator('.catalog .game-card', { hasText: 'Schätzeisen' }).locator('.head').click(); // Auswählen-Ansicht mit Zettel
   await tv.waitForSelector('.standings .st-rule');
   await tv.waitForTimeout(1200);
@@ -161,14 +162,22 @@ test('Fußknopf folgt der offenen Karte: „Schätzeisen starten“ startet das 
   const tv = await openTv(browser, server.base, '?debug=1&season=off', errors);
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   await tv.waitForSelector('.slot.filled');
-  assert.equal(await anna.locator('#party-start').innerText(), 'Party-Mix starten');
+  // Voreingestellt ist der Party-Mix: eine Aktion startet ihn
+  assert.equal(await anna.locator('#party-start').innerText(), '5 Spiele starten');
+  await singleGames(anna);
+  // Einzelspiel ohne Auswahl: Haupttaste aus – nie aus Versehen den Mix starten
+  assert.equal(await anna.locator('#party-start').innerText(), 'Erst ein Spiel antippen');
+  assert.equal(await anna.locator('#party-start').isDisabled(), true);
   await anna.locator('.catalog .game-card', { hasText: 'Schätzeisen' }).locator('.head').click();
   await anna.waitForFunction(() => document.querySelector('#party-start').textContent === 'Schätzeisen starten');
   await shot(anna, 'features-5-foot-follows-card');
   await anna.locator('.catalog .game-card', { hasText: 'Minigolf' }).locator('.head').click();
   await anna.waitForFunction(() => document.querySelector('#party-start').textContent === 'Minigolf starten');
   await anna.locator('.catalog .game-card', { hasText: 'Minigolf' }).locator('.head').click();
-  await anna.waitForFunction(() => document.querySelector('#party-start').textContent === 'Party-Mix starten');
+  await anna.waitForFunction(() => document.querySelector('#party-start').textContent === 'Erst ein Spiel antippen' && document.querySelector('#party-start').disabled);
+  await anna.click('#mode-mix');
+  await anna.waitForFunction(() => document.querySelector('#party-start').textContent === '5 Spiele starten' && !document.querySelector('#party-start').disabled);
+  await anna.click('#mode-single');
   await anna.locator('.catalog .game-card', { hasText: 'Schätzeisen' }).locator('.head').click();
   await anna.click('#party-start');
   await tv.waitForFunction(() => window.__arena.game === 'estimate');

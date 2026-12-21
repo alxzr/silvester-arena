@@ -34,9 +34,13 @@ export function savedOptions(all = readJson('options'), set = readJson('optionsS
  * Knopf „Abstimmen lassen“ für die Spielleitung – nur, wenn der TV es anbietet (`canVote`: mindestens zwei Spiele
  * passen zur Spielerzahl, kein Party-Mix). Sonst null.
  */
-export function voteButton(d, send) {
+export function voteButton(d, send, { flat = false } = {}) {
   if (!d?.canVote) return null;
-  const btn = h(`<button class="secondary vote-offer" id="vote-start"><span class="vo-ic">${icon('dice')}</span>
+  // flat: flache Zeile direkt unter „Party-Mix | Einzelspiel“ in der Lobby (gleiche Wirkung, weniger Gewicht)
+  const btn = h(flat
+    ? `<button class="list-row vote-row" id="vote-start"><span class="lr-ic">${icon('dice')}</span>
+    <span class="lr-t"><b>Gruppe abstimmen lassen</b><small>Alle wählen aus drei Spielen</small></span>${icon('chevron')}</button>`
+    : `<button class="secondary vote-offer" id="vote-start"><span class="vo-ic">${icon('dice')}</span>
     <span class="vo-t"><b>Abstimmen lassen</b><small>Alle wählen aus drei Spielen – die Mehrheit gewinnt</small></span>${icon('chevron')}</button>`);
   btn.onclick = () => {
     if (btn.disabled) return;

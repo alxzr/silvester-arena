@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { startServer, launch, openTv, openPhone, SHOTS } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, SHOTS, mixOptions } from './harness.mjs';
 
 let server;
 let browser;
@@ -192,6 +192,7 @@ test('Party-Mix: abgewählte Spiele kommen nicht auf die Zettel, der Schalter Ha
   const [anna, ben] = phones;
   const keep = ['confess', 'whowould', 'estimate'];
   // Leitung wählt im Party-Mix alles bis auf drei Spiele ab und stellt den Ton auf „Harmlos“
+  await mixOptions(anna);
   for (let i = 0; i < 30; i++) {
     const off = await anna.locator('.mix-chip.on').evaluateAll((els, k) => els.map((e) => e.dataset.id).filter((id) => !k.includes(id)), keep);
     if (!off.length) break;

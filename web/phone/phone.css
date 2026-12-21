@@ -466,16 +466,23 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .catalog .open .lock-tag { flex-basis: 100%; padding-left: 64px; }
 @media (min-width: 560px) { .catalog { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
-/* Warteansicht der Mitspieler: fest hoch, damit Live-Updates nichts verschieben */
-.wait-card { padding: 0; gap: 0; min-height: 300px; overflow: hidden; }
-.wait-lead { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--paper-shade); border-bottom: 3px solid var(--ink); font-size: var(--ph-small); font-weight: 700; color: var(--ink-soft); }
-.wait-lead > span:first-of-type:not(.face) { flex: 1; min-width: 0; }
-.live { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ph-label); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--stamp-red); }
+/* Gast in der Lobby: kleine Karte „Anna wählt das Spiel“, darunter (falls schon gewählt) die Vorschau des Spiels */
+.wait-card { padding: 0; gap: 0; overflow: hidden; }
+.wait-lead { display: flex; align-items: center; gap: 12px; padding: 12px 14px; font-size: var(--ph-small); font-weight: 700; color: var(--ink-soft); }
+.wait-card.picking .wait-lead { background: var(--paper-shade); border-bottom: 3px solid var(--ink); }
+.wl-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wl-who { font-family: var(--font-display); font-size: var(--ph-answer); font-weight: 800; color: var(--ink); line-height: 1.2; overflow-wrap: anywhere; }
+.wl-t small { font-size: var(--ph-label); font-weight: 700; color: var(--muted-paper); line-height: 1.3; }
+.wl-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--ink); border: 2px solid var(--ink); }
+.wl-ic .ico { width: 22px; height: 22px; }
+.live { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: var(--ph-label); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--stamp-red); }
 .live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); animation: dot 1.4s ease-in-out infinite; }
-.wait-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 16px 18px; }
-.wait-main h2 { font-size: 28px; }
-.wait-blurb { font-size: var(--ph-small); max-width: 32ch; text-wrap: balance; line-height: 1.4; }
-.wait-pick .emblem { width: 112px; height: 112px; animation: pick-in .45s var(--ease-pop) both; }
+.wait-main { display: flex; align-items: center; gap: 14px; padding: 12px 14px 14px; }
+.wait-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.wait-main h2 { font-size: var(--ph-q); line-height: 1.15; }
+.wait-blurb { font-size: var(--ph-small); line-height: 1.35; }
+.wait-pick { flex: none; line-height: 0; }
+.wait-pick .emblem { width: 72px; height: 72px; animation: pick-in .3s var(--ease-pop) both; }
 @keyframes pick-in { from { opacity: 0; transform: scale(.6) rotate(-10deg); } }
 
 /* ---------- Dialoge und Blätter: immer von unten, Griff, Titel, Aktion rechts ---------- */
@@ -869,9 +876,7 @@ body.rx-on #view { padding-bottom: 10px; }
   .res-head h1 { font-size: 34px; }
   .catalog .head { min-height: 100px; }
   .avatar-board { width: min(100%, 230px, 36vh); }
-  .wait-card { min-height: 0; }
-  .wait-main { padding: 14px; }
-  .wait-pick .emblem { width: 84px; height: 84px; }
+  .wait-pick .emblem { width: 60px; height: 60px; }
   .page:has(.wait-pill) .foot > .foot-note { display: none; }
 }
 @media (max-height: 600px) {
@@ -942,3 +947,63 @@ body.rx-on #view { padding-bottom: 10px; }
 .probe-tag .stamp { font-size: 26px; color: var(--accent); }
 .probe-stop { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; min-height: 48px; }
 .set-tvclock { margin: 2px 2px 0; font-size: var(--ph-label); color: var(--muted); line-height: 1.35; }
+
+/* ---- Lobby der Leitung: „Was spielen wir?“ – Party-Mix oder Einzelspiel, darunter „Gruppe abstimmen lassen“ ---- */
+.lobby-pick { display: flex; flex-direction: column; gap: 10px; }
+.pick-title { margin: 2px 2px 0; font-size: var(--ph-answer); line-height: 1.2; }
+.mode-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mode-tile { position: relative; display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 8px 10px; text-align: left; font-family: var(--font-text); background: var(--card-dark); color: var(--text); border: 2px solid var(--card-dark-line); border-radius: var(--r-ph); box-shadow: var(--edge); }
+.mode-tile .mt-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--card-dark-2); color: var(--text); }
+.mode-tile .mt-ic .ico { width: 22px; height: 22px; }
+.mode-tile .mt-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mode-tile .mt-t b { font-family: var(--font-display); font-size: 18px; font-weight: 800; line-height: 1.15; white-space: nowrap; }
+.mode-tile .mt-t small { font-size: var(--ph-label); font-weight: 700; color: var(--muted); line-height: 1.25; }
+.mode-tile .mt-tick { display: none; }
+/* gewählt: kräftige Papierkante in Gold plus Haken – nicht nur Farbe */
+.mode-tile.on { border: 3px solid var(--accent); padding: 7px 9px; box-shadow: 0 4px 0 var(--edge-accent); }
+.mode-tile.on .mt-ic { background: var(--accent); color: var(--ink); }
+.mode-tile.on .mt-tick { display: grid; place-items: center; position: absolute; top: -9px; right: -7px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--ink); border: 2px solid var(--ink); }
+.mode-tile.on .mt-tick .ico { width: 14px; height: 14px; }
+.vote-row { gap: 10px; min-height: 52px; padding: 6px 12px; border: 2px dashed var(--card-dark-line); }
+.vote-row .lr-ic { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--ink); border: 2px solid var(--ink); }
+.vote-row .lr-t b { font-size: var(--ph-text); }
+@media (max-width: 380px) { .vote-row .lr-t b { font-size: 16px; } .vote-row .lr-t small { font-size: 12px; } }
+
+/* Mix: Anzahl, dann eine Zeile mit dem, was gilt, und „Mix anpassen“ (klappt Ton, Länge und Spiele auf) */
+.mix-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; }
+.mix-sum-t { flex: 1 1 140px; min-width: 0; font-size: var(--ph-small); color: var(--muted); line-height: 1.35; }
+.mix-sum-t b { color: var(--text); }
+.mix-sum-t > span { white-space: nowrap; }
+button.mix-adjust { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; font-size: var(--ph-small); }
+.mix-adjust .ico { width: 18px; height: 18px; transition: transform var(--t-fast); }
+.mix-adjust[aria-expanded="true"] .ico { transform: rotate(180deg); }
+.mix-more { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 2px dashed var(--card-dark-line); }
+.mix-card .mix-note { min-height: 0; margin: -4px 0 0; }
+
+/* Einzelspiel: geschlossene Kachel mit Spielerzahl und Dauer untereinander */
+.catalog .gcf-min > span { display: block; }
+.lead-tools.wrap { flex-wrap: wrap; }
+
+/* Niedrige Handys: Reaktionen enger (Tippfläche bleibt ≥ 44 px), damit Startwege und Haupttaste ins Bild passen */
+@media (max-height: 700px) {
+  #reactbar { padding-top: 5px; padding-bottom: max(5px, env(safe-area-inset-bottom)); }
+  #reactbar .rx, #reactbar .rx-toggle, #reactbar.closed .rx-toggle { height: 44px; }
+  .lobby-page .foot { gap: 8px; padding-top: 10px; }
+  .lobby-page .foot-note { font-size: var(--ph-label); }
+  .lobby-card { gap: 6px; padding: 10px 12px 12px; }
+  .lobby-card .players:not(.roomy) .face { --fs: 46px !important; }
+  .lobby-pick { gap: 8px; }
+}
+@media (max-width: 380px) {
+  .mode-tile { gap: 6px; padding-left: 8px; padding-right: 8px; }
+  .mode-tile.on { padding-left: 7px; padding-right: 7px; }
+  .mode-tile .mt-ic { width: 30px; height: 30px; }
+  .mode-tile .mt-t b { font-size: 16px; }
+}
+@media (max-width: 359px) {
+  .mode-tile .mt-ic { display: none; }
+  .mode-tile .mt-t b { font-size: 17px; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mix-adjust .ico { transition: none; }
+}

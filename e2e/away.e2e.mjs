@@ -1,7 +1,7 @@
 // Aussetzen und Gehen: Wer aussetzt, bremst die Runde nicht; zurück → spielt die nächste Runde (bzw. den nächsten Zug) mit.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, golfShot } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, golfShot, singleGames } from './harness.mjs';
 
 let server;
 let browser;
@@ -95,6 +95,7 @@ test('Lobby: Spielleitung stellt einen Platz auf „setzt aus“, er zählt nich
   await tv.waitForSelector('.slot.sitout .slot-sitout');
   await shot(tv, 'away-2-tv-lobby');
   await anna.waitForSelector('.lobby-card:has-text("Dabei · 2 von 4")');
+  await singleGames(anna);
   await anna.waitForSelector('.game-card.locked:has-text("Wer von uns")');
   await shot(anna, 'away-2-phone-leader');
   // Anna setzt selbst aus → Ben leitet vertretungsweise, Annas Handy zeigt die Karte

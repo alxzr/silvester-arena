@@ -436,6 +436,7 @@ test('Optik (Review 5-D): Name im Kopf ganz lesbar, Platz-Sticker mit Zahl, ein 
   assert.notEqual(fg, sticker, 'Zahl hebt sich vom Sticker ab');
   // B3: offene Spielkarte hat keinen eigenen Startknopf – der Fußknopf startet
   tv.view({ ...LOBBY, me: MAX, players, games, total: 0 });
+  await p.click('#mode-single'); // Startweg Einzelspiel: erst dann steht die Liste da
   await p.click('.catalog .game-card .head');
   assert.equal(await p.locator('.catalog .game-card button.pbtn').count(), 0);
   assert.equal(await p.innerText('#party-start'), 'Schätzeisen starten');

@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, startGame, openSettings, setting, handOver } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, startGame, openSettings, setting, handOver, singleGames } from './harness.mjs';
 
 let server, browser;
 before(async () => {
@@ -17,6 +17,7 @@ test('Vorschau, Anzeigeoptionen, Galerie und Lobby auf kleinem TV', async () => 
   const tv = await openTv(browser,server.base,'?season=off',errors);
   await tv.setViewportSize({width:960,height:540});
   const phone = await openPhone(browser,server.base,'Anna',errors);
+  await singleGames(phone);
   const title = phone.locator('.game-card .head', {hasText:'Haubenalarm'});
   await title.click();
   await tv.waitForSelector('.gp.chosen');
@@ -129,6 +130,7 @@ test('Spielvorschau überlebt den Wechsel der Spielleitung', async () => {
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   const ben = await openPhone(browser, server.base, 'Ben', errors);
   await tv.waitForSelector('.slot.filled >> nth=1');
+  await singleGames(anna);
   await anna.locator('.game-card .head', { hasText: 'Bleigießen' }).click();
   await tv.waitForSelector('.gp.chosen');
   await handOver(anna, 'Ben');
