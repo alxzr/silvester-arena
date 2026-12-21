@@ -184,7 +184,7 @@ Der Fernseher erzeugt Musik und Effekte selbst (WebAudio, keine Audiodateien, l�
 
 ## Ruhmeshalle und Solo-Rekorde
 
-Die **Ruhmeshalle** (Knopf mit Pokal in der Lobby der Spielleitung) zeigt über alle Abende Siege, Spiele, Abende, Party-Mix-Siege, Orden je Name und Rekorde je Spiel; zurücksetzen lässt sie sich im Einstellungsblatt. Sie hat zwei Seiten: **Gemeinsam** (Abendsiege und Rekorde je Spiel) und **Allein-Rekorde**. Die Fußzeile zeigt, welche Seite gerade steht („Seite 1 / 2“); ◀ ▶ auf der Fernbedienung blättert, ohne Fernbedienung wechselt die Halle alle 15 s von selbst, sofern auf der anderen Seite etwas steht. Rekorde stehen groß mit Einheit da, der Name gleich daneben; eine leere Rubrik erklärt sich mit einem Satz statt mit Nullen. Anders als die [Andenken](#andenken-bilder-und-sprüche-des-abends) bleibt die Ruhmeshalle über alle Abende auf diesem Fernseher.
+Die **Ruhmeshalle** (Knopf mit Pokal in der Lobby der Spielleitung) zeigt über alle Abende Siege, Spiele, Abende, Party-Mix-Siege, Orden je Name und Rekorde je Spiel; zurücksetzen lässt sie sich im Einstellungsblatt. Sie hat zwei Seiten: **Gemeinsam** (Abendsiege und Rekorde je Spiel) und **Allein-Rekorde**. Die Fußzeile zeigt, welche Seite gerade steht („Seite 1 / 2“); ◀ ▶ auf der Fernbedienung blättert, ohne Fernbedienung wechselt die Halle alle 15 s von selbst, sofern auf der anderen Seite etwas steht. Rekorde stehen groß mit Einheit da (in den engen zweispaltigen Kacheln als Kurzform „Pkt.“, „Schl.“), der Name gleich daneben; eine leere Rubrik erklärt sich mit einem Satz statt mit Nullen. Anders als die [Andenken](#andenken-bilder-und-sprüche-des-abends) bleibt die Ruhmeshalle über alle Abende auf diesem Fernseher.
 
 ### Solo-Rekorde
 

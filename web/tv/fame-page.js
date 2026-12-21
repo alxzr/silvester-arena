@@ -179,7 +179,11 @@ export class FameHall {
       const g = titleOf.get(m.game);
       // Rekord: große Zahl mit Einheit, der Name daneben – der Name kürzt nie, eng wird es nur für die Einheit
       const v = m.record ? splitLabel(m.record.label, m.record.value) : null;
-      const rec = v ? `<div class="fame-rec"><span class="fr-val"><b class="fr-num">${esc(v.num)}</b>${v.unit ? ` <span class="fr-unit">${esc(v.unit)}</span>` : ''}</span><span class="fr-name">${esc(m.record.name)}</span></div>` : '';
+      // Einheit voll und als Kurzform: die zweispaltigen (engen) Kacheln zeigen „Pkt.“/„Schl.“ statt „Punk…“ (tv.css)
+      const short = v ? shortUnit(v.unit) : '';
+      const unit = !v?.unit ? '' : short === v.unit ? ` <span class="fr-unit">${esc(v.unit)}</span>`
+        : ` <span class="fr-unit"><span class="fu-full">${esc(v.unit)}</span><span class="fu-short">${esc(short)}</span></span>`;
+      const rec = v ? `<div class="fame-rec"><span class="fr-val"><b class="fr-num">${esc(v.num)}</b>${unit}</span><span class="fr-name">${esc(m.record.name)}</span></div>` : '';
       return `<div class="fame-tile ${here.has(m.key) ? 'here' : ''}" style="--g:var(--g-${esc(m.game)}, var(--accent))">${badge(m.game)}
         <div><div class="fame-game">${esc(g?.title ?? m.game)}</div>
         ${m.name ? `<div class="fame-master">${icon('crown')} <span class="fm-name">${esc(m.name)}</span> <small>${m.wins} ${m.wins === 1 ? 'Sieg' : 'Siege'}</small></div>` : ''}${rec}</div></div>`;
@@ -230,6 +234,10 @@ export const FAME_PAGES = [{ id: 'shared', title: 'Gemeinsam' }, { id: 'solo', t
 /** Nach so langer Ruhe blättert die Halle von selbst weiter (wer keine Fernbedienung hat, sieht trotzdem beide Seiten). */
 export const FLIP_MS = 15_000;
 
+
+/** Verständliche Kurzformen der Einheiten für enge Kacheln; Unbekanntes bleibt ausgeschrieben. */
+const SHORT_UNITS = { Punkt: 'Pkt.', Punkte: 'Pkt.', Schlag: 'Schl.', Schläge: 'Schl.', Sekunde: 'Sek.', Sekunden: 'Sek.' };
+export const shortUnit = (unit) => SHORT_UNITS[String(unit ?? '').trim()] ?? String(unit ?? '').trim();
 
 /**
  * Rekordtext in große Zahl und Einheit teilen: „23 Schläge“ → {num: '23', unit: 'Schläge'}, „1.234 Punkte“ bleibt

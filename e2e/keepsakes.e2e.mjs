@@ -285,3 +285,71 @@ test('Andenken: verlorene Bild-Anfragen hängen nicht – Zeitlimit mit neuem Ve
   assert.ok(Date.now() - t1 < 4000, 'ohne das Zeitlimit abzuwarten');
   assert.deepEqual(errors, []);
 });
+
+test('Andenken: mehrere Bilder kommen nicht an – „Erneut versuchen“ holt nur das angetippte Bild', async (t) => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=off', errors);
+  // Fritz: Handy, dessen Anfragen für bestimmte Bilder nie ankommen (window.__dropIds) – window.__asks zählt je Bild
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  await ctx.addInitScript(() => {
+    window.__dropIds = [];
+    window.__asks = {};
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+      if (typeof data === 'string' && data.includes('"keepsakePic"')) {
+        const { id } = JSON.parse(data);
+        window.__asks[id] = (window.__asks[id] ?? 0) + 1;
+        if (window.__dropIds.includes(id)) return undefined;
+      }
+      return send.call(this, data);
+    };
+  });
+  const fritz = await ctx.newPage();
+  fritz.on('pageerror', (e) => errors.push(`Fritz: ${e.message}`));
+  t.after(() => Promise.all([tv, fritz].map((p) => p.context().close().catch(() => {}))));
+  await fritz.goto(`${server.base}/`);
+  await joinAs(fritz, 'Fritz');
+  await tv.waitForSelector('.slot.filled');
+  const ids = await tv.evaluate(async () => {
+    const k = await import('/tv/keepsakes.js');
+    for (const w of ['Schneemann', 'Rakete', 'Sektglas']) {
+      const c = document.createElement('canvas');
+      c.width = 200; c.height = 200;
+      const g = c.getContext('2d');
+      g.fillStyle = '#36c'; g.fillRect(40, 40, 120, 120);
+      k.rememberDrawing(c, w, 'Fritz');
+    }
+    return k.book.pics.map((p) => p.id); // neueste zuerst, wie am Handy
+  });
+  const [a, b, c] = ids;
+  await fritz.reload();
+  await fritz.waitForSelector('.ks-row', { timeout: 15000 });
+  await fritz.evaluate((drop) => { window.__dropIds = drop; }, [a, b]);
+  await fritz.click('.ks-row');
+  const fig = (id) => fritz.locator(`.ks-pic[data-id="${id}"]`);
+
+  // Zwei Bilder bleiben nach drei Versuchen aus: Fehler steht nur an diesen beiden, das dritte kommt an
+  await fig(a).locator('.ks-retry').waitFor({ timeout: 30000 });
+  await fig(b).locator('.ks-retry').waitFor({ timeout: 5000 });
+  await fig(c).locator('img').waitFor({ timeout: 5000 });
+  assert.match(await fig(a).locator('.ks-img').innerText(), /Kam nicht an[\s\S]*Erneut versuchen/);
+  assert.equal(await fritz.locator('.ks-retry').count(), 2);
+  assert.deepEqual(await fritz.evaluate((x) => x.map((id) => window.__asks[id]), [a, b, c]), [3, 3, 1], 'je drei Versuche, das dritte Bild einmal');
+  await shot(fritz, 'keepsakes-phone-two-failed');
+
+  // Bild A geht wieder: nur A wird neu angefragt und erscheint; B bleibt beim Fehler, ohne neue Anfrage
+  await fritz.evaluate((drop) => { window.__dropIds = drop; }, [b]);
+  await fig(a).locator('.ks-retry').click();
+  await fig(a).locator('img').waitFor({ timeout: 5000 });
+  await fritz.waitForTimeout(500);
+  assert.equal(await fig(b).locator('.ks-retry').count(), 1, 'B zeigt weiter „Erneut versuchen“');
+  assert.deepEqual(await fritz.evaluate((x) => x.map((id) => window.__asks[id]), [a, b, c]), [4, 3, 1], 'nur A neu angefragt');
+
+  // B noch einmal antippen (kommt wieder nicht an): nur B fragt neu, A und C bleiben stehen
+  await fig(b).locator('.ks-retry').click();
+  assert.match(await fig(b).locator('.ks-img').innerText(), /Bild kommt/);
+  await fritz.waitForTimeout(300);
+  assert.deepEqual(await fritz.evaluate((x) => x.map((id) => window.__asks[id]), [a, b, c]), [4, 4, 1], 'nur B neu angefragt');
+  assert.equal(await fritz.locator('.ks-pic img').count(), 2, 'A und C bleiben sichtbar');
+  assert.deepEqual(errors, []);
+});

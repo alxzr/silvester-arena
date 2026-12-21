@@ -5,7 +5,7 @@ import {
   normName, entryFor, FAME_VERSION, MAX_NAMES, EVENING_GAP_MS, optionsKey,
   recordSolo, soloLines, soloBetter, soloRecord, soloBoard, MAX_SOLO, importSolo,
 } from '../web/tv/fame.js';
-import { FameHall, soloCondition, splitLabel, FAME_PAGES } from '../web/tv/fame-page.js';
+import { FameHall, soloCondition, splitLabel, shortUnit, FAME_PAGES } from '../web/tv/fame-page.js';
 
 const H = 3600_000;
 const players = [{ id: 's1', name: 'Anna' }, { id: 's2', name: 'Ben' }, { id: 's3', name: 'Cem' }];
@@ -444,4 +444,18 @@ test('Ruhmeshalle: leere Rubrik erklärt sich statt Nullwerte; ganz leere Halle 
   assert.equal(hall.flipTimer, null, 'keine Fahrt zur leeren Seite');
   hall.flip(1);
   assert.match(screen.innerHTML, /Noch kein Bestwert allein\. Wer Minigolf, Emoji-Orakel oder ein anderes Spiel allein spielt/);
+});
+
+test('Ruhmeshalle: verständliche Kurzform der Einheit für enge Kacheln, Unbekanntes bleibt ganz', (t) => {
+  assert.equal(shortUnit('Punkte'), 'Pkt.');
+  assert.equal(shortUnit('Punkt'), 'Pkt.');
+  assert.equal(shortUnit('Schläge'), 'Schl.');
+  assert.equal(shortUnit('Körner'), 'Körner');
+  assert.equal(shortUnit(''), '');
+  const hall = new FameHall(memStore());
+  t.after(() => clearTimeout(hall.flipTimer));
+  hall.recordGame({ game: 'golf', players: players.slice(0, 2), ranking: [{ id: 's1', place: 1, score: 23, scoreLabel: '23 Schläge' }, { id: 's2', place: 2, score: 30 }], optionsKey: '' });
+  const screen = fakeScreen();
+  hall.render(screen, { room: { players: [] }, games: hallGames });
+  assert.match(screen.innerHTML, /<b class="fr-num">23<\/b> <span class="fr-unit"><span class="fu-full">Schläge<\/span><span class="fu-short">Schl\.<\/span><\/span><\/span><span class="fr-name">Anna<\/span>/);
 });

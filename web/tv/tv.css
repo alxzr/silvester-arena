@@ -972,6 +972,10 @@ body.eco .react-bubble { animation-duration: 2.6s; }
 .fame-tiles.many .fame-rec .fr-val { font-size: 22px; }
 .fame-tiles.many .fame-rec .fr-num { font-size: 28px; line-height: 1.1; }
 .fame-tiles.many .fame-rec .fr-name { padding-left: 10px; font-size: 22px; }
+/* Einheit: voll, in den engen Kacheln als Kurzform – Zahl und Name bleiben immer ganz */
+.fame-rec .fu-short { display: none; }
+.fame-tiles.many .fame-rec .fu-full { display: none; }
+.fame-tiles.many .fame-rec .fu-short { display: inline; }
 /* Seite „Allein-Rekorde“: eine große Tabelle über die ganze Breite (fitSolo zählt, was nicht passt) */
 .fame-solo-page { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 22px; }
 .fame-solo { position: relative; flex: 0 1 auto; min-height: 0; padding: 22px 40px 18px; border: var(--ink-w) solid var(--ink); transform: rotate(0.3deg); overflow: hidden; }
