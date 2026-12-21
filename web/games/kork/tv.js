@@ -1,8 +1,8 @@
 // Korkenknall – TV-Seite: alle schießen gleichzeitig Sektkorken auf Ballons, Sterne & Co.
 // Die Handys schicken nur Schüsse (Winkel, Kraft) – simuliert wird ausschließlich hier.
 import { icon } from '../../shared/icons.js';
-import { KorkGame, W, H, DURATIONS, RELOAD, JAM, LUCKY_TIME, muzzle } from './logic.js';
-import { paintScene, sprites, resetSprites, bottleSprite, drawTarget, drawTray, drawCork, drawBottle, Fx, SkyFireworks, BALLOON_COLORS } from './render.js';
+import { KorkGame, W, H, DURATIONS, RELOAD, JAM, LUCKY_TIME, muzzle, tiltOf } from './logic.js';
+import { paintScene, sprites, resetSprites, bottleSprite, drawTarget, drawTray, drawCork, drawBottle, drawCounterFront, pushTrail, decoRandom, Fx, SkyFireworks, BALLOON_COLORS } from './render.js';
 import { TagCache, drawNameTag, SCENE_TOP } from '../kit/bits.js';
 import { stageHeadHtml, StageHead } from '../../tv/stage.js';
 import { topOf } from '../../core/highlights.js';
@@ -62,6 +62,10 @@ class KorkTv {
     this.tags = new TagCache();
     this.solo = ctx.players.length === 1;
     this.best = this.solo ? loadBest(ctx.options) : 0;
+    /** Darstellungsdaten je Korken (Flugspur, Startrichtung) – getrennt von der Logik, die sie nie liest. */
+    this.looks = new WeakMap();
+    /** Reduzierte Bewegung (System): wie Sparmodus nur Endzustände, keine Zusatzanimation. */
+    this.reduce = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   }
 
   hasPlayer(id) {
@@ -137,9 +141,9 @@ class KorkTv {
         this.notify(id, 'denied');
         return;
       }
-      const p = this.byId[id];
       const m = muzzle(b.x, b.angle);
-      this.fx.foam(m.x, m.y, b.angle, p.color);
+      this.looks.set(c, { trail: [[c.x, c.y]], a0: Math.atan2(c.vy, c.vx) });
+      this.fx.shreds(m.x, m.y, tiltOf(b.angle) - Math.PI / 2); // entlang der Halsachse
       this.ctx.sound.plop?.(Number(msg.power) || 0.5);
       this.notify(id, 'shot');
       this.root.dataset.shots = this.logic.bottles.reduce((n, x) => n + x.stats.shots, 0);
@@ -151,8 +155,8 @@ class KorkTv {
     if (this.stage === 'play') {
       for (const e of this.logic.update(dt)) this.onEvent(e);
       for (const c of this.logic.corks) {
-        c.trail.push([c.x, c.y]);
-        if (c.trail.length > 9) c.trail.shift();
+        const look = this.looks.get(c);
+        if (look) pushTrail(look.trail, c.x, c.y);
       }
       if (this.logic.over) this.endPlay();
       const sec = Math.ceil(this.logic.left);
@@ -193,7 +197,9 @@ class KorkTv {
         this.fx.confetti(e.x, e.y, 24);
         this.fx.ring(e.x, e.y, '#FF9DB8', 130);
       }
-      this.fx.popup(e.x, e.y - 34, `+${e.points}`, e.double ? '#3FBF7F' : color(e.id), e.points >= 5 ? 76 : e.points >= 3 ? 66 : 58);
+      // Treffer kurz am Ziel markieren, Punkte in Spielerfarbe daneben (zur Bildmitte hin)
+      this.fx.mark(e.x, e.y, color(e.id));
+      this.fx.popup(e.x + (e.x < W / 2 ? 78 : -78), e.y - 26, `+${e.points}`, color(e.id), e.points >= 5 ? 76 : e.points >= 3 ? 66 : 58);
       gain[e.id] = e.points;
       // Höchstens ein Zusatz pro Treffer: Mehrfachtreffer schlägt Kombo
       if (e.multi >= 2) this.fx.popup(e.x, e.y + 30, e.multi === 2 ? 'Doppeltreffer!' : `${e.multi}er-Spieß!`, '#FFF4DC', 40);
@@ -359,20 +365,21 @@ class KorkTv {
     const g = sizeCanvas(this.fgCanvas, W, CH, k, this.fg); // Auflösung nach Anzeige/Grafik-Stufe
     g.translate(0, SCENE_TOP); // gezeichnet wird in Spielfeld-Koordinaten (1920×900, y = 0 unter der Kulisse)
     const eco = document.body.classList.contains('eco');
+    const calm = eco || this.reduce;
     this.fx.eco = eco;
+    this.fx.calm = calm;
     g.clearRect(0, -SCENE_TOP, W, CH);
-    // Bildschirmwackeln bei Böllern (nur Vordergrund, per transform)
-    const sh = eco || !dt ? 0 : this.fx.shake;
-    this.fgCanvas.style.transform = sh > 0 ? `translate(${(Math.random() - 0.5) * 18 * sh}px, ${(Math.random() - 0.5) * 18 * sh}px)` : '';
+    // Bildschirmwackeln bei Böllern (nur Vordergrund, per transform; Deko-Zufall, nie Math.random)
+    const sh = calm || !dt ? 0 : this.fx.shake;
+    this.fgCanvas.style.transform = sh > 0 ? `translate(${(decoRandom() - 0.5) * 18 * sh}px, ${(decoRandom() - 0.5) * 18 * sh}px)` : '';
     if (!eco) this.sky?.draw(g, dt, this.fx.bits.list.length);
     for (const tr of this.logic.trays) drawTray(g, tr);
     for (const tg of this.logic.targets) drawTarget(g, tg, t);
-    for (const c of this.logic.corks) drawCork(g, c, this.byId[c.owner]?.color);
     const leadId = this.leaderId();
     const blocked = [];
     for (const b of this.logic.bottles) {
       const p = this.byId[b.id];
-      drawBottle(g, b, this.bottleImg[b.id], p.color, t, { reloadMax: RELOAD });
+      drawBottle(g, b, this.bottleImg[b.id], p.color, t, { reloadMax: RELOAD, calm });
       // Namensschild über der Flasche (gleiches Papierschild wie in den anderen Action-Spielen)
       const marks = b.away ? ['off'] : b.id === leadId ? ['crown'] : [];
       const tag = this.tags.get(p.name, p.color, k, { marks, size: 32 });
@@ -382,11 +389,14 @@ class KorkTv {
         const jam = b.jam > 0;
         // Ladehemmung als rotes Schild (lesbar vor jedem Ballon), Kombo als Text in Gold
         const spr = jam ? this.fx.textSprite('Ladehemmung!', '#FFF4DC', 30, '#E8473F') : this.fx.textSprite(`Kombo ×${b.combo}`, '#FFD23F', 34);
-        const y = TAG_Y - 82 - (jam ? Math.sin(t * 12) * 4 : 0);
+        const y = TAG_Y - 82 - (jam && !calm ? Math.sin(t * 12) * 4 : 0);
         g.drawImage(spr.c, b.x - spr.w / 2, y - spr.h / 2, spr.w, spr.h);
         blocked.push({ x: b.x, y: TAG_Y - 82, w: spr.w, h: spr.h + 8 });
       }
     }
+    drawCounterFront(g);
+    // Korken vor Flaschen und Schildern: scharf und mit Schweif dahinter
+    for (const c of this.logic.corks) drawCork(g, c, this.byId[c.owner]?.color, this.looks.get(c));
     this.fx.blocked = blocked; // neue Einblendungen weichen diesen Schildern aus
     this.fx.draw(g, dt);
   }
