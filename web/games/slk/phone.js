@@ -83,6 +83,8 @@ export const views = {
         // gedrosselt: auch wer bis zum Schluss tippt, hat einen frischen Stand beim TV
         if (!draftTimer) draftTimer = setTimeout(sendDraft, Math.max(0, 400 - (Date.now() - lastDraft)));
       });
+      // Tastatur: aktives Feld samt Buchstabe ganz über den klebenden Knall-Knopf holen (scroll-margin in phone.css)
+      inp.addEventListener('focus', () => setTimeout(() => { if (document.activeElement === inp) inp.scrollIntoView({ block: 'nearest' }); }, 60));
       inp.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.isComposing) return;
         e.preventDefault();

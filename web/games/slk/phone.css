@@ -100,3 +100,6 @@ body[data-theme="slk"]::before { background: linear-gradient(var(--slk-wood), va
 .slk-ibtns .slk-down { border-radius: 4px 12px 12px 4px; }
 .slk-ibtns button.on { position: relative; outline: 2px solid var(--ink); }
 .slk-ibtns button.on::after { content: '✓'; position: absolute; top: -9px; right: -5px; width: 19px; height: 19px; background: var(--ink); color: var(--paper); border-radius: 50%; font-size: 15px; line-height: 19px; }
+/* Platz über dem klebenden Knall-Knopf (56 px + 14 px Tischrand): das aktive Feld verschwindet nicht darunter */
+.slk-field input[type=text] { scroll-margin: 12px 0 92px; }
+.slk-write > .slk-field:last-of-type { margin-bottom: 8px; }

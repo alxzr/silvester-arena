@@ -290,7 +290,7 @@ class BleiTv extends RoundGame {
       // Volltreffer (gleiche Wahl wie der Besitzer): „+1“ direkt am Stimm-Pin, fliegt von dort zur Kopfleiste
       const pins = voters[b.key].map((v, j) => `<span class="vdot ${v === fig.owner ? 'king' : ''}${match.includes(v) ? ' m' : ''}" style="--j:${j}" title="${this.name(v)}">${avatarHtml(this.byId[v], 44)}${v === fig.owner ? `<i>${icon('crown')}</i>` : ''}${match.includes(v) ? `<b class="blei-plus" data-gain-for="${esc(v)}" data-gain-pts="${MATCH_POINTS}">+${MATCH_POINTS}</b>` : ''}${found.includes(v) ? `<b class="blei-plus" data-gain-for="${esc(v)}" data-gain-pts="${foundPts[v]}">+${foundPts[v]}</b>` : ''}</span>`).join('');
       const d = 0.3 + i * step;
-      return `<div class="blei-res ${!duo && top.includes(b.key) ? 'top' : ''} ${duo && b.authors.length ? 'real' : ''}" style="--d:${d}s;--i:${i}">
+      return `<div class="blei-res ${top.includes(b.key) ? 'top' : ''} ${duo ? 'plain' : ''} ${duo && b.authors.length ? 'real' : ''}" style="--d:${d}s;--i:${i}">
         <span class="k">${b.key}</span><span class="t">${esc(b.text)}</span>
         <span class="who">${who}</span><span class="votes">${pins}</span>
         ${duo ? (b.authors.length ? `<span class="stamp slam blei-best">${counts[b.key] ? 'Erkannt' : 'Echt'}</span>` : '') : top.includes(b.key) ? `<span class="stamp slam blei-best">Beste Deutung</span>` : ''}</div>`;

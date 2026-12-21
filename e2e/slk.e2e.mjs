@@ -84,8 +84,27 @@ test('Stadt, Land, Knall: drei Handys, Knall, Reconnect, Abstimmung, Spieler geh
   await fields.first().press('Enter');
   assert.equal(await anna.locator('.slk-entry:focus-within > span').innerText(), L);
   assert.equal(await fields.nth(1).evaluate((el) => el === document.activeElement), true);
+  // Tastatur offen (kleiner Sichtbereich): Buchstabe steht neben dem aktiven Feld, beide sichtbar
+  await anna.setViewportSize({ width: 360, height: 400 });
+  await fields.last().focus();
+  await anna.waitForTimeout(200);
+  const kb = await anna.evaluate(() => {
+    const entry = document.activeElement.closest('.slk-entry');
+    const a = entry.querySelector('span').getBoundingClientRect();
+    const b = document.activeElement.getBoundingClientRect();
+    const go = document.querySelector('.slk-go').getBoundingClientRect();
+    return { right: a.right, left: b.left, top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), go: go.top - 14 };
+  });
+  assert.ok(kb.right <= kb.left && kb.top >= 0, `Buchstabe neben dem Feld: ${JSON.stringify(kb)}`);
+  assert.ok(kb.bottom + 3 <= kb.go, `Feld samt Fokusrand über dem Knall-Knopf: ${JSON.stringify(kb)}`);
+  await shot(anna, 'slk-phone-keyboard');
   await fields.last().press('Enter');
+  await anna.setViewportSize({ width: 390, height: 780 });
   await anna.waitForSelector('.slk-go.armed');
+  // Enter im letzten Feld schließt nur die Tastatur, gezündet wird erst per Knopf
+  assert.equal(await fields.last().evaluate((el) => el === document.activeElement), false);
+  await anna.waitForTimeout(600);
+  assert.equal(await tv.locator('.slk-boom').count(), 0, 'kein automatisches Zünden');
   await shot(anna, 'slk-phone-armed');
   await shot(tv, 'slk-1-write');
   await anna.click('.slk-go');

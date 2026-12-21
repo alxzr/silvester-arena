@@ -155,8 +155,11 @@ body.eco .foundry .ladle { transform: rotate(34deg); }
 .blei-res .t { grid-area: text; }
 .blei-au .avatar, .blei-au.oracle .blei-oracle { width: 32px !important; height: 32px !important; }
 .blei-res .votes { grid-area: votes; justify-self: center; padding: 22px 10px 12px; }
-.blei-res.real .votes, .blei-res.top .votes { margin-top: 40px; }
-.blei-res.real, .blei-res.top { min-height: 144px; }
+.blei-res.real .votes, .blei-res.top:not(.plain) .votes { margin-top: 40px; }
+.blei-res.real, .blei-res.top:not(.plain) { min-height: 144px; }
+/* Zu zweit gibt es keine „beste Deutung“: meiste Stimmen (.top) ohne gelbe Hervorhebung, Stempel und Etiketten lösen auf */
+.blei-res.top.plain { background: var(--paper); border-width: 3px; box-shadow: var(--hard-sm); }
+.blei-res.top.plain .gain { background: var(--accent); }
 .blei-vote.compact .blei-opt { font-size: var(--reading); }
 .blei-reveal.compact .blei-res { padding-block: 4px; row-gap: 8px; }
 .blei-reveal.compact .blei-disc svg { width: 220px; height: 220px; }
