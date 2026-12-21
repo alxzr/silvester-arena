@@ -173,7 +173,7 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
   // Leitungs-Menü (Lobby): „Spielleitung abgeben an …“ mit allen Namen, dazu das eigene Menü eines Gasts
   await lead.click('#menu-btn');
   await lead.click('.sheet >> text=Spielleitung abgeben');
-  await lead.waitForSelector('.menu-sheet h2:text("Spielleitung abgeben an")');
+  await lead.waitForSelector('.menu-sheet h2:text("Spielleitung abgeben")');
   await look(lead, 'phone390-menu-handoff', { min: 3 });
   await closeSheet(lead);
   await max.click('#self-btn');

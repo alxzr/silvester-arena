@@ -5,8 +5,10 @@ import { ReactLimiter, reactionById } from '../core/reactions.js';
 import { avatarHtml } from './avatar.js';
 import { esc } from './dom.js';
 
-export const MAX_BUBBLES = 12;
+export const MAX_BUBBLES = 8; // höchstens so viele gleichzeitig (ui-plan 6B: Deko begrenzt)
 const LANES = 12; // Startpositionen über die Breite
+// Nur die Randzonen (je drei Bahnen links und rechts): Fragen, Uhr, Antworten und QR in der Mitte bleiben frei
+const EDGE_LANES = [0, 1, 2, 9, 10, 11];
 const SOUND_GAP_MS = 160; // viele Reaktionen auf einmal → nicht jede klingt
 
 export class ReactionHub {
@@ -64,11 +66,10 @@ export class ReactionHub {
 
   /** Bahn wählen, die zuletzt nicht benutzt wurde (sonst steigen Blasen übereinander). */
   pickLane() {
-    const free = [];
-    for (let i = 0; i < LANES; i++) if (!this.recentLanes.includes(i)) free.push(i);
-    const lane = free[Math.floor(Math.random() * free.length)] ?? 0;
+    const free = EDGE_LANES.filter((i) => !this.recentLanes.includes(i));
+    const lane = free[Math.floor(Math.random() * free.length)] ?? EDGE_LANES[0];
     this.recentLanes.push(lane);
-    if (this.recentLanes.length > 5) this.recentLanes.shift();
+    if (this.recentLanes.length > 3) this.recentLanes.shift();
     return lane;
   }
 

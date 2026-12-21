@@ -118,14 +118,21 @@ export async function openSettings(leader) {
 /** Segment im Einstellungsblatt wählen, z. B. setting(anna, 'Musik', 'Normal'). */
 export async function setting(leader, group, choice) {
   const sheet = await openSettings(leader);
+  await openPick(sheet, group);
   await sheet.locator(`.seg[aria-label="${group}"] button:text-is("${choice}")`).click();
+}
+
+/** Geschlossene Einstellungszeile (zeigt nur den aktuellen Wert) aufklappen, z. B. openPick(sheet, 'Musik'). */
+export async function openPick(sheet, label) {
+  const row = sheet.locator('.set-pick', { hasText: label });
+  if (await row.count() && await row.getAttribute('aria-expanded') !== 'true') await row.click();
 }
 
 /** Spielleitung über das Einstellungsblatt abgeben. */
 export async function handOver(leader, name) {
   const sheet = await openSettings(leader);
   await sheet.locator('button', { hasText: 'Spielleitung abgeben' }).click();
-  await leader.click(`.modal button:text-is("${name}")`);
+  await leader.click(`.modal .hand-to[data-name="${name}"]`);
 }
 
 export async function leaderMenu(leader, item) {

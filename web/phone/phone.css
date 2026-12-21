@@ -435,6 +435,14 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 #rocket .ico { width: 64px; height: 64px; }
 #rocket:active:not(:disabled) { transform: translateY(6px); box-shadow: 0 2px 0 var(--shadow-ink); }
 #rocket:disabled { background: var(--me); color: var(--ink); opacity: .6; }
+/* Abgeschickt: Taste sagt „Unterwegs …“ (auch bei reduzierter Bewegung), eine kleine Rakete steigt heraus */
+#rocket .rk-sent { display: none; }
+#rocket.sent .rk-l { display: none; }
+#rocket.sent .rk-sent { display: inline; }
+#rocket.sent:disabled { opacity: 0.85; }
+.rk-fly { position: absolute; left: 50%; top: 18px; width: 44px; margin-left: -22px; display: flex; flex-direction: column; align-items: center; pointer-events: none; color: var(--me); animation: rk-up 0.9s cubic-bezier(.3,.6,.4,1) forwards; }
+.rk-fly .ico { width: 40px; height: 40px; filter: none; }
+@keyframes rk-up { 0% { transform: translateY(0) scale(0.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-260px) scale(1); opacity: 0; } }
 .midnight-phone .confetti-bits.always { display: block; position: absolute; inset: 0; pointer-events: none; }
 
 /* ---------- Lobby ---------- */
@@ -600,6 +608,18 @@ button.set-switch:active:not(:disabled) { transform: none; background: var(--car
 [aria-pressed="true"] > .switch { background: var(--accent); border-color: var(--accent); }
 [aria-pressed="true"] > .switch::before { transform: translateX(36px); background: var(--ink); }
 [aria-pressed="true"] > .switch .sw-state { right: auto; left: 9px; color: var(--ink); }
+/* Geschlossene Zeile mit aktuellem Wert (Musik, Silvester-Modus); aufgeklappt steht die Auswahl darunter */
+button.set-pick { width: 100%; min-height: 52px; padding: 6px 2px; text-align: left; background: none; border: 0; box-shadow: none; color: var(--text); font-family: var(--font-text); font-weight: 400; border-radius: 12px; }
+button.set-pick:active:not(:disabled) { transform: none; background: var(--card-dark-2); }
+.set-pick .set-txt { flex: 1; }
+.set-val { font-family: var(--font-display); font-weight: 800; font-size: 16px; color: var(--accent); white-space: nowrap; }
+.set-pick .ico { flex: none; width: 22px; height: 22px; transition: transform .15s; }
+.set-pick[aria-expanded="true"] .ico { transform: rotate(180deg); }
+.set-open { display: flex; flex-direction: column; gap: 8px; margin-top: -2px; }
+.set-open[hidden] { display: none; }
+.set-conn { display: flex; align-items: center; gap: 8px; font-size: var(--ph-label); color: var(--muted); line-height: 1.35; }
+.set-conn .ico { flex: none; width: 20px; height: 20px; }
+.set-danger-h { margin: 10px 0 0; font-size: var(--ph-label); font-weight: 800; color: #F3A9A3; }
 .set-act { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; row-gap: 1px; text-align: left; min-height: 56px; padding: 10px 14px; font-size: 16px; }
 .set-act .ico { grid-row: span 2; width: 22px; height: 22px; }
 .set-act small { grid-column: 2; }
@@ -1083,3 +1103,16 @@ button.mix-adjust { flex: none; align-self: flex-end; display: inline-flex; alig
 @media (prefers-reduced-motion: reduce) {
   .mix-adjust .ico { transition: none; }
 }
+
+/* Menüblatt: Gruppen (Leitung · Spiel/Abend · Ich) und Übergabe mit Gesicht (ui-plan 6B) */
+.sheet-group { margin: 8px 2px -2px; font-family: var(--font-display); font-size: var(--ph-label); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.sheet-group:first-child { margin-top: 0; }
+.row-btn.hand-to { display: flex; align-items: center; gap: 12px; min-height: 60px; text-align: left; }
+.hand-to .ht-t { min-width: 0; font-size: 17px; }
+.hand-to .pname { color: var(--pc); }
+.hand-note { margin: 0 2px 4px; font-size: var(--ph-label); }
+
+/* Eigene Begriffe (ui-plan 6B): lange Wörter brechen um statt aus der Karte zu laufen */
+.wordlist .w { max-width: 100%; min-width: 0; }
+.wordlist .w { overflow-wrap: anywhere; word-break: break-word; }
+.words-empty { line-height: 1.4; }
