@@ -98,6 +98,7 @@ test('Andenken: Bild und Spruch des Abends aufs Handy holen – auch wer aussetz
   assert.match(rowText, /Andenken/);
   assert.match(rowText, /1 Bild/);
   assert.match(rowText, /Spr(uch|üche)/);
+  assert.match(rowText, /Nur für diesen Abend – Lieblingsstücke jetzt sichern/, 'Frist einmal erklärt');
   await row.scrollIntoViewIfNeeded();
   await shot(ben, 'keepsakes-phone-lobby-entry');
   await row.click();
@@ -107,9 +108,20 @@ test('Andenken: Bild und Spruch des Abends aufs Handy holen – auch wer aussetz
   assert.ok(src.length > 2000 && src.length < 400_000, `Bildgröße ${src.length}`);
   const caption = await ben.locator('.ks-pic figcaption').textContent();
   assert.ok(caption.includes(word) && caption.includes('Anna'), caption);
-  assert.equal(await ben.locator('.ks-pic .ks-save[download], .ks-pic .ks-share').count(), 1, 'Speichern/Teilen am Bild');
+  // ganze Zeichnung in der Kachel (nicht beschnitten), Platzhalter im Endformat
+  const fit = await ben.evaluate(() => { const i = document.querySelector('.ks-pic img'); const b = i.parentElement.getBoundingClientRect(); return { fit: getComputedStyle(i).objectFit, w: b.width, h: b.height }; });
+  assert.equal(fit.fit, 'contain');
   await ben.waitForTimeout(300);
   await shot(ben, 'keepsakes-phone-pics');
+  // Detail: großes Bild, eine Hauptaktion (Teilen bzw. Bild sichern), „Zurück“ bringt den Fokus zur Kachel
+  await ben.click('.ks-pic .ks-open');
+  await ben.waitForSelector('.ks-detail .ks-dimg img');
+  assert.equal(await ben.locator('.ks-detail .ks-save[download], .ks-detail .ks-share').count(), 1, 'Speichern/Teilen im Detail');
+  assert.equal(await ben.evaluate(() => document.activeElement?.classList.contains('ks-detail-close')), true, 'Fokus auf „Zurück“');
+  await shot(ben, 'keepsakes-phone-pic-detail');
+  await ben.click('.ks-detail-close');
+  assert.equal(await ben.locator('.ks-detail').count(), 0);
+  assert.equal(await ben.evaluate(() => document.activeElement?.classList.contains('ks-open')), true, 'Fokus zurück auf der Kachel');
   await ben.click('.ks-tabs [data-tab="quotes"]');
   await ben.waitForSelector('.ks-quote');
   const quotes = await ben.locator('.ks-quote').allTextContents();
@@ -126,15 +138,20 @@ test('Andenken: Bild und Spruch des Abends aufs Handy holen – auch wer aussetz
   await cleoRow.waitFor({ timeout: 10000 });
   await shot(cleo, 'keepsakes-phone-away-entry');
   await cleoRow.click();
-  const save = cleo.locator('.ks-pic a.ks-save[download]');
+  await cleo.locator('.ks-pic .ks-open').click({ timeout: 10000 });
+  const save = cleo.locator('.ks-detail a.ks-save[download]');
   await save.waitFor({ timeout: 10000 });
+  assert.match(await save.textContent(), /Bild sichern/);
   assert.match(await save.getAttribute('href'), /^data:image\/jpeg;base64,/);
   const [download] = await Promise.all([cleo.waitForEvent('download'), save.click()]);
   assert.match(download.suggestedFilename(), /^andenken-.*\.jpg$/);
+  await cleo.keyboard.press('Escape'); // Escape schließt nur das Detail, nicht das Blatt
+  await cleo.waitForSelector('.ks-detail', { state: 'detached' });
+  assert.equal(await cleo.locator('.ks-sheet').count(), 1);
   // Sprüche: Kopieren ohne Clipboard-API (execCommand oder markiertes Textfeld)
   await cleo.click('.ks-tabs [data-tab="quotes"]');
   const copy = cleo.locator('.ks-quote .ks-copy').first();
-  assert.match(await copy.textContent(), /Kopieren/);
+  assert.match(await copy.textContent(), /Text kopieren/);
   await copy.click();
   await cleo.waitForFunction(() => document.querySelector('.ks-quote .ks-done, .ks-quote .ks-manual textarea'));
   const manual = await cleo.locator('.ks-manual textarea').count();
@@ -154,7 +171,7 @@ test('Andenken: Bild und Spruch des Abends aufs Handy holen – auch wer aussetz
   await tv.waitForSelector('.exhibition.ex-quotes .ex-quote');
   const tvQuote = await tv.locator('.ex-quote').first().textContent();
   assert.ok(tvQuote.includes(best.trim()), tvQuote);
-  assert.match(await tv.locator('.exhibition h1').textContent(), /Sprüche des Abends · 2 \/ 2/);
+  assert.match(await tv.locator('.exhibition h1').textContent(), /Sprüche des Abends\s*2 \/ 2/);
   await tv.waitForTimeout(300);
   await shot(tv, 'keepsakes-tv-quotes');
   await tv.setViewportSize({ width: 1920, height: 1080 });
@@ -242,6 +259,16 @@ test('Andenken: verlorene Bild-Anfragen hängen nicht – Zeitlimit mit neuem Ve
   await eva.waitForFunction(() => document.querySelectorAll('.ks-pic img').length === 3, null, { timeout: 15000 });
   assert.ok(Date.now() - t0 >= 5000, 'erst nach dem Zeitlimit');
   assert.equal(await eva.evaluate(() => window.__picAsks), 5, 'zwei verlorene + drei erfolgreiche Anfragen');
+  // Detail über der Liste: Die Liste behält ihre Scrollposition, „Zurück“ landet wieder an derselben Stelle
+  await eva.setViewportSize({ width: 320, height: 568 }); // Stresstest-Größe: drei Bilder brauchen hier Scrollen
+  const before = await eva.evaluate(() => { const b = document.querySelector('.ks-body'); b.scrollTop = b.scrollHeight; return b.scrollTop; });
+  assert.ok(before > 0, 'Liste lässt sich scrollen');
+  await eva.locator('.ks-pic .ks-open').nth(2).click();
+  await eva.waitForSelector('.ks-detail .ks-dimg img');
+  assert.equal(await eva.evaluate(() => document.querySelector('.ks-body').inert), true, 'Liste unter dem Detail nicht bedienbar');
+  await eva.click('.ks-detail-close');
+  assert.equal(await eva.evaluate(() => document.querySelector('.ks-body').scrollTop), before);
+  await eva.setViewportSize({ width: 390, height: 780 });
   await eva.click('.ks-close');
 
   // 2) Neu geladen (leerer Zwischenspeicher), wieder gehen Anfragen verloren – Rückkehr in den Vordergrund holt sie sofort

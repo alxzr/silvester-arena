@@ -1,38 +1,62 @@
-/* Andenken am Handy (web/phone/keepsakes.js): Blatt von unten mit Reitern „Bilder“ und „Sprüche“ */
-.ks-sheet { max-width: 520px; height: 92vh; max-height: 92vh; padding: 10px 0 0; gap: 0; overflow: hidden; display: flex; flex-direction: column; }
+/* Andenken am Handy (web/phone/keepsakes.js): Blatt von unten mit Reitern „Bilder“ und „Sprüche“, Bilder als
+   Zweierraster, Sprüche einspaltig, Detailansicht als Ebene über der Liste (die behält ihre Scrollposition). */
+.ks-sheet { position: relative; max-width: 520px; height: 92vh; max-height: 92vh; padding: 10px 0 0; gap: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ks-note { flex: none; margin: 10px 16px 0; font-size: 15px; line-height: 1.35; color: var(--muted); }
+.ks-note b { color: var(--text); }
 .ks-tabs { flex: none; padding: 10px 16px; flex-wrap: nowrap; }
-.ks-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 6px 16px max(22px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; }
+.ks-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 6px 16px max(22px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
 .ks-wait, .ks-empty { margin: 24px 4px; text-align: center; line-height: 1.45; }
-
-.ks-pic { margin: 0; padding: 12px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-.ks-pic:nth-child(odd) { transform: rotate(-0.6deg); }
-.ks-pic:nth-child(even) { transform: rotate(0.6deg); }
-.ks-img { display: grid; place-items: center; min-height: 160px; background: #fff9ee; border: 2px solid var(--ink); border-radius: 4px; overflow: hidden; }
-/* Echtes <img>: auf iOS lässt es sich lange drücken → „Sichern“ (Rückfall ohne Teilen/Download) */
-.ks-img img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
-.ks-load { font-family: var(--font-hand); font-size: 22px; color: var(--muted-paper); }
-.ks-img { align-content: center; gap: 10px; } /* „Bild kam nicht an“ + Knopf „Nochmal laden“ mittig untereinander */
 .ks-fail { margin: 24px 4px; display: grid; gap: 12px; justify-items: center; text-align: center; }
-.ks-pic figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-.ks-pic figcaption b { font-family: var(--font-hand); font-size: 28px; line-height: 1.05; overflow-wrap: anywhere; }
-.ks-pic figcaption span { color: var(--muted-paper); font-size: 15px; }
-.ks-acts:empty { display: none; }
-a.pbtn { text-decoration: none; }
-.pbtn.small { min-height: 48px; padding: 10px 14px; font-size: 16px; border-radius: var(--r-btn); box-shadow: 0 4px 0 var(--edge-accent); }
-.ks-hint { margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted-paper); }
 
-.ks-all { align-self: flex-end; }
+/* Bilder: zwei Spalten, die ganze Zeichnung mit freiem Rand (nie beschnitten); Platzhalter schon im Endformat */
+.ks-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+.ks-pic { margin: 0; padding: 8px 8px 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ks-img { position: relative; display: grid; place-items: center; align-content: center; gap: 8px; aspect-ratio: 1 / 1; background: #fff9ee; border: 2px solid var(--ink); border-radius: 4px; overflow: hidden; text-align: center; }
+.ks-open { display: block; width: 100%; height: 100%; padding: 6px; background: transparent; border-radius: 0; box-shadow: none; }
+.ks-open:active:not(:disabled) { transform: none; opacity: .85; }
+.ks-open img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.ks-load { padding: 0 6px; font-size: 15px; font-weight: 700; line-height: 1.25; color: var(--muted-paper); }
+.ks-err { display: inline-flex; align-items: center; gap: 4px; color: #A1261F; }
+.ks-err .ico { width: 18px; height: 18px; }
+.ks-img .ks-retry { min-height: 44px; padding: 8px 10px; font-size: 15px; }
+.ks-pic figcaption { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ks-pic figcaption b { font-family: var(--font-display); font-size: 17px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.ks-pic figcaption span { color: var(--muted-paper); font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+
+/* Sprüche: eine Spalte, gerade gesetzt, keine Handschrift für eingegebenen Text; lange gekürzt mit sichtbarem „Mehr“ */
+.ks-all { align-self: flex-end; min-height: 44px; }
 .ks-quote { margin: 0; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
-.ks-quote:nth-of-type(odd) { transform: rotate(0.5deg); }
-.ks-quote:nth-of-type(even) { transform: rotate(-0.5deg); }
-.ks-quote > p { margin: 0; font-family: var(--font-hand); font-size: 26px; line-height: 1.1; overflow-wrap: anywhere; }
-.ks-quote footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 14px; line-height: 1.3; }
+.ks-qtext { margin: 0; font-family: var(--font-text); font-size: 18px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ks-quote footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 15px; line-height: 1.3; }
 .ks-quote footer b { font-size: 16px; }
 .ks-quote footer span { color: var(--muted-paper); }
-.ks-quote footer small { padding: 1px 8px; border: 2px solid var(--ink); border-radius: 4px; font-weight: 800; background: var(--g-blei); }
+.ks-quote footer small { padding: 1px 8px; border: 2px solid var(--ink); border-radius: 4px; font-size: 13px; font-weight: 800; background: var(--g-blei); }
 .ks-quote.g-slk footer small { background: var(--g-slk); }
-.ks-quote .ks-copy { align-self: flex-start; background: var(--card-dark); color: var(--text); }
+.ks-qacts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ks-qacts .ks-copy { margin-left: auto; min-height: 44px; }
+.ks-more { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 8px 6px; background: transparent; color: var(--ink); font-size: 16px; text-decoration: underline; text-underline-offset: 3px; }
+.ks-more .ico { width: 18px; height: 18px; }
+.ks-quote .ks-copy { background: var(--card-dark); color: var(--text); }
 .ks-done { background: var(--good) !important; color: var(--ink) !important; border-color: var(--good) !important; }
 .ks-manual { display: flex; flex-direction: column; gap: 6px; }
-.ks-manual p { margin: 0; font-size: 14px; }
+.ks-manual p { margin: 0; font-size: 15px; }
 .ks-manual textarea { width: 100%; font-size: 16px; padding: 8px; border-radius: 6px; border: 2px solid var(--ink); background: #fff; color: var(--ink); }
+
+/* Detailansicht: eigene Ebene im Blatt, „Zurück“ oben, Hauptaktion unter dem Bild bzw. Spruch */
+.ks-detail { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--card-dark); }
+.ks-dbar { flex: none; display: flex; align-items: center; padding: 12px 16px 8px; border-bottom: 2px solid var(--card-dark-line); }
+.ks-detail-close { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding: 8px 14px 8px 8px; }
+.ks-dbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px max(22px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
+.ks-dpic { margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.ks-dimg { display: grid; place-items: center; padding: 10px; background: #fff9ee; border: 2px solid var(--ink); border-radius: 4px; }
+/* Echtes <img>: auf iOS lässt es sich lange drücken → „Sichern“ (Rückfall ohne Teilen/Download) */
+.ks-dimg img { display: block; max-width: 100%; max-height: 56vh; width: auto; height: auto; object-fit: contain; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+.ks-dpic figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.ks-dpic figcaption b { font-family: var(--font-display); font-size: 22px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.ks-dpic figcaption span { color: var(--muted-paper); font-size: 16px; }
+.ks-dquote .ks-qtext { display: block; -webkit-line-clamp: none; overflow: visible; font-size: 20px; }
+.ks-acts { display: flex; flex-direction: column; gap: 10px; }
+a.pbtn, a.secondary { text-decoration: none; }
+a.ks-save.secondary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 14px; font-family: var(--font-display); font-weight: 800; font-size: 16px; color: var(--text); background: var(--card-dark); border: 2px solid var(--card-dark-line); border-radius: var(--r-btn); box-shadow: var(--edge); }
+a.ks-save .ico, .ks-share .ico { width: 1.2em; height: 1.2em; }
+.ks-hint { margin: 0; padding: 12px 14px; font-size: 16px; line-height: 1.4; color: var(--text); background: var(--card-dark-2); border: 2px solid var(--card-dark-line); border-radius: var(--r-btn); }

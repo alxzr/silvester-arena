@@ -269,7 +269,9 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
   assert.deepEqual(board.below, [], 'Abendsiege: Zeile ragt unter den Blattrand');
   const missing = 8 - board.shown;
   assert.equal(board.more, missing === 0 ? null : missing === 1 ? '… und 1 weiterer Name' : `… und ${missing} weitere Namen`);
-  // Allein-Rekorde: Namen nie gekürzt, nichts unter der Fußzeile; was nicht passt, wird gezählt
+  // Allein-Rekorde (zweite Seite, ◀ ▶ auf der Fernbedienung): Namen nie gekürzt, nichts unter der Fußzeile; was nicht passt, wird gezählt
+  await tv.keyboard.press('ArrowRight');
+  await tv.waitForSelector('.fame-solo');
   const soloFit = await tv.evaluate(() => {
     const foot = document.querySelector('.fame-foot').getBoundingClientRect().top;
     const cells = [...document.querySelectorAll('.fame-solo-list tr:not(.fame-more)')];
@@ -278,7 +280,6 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
       more: document.querySelector('.fame-solo .fame-more')?.textContent ?? null,
       cut: cells.flatMap((c) => [...c.querySelectorAll('.fs-who, .fs-val, .fs-game, .fs-when')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > document.querySelector('.fame-solo').getBoundingClientRect().right + 1).map((e) => e.textContent)),
       low: document.querySelector('.fame-solo').getBoundingClientRect().bottom > foot + 1,
-      boardLow: document.querySelector('.fame-board').getBoundingClientRect().bottom > document.querySelector('.fame-solo').getBoundingClientRect().top + 1,
     };
   });
   assert.ok(soloFit.shown >= 2, `zu wenige Solo-Rekorde sichtbar (${soloFit.shown})`);
@@ -286,7 +287,7 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
   assert.equal(soloFit.more, soloMissing === 0 ? null : soloMissing === 1 ? '… und 1 weiterer Solo-Rekord' : `… und ${soloMissing} weitere Solo-Rekorde`);
   assert.deepEqual(soloFit.cut, [], 'Solo-Rekord: Name oder Wert abgeschnitten');
   assert.equal(soloFit.low, false, 'Allein-Rekorde ragen in die Fußzeile');
-  assert.equal(soloFit.boardLow, false, 'Abendsiege überdecken die Allein-Rekorde');
+  await shot(tv, 'long-names-tv-fame-solo');
   await lead.click('#fame-open');
   await tv.waitForSelector('.fame', { state: 'detached' });
 

@@ -5,7 +5,7 @@ import {
   normName, entryFor, FAME_VERSION, MAX_NAMES, EVENING_GAP_MS, optionsKey,
   recordSolo, soloLines, soloBetter, soloRecord, soloBoard, MAX_SOLO, importSolo,
 } from '../web/tv/fame.js';
-import { FameHall, soloCondition } from '../web/tv/fame-page.js';
+import { FameHall, soloCondition, splitLabel, FAME_PAGES } from '../web/tv/fame-page.js';
 
 const H = 3600_000;
 const players = [{ id: 's1', name: 'Anna' }, { id: 's2', name: 'Ben' }, { id: 's3', name: 'Cem' }];
@@ -379,4 +379,69 @@ test('Solo-Rubrik: abweichende Einstellung als Kurztext', () => {
   assert.equal(soloCondition(golf, 'golf|holes=12&level=hard|solo'), '12 Bahnen · Knifflig');
   assert.equal(soloCondition(golf, 'golf|holes=3&level=mixed|solo'), '3 Bahnen');
   assert.equal(soloCondition(golf, 'golf|holes=4&level=mixed|solo'), '4 Bahnen', 'Party-Mix-Wert ohne Auswahlknopf');
+});
+
+test('Ruhmeshalle: Rekordtext als große Zahl mit Einheit', () => {
+  assert.deepEqual(splitLabel('23 Schläge'), { num: '23', unit: 'Schläge' });
+  assert.deepEqual(splitLabel('1.234 Punkte'), { num: '1.234', unit: 'Punkte' });
+  assert.deepEqual(splitLabel('-3 Punkte'), { num: '-3', unit: 'Punkte' });
+  assert.deepEqual(splitLabel('', 7), { num: '7', unit: '' });
+  assert.deepEqual(splitLabel('Gold'), { num: 'Gold', unit: '' }, 'ohne Zahl geht nichts verloren');
+});
+
+/** Bildschirm-Attrappe: kennt nur, ob gerade eine Ruhmeshalle darauf steht. */
+const fakeScreen = () => ({
+  innerHTML: '',
+  querySelector(sel) { return sel === '.fame' && this.innerHTML.includes('<section class="fame ') ? {} : null; },
+});
+const hallGames = [{ id: 'golf', title: 'Minigolf', minPlayers: 1, options: [] }, { id: 'emoji', title: 'Emoji-Orakel', minPlayers: 1, options: [] }, { id: 'whowould', title: 'Wer würde', minPlayers: 3, options: [] }];
+const memStore = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), key: () => null, length: 0 }; };
+
+test('Ruhmeshalle: zwei Seiten „Gemeinsam“ und „Allein-Rekorde“ mit Seitenzahl, Blättern, frisch geöffnet auf Seite 1', (t) => {
+  const hall = new FameHall(memStore());
+  t.after(() => clearTimeout(hall.flipTimer));
+  assert.equal(hall.flip(1), false, 'ohne offene Halle wird nicht geblättert');
+  hall.recordGame({ game: 'emoji', players: players.slice(0, 2), ranking: [{ id: 's1', place: 1, score: 9, scoreLabel: '9 Punkte' }, { id: 's2', place: 2, score: 4 }], optionsKey: '' });
+  hall.recordGame({ game: 'golf', players: [players[2]], ranking: [{ id: 's3', place: 1, score: 23, scoreLabel: '23 Schläge' }], optionsKey: '' });
+  const screen = fakeScreen();
+  hall.render(screen, { room: { players: [] }, games: hallGames });
+  assert.deepEqual(FAME_PAGES.map((p) => p.title), ['Gemeinsam', 'Allein-Rekorde']);
+  assert.match(screen.innerHTML, /fame-p-shared/);
+  assert.match(screen.innerHTML, /Seite 1 \/ 2/);
+  assert.match(screen.innerHTML, /<span class="fn-tab on" aria-current="page">Gemeinsam/);
+  assert.match(screen.innerHTML, /Bleibt über alle Abende – Bilder und Sprüche sind nur Andenken für heute/);
+  assert.doesNotMatch(screen.innerHTML, /<b>0<\/b>Siege/, 'kein „0 Siege“ für Cem (nur allein gespielt)');
+  assert.ok(hall.flipTimer, 'blättert von selbst, weil es Allein-Rekorde gibt');
+  // Blättern: Allein-Rekorde mit großer Zahl, Einheit und Name
+  assert.equal(hall.flip(1), true);
+  assert.match(screen.innerHTML, /fame-p-solo/);
+  assert.match(screen.innerHTML, /Seite 2 \/ 2/);
+  assert.match(screen.innerHTML, /<td class="fs-val"><b>23<\/b> <span>Schläge<\/span><\/td>[\s\S]*Cem/);
+  // erneutes Zeichnen bei offener Halle (Abgleich) bleibt auf Seite 2, ringsum geht es zurück zu Seite 1
+  hall.render(screen, { room: { players: [] }, games: hallGames });
+  assert.match(screen.innerHTML, /Seite 2 \/ 2/);
+  hall.flip(1);
+  assert.match(screen.innerHTML, /Seite 1 \/ 2/);
+  hall.flip(-1);
+  assert.match(screen.innerHTML, /Seite 2 \/ 2/);
+  // geschlossen und neu geöffnet → wieder Seite 1
+  screen.innerHTML = '';
+  hall.render(screen, { room: { players: [] }, games: hallGames });
+  assert.match(screen.innerHTML, /Seite 1 \/ 2/);
+});
+
+test('Ruhmeshalle: leere Rubrik erklärt sich statt Nullwerte; ganz leere Halle bleibt eine Seite', (t) => {
+  const hall = new FameHall(memStore());
+  t.after(() => clearTimeout(hall.flipTimer));
+  const screen = fakeScreen();
+  hall.render(screen, { room: { players: [] }, games: hallGames });
+  assert.match(screen.innerHTML, /fame-empty/);
+  assert.doesNotMatch(screen.innerHTML, /Seite 1/);
+  assert.equal(hall.flipTimer, null);
+  hall.recordGame({ game: 'emoji', players: players.slice(0, 2), ranking: [{ id: 's1', place: 1 }, { id: 's2', place: 2 }], optionsKey: '' });
+  screen.innerHTML = '';
+  hall.render(screen, { room: { players: [] }, games: hallGames });
+  assert.equal(hall.flipTimer, null, 'keine Fahrt zur leeren Seite');
+  hall.flip(1);
+  assert.match(screen.innerHTML, /Noch kein Bestwert allein\. Wer Minigolf, Emoji-Orakel oder ein anderes Spiel allein spielt/);
 });

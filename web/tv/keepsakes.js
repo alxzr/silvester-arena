@@ -48,13 +48,14 @@ export function showGallery(screen, page) {
   const p = book.page(page);
   if (!p) return;
   const head = p.kind === 'pics' ? 'Galerie des Abends' : 'Sprüche des Abends';
+  // Eingaben der Gäste (Name, Spruch) gerade gesetzt, nie in Handschrift; die ganze Zeichnung bleibt sichtbar
   const body = p.kind === 'pics'
-    ? `<div class="ex-pics">${p.items.map((item) => `<figure><img alt="" src="${item.image}"><figcaption>${esc(item.word)} · ${esc(item.name)}</figcaption></figure>`).join('')}</div>`
+    ? `<div class="ex-pics">${p.items.map((item) => `<figure><div class="ex-img"><img alt="${esc(`${item.word}, gemalt von ${item.name}`)}" src="${item.image}"></div><figcaption><b>${esc(item.word)}</b><span>von ${esc(item.name)}</span></figcaption></figure>`).join('')}</div>`
     : `<div class="ex-quotes">${p.items.map((q, i) => `<blockquote class="ex-quote g-${q.game}" style="--i:${i}"><p>„${esc(q.text)}“</p>
         <footer><b>${esc(q.by)}</b><span>${esc(quoteContext(q))}</span><small>${q.game === 'slk' ? icon('party') : icon('star')}${esc(GAME_TITLES[q.game])}</small></footer></blockquote>`).join('')}</div>`;
-  screen.innerHTML = `<section class="exhibition ex-${p.kind}"><h1>${head} · ${p.page + 1} / ${p.pages}</h1>
+  screen.innerHTML = `<section class="exhibition ex-${p.kind}"><h1>${head} <span class="ex-page">${p.page + 1} / ${p.pages}</span></h1>
     ${body}
-    <p>Die Spielleitung blättert am Handy weiter – unter „Andenken“ holt sich jeder Bilder und Sprüche aufs Handy. OK auf der Fernbedienung schließt die Galerie.</p></section>`;
+    <p><b>Nur für heute Abend</b> – unter „Andenken“ holt sich jeder Bilder und Sprüche aufs Handy. Rekorde bleiben in der Ruhmeshalle.<br>Die Spielleitung blättert am Handy, OK auf der Fernbedienung schließt.</p></section>`;
 }
 
 // Höchstens 40 Bild- und 12 Listen-Anfragen je Gerät in 10 s (24 Bilder lädt ein Handy einmal nacheinander)
