@@ -30,7 +30,7 @@ export default {
     goal: n === 1 ? 'Errate, was hinter den Emojis steckt.' : 'Errate als Erster, was hinter den Emojis steckt.',
     play: ['Film, Song, Sprichwort …? Tipp die Lösung ins Handy – so oft du willst, kleine Tippfehler verzeiht das Orakel.', 'Pro Rätsel gibt’s bis zu 60 Sekunden – mit der Zeit deckt das Orakel Buchstaben auf.'],
     points: [n === 1 ? `Richtig gelöst: ${placePoints(1)} Punkte.` : `Richtig: ${placePoints(1)} Punkte für den Ersten, dann ${[2, 3, 4].map(placePoints).join(', ').replace(/, (\d+)$/, ' und $1')}.`],
-    special: [n === 1 ? SOLO_RECORD : `Sobald jemand richtig liegt, bleiben den anderen höchstens noch ${FINISH_MS / 1000} Sekunden.`, 'Falsche Tipps kosten nichts.'],
+    special: [n === 1 ? SOLO_RECORD : `Sobald jemand richtig liegt, bleiben den anderen höchstens noch rund ${FINISH_MS / 1000} Sekunden.`, 'Falsche Tipps kosten nichts.'],
   }),
   minPlayers: 1,
   maxPlayers: 4,

@@ -28,7 +28,7 @@ const def = {
     goal: n === 1 ? 'Schieß mit Sektkorken so viele Punkte wie möglich.' : 'Schieß mit Sektkorken mehr Punkte als alle anderen.',
     play: ['Am Handy wie eine Schleuder zurückziehen und loslassen – Plopp! Weiter ziehen = kräftiger.', n === 1 ? `Du hast ${orList(DURATIONS)} Sekunden, je nach Einstellung.` : `Alle schießen gleichzeitig – ${orList(DURATIONS)} Sekunden lang, je nach Einstellung.`],
     points: [
-      `Ballon ${TARGETS.balloon.points} · Goldballon ${TARGETS.goldBalloon.points} · Sektglas ${TARGETS.glass.points} · Stern ${TARGETS.star.points} · Glücksschwein ${TARGETS.pig.points}. Kleeblatt: ${TARGETS.clover.points} Punkte und ${LUCKY_TIME} Sekunden lang alles doppelt.`,
+      `Ballon ${TARGETS.balloon.points} · Goldballon ${TARGETS.goldBalloon.points} · Sektglas ${TARGETS.glass.points} · Stern ${TARGETS.star.points} · Glücksschwein ${TARGETS.pig.points}. Kleeblatt: ${TARGETS.clover.points} Punkte, danach ${LUCKY_TIME} Sekunden lang doppelte Punkte für jedes Ziel (Kombo und Pyramide zählen einfach).`,
       `Ab dem dritten schnellen Treffer in Folge Kombo-Bonus (bis +4). Ganze Gläserpyramide abgeräumt: +${PYRAMID_BONUS}.`,
     ],
     special: [

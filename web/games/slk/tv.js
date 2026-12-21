@@ -37,7 +37,7 @@ export default {
     ],
     points: [
       `Gültig und einzigartig: ${POINTS.unique}, doppelt: ${POINTS.double}. Als Einziger gültig: ${POINTS.solo} – wenn alle anderen leer oder mit falschem Buchstaben abgegeben haben.`,
-      `In den zwei Party-Kategorien vergibt jeder einen Lacher an die witzigste fremde Antwort: +${POINTS.lol}.`,
+      `In den zwei Party-Kategorien kannst du der witzigsten fremden Antwort einen Lacher geben: +${POINTS.lol} für sie.`,
     ],
     special: [
       'Leer oder falscher Buchstabe ist sofort ungültig. Mehr „gilt nicht“ als „gilt“ kippt eine Antwort, bei Gleichstand gilt sie.',
