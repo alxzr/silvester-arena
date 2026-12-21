@@ -307,6 +307,49 @@ test('Startweg bleibt: nach einem Einzelspiel wieder Einzelspiel (ohne Vorauswah
   assert.deepEqual(errors, []);
 });
 
+test('Nach einem Einzelspiel: „Siegerehrung jetzt zeigen“ in beiden Startwegen ohne Umschalten da und wirksam', async (t) => {
+  const errors = [];
+  const { tv, phones } = await room(['Anna', 'Ben'], errors);
+  t.after(closeAll([tv, ...phones]));
+  const [anna] = phones;
+  assert.equal(await anna.locator('.fin-now').count(), 0, 'ohne Abendpunkte keine Siegerehrung');
+  await singleGames(anna);
+  await anna.locator('.catalog .game-card', { hasText: 'Schätzeisen' }).locator('.head').click();
+  await anna.click('#party-start');
+  await skipRules(anna);
+  await tv.waitForFunction(() => window.__arena.game === 'estimate');
+  await tv.evaluate(() => window.__arena.finishGame());
+  await anna.click('#next');
+  await tv.waitForFunction(() => window.__arena.mode === 'lobby');
+  await anna.waitForSelector('#mode-single[aria-pressed="true"]');
+  const fin = anna.locator('.fin-now');
+  /** Knopf sichtbar (darf unter der Auswahl liegen), nicht an die Mix-Karte gebunden, Tippfläche ≥ 44 px. */
+  const finOk = async (label) => {
+    await fin.waitFor({ timeout: 5000 });
+    assert.equal(await anna.locator('.mix-card .fin-now').count(), 0, `${label}: nicht in der Mix-Karte`);
+    await fin.scrollIntoViewIfNeeded();
+    const b = await fin.boundingBox();
+    assert.ok(b && b.height >= 44 && b.width >= 44, `${label}: Siegerehrung ${b?.width}×${b?.height}`);
+    await anna.locator('.lobby-phone').evaluate((e) => { e.scrollTop = 0; });
+  };
+  await finOk('Einzelspiel 390×780');
+  await assertStartPaths(anna, '390×780 Einzelspiel mit Siegerehrung');
+  await anna.click('#mode-mix');
+  await finOk('Mix 390×780');
+  await assertStartPaths(anna, '390×780 Mix mit Siegerehrung');
+  await anna.setViewportSize({ width: 360, height: 640 });
+  await anna.waitForTimeout(300);
+  await assertStartPaths(anna, '360×640 Mix mit Siegerehrung');
+  await finOk('Mix 360×640');
+  await anna.click('#mode-single');
+  await assertStartPaths(anna, '360×640 Einzelspiel mit Siegerehrung');
+  await finOk('Einzelspiel 360×640');
+  // wirkt auch im Startweg Einzelspiel
+  await fin.click();
+  await tv.waitForFunction(() => window.__arena.mode === 'finale');
+  assert.deepEqual(errors, []);
+});
+
 test('Auswahl übersteht Lobby-Updates: neue Gäste, Aussetzen, Spielerzahl – Einzelspiel offen bzw. Mix angepasst', async (t) => {
   const errors = [];
   const { tv, phones } = await room(['Anna', 'Ben'], errors);

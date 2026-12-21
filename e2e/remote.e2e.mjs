@@ -93,7 +93,9 @@ test('Fernbedienung: Spiel wählen, starten, pausieren, überspringen, beenden �
   await shot(tv, 'remote-3-confirm');
   await ok(tv);
   await tv.waitForFunction(() => window.__arena.mode === 'lobby');
-  await anna.waitForSelector('.mix-card');
+  // Handy der Leitung zurück in der Lobby: Startwege (einer gewählt) und Haupttaste – welcher Weg, merkt sich das Handy
+  await anna.waitForSelector('.lobby-pick .mode-tile.on');
+  await anna.waitForSelector('.lobby-page #party-start');
   assert.deepEqual(errors, []);
 });
 

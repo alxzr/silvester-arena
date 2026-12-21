@@ -1385,11 +1385,6 @@ function mixCard(d, onCount, { more = false, onMore } = {}) {
     };
     chips.append(b);
   }
-  if (d.hasPoints) {
-    const fin = h(`<button class="secondary fin-now">${icon('trophy')} Siegerehrung jetzt zeigen</button>`);
-    fin.onclick = () => net.send({ type: 'finale' });
-    card.append(fin);
-  }
   return { card, refresh, count: () => count, ready: () => ready.length, settings: () => ({ tone, length }) };
 }
 
@@ -1630,6 +1625,13 @@ function lobbyView(el, data) {
       }
       setMode(lobbyMode, { send: false });
       mix.refresh();
+
+      // Siegerehrung, sobald es Abendpunkte gibt – unter der Auswahl, damit sie in beiden Startwegen ohne Umschalten da ist
+      if (d.hasPoints) {
+        const fin = h(`<button class="secondary fin-now">${icon('trophy')} Siegerehrung jetzt zeigen</button>`);
+        fin.onclick = () => net.send({ type: 'finale' });
+        wrap.append(fin);
+      }
 
       // Werkzeuge unter der Auswahl: Einstellungen (auch im Menü), Ruhmeshalle, Galerie
       const tools = h('<div class="lead-tools"></div>');
