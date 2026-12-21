@@ -12,6 +12,7 @@ import { topOf } from '../../core/highlights.js';
 import { lights } from '../../shared/art.js';
 import { icon } from '../../shared/icons.js';
 import { MIX_SHORT } from '../../core/mix.js';
+import { hurryLine } from '../kit/howto.js';
 
 const ROUNDS = [6, 10, 15];
 
@@ -19,7 +20,12 @@ export default {
   id: 'whowould',
   title: 'Wer von uns …?',
   blurb: 'Wer würde am ehesten …? Alle zeigen geheim auf jemanden – wer mit der Mehrheit stimmt, punktet.',
-  rules: ["„Wer von uns würde am ehesten …?“ – geheim am Handy auf jemanden tippen.", "Wer mit der Mehrheit stimmt, bekommt 2 Punkte (bei Gleichstand 1).", "Wer klar die meisten Stimmen hat – davon mindestens zwei von anderen –, kriegt einen Ehrenpunkt."],
+  howto: () => ({
+    goal: 'Stimm so ab wie die Mehrheit.',
+    play: ['„Wer von uns würde am ehesten …?“ – tipp geheim am Handy auf jemanden. Dich selbst wählen ist erlaubt.', 'Pro Frage habt ihr 25 Sekunden.'],
+    points: ['Mit der Mehrheit gestimmt: 2 Punkte, bei Gleichstand an der Spitze 1.', 'Wer klar die meisten Stimmen hat – davon mindestens zwei von anderen –, kriegt einen Ehrenpunkt.'],
+    special: ['Eine Einzelstimme ist keine Mehrheit: Hat niemand mindestens zwei Stimmen, gibt’s keine Punkte.', hurryLine(20, 'Stimme')],
+  }),
   minPlayers: 3,
   maxPlayers: 4,
   kind: 'social', // Spielart auf Karte und Plakat (web/core/game-meta.js)

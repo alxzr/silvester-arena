@@ -3,7 +3,8 @@ import { stageHeadHtml, StageHead } from '../../tv/stage.js';
 import { icon } from '../../shared/icons.js';
 import { seasonInfo } from '../kit/season.js';
 import { isSilvesterSeason } from '../../tv/midnight.js';
-import { GolfGame } from './logic.js';
+import { GolfGame, EXTRA_STROKES } from './logic.js';
+import { SOLO_RECORD } from '../kit/howto.js';
 import { COURSES, HOLE_COUNTS, pickHoles, worldName, courseName } from './courses.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { topOf } from '../../core/highlights.js';
@@ -36,13 +37,20 @@ export default {
   get title() { return season() ? 'Neujahrs-Minigolf' : 'Minigolf'; },
   mood: 'groove', // Musik: dezenter Groove
   blurb: 'Zurückziehen, zielen, loslassen – wer braucht die wenigsten Schläge?',
-  get rules() {
-    return ['Wer dran ist, zieht am Handy in die Richtung, in die der Ball soll – loslassen schlägt. Wer wartet, kann schon vorzielen.',
-      season()
-        ? 'Je weiter du ziehst, desto fester. Eis rutscht, Schnee bremst, Kamine beamen, Bänder und Wind schieben.'
-        : 'Je weiter du ziehst, desto fester. Fliesen rutschen, Sand bremst, Röhren beamen, Bänder und Wind schieben.',
-      'Wer die wenigsten Schläge braucht, gewinnt.'];
-  },
+  howto: (n) => ({
+    goal: n === 1 ? 'Loch auf jeder Bahn mit möglichst wenigen Schlägen ein.' : 'Wer insgesamt die wenigsten Schläge braucht, gewinnt.',
+    play: [
+      'Am Handy in die Richtung ziehen, in die der Ball soll – je weiter, desto fester. Loslassen schlägt.',
+      season() ? 'Eis rutscht, Schnee bremst, Kamine beamen, Bänder und Wind schieben.' : 'Fliesen rutschen, Sand bremst, Röhren beamen, Bänder und Wind schieben.',
+      n !== 1 && 'Ihr schlagt reihum, jeder einmal. Wer wartet, kann schon vorzielen.',
+    ],
+    points: ['Jeder Schlag zählt – weniger ist besser. Ball im Wasser: +1 Strafschlag.'],
+    special: [
+      `Höchstens Par + ${EXTRA_STROKES} Schläge pro Bahn, dann wird der Ball aufgehoben.`,
+      `Nach ${(n === 1 ? TURN_MS : TURN_MS_GROUP) / 1000} Sekunden ohne Schlag verfällt der Zug: +1 Schlag.`,
+      n === 1 && SOLO_RECORD,
+    ],
+  }),
   minPlayers: 1,
   maxPlayers: 4,
   kind: 'skill', // Spielart auf Karte und Plakat (web/core/game-meta.js)

@@ -32,6 +32,8 @@ import { optionsKey } from './fame.js';
 import { REACT_GAP_MS } from '../core/reactions.js';
 import { cleanOptions } from '../core/game-meta.js';
 import { VoteHost } from './vote.js';
+import { hasRules, howtoOf, rulesLines } from '../games/kit/howto.js';
+import { rulesCardHtml } from './rules-card.js';
 
 
 const ROOM_KEY = 'silvester-arena.room';
@@ -471,7 +473,7 @@ function onMessage(device, msg) {
       return votes.onMessage(player, msg);
     case 'rules':
       // „?“ am Handy: Regeln des laufenden Spiels als Blatt (auch für Zuschauer und später Dazugekommene)
-      if (state.mode === 'game' && state.gameDef?.rules?.length) send(seat, { type: 'event', event: 'rules', gameId: state.gameDef.id, game: state.gameDef.title, rules: rulesOf(state.gameDef) });
+      if (state.mode === 'game' && hasRules(state.gameDef)) send(seat, { type: 'event', event: 'rules', gameId: state.gameDef.id, game: state.gameDef.title, rules: rulesOf(state.gameDef) });
       return;
   }
 
@@ -605,7 +607,7 @@ function onMessage(device, msg) {
     }
     case 'showRules':
       // Leitungs-Menü „Regeln am TV zeigen“: Spiel anhalten, Regelkarte einblenden; „Weiter“ setzt fort
-      if (state.mode !== 'game' || !state.shell || state.shell.inIntro || state.midnight || !state.gameDef?.rules?.length) return syncPlayer(seat);
+      if (state.mode !== 'game' || !state.shell || state.shell.inIntro || state.midnight || !hasRules(state.gameDef)) return syncPlayer(seat);
       if (!state.shell.pauseReasons.has('rules')) showRulesCard();
       return syncAll();
     case 'skip':
@@ -996,7 +998,7 @@ function send(seatId, data) {
   } : null;
   const ctl = leader && state.mode === 'game'
     ? { ...lead, paused: leaderHeld(), canSkip: !!(state.shell?.canSkip || state.shell?.pauseReasons.has('plan')), mix: !!state.mix,
-      rules: !!state.gameDef?.rules?.length && !state.shell?.inIntro } // rules: „Regeln am TV zeigen“ möglich; Spielplan lässt sich immer überspringen
+      rules: hasRules(state.gameDef) && !state.shell?.inIntro } // rules: „Regeln am TV zeigen“ möglich; Spielplan lässt sich immer überspringen
     : lead;
   // ask: offene Bitte eines Gasts um die Leitung (nur an die gefragte Leitung) – { name, color, left }
   const open = leader && room.pendingAsk();
@@ -1219,16 +1221,22 @@ function hideRulesCard() {
 }
 
 /**
- * Regeln für die Spielerzahl der Partie: Spiele mit eigener Wertung zu zweit liefern sie über rulesFor(n)
- * (null = die allgemeinen def.rules). Ohne n gilt die Zahl der laufenden Partie.
+ * Regeln für die Spielerzahl der Partie, gegliedert in Ziel, So geht’s, Punkte, Sonderfälle (games/kit/howto.js):
+ * Jedes Spiel liefert sie über howto(n) – zu zweit oder allein nur die passenden Varianten. Ohne n gilt die Zahl
+ * der laufenden Partie.
  */
-function rulesOf(def, n = state.lastPlayers?.length ?? 0) {
-  return (typeof def?.rulesFor === 'function' ? def.rulesFor(n) : null) ?? def?.rules ?? [];
+function howtoNow(def, n = state.lastPlayers?.length ?? 0) {
+  return howtoOf(def, n);
+}
+
+/** Dieselben Regeln als Textliste fürs Handy (`rules`, PROTOCOL.md: jede Zeile mit ihrem Abschnitt vorneweg). */
+function rulesOf(def, n) {
+  return rulesLines(howtoNow(def, n));
 }
 
 /** Regelkarte – nur beim ersten Mal pro Spiel und Abend. */
 function rulesIntro(def, n) {
-  if (!def.rules?.length) return null;
+  if (!hasRules(def)) return null;
   let seen = [];
   try {
     const saved = JSON.parse(localStorage.getItem(RULES_KEY) || 'null');
@@ -1247,53 +1255,9 @@ function rulesIntro(def, n) {
   };
 }
 
-/** Zeichen je Regelschritt (die Regeln sind Text – ein grober Blick auf den Inhalt reicht). */
-function ruleIcon(text, i) {
-  const t = String(text);
-  if (/schnell|zuerst|Tempo|Kombo|KNALL/i.test(t)) return 'bolt';
-  if (/stimm/i.test(t)) return 'handYes';
-  if (i === 0 || /Handy|tipp|zieh/i.test(t)) return 'phone';
-  if (/Sekunden|Uhr|Zeit/i.test(t)) return 'clock';
-  if (/Punkt|\+\d/.test(t)) return 'star';
-  return 'party';
-}
-
-/**
- * Regelkarte: links Emblem und Titel, rechts die Schritte als Zettel, unten Start-Hinweis mit Fortschritt und Restzeit.
- * again: auf Wunsch der Spielleitung mitten im Spiel gezeigt (kein Zeitbalken, „Weiter“ statt „Los geht’s“).
- */
-function rulesHtml(def, { again = false, n } = {}) {
-  const leader = room.leader;
-  const rules = rulesOf(def, n);
-  if (again) {
-    return `<div class="rules-inner">
-      <div class="rules-side">
-        <div class="rules-icon">${badge(def.id)}</div>
-        <h1>${esc(def.title)}</h1>
-        <div class="rules-label stamp">So geht’s</div>
-      </div>
-      <ol class="rules-steps">${rules.map((r, i) => `<li style="animation-delay:${0.2 + i * 0.2}s"><span class="rn">${i + 1}</span><span class="ri">${icon(ruleIcon(r, i))}</span><span class="rt">${esc(r)}</span></li>`).join('')}</ol>
-      <div class="rules-foot again">
-        <span class="rf-ic">${icon('pause')}</span>
-        <div class="rf-txt"><b>Das Spiel wartet</b>
-          <span class="rules-hint">Weiter: ${leader ? `${esc(leader.name)} am Handy oder ` : ''}OK auf der Fernbedienung.</span></div>
-      </div>
-    </div>`;
-  }
-  return `<div class="rules-inner">
-      <div class="rules-side">
-        <div class="rules-icon">${badge(def.id)}</div>
-        <h1>${esc(def.title)}</h1>
-        <div class="rules-label stamp">So geht’s</div>
-      </div>
-      <ol class="rules-steps">${rules.map((r, i) => `<li style="animation-delay:${0.3 + i * 0.45}s"><span class="rn">${i + 1}</span><span class="ri">${icon(ruleIcon(r, i))}</span><span class="rt">${esc(r)}</span></li>`).join('')}</ol>
-      <div class="rules-foot">
-        <span class="rf-ic">${icon('megaphone')}</span>
-        <div class="rf-txt"><b>${leader ? `${esc(leader.name)} startet am Handy` : 'Gleich geht’s los'}</b>
-          <span class="rules-hint">„Los geht’s“ am Handy oder OK – sonst geht’s in <b class="rules-left tnum">${Math.round(RULES_MS / 1000)}</b> s von selbst los.</span></div>
-        <div class="rules-bar"><div style="animation-duration:${RULES_MS}ms"></div></div>
-      </div>
-    </div>`;
+/** Regelkarte für diese Partie (web/tv/rules-card.js). again: mitten im Spiel auf Wunsch der Spielleitung. */
+function rulesHtml(def, { again = false, n = state.lastPlayers?.length ?? 0 } = {}) {
+  return rulesCardHtml(def, { n, again, leader: room.leader, ms: RULES_MS });
 }
 
 // ---- Party-Mix -------------------------------------------------------------------

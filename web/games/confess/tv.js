@@ -6,12 +6,13 @@ import { resultLines } from '../kit/result-lines.js';
 import { confessionScene } from './scene.js';
 import { icon } from '../../shared/icons.js';
 import { STATEMENTS } from './statements.js';
-import { validAnswer, scoreRound, pickStatements, isDoubleRound } from './logic.js';
+import { validAnswer, scoreRound, pickStatements, isDoubleRound, EXACT, NEAR } from './logic.js';
 import { shuffle } from '../../shared/util.js';
 import { seasonInfo, seasonPool } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { topOf } from '../../core/highlights.js';
 import { MIX_SHORT } from '../../core/mix.js';
+import { hurryLine } from '../kit/howto.js';
 
 const ROUNDS = [6, 10, 15];
 const FLIP_START = 0.5; // s bis zur ersten Hand
@@ -24,7 +25,12 @@ export default {
   id: 'confess',
   title: 'Hand aufs Herz',
   blurb: 'Geheim beichten, dann tippen: Wie viele von euch haben das schon mal gemacht?',
-  rules: ["Eine Aussage – geheim am Handy: Trifft das auf dich zu? Ja oder Nein.", "Dazu tippen: Wie viele von uns sagen Ja?", "Der Fernseher verrät nur die Anzahl, nie wer. Gut getippt = Punkte."],
+  howto: (n) => ({
+    goal: 'Tipp richtig, wie viele von euch Ja sagen – wer was gesagt hat, bleibt geheim.',
+    play: ['Eine Aussage – sag geheim am Handy: Trifft das auf dich zu? Ja oder Nein.', 'Dazu tippst du: Wie viele von uns sagen Ja? Der Fernseher verrät nur die Anzahl, nie wer.'],
+    points: [`Genau getippt: ${EXACT} Punkte, um eins daneben: ${NEAR}.`, 'Jede vierte Runde zählt doppelt.'],
+    special: ['Unter drei Antworten wird nichts verraten – dann gibt’s für niemanden Punkte.', (n === 4 || !n) && `Zu viert: ${hurryLine()}`],
+  }),
   minPlayers: 3, // mit zwei Leuten wäre jede Antwort zuordenbar
   maxPlayers: 4,
   kind: 'social', // Spielart auf Karte und Plakat (web/core/game-meta.js)

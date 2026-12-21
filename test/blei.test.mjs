@@ -446,12 +446,11 @@ test('Aus drei Aktiven werden zwei: diese Figur wird zu zweit gewertet („Welch
 
 test('Regelkarte: zu zweit eigene Regeln (Tarnen, nicht abgestimmt = reingefallen), ab drei die allgemeinen', async () => {
   const def = (await import('../web/games/blei/tv.js')).default;
-  assert.equal(def.rulesFor(3), null);
-  assert.equal(def.rulesFor(4), null);
-  const duo = def.rulesFor(2);
-  assert.equal(duo.length, 4);
+  const { howtoOf, rulesLines } = await import('../web/games/kit/howto.js');
+  assert.deepEqual(howtoOf(def, 3), howtoOf(def, 4));
+  const duo = rulesLines(howtoOf(def, 2));
   assert.ok(duo.some((r) => /fürs Orakel hält/.test(r)));
   assert.ok(duo.some((r) => /Nicht abgestimmt zählt wie reingefallen/.test(r)));
   assert.ok(!duo.some((r) => /\+1/.test(r)), 'kein Volltreffer zu zweit');
-  assert.ok(!def.rules.some((r) => /Zu zweit mischt/.test(r)), 'ab drei kein Duo-Ballast');
+  assert.ok(!rulesLines(howtoOf(def, 3)).some((r) => /Nicht abgestimmt|Welche ist echt\?.*tippst/.test(r)), 'ab drei kein Duo-Ballast');
 });

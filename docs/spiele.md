@@ -152,7 +152,7 @@ OK = weiter (Ergebnis, Siegerehrung) bzw. Pause im Spiel, Play/Pause = Pause, Me
 
 ## Regelkarte und Wiederholungsschutz
 
-Beim ersten Mal pro Spiel und Abend zeigt der TV eine **Regelkarte** („So geht’s“, 30 s mit Restzeit, auch auf den Handys); die Spielleitung oder OK auf der Fernbedienung startet sofort. Im Spiel zeigt das **„?“** oben am Handy jedem die Regeln als Blatt (das Spiel läuft weiter, ein Tipp schließt es); die Spielleitung kann über das Menü die **Regeln am TV zeigen** (pausiert, „Weiter“ oder OK setzt fort).
+Beim ersten Mal pro Spiel und Abend zeigt der TV eine **Regelkarte** (30 s mit Restzeit, auch auf den Handys): oben das Ziel in einem Satz, darunter „So geht’s“, „Punkte“ und „Sonderfälle“ – zu zweit und allein nur das, was bei dieser Besetzung gilt (z. B. Bleigießen zu zweit, Solo-Rekord); die Spielleitung oder OK auf der Fernbedienung startet sofort. Im Spiel zeigt das **„?“** oben am Handy jedem die Regeln als Blatt (das Spiel läuft weiter, ein Tipp schließt es); die Spielleitung kann über das Menü die **Regeln am TV zeigen** (pausiert, „Weiter“ oder OK setzt fort).
 
 Über den Abend wiederholt sich nichts: Fragen, Rätsel, Aussagen, Sätze, Malbegriffe und Minigolf-Bahnen werden gemerkt; erst wenn alles durch ist, kommt das am längsten Zurückliegende wieder.
 

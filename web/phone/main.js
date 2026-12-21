@@ -16,6 +16,7 @@ import { gameFacts } from '../core/game-meta.js';
 import { keepsakes } from './keepsakes.js';
 import { voteView, voteButton } from './vote.js';
 import { soloCard } from './solo.js';
+import { rulesListHtml } from '../games/kit/howto.js';
 
 
 keepAwake();
@@ -419,8 +420,8 @@ function showRulesSheet(d) {
   if (!inGameView() || !Array.isArray(d.rules)) return;
   rulesEl = h(`<div class="rules-sheet-back" role="dialog" aria-label="Regeln"><div class="paper ink rules-card rules-sheet" style="--ga:var(--g-${esc(d.gameId ?? 'none')}, var(--accent))">
     <span class="tape top"></span>
-    <div class="rules-top">${badge(d.gameId)}<div><p class="kicker">So geht’s</p><h2>${esc(d.game)}</h2></div></div>
-    <ol>${d.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
+    <div class="rules-top">${badge(d.gameId)}<div><p class="kicker">Spielregeln</p><h2>${esc(d.game)}</h2></div></div>
+    ${rulesListHtml(d.rules)}
     <p class="rules-close">Tippen zum Schließen – das Spiel läuft weiter.</p>
   </div></div>`);
   rulesEl.dataset.view = current?.name ?? '';
@@ -919,8 +920,8 @@ const CORE_VIEWS = {
     if (d.gameId && d.game) gameTitles.set(d.gameId, d.game);
     el.append(h(`<div class="page rules-phone" style="--ga:var(--g-${esc(d.gameId ?? 'none')}, var(--accent))">
       <div class="scroll page-body"><div class="paper ink rules-card"><span class="tape top"></span>
-        <div class="rules-top">${badge(d.gameId)}<div><p class="kicker">So geht’s</p><h1>${esc(d.game)}</h1></div></div>
-        <ol>${(d.rules ?? []).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
+        <div class="rules-top">${badge(d.gameId)}<div><p class="kicker">Spielregeln</p><h1>${esc(d.game)}</h1></div></div>
+        ${rulesListHtml(d.rules)}
       </div></div>
       <div class="foot">${leader ? '<button id="go" class="pbtn">Los geht’s!</button>' : waitPill(`${leaderName || 'Die Spielleitung'} startet gleich – du musst nichts tun`)}</div>
     </div>`));

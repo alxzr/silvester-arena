@@ -1,7 +1,8 @@
 // Korkenknall – TV-Seite: alle schießen gleichzeitig Sektkorken auf Ballons, Sterne & Co.
 // Die Handys schicken nur Schüsse (Winkel, Kraft) – simuliert wird ausschließlich hier.
 import { icon } from '../../shared/icons.js';
-import { KorkGame, W, H, DURATIONS, RELOAD, JAM, LUCKY_TIME, muzzle, tiltOf } from './logic.js';
+import { KorkGame, W, H, DURATIONS, RELOAD, JAM, LUCKY_TIME, TARGETS, PYRAMID_BONUS, BOMB_PENALTY, muzzle, tiltOf } from './logic.js';
+import { SOLO_RECORD, orList } from '../kit/howto.js';
 import { paintScene, sprites, resetSprites, bottleSprite, drawTarget, drawTray, drawCork, drawBottle, drawCounterFront, pushTrail, decoRandom, Fx, SkyFireworks, BALLOON_COLORS } from './render.js';
 import { TagCache, drawNameTag, SCENE_TOP } from '../kit/bits.js';
 import { stageHeadHtml, StageHead } from '../../tv/stage.js';
@@ -23,11 +24,19 @@ const def = {
   title: 'Korkenknall',
   mood: 'action', // Musik: treibend (Actionspiel, nicht die ruhige Rätselmusik)
   blurb: 'Alle schießen gleichzeitig Sektkorken: Ballons platzen lassen, Sterne und Glücksschweine treffen – aber bloß keine Böller!',
-  rules: [
-    'Am Handy wie eine Schleuder zurückziehen und loslassen – Plopp! Weiter ziehen = kräftiger.',
-    'Ballon 1 · Sektglas 2 · Stern 3 · Glücksschwein 5 · Kleeblatt = doppelte Punkte. Schnelle Treffer geben Kombo-Bonus.',
-    'Böller kosten 3 Punkte und blockieren kurz die Flasche. Die letzten 10 Sekunden: Sternenregen!',
-  ],
+  howto: (n) => ({
+    goal: n === 1 ? 'Schieß mit Sektkorken so viele Punkte wie möglich.' : 'Schieß mit Sektkorken mehr Punkte als alle anderen.',
+    play: ['Am Handy wie eine Schleuder zurückziehen und loslassen – Plopp! Weiter ziehen = kräftiger.', n === 1 ? `Du hast ${orList(DURATIONS)} Sekunden, je nach Einstellung.` : `Alle schießen gleichzeitig – ${orList(DURATIONS)} Sekunden lang, je nach Einstellung.`],
+    points: [
+      `Ballon ${TARGETS.balloon.points} · Goldballon ${TARGETS.goldBalloon.points} · Sektglas ${TARGETS.glass.points} · Stern ${TARGETS.star.points} · Glücksschwein ${TARGETS.pig.points}. Kleeblatt: ${TARGETS.clover.points} Punkte und ${LUCKY_TIME} Sekunden lang alles doppelt.`,
+      `Ab dem dritten schnellen Treffer in Folge Kombo-Bonus (bis +4). Ganze Gläserpyramide abgeräumt: +${PYRAMID_BONUS}.`,
+    ],
+    special: [
+      `Böller kosten bis zu ${BOMB_PENALTY} Punkte und blockieren deine Flasche ${String(JAM).replace('.', ',')} Sekunden – Kombo und Kleeblatt-Glück sind dann weg.`,
+      'In den letzten 10 Sekunden fliegen mehr Sterne, Schweine und Goldballons.',
+      n === 1 && SOLO_RECORD,
+    ],
+  }),
   minPlayers: 1,
   maxPlayers: 4,
   kind: 'action', // Spielart auf Karte und Plakat (web/core/game-meta.js)

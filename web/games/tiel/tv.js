@@ -1,7 +1,8 @@
 // Haubenalarm – TV-Seite: Nymphensittiche fangen Futter (Echtzeit), danach das Pfeif-Finale.
 import { icon } from '../../shared/icons.js';
 import { plural } from '../kit/plural.js';
-import { TielGame, BIRD_SCALE, W, H, GROUND, DURATIONS, MELODY_LENGTHS, WHISTLE_POINTS, ARENAS, ARENA_IDS, BOTS, makeMelody, growMelody, matchMelody, melodyMs, resolveArena, botCount } from './logic.js';
+import { TielGame, BIRD_SCALE, W, H, GROUND, DURATIONS, MELODY_LENGTHS, WHISTLE_POINTS, ITEMS, POWER, COB_SEEDS, ARENAS, ARENA_IDS, BOTS, makeMelody, growMelody, matchMelody, melodyMs, resolveArena, botCount } from './logic.js';
+import { SOLO_RECORD } from '../kit/howto.js';
 import { drawBird, drawItem, drawSay, shadowPath, Fx, WindowFireworks, NOTE_COLORS, POWER_COLORS } from './render.js';
 import { noteSvg, drawNote } from './notes.js';
 import { TagCache, drawNameTag, SCENE_TOP, INK } from '../kit/bits.js';
@@ -43,11 +44,25 @@ export default {
   title: 'Haubenalarm',
   mood: 'action', // Musik: treibend (Pfeif-Finale: still, damit man die Melodie hört)
   blurb: 'Nymphensittiche im Futterrausch: Hirse fangen, Böllern ausweichen, anderen auf den Kopf hüpfen – mit Pfeif-Finale!',
-  rules: [
-    'Am Handy mit ◀ ▶ laufen, HÜPF zum Springen – in der Luft nochmal tippen zum Flattern, gedrückt halten zum Segeln.',
-    'Körner 1 · Kolbenhirse 3 · Goldhirse 5 · Riesenkolben · doppelte Körner · Extra-Flattern. Böller betäuben, ein Kopfsprung klaut ein Korn.',
-    'Staubsauger-Alarm? Ab nach oben! Danach das Pfeif-Finale: Melodie nachtippen – jede richtige bringt +3.',
-  ],
+  howto: (n) => ({
+    goal: n === 1 ? 'Schnapp dir als Sittich so viele Körner wie möglich.' : 'Schnapp dir als Sittich mehr Körner als alle anderen.',
+    play: [
+      'Am Handy mit ◀ ▶ laufen, HÜPF zum Springen – in der Luft nochmal tippen zum Flattern, gedrückt halten zum Segeln.',
+      'Zum Schluss das Pfeif-Finale: Melodie anhören, am Handy nachtippen.',
+    ],
+    points: [
+      `Korn ${ITEMS.seed.points} · Kolbenhirse ${ITEMS.millet.points} · Goldhirse ${ITEMS.gold.points}. Glöckchen: ${POWER.bell} s doppelt · Feder: ${POWER.feather} s höher springen · Riesenkolben: ${COB_SEEDS} Körner.`,
+      `Pfeif-Finale: +${WHISTLE_POINTS} je richtig nachgetippter Melodie – wer sich verpfeift, ist raus.`,
+    ],
+    special: [
+      'Böller betäuben und kosten 2 Körner. Hüpft dir jemand auf den Kopf, verlierst du 1 Korn.',
+      'Staubsauger-Alarm? Ab nach oben – wer unten bleibt, verliert 2 Körner.',
+      n === 1 ? 'Auf „Auto“ fliegen zwei Computer-Sittiche mit, die nicht mitzählen.'
+        : n === 2 ? 'Auf „Auto“ fliegt ein Computer-Sittich mit, der nicht mitzählt.'
+          : 'Computer-Sittiche (Einstellung) zählen nicht mit.',
+      n === 1 && SOLO_RECORD,
+    ],
+  }),
   minPlayers: 1,
   maxPlayers: 4,
   kind: 'action', // Spielart auf Karte und Plakat (web/core/game-meta.js)

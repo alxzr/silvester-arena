@@ -33,15 +33,35 @@ test('Regelkarte zeigt die Restzeit; „?“ zeigt die Regeln am Handy, ohne das
   await tv.waitForFunction(() => window.__arena.game === 'estimate' && !window.__arena.intro);
 
   await ben.waitForSelector('#help-btn');
+  // Angefangene Antwort: das Hilfeblatt darf sie weder abschicken noch verändern
+  await ben.waitForSelector('.kit-n .kit-keys');
+  await ben.click('.kit-keys .key >> text="4"');
+  await ben.click('.kit-keys .key >> text="2"');
+  assert.equal(await ben.locator('.kit-n .num').innerText(), '42');
   await ben.click('#help-btn');
   await ben.waitForSelector('.rules-sheet li');
   assert.match(await ben.locator('.rules-sheet h2').innerText(), /Schätzeisen/);
   assert.deepEqual(await tv.evaluate(() => window.__arena.pause), [], 'Spiel läuft weiter');
+  // Gegliedert: oben das Ziel, dann So geht’s, Punkte, Sonderfälle – zu zweit ohne Nachzügler-Bremse (erst ab drei)
+  assert.equal(await ben.locator('.rules-sheet .howto-goal').count(), 1);
+  assert.deepEqual(await ben.locator('.rules-sheet .howto-sec h3').allInnerTexts(), ['So geht’s', 'Punkte', 'Sonderfälle'].map((s) => s.toUpperCase()));
+  const sheet = await ben.locator('.rules-sheet').innerText();
+  assert.match(sheet, /2 extra/);
+  assert.doesNotMatch(sheet, /höchstens 20 Sekunden|Rekord/);
   await shot(ben, 'help-1-rules-sheet');
   await ben.setViewportSize({ width: 360, height: 640 });
   await shot(ben, 'help-1-rules-sheet-360');
-  await ben.click('.rules-sheet');
+  // Schließen mit einem Tipp genau über der Zifferntaste „9“: kein Tastendruck, die Antwort bleibt 42
+  const nine = await ben.locator('.kit-keys .key >> text="9"').boundingBox();
+  await ben.mouse.click(nine.x + nine.width / 2, nine.y + nine.height / 2);
   await ben.waitForSelector('.rules-sheet', { state: 'detached' });
+  assert.equal(await ben.locator('.kit-n .num').innerText(), '42', 'Antwort unverändert');
+  assert.equal(await ben.locator('.kit-n .kit-send').isEnabled(), true, 'noch nicht abgeschickt');
+  await ben.click('#help-btn');
+  await ben.waitForSelector('.rules-sheet li');
+  await ben.click('.rules-sheet'); // Tipp aufs Blatt selbst schließt es ebenso
+  await ben.waitForSelector('.rules-sheet', { state: 'detached' });
+  assert.equal(await ben.locator('.kit-n .num').innerText(), '42');
   assert.deepEqual(errors, []);
   for (const p of [tv, anna, ben]) await p.context().close();
 });

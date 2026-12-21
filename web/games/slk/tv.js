@@ -28,12 +28,22 @@ export default {
   id: 'slk',
   title: 'Stadt, Land, Knall',
   blurb: 'Stadt-Land-Fluss als Partyknaller: Buchstabe, eine klassische und zwei schräge Kategorien – wer zuerst fertig ist, zündet den Knall. Dann wird gnadenlos abgestimmt.',
-  rules: [
-    'Der Fernseher würfelt einen Buchstaben und drei Kategorien – am Handy alle drei Antworten tippen.',
-    'Wer zuerst alles ausgefüllt hat, drückt KNALL! – dann haben die anderen nur noch 10 Sekunden.',
-    `Dann stimmt ihr ab: gilt oder gilt nicht. Einzigartig ${POINTS.unique}, doppelt ${POINTS.double}, Lacher für die witzigste: +${POINTS.lol}.`,
-    `Als Einziger gültig: ${POINTS.solo} – aber nur, wenn die anderen leer oder mit falschem Buchstaben abgegeben haben. Zu zweit hat jeder pro Runde nur ein „gilt nicht“.`,
-  ],
+  howto: (n) => ({
+    goal: 'Find zum Buchstaben gültige Antworten, auf die sonst keiner kommt.',
+    play: [
+      'Der Fernseher würfelt einen Buchstaben und drei Kategorien – tipp am Handy alle drei Antworten.',
+      `Wer zuerst alles ausgefüllt hat, drückt KNALL! – dann bleiben den anderen nur noch ${KNALL_MS / 1000} Sekunden.`,
+      'Danach stimmt ihr über jede fremde Antwort ab: gilt oder gilt nicht.',
+    ],
+    points: [
+      `Gültig und einzigartig: ${POINTS.unique}, doppelt: ${POINTS.double}. Als Einziger gültig: ${POINTS.solo} – wenn alle anderen leer oder mit falschem Buchstaben abgegeben haben.`,
+      `In den zwei Party-Kategorien vergibt jeder einen Lacher an die witzigste fremde Antwort: +${POINTS.lol}.`,
+    ],
+    special: [
+      'Leer oder falscher Buchstabe ist sofort ungültig. Mehr „gilt nicht“ als „gilt“ kippt eine Antwort, bei Gleichstand gilt sie.',
+      n === 2 && `Zu zweit hat jeder pro Runde nur ${DUO_VETOS === 1 ? 'ein' : DUO_VETOS} „gilt nicht“.`,
+    ],
+  }),
   minPlayers: 2,
   maxPlayers: 4,
   kind: 'creative', // Spielart auf Karte und Plakat (web/core/game-meta.js)
