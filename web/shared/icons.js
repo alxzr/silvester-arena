@@ -30,6 +30,8 @@ const PATHS = {
   medal3: medal(3, '#E0965A'),
   check: `<circle cx="32" cy="32" r="26" fill="#3FBF7F" ${W}/><path d="M19 33l9 9 18-20" stroke="${INK}" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
   cross: `<circle cx="32" cy="32" r="26" fill="#E8473F" ${W}/><path d="M22 22l20 20M42 22L22 42" stroke="${INK}" stroke-width="7" stroke-linecap="round"/>`,
+  // Rückfrage (kein Fehler): Gold statt Rot
+  question: `<circle cx="32" cy="32" r="26" ${ACC} ${W}/><path d="M24 25a8 8 0 1 1 11 7.4c-2 .9-3 2.4-3 4.6v2" stroke="${INK}" stroke-width="6.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="47.5" r="4" fill="${INK}"/>`,
   pause: `<circle cx="32" cy="32" r="26" fill="${PAPER}" ${W}/><rect x="21" y="19" width="8" height="26" rx="2" fill="${INK}"/><rect x="35" y="19" width="8" height="26" rx="2" fill="${INK}"/>`,
   play: `<circle cx="32" cy="32" r="26" fill="${PAPER}" ${W}/><path d="M25 19l20 13-20 13z" fill="${INK}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`,
   offline: `<path d="M7 27c14-14 36-14 50 0M15 36c9-9 25-9 34 0M23 45c5-5 13-5 18 0" stroke="${INK}" stroke-width="10" fill="none" stroke-linecap="round"/><path d="M7 27c14-14 36-14 50 0M15 36c9-9 25-9 34 0M23 45c5-5 13-5 18 0" stroke="#FFB020" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="32" cy="53" r="5" fill="#FFB020" ${W.replace('4', '3')}/><path d="M10 8l44 48" stroke="${INK}" stroke-width="10" stroke-linecap="round"/><path d="M10 8l44 48" stroke="#E8473F" stroke-width="5" stroke-linecap="round"/>`,

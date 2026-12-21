@@ -132,6 +132,45 @@ for (const [w, hgt] of [[390, 420], [320, 300]]) {
   });
 }
 
+// Schild „Die große Silvester-Arena“: auch schmal ganz im Bild (12 px Rand) – mit und ohne „Als Ben zurück“, vor und
+// während der Rückfrage. Bildschirmfotos der Korrekturrunde: ENTRY_SHOTS=/pfad.
+for (const w of [320, 360, 390]) {
+  for (const own of [false, true]) {
+    test(`Beitrittsschild ganz im Bild bei ${w} px ${own ? 'mit' : 'ohne'} Rückkehrkarte`, async () => {
+      const errors = [];
+      const claimable = [{ id: 's2', name: 'Ben', color: '#5ab0ff' }, { id: 's3', name: 'Cleo', color: '#3ddc84' }];
+      const tv = await fakeTv((m, t) => { if (m.type === 'hello') t.send({ type: 'view', view: 'join', claimable, me: null }); });
+      const hgt = { 320: 568, 360: 640, 390: 780 }[w];
+      const p = await phone(errors, { size: [w, hgt], init: (o) => { if (o && !sessionStorage.getItem('x')) { localStorage.setItem('sa.lastName', 'Ben'); sessionStorage.setItem('x', '1'); } }, arg: own });
+      if (own) await p.waitForSelector('.join-back');
+      const inside = async (label) => {
+        await sleep(300);
+        if (!(await p.locator('.join-page .sign').isVisible())) return;
+        const r = await rect(p, '.join-page .sign');
+        assert.ok(r.left >= 12 - 0.5 && r.right <= w - 12 + 0.5, `${label}: Schild ${Math.round(r.left)}–${Math.round(r.right)} bei ${w} px`);
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label}: kein seitliches Scrollen`);
+      };
+      await inside('leer');
+      await p.focus('#name');
+      await p.fill('#name', 'cleo');
+      await p.click('#go');
+      await p.waitForSelector('.join-ask');
+      await inside('Rückfrage');
+      if (process.env.ENTRY_SHOTS) {
+        fs.mkdirSync(process.env.ENTRY_SHOTS, { recursive: true });
+        await p.screenshot({ path: `${process.env.ENTRY_SHOTS}/join-ask-${own ? 'back-' : ''}${w}x${hgt}.png` });
+        // dasselbe nach oben gescrollt: das Schild
+        await p.evaluate(() => { for (const e of document.querySelectorAll('.join-page *')) if (e.scrollTop) e.scrollTop = 0; });
+        await sleep(200);
+        await p.screenshot({ path: `${process.env.ENTRY_SHOTS}/join-sign-${own ? 'back-' : ''}${w}x${hgt}.png` });
+      }
+      assert.deepEqual(errors, []);
+      tv.ws.close();
+      await p.context().close();
+    });
+  }
+}
+
 test('„Als Ben zurück“: eigene Karte mit Gesicht, getrennt vom Neubeitritt; fremder Platz nur nach Rückfrage', async () => {
   const errors = [];
   const claimable = [{ id: 's2', name: 'Ben', color: '#5ab0ff' }, { id: 's3', name: 'Cleo', color: '#3ddc84' }];
@@ -156,9 +195,18 @@ test('„Als Ben zurück“: eigene Karte mit Gesicht, getrennt vom Neubeitritt;
   assert.match(await p.locator('#join-err').innerText(), /Cleo hat hier schon einen Platz/);
   await sleep(200);
   assert.deepEqual(tv.inbox.filter((m) => m.type === 'join' || m.type === 'claim'), [], 'nichts übernommen');
+  // Rückfrage ist kein Fehler: Fragezeichen und Goldkontur statt Rot; „Mitspielen“ ist aus, bis eine Antwort kommt
+  assert.equal(await p.locator('#join-err .ico-question').count(), 1, 'Fragezeichen');
+  assert.equal(await p.locator('#join-err .ico-cross').count(), 0, 'kein rotes ✕');
+  assert.equal(await p.locator('.name-field.bad').count(), 0, 'Feld nicht rot');
+  assert.equal(await p.locator('#go').isDisabled(), true, '„Mitspielen“ keine dritte Antwort');
+  // „Anderer Name“ leert das Feld, fokussiert es und gibt „Mitspielen“ wieder frei
   await p.click('#ask-no');
   assert.equal(await p.locator('#join-err').isHidden(), true);
   assert.equal(await p.evaluate(() => document.activeElement?.id), 'name');
+  assert.equal(await p.inputValue('#name'), '');
+  assert.equal(await p.locator('#go').isDisabled(), false);
+  await p.fill('#name', 'cleo');
   await p.click('#go');
   await p.click('#ask-yes');
   await sleep(200);

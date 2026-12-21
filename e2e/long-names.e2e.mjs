@@ -290,7 +290,8 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
   await lead.click('#fame-open');
   await tv.waitForSelector('.fame', { state: 'detached' });
 
-  // Siegerehrung: Party-Mix mit einem Spiel
+  // Siegerehrung: Party-Mix mit einem Spiel (der Startweg bleibt nach den Einzelspielen davor auf „Einzelspiel“)
+  if (await lead.getAttribute('#mode-mix', 'aria-pressed') !== 'true') await lead.click('#mode-mix');
   await lead.locator('.mix-card button', { hasText: /^3$/ }).click();
   await lead.click('#party-start');
   for (let i = 1; i <= 3; i++) {

@@ -774,10 +774,18 @@ const CORE_VIEWS = {
       if (claim) hero.append(claim);
     };
     seats();
-    const say = (html) => {
+    const goBtn = el.querySelector('#go');
+    // Fehler (leerer Name, Name vergeben): rot mit ✕. Rückfrage (ask): gold mit „?“ – und solange sie offen ist, ist
+    // „Mitspielen“ aus, damit nur die beiden Antworten bleiben
+    const say = (html, { ask = false } = {}) => {
       err.hidden = !html;
-      err.innerHTML = html ? `<p>${icon('cross')}<span>${html}</span></p>` : '';
-      field.querySelector('.field').classList.toggle('bad', !!html);
+      err.classList.toggle('asking', ask);
+      err.innerHTML = html ? `<p>${icon(ask ? 'question' : 'cross')}<span>${html}</span></p>` : '';
+      err.setAttribute('role', ask ? 'status' : 'alert');
+      const box = field.querySelector('.field');
+      box.classList.toggle('bad', !!html && !ask);
+      box.classList.toggle('ask', ask);
+      goBtn.disabled = ask;
       if (html) err.scrollIntoView({ block: 'nearest' });
     };
     const sync = () => { count.textContent = `${input.value.length}/12`; };
@@ -798,11 +806,13 @@ const CORE_VIEWS = {
       // Gleicher Name wie ein freier Platz: Der TV würde ihn sofort zurückgeben – ungefragt nur, wenn es der eigene ist
       const seat = list.find((c) => sameName(c.name, name));
       if (seat && seat !== ownSeat(list)) {
-        say(`<b>${esc(seat.name)}</b> hat hier schon einen Platz. Bist du das?`);
+        say(`<b>${esc(seat.name)}</b> hat hier schon einen Platz. Bist du das?`, { ask: true });
         const ask = h(`<div class="join-ask"><button class="secondary small" id="ask-yes">Ja, Platz zurückholen</button><button class="secondary small" id="ask-no">Anderer Name</button></div>`);
         ask.querySelector('#ask-yes').onclick = () => claimSeat(seat);
-        ask.querySelector('#ask-no').onclick = () => { say(''); input.select(); input.focus(); };
+        ask.querySelector('#ask-no').onclick = () => { say(''); input.value = ''; sync(); input.focus(); };
         err.append(ask);
+        // beide Antworten ins Bild (say() scrollt, bevor die Knöpfe da sind)
+        requestAnimationFrame(() => err.scrollIntoView({ block: 'nearest' }));
         return;
       }
       say('');
@@ -810,8 +820,8 @@ const CORE_VIEWS = {
       store.set('name', name);
       net.send({ type: 'join', name });
     };
-    el.querySelector('#go').onclick = go;
-    input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    goBtn.onclick = go;
+    input.onkeydown = (e) => { if (e.key === 'Enter' && !goBtn.disabled) go(); };
     const fitter = fitToKeyboard(wrap, field);
     input.addEventListener('focus', () => setTimeout(() => field.scrollIntoView({ block: 'nearest' }), 300));
     // Erneut (Reconnect, Antwort des TV) → nur die freien Plätze auffrischen, getippter Name bleibt
@@ -1299,8 +1309,10 @@ function mixCard(d, onCount, { more = false, onMore } = {}) {
   const sum = card.querySelector('.mix-sum-t');
   const syncSum = () => {
     const picked = games.filter((g) => g.on).length;
-    // Umbruch nur zwischen den Angaben, nie mitten in „12 von 12 Spielen“
-    sum.innerHTML = `<span><b>${tone === 'mild' ? 'Harmlos' : 'Frech'}</b> ·</span> <span>${length === 'short' ? 'kurze Spiele' : 'normale Länge'} ·</span> <span>${picked} von ${games.length} Spielen</span>`;
+    // Umbruch nur an den Trennpunkten, nie mitten in „12 von 12 Spielen“; der Punkt gehört zur folgenden Angabe und
+    // wird am Zeilenanfang weggeschnitten (phone.css) – so hängt nie ein „·“ am Zeilenende oder -anfang
+    const parts = [`<b>${tone === 'mild' ? 'Harmlos' : 'Frech'}</b>`, length === 'short' ? 'kurze Spiele' : 'normale Länge', `${picked} von ${games.length} Spielen`];
+    sum.innerHTML = `<span class="ms-in">${parts.map((x, i) => `<span class="ms">${i ? '<span class="ms-dot"> · </span>' : ''}${x}</span>`).join('')}</span>`;
   };
   const syncSetNote = () => {
     setNote.textContent = `${tone === 'mild' ? 'Harmlose Fragen bei Hand aufs Herz und Wer von uns' : 'Frech: auch pikante Fragen bei Hand aufs Herz und Wer von uns'}${length === 'short' ? ' · weniger Runden je Spiel' : ''}.`;
@@ -1444,8 +1456,9 @@ function lobbyView(el, data) {
   let footSync = () => {}; // Fußknopf der Spielleitung an die offene Karte anpassen
   // Auswahl der Leitung über Neuaufbauten hinweg (neue Gäste, Spielerzahl, Leitungswechsel): Mix oder Einzelspiel
   // ('mix' | 'single'), „Mix anpassen“ offen, Scrollstand je Weg
-  // Nach jedem Spiel steht wieder der Mix da (voreingestellt) – außer der TV meldet eine offene Spielvorschau
-  let lobbyMode = 'mix';
+  // Der zuletzt gewählte Weg bleibt (auch nach Spiel, Ergebnis und Neuladen); beim allerersten Besuch der Mix.
+  // Eine offene Spielvorschau vom TV geht vor. Die Karte selbst wird nicht gemerkt: ohne Auswahl bleibt die Taste aus.
+  let lobbyMode = store.get('startWay') === 'single' ? 'single' : 'mix';
   let mixMore = false;
   const modeScroll = { mix: 0, single: 0 };
   lobbyData = data;
@@ -1529,6 +1542,7 @@ function lobbyView(el, data) {
         if (m !== lobbyMode) modeScroll[lobbyMode] = sc.scrollTop;
         const was = lobbyMode;
         lobbyMode = m;
+        store.set('startWay', m);
         for (const t of pick.querySelectorAll('.mode-tile')) {
           const on = t.dataset.mode === m;
           t.classList.toggle('on', on);

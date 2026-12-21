@@ -285,6 +285,9 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .join-new.as-new { padding-top: 16px; border-top: 2px dashed var(--card-dark-line); }
 .join-err p { display: flex; align-items: flex-start; gap: 8px; font-size: var(--ph-small); font-weight: 700; color: var(--text); line-height: 1.35; }
 .join-err p .ico { flex: none; width: 22px; height: 22px; }
+/* Rückfrage „Bist du das?“: kein Fehler – Goldkontur und Fragezeichen statt Rot */
+.field.ask { border-color: var(--accent); }
+.join-err.asking { padding: 8px 10px; border: 3px solid var(--accent); border-radius: var(--r-ph); }
 .join-ask { display: flex; gap: 8px; margin-top: 8px; }
 .join-ask > button { flex: 1; min-width: 0; }
 /* „Als Ben zurück“: eigene Karte mit Gesicht, deutlich getrennt vom Neubeitritt */
@@ -303,7 +306,9 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .join-page.tight .confetti-bits, .join-page.tight .join-note { display: none; }
 .join-page.tight .join-hero { justify-content: flex-start; gap: 10px; }
 .join-page.tight .hero-mark { padding: 4px 8px 2px; }
-.join-page.tight .sign { flex-direction: row; gap: 8px; padding: 8px 14px; transform: rotate(-1deg); }
+/* Schmal (320 px) passt „Die große“ nicht neben die Marke: dann bricht das Schild in zwei Zeilen um, statt rechts
+   aus dem Bild zu ragen */
+.join-page.tight .sign { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 8px; padding: 12px 14px 8px; transform: rotate(-1deg); }
 .join-page.tight .hero-kicker { font-size: 22px; white-space: nowrap; }
 .join-page.tight .hero-pre { white-space: nowrap; letter-spacing: .12em; }
 .join-page.tight .join-hero h1 { display: none; }
@@ -1017,11 +1022,16 @@ body.rx-on #view { padding-bottom: 10px; }
 @media (max-width: 380px) { .vote-row .lr-t b { font-size: 16px; } .vote-row .lr-t small { font-size: 12px; } }
 
 /* Mix: Anzahl, dann eine Zeile mit dem, was gilt, und „Mix anpassen“ (klappt Ton, Länge und Spiele auf) */
-.mix-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; }
-.mix-sum-t { flex: 1 1 140px; min-width: 0; font-size: var(--ph-small); color: var(--muted); line-height: 1.35; }
+/* Zusammenfassung über die volle Breite, „Mix anpassen“ rechtsbündig in eigener Zeile darunter. Jeder Trennpunkt steht
+   vorn in seiner Angabe (feste Breite); die Zeilen beginnen um diese Breite links außerhalb und werden abgeschnitten –
+   nur die erste Zeile rückt per text-indent wieder ein. So steht nie ein „·“ am Zeilenanfang oder -ende. */
+.mix-sum { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.mix-sum-t { --dot: 1.1em; overflow: hidden; font-size: var(--ph-small); color: var(--muted); line-height: 1.35; }
 .mix-sum-t b { color: var(--text); }
-.mix-sum-t > span { white-space: nowrap; }
-button.mix-adjust { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; font-size: var(--ph-small); }
+.mix-sum-t .ms-in { display: block; margin-left: calc(-1 * var(--dot)); text-indent: var(--dot); }
+.mix-sum-t .ms { white-space: nowrap; }
+.mix-sum-t .ms-dot { display: inline-block; width: var(--dot); text-align: center; white-space: pre; text-indent: 0; }
+button.mix-adjust { flex: none; align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; font-size: var(--ph-small); }
 .mix-adjust .ico { width: 18px; height: 18px; transition: transform var(--t-fast); }
 .mix-adjust[aria-expanded="true"] .ico { transform: rotate(180deg); }
 .mix-more { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 2px dashed var(--card-dark-line); }

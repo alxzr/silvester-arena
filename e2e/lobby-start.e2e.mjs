@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { startDevServer } from '../server/dev-server.mjs';
-import { startServer, launch, openTv, openPhone, watchErrors, singleGames, mixOptions, handOver, SHOTS } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, watchErrors, singleGames, mixOptions, handOver, leaderMenu, skipRules, SHOTS } from './harness.mjs';
 
 let server;
 let browser;
@@ -188,6 +188,121 @@ test('Party-Mix: 3 / 5 / 7 und Zusammenfassung aus echten Werten; „Mix anpasse
   await anna.reload();
   await anna.waitForSelector('#mode-mix');
   assert.equal(await anna.innerText('.mix-sum-t'), `Harmlos · kurze Spiele · ${total - 1} von ${total} Spielen`);
+  assert.equal(await anna.innerText('#party-start'), '5 Spiele starten');
+  assert.deepEqual(errors, []);
+});
+
+/**
+ * Mix-Zusammenfassung: volle Breite über der Taste „Mix anpassen“ (eigene Zeile, rechtsbündig, ≥ 44 px), höchstens
+ * zwei Zeilen, Umbruch nur an den Trennpunkten und kein sichtbares „·“ am Zeilenanfang oder -ende.
+ */
+async function assertMixSum(p, label) {
+  const g = await p.evaluate(() => {
+    const t = document.querySelector('.mix-sum-t');
+    const tr = t.getBoundingClientRect();
+    const card = document.querySelector('.mix-card').getBoundingClientRect();
+    const btn = document.querySelector('.mix-adjust').getBoundingClientRect();
+    const lh = parseFloat(getComputedStyle(t).lineHeight);
+    // sichtbare Punkte und Angaben je Zeile (Zeile = gerundete Oberkante)
+    const lines = new Map();
+    const add = (el, kind) => {
+      for (const r of el.getClientRects()) {
+        if (r.right <= tr.left + 0.5) continue; // links weggeschnitten
+        const k = Math.round(r.top);
+        if (!lines.has(k)) lines.set(k, []);
+        lines.get(k).push({ kind, left: r.left, right: r.right });
+      }
+    };
+    for (const ms of t.querySelectorAll('.ms')) {
+      const dot = ms.querySelector('.ms-dot');
+      if (dot) add(dot, 'dot');
+      const range = document.createRange();
+      range.setStart(dot ?? ms, dot ? 0 : 0);
+      if (dot) range.setStartAfter(dot);
+      range.setEnd(ms, ms.childNodes.length);
+      for (const r of range.getClientRects()) {
+        if (!r.width) continue;
+        const k = Math.round(r.top);
+        if (!lines.has(k)) lines.set(k, []);
+        lines.get(k).push({ kind: 'text', left: r.left, right: r.right });
+      }
+    }
+    const rows = [...lines.entries()].sort((a, b) => a[0] - b[0]).map(([, items]) => items.sort((a, b) => a.left - b.left).map((x) => x.kind));
+    return { rows, lines: Math.round(tr.height / lh), sumW: tr.width, cardW: card.width, btn: { top: btn.top, h: btn.height, w: btn.width, right: btn.right }, sumBottom: tr.bottom, cardRight: card.right };
+  });
+  assert.ok(g.lines <= 2, `${label}: ${g.lines} Zeilen`);
+  assert.ok(g.sumW >= g.cardW - 48, `${label}: volle Breite (${Math.round(g.sumW)} von ${Math.round(g.cardW)})`);
+  for (const row of g.rows) {
+    assert.notEqual(row[0], 'dot', `${label}: Punkt am Zeilenanfang ${JSON.stringify(g.rows)}`);
+    assert.notEqual(row.at(-1), 'dot', `${label}: Punkt am Zeilenende ${JSON.stringify(g.rows)}`);
+  }
+  assert.ok(g.btn.top >= g.sumBottom - 0.5, `${label}: „Mix anpassen“ in eigener Zeile darunter`);
+  assert.ok(g.btn.h >= 44 && g.btn.w >= 44, `${label}: Trefferfläche ${g.btn.w}×${g.btn.h}`);
+  assert.ok(g.cardRight - g.btn.right < 40, `${label}: rechtsbündig`);
+}
+
+test('Mix-Zusammenfassung: volle Breite, höchstens zwei Zeilen, kein hängender Punkt (390, 360, 320)', async (t) => {
+  const errors = [];
+  const { tv, phones } = await room(['Anna', 'Ben', 'Cleo', 'Dave'], errors);
+  t.after(closeAll([tv, ...phones]));
+  const [anna] = phones;
+  const shots = process.env.FIX_SHOTS;
+  for (const [w, hgt] of [[390, 780], [360, 640], [320, 568]]) {
+    await anna.setViewportSize({ width: w, height: hgt });
+    await anna.waitForTimeout(300);
+    if (w !== 320) await assertStartPaths(anna, `${w}×${hgt}`, { vote: true });
+    await assertMixSum(anna, `${w}×${hgt}`);
+    assert.deepEqual(await overflowing(anna), []);
+    if (shots) {
+      await anna.locator('.mix-card').scrollIntoViewIfNeeded();
+      await anna.waitForTimeout(300);
+      fs.mkdirSync(shots, { recursive: true });
+      await anna.screenshot({ path: path.join(shots, `mix-sum-${w}x${hgt}.png`) });
+      await anna.locator('.lobby-phone').evaluate((e) => { e.scrollTop = 0; });
+    }
+  }
+  // auch mit „Harmlos · kurze Spiele“
+  await mixOptions(anna);
+  await anna.click('.mix-card .seg[aria-label="Ton"] button:text-is("Harmlos")');
+  await anna.click('.mix-card .seg[aria-label="Länge"] button:text-is("Kurz")');
+  await anna.click('.mix-adjust');
+  await assertMixSum(anna, '320 Harmlos/kurz');
+  assert.deepEqual(errors, []);
+});
+
+test('Startweg bleibt: nach einem Einzelspiel wieder Einzelspiel (ohne Vorauswahl), auch nach Neuladen; erster Besuch Mix', async (t) => {
+  const errors = [];
+  const { tv, phones } = await room(['Anna', 'Ben'], errors);
+  t.after(closeAll([tv, ...phones]));
+  const [anna] = phones;
+  assert.equal(await anna.getAttribute('#mode-mix', 'aria-pressed'), 'true', 'erster Besuch: Mix');
+  await singleGames(anna);
+  await anna.locator('.catalog .game-card', { hasText: 'Schätzeisen' }).locator('.head').click();
+  await anna.waitForFunction(() => document.querySelector('#party-start').textContent === 'Schätzeisen starten');
+  await anna.click('#party-start');
+  await tv.waitForFunction(() => window.__arena.game === 'estimate');
+  await skipRules(anna);
+  await leaderMenu(anna, 'Spiel beenden');
+  await anna.click('.modal-buttons >> text=Beenden');
+  await anna.waitForSelector('#mode-single');
+  await tv.waitForFunction(() => window.__arena.mode === 'lobby');
+  await anna.waitForTimeout(300);
+  assert.equal(await anna.getAttribute('#mode-single', 'aria-pressed'), 'true', 'nach dem Spiel weiter Einzelspiel');
+  assert.equal(await anna.locator('.catalog .game-card.open').count(), 0, 'keine Karte vorausgewählt');
+  assert.equal(await anna.innerText('#party-start'), 'Erst ein Spiel antippen');
+  assert.equal(await anna.locator('#party-start').isDisabled(), true, 'nichts startet versehentlich');
+  if (process.env.FIX_SHOTS) await anna.screenshot({ path: path.join(process.env.FIX_SHOTS, 'startweg-nach-spiel-390x780.png') });
+  await anna.reload();
+  await anna.waitForSelector('#mode-single');
+  await anna.waitForTimeout(300);
+  assert.equal(await anna.getAttribute('#mode-single', 'aria-pressed'), 'true', 'nach Neuladen weiter Einzelspiel');
+  assert.equal(await anna.innerText('#party-start'), 'Erst ein Spiel antippen');
+  // zurück zum Mix: bleibt ebenso
+  await anna.click('#mode-mix');
+  await anna.reload();
+  await anna.waitForSelector('#mode-mix');
+  await anna.waitForTimeout(300);
+  assert.equal(await anna.getAttribute('#mode-mix', 'aria-pressed'), 'true', 'Mix gemerkt');
   assert.equal(await anna.innerText('#party-start'), '5 Spiele starten');
   assert.deepEqual(errors, []);
 });
