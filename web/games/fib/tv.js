@@ -10,6 +10,7 @@ import { topOf } from '../../core/highlights.js';
 import { icon } from '../../shared/icons.js';
 import { officeScene, detectorHtml, BET_ICONS } from './scene.js';
 import { MIX_SHORT } from '../../core/mix.js';
+import { SOLO_RECORD } from '../kit/howto.js';
 
 const ROUNDS = [8, 12, 16];
 const TIMES = [15, 25];
@@ -20,11 +21,15 @@ export default {
   id: 'fib',
   title: 'Flunkerfakten',
   blurb: 'Verblüffende Behauptungen – wahr oder gelogen? Tippen, Einsatz wählen, und wer schnell richtig liegt, kriegt extra.',
-  rules: [
-    'Der Fernseher zeigt eine Behauptung – am Handy tippen: WAHR oder GELOGEN?',
-    `Einsatz wählen: vorsichtig (richtig +${BETS.safe.right}) oder sicher (richtig +${BETS.sure.right}, falsch −${-BETS.sure.wrong}).`,
-    `Ab 2 Spielern: Wer als Schnellster richtig liegt, kriegt +${FAST_BONUS} Tempo-Bonus.`,
-  ],
+  howto: (n) => ({
+    goal: 'Durchschau, welche Behauptung wahr und welche gelogen ist.',
+    play: ['Der Fernseher zeigt eine Behauptung – tipp am Handy WAHR oder GELOGEN.', `Dazu wählst du deinen Einsatz: vorsichtig oder sicher. Zeit je Aussage: ${TIMES.join(' oder ')} Sekunden.`],
+    points: [
+      `Vorsichtig: richtig +${BETS.safe.right}, falsch ${BETS.safe.wrong}. Sicher: richtig +${BETS.sure.right}, falsch −${-BETS.sure.wrong}.`,
+      n !== 1 && `Wer als Schnellster richtig liegt, kriegt +${FAST_BONUS} Tempo-Bonus.`,
+    ],
+    special: ['Kein Tipp: keine Punkte, aber auch kein Abzug.', n === 1 && SOLO_RECORD],
+  }),
   minPlayers: 1,
   maxPlayers: 4,
   kind: 'quiz', // Spielart auf Karte und Plakat (web/core/game-meta.js)

@@ -317,14 +317,27 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .join-page.tiny .page-body { padding-bottom: 8px; }
 
 /* ---------- Regelkarte ---------- */
-.rules-phone .page-body { justify-content: center; padding-top: 22px; }
+.rules-phone .page-body { padding-top: 22px; }
+.rules-phone .page-body > .rules-card { margin-block: auto; } /* mittig, solange Platz ist – lange Regeln scrollen ab oben */
 .rules-card { padding: 22px 18px 18px; display: flex; flex-direction: column; gap: 14px; transform: rotate(-.6deg); }
 .rules-top { display: flex; align-items: center; gap: 14px; }
 .rules-top .emblem { width: 72px; height: 72px; flex: none; }
 .rules-top h1 { font-size: 28px; color: var(--ink); }
 .rules-card ol { display: flex; flex-direction: column; gap: 10px; padding-left: 0; list-style: none; counter-reset: r; }
-.rules-card li { counter-increment: r; display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; font-size: var(--ph-text); line-height: 1.35; font-weight: 700; color: var(--ink); }
-.rules-card li::before { content: counter(r); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ga); border: 2px solid var(--ink); font-family: var(--font-display); font-weight: 800; font-size: 15px; color: var(--ink); }
+.rules-card ol > li { counter-increment: r; display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; font-size: var(--ph-text); line-height: 1.35; font-weight: 700; color: var(--ink); }
+/* Regeln gegliedert (games/kit/howto.js): Ziel als hervorgehobene Zeile, dann So geht’s, Punkte, Sonderfälle */
+.rules-card .howto { display: flex; flex-direction: column; gap: 12px; }
+.rules-card .howto-goal { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; padding: 10px 12px 12px 10px; background: var(--paper-shade); border-radius: 12px; color: var(--ink); }
+.rules-card .howto-gi .ico { width: 28px; height: 28px; margin-top: 2px; }
+.rules-card .howto-gt { font-family: var(--font-display); font-size: 20px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.rules-card .howto-k { display: block; font-size: var(--ph-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-paper); }
+.rules-card .howto-sec { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 2px dashed var(--paper-shade); }
+.rules-card .howto-sec h3 { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: var(--ph-small); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); }
+.rules-card .howto-sec h3 .ico { width: 22px; height: 22px; flex: none; }
+.rules-card .howto-sec ul { display: flex; flex-direction: column; gap: 6px; padding-left: 0; list-style: none; }
+.rules-card .howto-sec li { position: relative; padding-left: 18px; font-size: var(--ph-text); line-height: 1.35; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.rules-card .howto-sec li::before { content: ''; position: absolute; left: 3px; top: 0.6em; width: 8px; height: 8px; border-radius: 50%; background: var(--ga); box-shadow: 0 0 0 2px var(--ink); }
+.rules-card ol > li::before { content: counter(r); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ga); border: 2px solid var(--ink); font-family: var(--font-display); font-weight: 800; font-size: 15px; color: var(--ink); }
 
 /* ---------- Zwischenergebnis: eigener Platz groß, Rangliste, Auszeichnung als Sticker ---------- */
 .result-phone .page-body { gap: 14px; }

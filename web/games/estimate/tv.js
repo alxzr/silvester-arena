@@ -12,12 +12,21 @@ import { seasonInfo, seasonPool, silvesterQuota } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { topOf } from '../../core/highlights.js';
 import { MIX_SHORT } from '../../core/mix.js';
+import { SOLO_RECORD, hurryLine } from '../kit/howto.js';
 
 export default {
   id: 'estimate',
   title: 'Schätzeisen',
   blurb: 'Wie hoch, wie weit, wie viele? Wer am nächsten dran ist, räumt ab.',
-  rules: ["Eine Schätzfrage – alle tippen geheim eine Zahl ins Handy.", "Je genauer, desto mehr Punkte (bis 3) – wer am nächsten dran ist, kriegt 2 extra.", "Und: nicht googeln!"],
+  howto: (n) => ({
+    goal: 'Komm mit deiner Schätzung so nah wie möglich an die richtige Zahl.',
+    play: ['Der Fernseher stellt eine Schätzfrage – tipp geheim eine Zahl ins Handy. Und: nicht googeln!', 'Pro Frage gibt’s 25 oder 40 Sekunden, je nach Einstellung.'],
+    points: [
+      'Je genauer, desto mehr: 3, 2 oder 1 Punkt – wie viel Abweichung drin ist, hängt von der Frage ab.',
+      n !== 1 && 'Wer am nächsten dran ist, kriegt 2 extra – bei Gleichstand alle Besten.',
+    ],
+    special: [n === 1 ? SOLO_RECORD : 'Schätzt in einer Runde nur einer, gibt’s keine 2 extra.', n >= 3 || !n ? hurryLine() : null],
+  }),
   minPlayers: 1,
   maxPlayers: 4,
   kind: 'quiz', // Spielart auf Karte und Plakat (web/core/game-meta.js)

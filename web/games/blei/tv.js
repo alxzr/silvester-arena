@@ -15,16 +15,26 @@ import { topOf } from '../../core/highlights.js';
 import { icon } from '../../shared/icons.js';
 import { bleiQuotes } from '../../core/keepsakes.js';
 import { rememberQuotes } from '../../tv/keepsakes.js';
+import { hurryLine } from '../kit/howto.js';
 
 const PER = [1, 2];
 
-/** Regelkarte zu zweit („Welche ist echt?“, logic.js). */
-const DUO_RULES = [
-  'Jede Figur gehört einem von euch – ihr deutet beide am Handy, was sie für ihren Besitzer bedeutet.',
-  'Schreib so, dass man dich fürs Orakel hält: Es mischt zwei eigene Deutungen darunter.',
-  `Welche ist echt? Findest du die Deutung deines Gegenübers, kriegst du die Punkte (${VOTE_POINTS}, als Besitzer ${OWNER_POINTS}) – fällst du aufs Orakel rein, kriegt sie dein Gegenüber.`,
-  'Nicht abgestimmt zählt wie reingefallen. Hat dein Gegenüber nichts gedeutet, kriegst du die Punkte geschenkt.',
-];
+/** Regeln zu zweit („Welche ist echt?“, logic.js: scoreBallot mit duo). */
+const DUO_HOWTO = {
+  goal: 'Find die echte Deutung deines Gegenübers – und tarn deine eigene als Orakel.',
+  play: [
+    'Jede Figur gehört einem von euch – ihr deutet beide am Handy, was sie für ihren Besitzer bedeutet.',
+    `Schreib so, dass man dich fürs Orakel hält: Es mischt ${DUO_ORACLES} eigene Deutungen darunter. Dann tippst du: Welche ist echt?`,
+  ],
+  points: [
+    `Findest du die Deutung deines Gegenübers, kriegst du die Punkte: ${VOTE_POINTS}, als Besitzer der Figur ${OWNER_POINTS}.`,
+    'Fällst du aufs Orakel rein, kriegt die Punkte dein Gegenüber.',
+  ],
+  special: [
+    'Nicht abgestimmt zählt wie reingefallen. Hat dein Gegenüber nichts gedeutet, kriegst du die Punkte geschenkt.',
+    'Habt ihr beide dasselbe geschrieben, gibt’s nichts zu finden – und keine Punkte.',
+  ],
+};
 /** Schreibrunde: so viel Restzeit bleibt dem Letzten (ab drei Aktiven). */
 const WRITE_FINISH_MS = 30_000;
 
@@ -32,14 +42,22 @@ export default {
   id: 'blei',
   title: 'Bleigießen',
   blurb: 'Jeder bekommt eine gegossene Figur – alle deuten sie fürs neue Jahr, das Orakel schummelt mit. Welche Deutung gewinnt?',
-  // Regelkarte ab drei; zu zweit gilt eine eigene Wertung (rulesFor)
-  rules: [
-    'Jede Figur gehört einem von euch – alle deuten am Handy, was sie für ihren Besitzer bedeutet.',
-    'Das Orakel mischt eine eigene Deutung darunter. Dann anonym abstimmen – die eigene Deutung ist tabu.',
-    `Jede Stimme: ${VOTE_POINTS} Punkte, die vom Besitzer der Figur ${OWNER_POINTS}. Wer dasselbe wählt wie der Besitzer: +${MATCH_POINTS}.`,
-    'Sind bei einer Figur nur noch zwei dabei, wird sie gewertet wie zu zweit: Welche Deutung ist echt?',
-  ],
-  rulesFor: (count) => (count === 2 ? DUO_RULES : null),
+  // Regeln ab drei; zu zweit gilt eine eigene Wertung (DUO_HOWTO)
+  howto: (n) => (n === 2 ? DUO_HOWTO : {
+    goal: 'Schreib die Deutung, die die meisten Stimmen holt.',
+    play: [
+      'Jede Figur gehört einem von euch – alle deuten am Handy, was sie für ihren Besitzer im neuen Jahr bedeutet.',
+      'Das Orakel mischt eine eigene Deutung darunter. Dann stimmt ihr anonym ab – die eigene Deutung ist tabu.',
+    ],
+    points: [
+      `Jede Stimme für deine Deutung: ${VOTE_POINTS} Punkte, die vom Besitzer der Figur ${OWNER_POINTS}.`,
+      `Wählst du dieselbe Deutung wie der Besitzer: +${MATCH_POINTS}.`,
+    ],
+    special: [
+      'Sind bei einer Figur nur noch zwei dabei, wird sie gewertet wie zu zweit: Welche Deutung ist echt?',
+      `Beim Deuten: ${hurryLine(WRITE_FINISH_MS / 1000, 'Deutung')}`,
+    ],
+  }),
   minPlayers: 2,
   maxPlayers: 4,
   kind: 'creative', // Spielart auf Karte und Plakat (web/core/game-meta.js)

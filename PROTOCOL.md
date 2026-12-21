@@ -99,7 +99,9 @@ gleichzeitig; beim Spielstart verfällt sie, ebenso, wenn der Bittende aussetzt,
 Bescheid per `event {event:'toast'}`. Was ein Tipp gerade bewirkt, steht in Lobby- und Ergebnis-Ansicht: `askKind` = `ask`
 (Leitung wird gefragt) | `standIn` (Vertretung, niemand wird gefragt) | `now` (geht sofort über), `fixedName` = feste Leitung.
 `rules` – Regeln des laufenden Spiels anfragen („?“ in der Kopfzeile, auch für Zuschauer); Antwort
-`event {event:'rules', gameId, game, rules}`.
+`event {event:'rules', gameId, game, rules}`. `rules` ist (wie in der Ansicht `rules`) eine Liste von Texten für die Spielerzahl
+der Partie; jede Zeile beginnt mit ihrem Abschnitt – `Ziel: `, `So geht’s: `, `Punkte: `, `Sonderfälle: ` (web/games/kit/howto.js).
+Das Handy gliedert danach; Zeilen ohne bekannten Abschnitt zeigt es als nummerierte Liste.
 `away {on, seat?}` – „Ich setze aus“ (`on: true`) bzw. „Bin wieder da“ (`on: false`), jederzeit (auch im Spiel). Mit fremdem
 `seat` nur von der Spielleitung, nur in Lobby und Ergebnis, nur `on: true` und nur für verbundene Plätze („setzt aus“ statt
 rauswerfen; zurück kommt jede Person selbst). Unzulässiges oder Wiederholtes beantwortet der TV mit der aktuellen Ansicht.

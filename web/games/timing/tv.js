@@ -2,25 +2,44 @@
 import { seasonInfo } from '../kit/season.js';
 import { RoundGame, ROW_STEP } from '../kit/rounds.js';
 import { resultLines } from '../kit/result-lines.js';
-import { scoreTimes, planRounds, fmtSec, precisionLabel, applyFactor, FINAL_FACTOR } from './logic.js';
+import { scoreTimes, planRounds, fmtSec, precisionLabel, applyFactor, FINAL_FACTOR, PRECISION, BEST_MAX_ERR } from './logic.js';
 import { lowestOf } from '../../core/highlights.js';
 import { icon } from '../../shared/icons.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { MIX_SHORT } from '../../core/mix.js';
+import { SOLO_RECORD } from '../kit/howto.js';
 
 const ROUNDS = [5, 8, 12];
+
+/** „1,5 s“ für die Regeln (geschütztes Leerzeichen). */
+const sec = (s) => `${String(s).replace('.', ',')}\u00a0s`;
+/** Punkte nach Genauigkeit (logic.js: PRECISION), z. B. „Bis 0,05 s daneben 5 Punkte (Punktlandung), bis 0,15 s 3 …“. */
+function precisionText() {
+  const [[max, pts], ...rest] = PRECISION;
+  return `Bis ${sec(max)} daneben ${pts} Punkte (Punktlandung), ${rest.map(([m, p]) => `bis ${sec(m)} ${p}`).join(', ')}.`;
+}
 
 export default {
   id: 'timing',
   title: 'Zeitgefühl',
   blurb: 'Stoppuhr starten, sie verschwindet – und genau bei der Zielzeit stoppen. Wer hat die beste innere Uhr?',
-  rules: [
-    'Am Handy auf START tippen – die Uhr läuft und verschwindet nach ein paar Sekunden, später ist sie von Anfang an zugedeckt.',
-    'Bei der Zielzeit (oder bei 0 im Countdown) auf STOPP tippen – im Kopf mitzählen! Bei der Störuhr geht die Uhr am Fernseher falsch: nicht hinschauen.',
-    'Je genauer, desto mehr Punkte – bis 0,05\u00a0s: Punktlandung! Ab 2 Spielern kriegen die Genauesten (max. 1\u00a0s daneben) +1.',
-    'Die Schlussrunde ist blind und bringt doppelte Punkte.',
-    'Setzt du bei laufender Uhr aus oder ist dein Handy weg, bist du diese Runde raus – nach einer Pause starten alle neu.',
-  ],
+  howto: (n) => ({
+    goal: 'Stopp deine Uhr genau bei der Zielzeit – im Kopf gezählt.',
+    play: [
+      'Tipp am Handy START – die Uhr verschwindet nach ein paar Sekunden, später ist sie gleich zugedeckt. Bei der Zielzeit STOPP!',
+      'Manche Runden zählen rückwärts – dann tippst du genau bei 0.',
+    ],
+    points: [
+      precisionText(),
+      n !== 1 && `Die Genauesten der Runde kriegen +1, wenn sie höchstens ${sec(BEST_MAX_ERR)} daneben liegen.`,
+      `Die Schlussrunde ist blind und zählt ${FINAL_FACTOR === 2 ? 'doppelt' : `${FINAL_FACTOR}-fach`}.`,
+    ],
+    special: [
+      'Störuhr: Die Uhr am Fernseher geht falsch – nicht hinschauen, im Kopf zählen.',
+      'Setzt du bei laufender Uhr aus oder ist dein Handy weg, bist du diese Runde raus. Nach einer Pause starten alle neu.',
+      n === 1 && SOLO_RECORD,
+    ],
+  }),
   minPlayers: 1,
   maxPlayers: 4,
   kind: 'skill', // Spielart auf Karte und Plakat (web/core/game-meta.js)

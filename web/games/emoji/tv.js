@@ -4,13 +4,14 @@ import { freshPool, topUp } from '../../core/used-store.js';
 import { RoundGame, ROW_STEP } from '../kit/rounds.js';
 import { resultLines } from '../kit/result-lines.js';
 import { PUZZLES, CATEGORIES } from './puzzles.js';
-import { matchGuess, FEEDBACK, hintStage, hintPattern, scoreRound } from './logic.js';
+import { matchGuess, FEEDBACK, hintStage, hintPattern, scoreRound, placePoints } from './logic.js';
 import { shuffle } from '../../shared/util.js';
 import { seasonInfo, seasonPool, silvesterQuota, levelOf } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { lowestOf } from '../../core/highlights.js';
 import { tentScene, ballSvg } from './scene.js';
 import { MIX_SHORT } from '../../core/mix.js';
+import { SOLO_RECORD } from '../kit/howto.js';
 
 const ROUNDS = [6, 10, 15];
 const FINISH_MS = 20_000; // Restzeit nach der ersten richtigen Lösung
@@ -25,7 +26,12 @@ export default {
   id: 'emoji',
   title: 'Emoji-Orakel',
   blurb: 'Film, Song, Sprichwort, Märchen? Entschlüsselt die Emojis – wer zuerst rät, räumt ab.',
-  rules: ["Was steckt hinter den Emojis? Film, Song, Sprichwort … – Lösung ins Handy tippen.", "Beliebig viele Versuche, kleine Tippfehler verzeiht das Orakel.", "Wer zuerst richtig liegt, bekommt am meisten – danach bleiben höchstens noch 20 Sekunden."],
+  howto: (n) => ({
+    goal: n === 1 ? 'Errate, was hinter den Emojis steckt.' : 'Errate als Erster, was hinter den Emojis steckt.',
+    play: ['Film, Song, Sprichwort …? Tipp die Lösung ins Handy – so oft du willst, kleine Tippfehler verzeiht das Orakel.', 'Pro Rätsel gibt’s bis zu 60 Sekunden – mit der Zeit deckt das Orakel Buchstaben auf.'],
+    points: [n === 1 ? `Richtig gelöst: ${placePoints(1)} Punkte.` : `Richtig: ${placePoints(1)} Punkte für den Ersten, dann ${[2, 3, 4].map(placePoints).join(', ').replace(/, (\d+)$/, ' und $1')}.`],
+    special: [n === 1 ? SOLO_RECORD : `Sobald jemand richtig liegt, bleiben den anderen höchstens noch ${FINISH_MS / 1000} Sekunden.`, 'Falsche Tipps kosten nichts.'],
+  }),
   minPlayers: 1,
   maxPlayers: 4,
   kind: 'quiz', // Spielart auf Karte und Plakat (web/core/game-meta.js)

@@ -37,12 +37,22 @@ export default {
   id: 'draw',
   title: 'Malen & Raten',
   blurb: 'Einer malt auf dem Handy, alle anderen raten auf ihrem.',
-  rules: [
-    'Reihum malt jemand am Handy – die Zeichnung erscheint live auf dem Fernseher. Keine Buchstaben malen!',
-    'Wer malt, wählt einen von drei Begriffen: leicht ×1, mittel ×1,25 oder schwer ×1,5 Punkte.',
-    `Alle anderen tippen ihre Tipps ins Handy. Erraten: 50 + bis zu 250 Punkte je nach Restzeit, erster Treffer +${ORDER_BONUS[0]}, zweiter +${ORDER_BONUS[1]} (zu zweit kein Bonus).`,
-    'Wer malt, bekommt je Treffer 25 + bis zu 75 Punkte, zu dritt ×1,5, zu zweit ×3 – schnell erkannte Bilder zahlen sich bei jeder Spielerzahl aus.',
-  ],
+  howto: (n) => ({
+    goal: n === 2 ? 'Mal so, dass dein Gegenüber den Begriff schnell errät – und rate selbst schnell.' : 'Mal so, dass die anderen deinen Begriff schnell erraten – und rate selbst schnell mit.',
+    play: [
+      'Reihum malt jemand am Handy, die Zeichnung erscheint live auf dem Fernseher. Keine Buchstaben malen!',
+      `Wer malt, wählt einen von drei Begriffen (nach ${CHOOSE_MS / 1000} Sekunden entscheidet der Zufall). ${n === 2 ? 'Dein Gegenüber tippt' : 'Die anderen tippen'} Tipps ins Handy.`,
+    ],
+    points: [
+      n === 2 ? 'Erraten: 50 + bis zu 250 Punkte je nach Restzeit.' : `Erraten: 50 + bis zu 250 Punkte je nach Restzeit, erster Treffer +${ORDER_BONUS[0]}, zweiter +${ORDER_BONUS[1]}.`,
+      n === 2 ? 'Wer malt, kriegt beim Treffer dreifach: 75 + bis zu 225 Punkte.' : `Wer malt, kriegt je Treffer 25 + bis zu 75 Punkte${n === 3 ? ', zu dritt ×1,5' : ''}.`,
+      `Alles mal Schwierigkeit: ${[1, 2, 3].map((l) => `${LEVELS[l].label} ×${String(LEVELS[l].mult).replace('.', ',')}`).join(', ')}.`,
+    ],
+    special: [
+      n === 2 ? 'Errät dein Gegenüber den Begriff, ist der Zug sofort vorbei.' : 'Haben alle erraten, ist der Zug sofort vorbei.',
+      `Ist der Maler weg, steht die Uhr – ist er nach ${AWAY_MS / 1000} Sekunden nicht zurück, ist sein Zug vorbei.`,
+    ],
+  }),
   minPlayers: 2,
   maxPlayers: 4,
   kind: 'creative', // Spielart auf Karte und Plakat (web/core/game-meta.js)
