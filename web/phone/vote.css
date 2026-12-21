@@ -17,8 +17,11 @@ button.vote-offer {
 .vote-top h1 { font-size: var(--ph-title); }
 .vote-left { display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font-weight: 800; font-size: var(--ph-text); }
 .vote-left .vl-ic .ico { width: 20px; height: 20px; display: block; }
-.vote-go { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--ph-text); }
-.vote-go .ico { width: 22px; height: 22px; flex: none; }
+/* Auflösung: Grund (Los, Gleichstand …) und Hinweis zum TV – Symbol steht im Textfluss, bleibt beim Umbruch am Wort */
+.vote-why, .vote-go { margin: 0; max-width: 34ch; text-align: center; font-size: var(--ph-text); line-height: 1.3; }
+.vote-why { color: var(--text); font-weight: 700; }
+.vote-go { color: var(--muted); }
+.vote-why .ico, .vote-go .ico { display: inline-block; width: 20px; height: 20px; margin-right: 6px; vertical-align: -4px; }
 
 .vote-list { display: flex; flex-direction: column; gap: 14px; }
 .vote-choice {
@@ -33,11 +36,19 @@ button.vote-offer {
 .vote-choice .vc-t b { font-family: var(--font-display); font-size: var(--ph-q); font-weight: 800; line-height: 1.08; overflow-wrap: break-word; }
 .vote-choice .vc-t small { display: flex; align-items: center; gap: 4px; font-size: var(--ph-small); font-weight: 700; color: var(--muted-paper); }
 .vote-choice .vc-t small .ico { width: 16px; height: 16px; }
+/* Auswahl: Haken + „Deine Wahl“ (Platz immer reserviert, damit die Karte beim Antippen nicht springt) */
+.vote-choice .vc-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; min-width: 64px; }
 .vote-choice .vc-tick { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; border: 3px dashed var(--paper-shade); color: transparent; }
 .vote-choice .vc-tick .ico { width: 24px; height: 24px; visibility: hidden; }
-.vote-choice.mine .vc-tick .ico { visibility: visible; }
-.vote-choice.mine { background: var(--paper-2); box-shadow: 0 0 0 4px var(--accent), var(--hard); }
+.vote-choice .vc-mine { font-size: var(--ph-label); font-weight: 800; line-height: 1.1; white-space: nowrap; color: var(--ink); visibility: hidden; }
+.vote-choice.mine .vc-tick .ico, .vote-choice.mine .vc-mine { visibility: visible; }
+.vote-choice.mine:not(.win):not(.lose) { background: var(--paper-2); box-shadow: 0 0 0 4px var(--accent), var(--hard); }
 .vote-choice.mine .vc-tick { border: 3px solid var(--ink); background: var(--good); color: var(--ink); }
+/* Nach der Auflösung: eigene Wahl und Gleichauf als kleine Etiketten (Stimmen stehen rechts) */
+.vote-choice .vc-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.vote-choice .vc-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); border: 2px solid var(--ink); background: var(--paper); color: var(--ink); font-size: var(--ph-label); font-weight: 800; }
+.vote-choice .vc-tag .ico { width: 14px; height: 14px; }
+.vote-choice .vc-tag.tie { background: var(--accent); }
 .vote-choice.unfit { opacity: 0.5; }
 .vote-choice:disabled { opacity: 1; }
 .vote-choice.unfit:disabled { opacity: 0.5; }
@@ -45,12 +56,36 @@ button.vote-offer {
 .vote-choice .vc-count small { font-family: var(--font-text); font-size: var(--ph-label); font-weight: 700; color: var(--muted-paper); }
 .vote-choice.win { background: var(--paper-2); box-shadow: 0 0 0 4px var(--accent), var(--hard); }
 .vote-choice.lose { opacity: 0.55; }
+.vote-choice.lose.tied { opacity: 0.8; }
 
-.vote-who-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.vote-voter { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: var(--r-pill); background: var(--card-dark-2); opacity: 0.7; }
+/* Statuszeile: Restzeit und wer schon gewählt hat – eine kompakte Zeile über den Karten (bricht nur notfalls um) */
+.vote-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; }
+.vote-status[hidden] { display: none; }
+.vote-who { display: flex; align-items: center; gap: 8px; }
+.vote-who .vw-faces { display: flex; align-items: center; gap: 4px; }
+.vote-voter { position: relative; display: block; opacity: 0.55; }
 .vote-voter.done { opacity: 1; }
-.vote-voter .vv-n { font-weight: 800; font-size: var(--ph-small); overflow-wrap: anywhere; }
-.vote-voter .vv-m .ico { width: 18px; height: 18px; display: block; color: var(--muted); }
-.vote-voter.done .vv-m .ico { color: var(--good); }
+.vote-voter .vv-m { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--card-dark-2); color: var(--text); border: 2px solid var(--ink); }
+.vote-voter .vv-m .ico { width: 10px; height: 10px; display: block; }
+.vote-voter.done .vv-m { background: var(--good); color: var(--ink); }
+.vote-who .vw-n { font-size: var(--ph-small); font-weight: 700; color: var(--muted); white-space: nowrap; }
+.vote-who .vw-n b { color: var(--text); font-weight: 800; }
+.vote-rule { margin: 0; max-width: 34ch; font-size: var(--ph-small); font-weight: 700; line-height: 1.3; color: var(--muted); }
+.vote-page .foot[hidden] { display: none; }
 .vote-page .foot button.secondary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; }
 .vote-page .foot button.secondary .ico { width: 20px; height: 20px; }
+
+/* Knappe Breite (360 px): Emblem und Abstände kleiner, damit Titel nicht dreizeilig werden */
+@media (max-width: 380px) {
+  .vote-choice { gap: 10px; padding: 10px 10px 10px 12px; }
+  .vote-choice .vc-art .emblem { --emblem: 52px; }
+  .vote-choice .vc-pick { min-width: 58px; }
+}
+/* Knappe Höhe (z. B. 640 px): Kopf eine Stufe kleiner, Karten flacher – alle Karten bleiben per Scrollen erreichbar */
+@media (max-height: 700px) {
+  .vote-top { gap: 2px; padding: 0; }
+  .vote-top h1 { font-size: var(--ph-q); }
+  .vote-list { gap: 10px; }
+  .vote-choice { min-height: 76px; }
+  .vote-choice .vc-t b { font-size: var(--ph-answer); }
+}

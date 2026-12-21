@@ -95,7 +95,7 @@ export class VoteHost {
   // ---- Ablauf --------------------------------------------------------------------------------------
 
   /**
-   * Drei Spiele ziehen und die Wahl öffnen – ohne die im Party-Mix abgewählten, solange noch zwei passende bleiben.
+   * Zwei oder drei passende Spiele ziehen und die Wahl öffnen – ohne die im Party-Mix abgewählten, solange noch zwei passende bleiben.
    * leaderOptions: am Handy der Leitung selbst gewählte Einstellungen je Spiel; tone: Mix-Schalter am Handy der Leitung.
    */
   begin(leaderOptions, tone) {
@@ -177,7 +177,7 @@ export class VoteHost {
       leader: `${icon('close')} Abstimmung abgebrochen`,
       remote: `${icon('tv')} Abstimmung per Fernbedienung abgebrochen`,
       nobody: `${icon('pause2')} Gerade spielt niemand mit – Abstimmung abgebrochen`,
-      unfit: `${icon('people')} Keins der drei Spiele passt mehr zur Spielerzahl – sucht euch was Neues aus`,
+      unfit: `${icon('people')} Keins der Spiele zur Wahl passt mehr zur Spielerzahl – sucht euch was Neues aus`,
     }[why];
     if (text && !this.state.midnight) this.toast(text);
     this.toLobby();
@@ -283,34 +283,42 @@ export class VoteHost {
     const v = this.vote;
     const n = this.room.active().length;
     const res = v.phase === 'reveal' ? v.result : null;
+    const two = v.candidates.length === 2;
+    const tilts = two ? [-1.5, 1.5] : [-2, 1, -1];
+    const top = new Set(res?.tie ? res.top ?? [] : []);
     const cards = v.candidates.map((id, i) => {
       const def = this.games.find((g) => g.id === id);
       const win = res?.winner === id;
       const count = res ? res.counts[id] ?? 0 : 0;
-      const tilt = [-2, 1, -1][i % 3];
-      return `<li class="vt-card ${res ? (win ? 'win' : 'lose') : ''}" data-id="${esc(id)}" style="--g:var(--g-${esc(id)}, var(--accent));--tilt:${tilt}deg;animation-delay:${0.1 + i * 0.14}s">
+      const act = ACTS[id] ?? '';
+      return `<li class="vt-card ${res ? (win ? 'win' : 'lose') : ''} ${!win && top.has(id) ? 'tied' : ''}" data-id="${esc(id)}" style="--g:var(--g-${esc(id)}, var(--accent));--tilt:${tilts[i % tilts.length]}deg;animation-delay:${0.1 + i * 0.14}s">
         <span class="vt-n">${i + 1}</span>
         ${badge(id)}
         <span class="vt-title">${esc(def?.title ?? id)}</span>
+        ${act ? `<span class="vt-act">${esc(act)}</span>` : ''}
         <span class="vt-facts">${esc(facts(def, v.options[id], n))}</span>
         <span class="vt-unfit">${icon('lock')} passt gerade nicht</span>
         ${res ? `<span class="vt-count tnum">${count} ${count === 1 ? 'Stimme' : 'Stimmen'}</span>` : ''}
+        ${!win && top.has(id) ? '<span class="vt-tied">Gleichauf</span>' : ''}
         ${win ? `<span class="stamp slam vt-stamp">${res.tie || res.empty || res.redraw ? 'Gezogen!' : 'Gewonnen!'}</span>` : ''}
       </li>`;
     }).join('');
     const winner = res && this.games.find((g) => g.id === res.winner);
-    const lot = res && (res.redraw ? 'Passt nicht mehr – das Los entscheidet neu'
-      : res.empty ? 'Keiner hat gewählt – das Los entscheidet'
-        : res.tie ? 'Gleichstand – das Los entscheidet' : '');
-    const head = res
-      ? `<span class="stamp vt-kicker">Abstimmung</span><h1>${lot ? `<span class="vt-lot">${icon('dice')} ${esc(lot)}</span>` : 'Die Mehrheit hat entschieden'}</h1>`
-      : `<span class="stamp vt-kicker">Abstimmung</span><h1>Was spielen wir als Nächstes?</h1>
-         <p class="vt-sub hand">Tippt am Handy auf euren Favoriten – umentscheiden geht bis zum Schluss</p>`;
+    let head;
+    if (res) {
+      const o = outcome(res, (id) => this.games.find((g) => g.id === id)?.title ?? id, n);
+      head = `<span class="stamp vt-kicker">Abstimmung</span>
+        <h1>${o.lot ? `<span class="vt-lot">${icon('dice')} ${esc(o.title)}</span>` : esc(o.title)}</h1>
+        <p class="vt-sub vt-why vt-why-${o.kind}">${esc(o.line)}</p>`;
+    } else {
+      head = `<span class="stamp vt-kicker">Abstimmung</span><h1>Was spielen wir als Nächstes?</h1>
+         <p class="vt-sub">Tippt am Handy auf euer Spiel – die meisten Stimmen gewinnen</p>`;
+    }
     const foot = res
       ? `<div class="vt-go">${icon('play')} Gleich geht’s los mit <b>${esc(winner?.title ?? '')}</b></div>`
       : `<div class="vt-who"></div>
          <div class="vt-clock"><b class="vt-left tnum">${Math.ceil(v.left(this.now()) / 1000)}</b><span>Sek.</span></div>`;
-    return `<div class="vote-screen ${res ? 'reveal' : 'open'}">
+    return `<div class="vote-screen ${res ? 'reveal' : 'open'} ${two ? 'two' : ''}">
       <div class="vt-head">${head}</div>
       <ol class="vt-cards">${cards}</ol>
       <div class="vt-foot">${foot}</div>
@@ -329,4 +337,43 @@ export function facts(def, options, n) {
   const spiceOpt = (def.options ?? []).find((o) => o.key === 'spice');
   const spice = spiceOpt ? spiceOpt.choices.find((c) => c.value === (options?.spice ?? spiceOpt.default))?.label ?? '' : '';
   return [KINDS[def.kind] ?? '', spice, min ? `ca. ${min} Min` : ''].filter(Boolean).join(' · ');
+}
+
+/** Kurze Tätigkeit je Spiel für das Plakat am TV (was man dort tut – Art und Dauer stehen darunter). */
+export const ACTS = {
+  golf: 'Zielen, ziehen, einlochen',
+  tiel: 'Hirse fangen, Böllern ausweichen',
+  kork: 'Korken auf Ballons schießen',
+  draw: 'Einer malt, alle raten',
+  estimate: 'Schätzen, wer am nächsten dran ist',
+  emoji: 'Emoji-Rätsel entschlüsseln',
+  fib: 'Wahr oder gelogen tippen',
+  confess: 'Geheim beichten, Ja-Stimmen schätzen',
+  whowould: 'Geheim auf jemanden zeigen',
+  timing: 'Blind die Zielzeit stoppen',
+  blei: 'Bleifiguren fürs neue Jahr deuten',
+  slk: 'Kategorien zum Buchstaben füllen',
+};
+
+/**
+ * Wie die Wahl ausging – für Überschrift und Erklärzeile am TV. Unterscheidet meiste Stimmen, Gleichstand, keine
+ * Stimme (alle enthalten) und ungültig gewordene Auswahl (Sieger bzw. alle Stimmen passen nicht mehr → neues Los).
+ * @param {{winner:string, counts:Record<string,number>, tie:boolean, empty:boolean, redraw?:boolean, top?:string[]}} res
+ * @param {(id:string)=>string} title Spieltitel zur ID
+ * @param {number} voters aktive Plätze
+ * @returns {{kind:'most'|'tie'|'empty'|'redraw', lot:boolean, title:string, line:string}}
+ */
+export function outcome(res, title, voters) {
+  const stimmen = (k) => `${k} ${k === 1 ? 'Stimme' : 'Stimmen'}`;
+  if (res.redraw) {
+    return { kind: 'redraw', lot: true, title: 'Auswahl passt nicht mehr – neu gelost', line: 'Gewählt wurde ein Spiel, das nicht mehr zur Spielerzahl passt' };
+  }
+  if (res.empty) return { kind: 'empty', lot: true, title: 'Niemand hat gewählt – das Los entscheidet', line: 'Keine Stimme abgegeben – gezogen wird unter den Spielen zur Wahl' };
+  const k = res.counts?.[res.winner] ?? 0;
+  if (res.tie) {
+    const names = (res.top ?? []).map(title);
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}` : names.join('');
+    return { kind: 'tie', lot: true, title: 'Gleichstand – das Los entscheidet', line: `${list} mit je ${stimmen(k)}` };
+  }
+  return { kind: 'most', lot: false, title: 'Die meisten Stimmen entscheiden', line: `${title(res.winner)} · ${k} von ${voters} ${voters === 1 ? 'Stimme' : 'Stimmen'}` };
 }
