@@ -238,3 +238,74 @@ test('Party-Mix: abgewählte Spiele kommen nicht auf die Zettel, der Schalter Ha
   await anna.waitForSelector('.lobby-page #vote-start');
   assert.deepEqual(errors, []);
 });
+
+/** Kontrast zweier CSS-Farben (rgb/rgba ohne Transparenz) nach WCAG. */
+function contrast(a, b) {
+  const lum = (c) => {
+    const [r, g, bl] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
+test('Knappe Höhe (390×780 und 360×640): Status als sichtbare Zeile, Aktionen frei, alle Karten erreichbar', async (t) => {
+  const errors = [];
+  const { tv, phones } = await room(['Anna', 'Ben', 'Cem', 'Maximilianus'], errors);
+  t.after(() => Promise.all([tv, ...phones].map((p) => p.context().close().catch(() => {}))));
+  const [anna, ben] = phones;
+  await anna.click('#vote-start');
+  for (const size of [{ width: 390, height: 780 }, { width: 360, height: 640 }]) {
+    for (const p of [anna, ben]) await p.setViewportSize(size);
+    await ben.waitForSelector('.vote-page.open .vote-choice >> nth=2');
+    await anna.waitForSelector('#vote-cancel');
+    const ids = await choiceIds(ben);
+    for (const [p, leader] of [[anna, true], [ben, false]]) {
+      await p.evaluate(() => { document.querySelector('.vote-page .page-body').scrollTop = 0; });
+      // Statuszeile: Restzeit und „x von 4 gewählt“ ganz im sichtbaren Bereich, nicht unter dem Fuß
+      const box = await p.evaluate(() => {
+        const r = (s) => document.querySelector(s)?.getBoundingClientRect();
+        const body = r('.vote-page .page-body');
+        return { body: { top: body.top, bottom: body.bottom }, who: r('.vote-who .vw-n'), left: r('.vote-status .vote-left'), faces: document.querySelectorAll('.vote-who .vote-voter').length };
+      });
+      for (const k of ['who', 'left']) assert.ok(box[k].top >= box.body.top && box[k].bottom <= box.body.bottom, `${size.height}: ${k} sichtbar (${leader ? 'Leitung' : 'Gast'})`);
+      assert.equal(box.faces, 4);
+      assert.match(await p.locator('.vote-who .vw-n').innerText(), /von 4 gewählt/);
+      // Gäste: kein Fuß; Leitung: nur „Abbrechen“, vollständig im Bild und nicht verdeckt
+      if (leader) {
+        const hit = await p.evaluate(() => {
+          const b = document.querySelector('#vote-cancel').getBoundingClientRect();
+          const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return { ok: !!el?.closest('#vote-cancel'), bottom: b.bottom, h: b.height };
+        });
+        assert.ok(hit.ok && hit.bottom <= size.height && hit.h >= 44, `${size.height}: Abbrechen frei erreichbar`);
+      } else {
+        assert.equal(await p.locator('.vote-page .foot').isVisible(), false, 'Gast ohne Fuß');
+      }
+      // Jede Karte lässt sich in den sichtbaren Bereich scrollen und ist dort nicht verdeckt
+      for (const id of ids) {
+        const c = p.locator(`.vote-choice[data-id="${id}"]`);
+        await c.scrollIntoViewIfNeeded();
+        const free = await c.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return !!hit && el.contains(hit) && b.height >= 44;
+        });
+        assert.ok(free, `${size.height}: Karte ${id} erreichbar (${leader ? 'Leitung' : 'Gast'})`);
+      }
+    }
+    // Wählen über die letzte Karte funktioniert; „Deine Wahl“ ist lesbar (≥ 4,5 : 1)
+    const last = ids[size.height === 640 ? 1 : 2]; // je Größe eine andere Karte, damit die Wahl wirklich wechselt
+    await pick(ben, last);
+    await ben.waitForSelector(`.vote-choice.mine[data-id="${last}"] .vc-mine`);
+    const [fg, bg] = await ben.locator('.vote-choice.mine .vc-mine').evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el.closest('.vote-choice')).backgroundColor]);
+    assert.ok(contrast(fg, bg) >= 4.5, `Kontrast „Deine Wahl“ ${contrast(fg, bg).toFixed(1)}`);
+    await tv.waitForFunction((id) => window.__arenaVote.vote.votes.get(window.__arenaVote.room.players.find((p) => p.name === 'Ben').id) === id, last);
+  }
+  await anna.click('#vote-cancel');
+  await anna.waitForSelector('.lobby-page #vote-start');
+  assert.deepEqual(errors, []);
+});

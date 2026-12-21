@@ -455,7 +455,7 @@ test('TV: Schärfe – heute am TV gewählt → Handy der Leitung → Mix-Schalt
   assert.match(host.view('s1').choices.find((c) => c.id === 'confess').facts, /Pikant/);
 });
 
-test('Auszählung: Stimmen nur für Spiele, die nicht mehr passen → kein „Keiner hat gewählt“, sondern neues Los', () => {
+test('Auszählung: Stimmen nur für Spiele, die nicht mehr passen → kein „Niemand hat gewählt“, sondern neues Los', () => {
   const r = tally(['a', 'b', 'c'], { s1: 'b' }, ['s1', 's2'], (id) => id !== 'b', fixed(0));
   assert.equal(r.empty, false);
   assert.equal(r.stale, true);
@@ -463,7 +463,7 @@ test('Auszählung: Stimmen nur für Spiele, die nicht mehr passen → kein „Ke
   const v = new Vote(['a', 'b', 'c']);
   v.choose('s1', 'b');
   v.close(['s1', 's2'], (id) => id !== 'b', fixed(0));
-  assert.equal(v.result.redraw, true, 'zeigt „Passt nicht mehr – das Los entscheidet neu“');
+  assert.equal(v.result.redraw, true, 'zeigt „Auswahl passt nicht mehr – neu gelost“');
   assert.equal(v.result.empty, false);
   assert.equal(tally(['a', 'b'], {}, ['s1'], () => true, fixed(0)).empty, true, 'wirklich keine Stimme bleibt „empty“');
 });

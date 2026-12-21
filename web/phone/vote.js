@@ -81,7 +81,7 @@ export function voteView(el, d, api) {
     const res = data.result;
     if (!res) {
       return `<p class="kicker">Abstimmung</p><h1>Was spielen wir als Nächstes?</h1>
-        <p class="vote-left"><span class="vl-ic">${icon('clock')}</span><span>noch <b class="tnum" id="vote-secs"></b> s</span></p>`;
+        <p class="vote-rule">Die meisten Stimmen gewinnen · umentscheiden geht bis zum Schluss</p>`;
     }
     const win = data.choices.find((c) => c.id === res.winner);
     const o = outcome(res, data.choices, data.voters.length);
@@ -90,25 +90,31 @@ export function voteView(el, d, api) {
       <p class="vote-go">${icon('tv')}Gleich geht’s los – schau auf den Fernseher!</p>`;
   };
 
+  // Kompakte Statuszeile statt Karte: kleine Gesichter mit Haken/Uhr und „2 von 4 gewählt“ – passt in eine Zeile
+  // neben die Restzeit, auch bei knapper Höhe (Namen für Vorleser im Label).
   const whoHtml = () => {
     const done = data.voters.filter((p) => p.done).length;
-    return `<div class="opt-label">Schon gewählt · ${done} von ${data.voters.length}</div>
-      <div class="vote-who-list">${data.voters.map((p) => `<span class="vote-voter ${p.done ? 'done' : ''}">${face(p, 30)}<span class="vv-n">${esc(p.name)}</span><span class="vv-m">${icon(p.done ? 'check' : 'clock')}</span></span>`).join('')}</div>`;
+    const label = data.voters.map((p) => `${p.name}: ${p.done ? 'gewählt' : 'wählt noch'}`).join(', ');
+    return `<span class="vw-faces" role="img" aria-label="${esc(label)}">${data.voters.map((p) => `<span class="vote-voter ${p.done ? 'done' : ''}">${face(p, 26)}<span class="vv-m">${icon(p.done ? 'check' : 'clock')}</span></span>`).join('')}</span>
+      <span class="vw-n"><b class="tnum">${done} von ${data.voters.length}</b> gewählt</span>`;
   };
 
+  // Fuß nur, wo es etwas zu tun gibt: Gäste haben keinen (die Regel steht oben), die Leitung nur „Abbrechen“.
   const footHtml = () => {
     if (data.result) return '<p class="foot-note">Die Einstellungen sind die vom Abend – wie beim Start durch die Spielleitung.</p>';
-    const rule = 'Die meisten Stimmen gewinnen. Umentscheiden geht bis zum Schluss.';
-    if (lead()) return `<p class="foot-note">Du stimmst mit ab. ${rule}</p><button class="secondary" id="vote-cancel">${icon('close')} Abstimmung abbrechen</button>`;
-    return `<p class="foot-note">${rule}</p>`;
+    if (lead()) return `<button class="secondary" id="vote-cancel">${icon('close')} Abstimmung abbrechen</button>`;
+    return '';
   };
 
   const wrap = h(`<div class="page vote-page ${d.result ? 'reveal' : 'open'}"><div class="scroll page-body">
-      <div class="vote-top"></div><div class="vote-list"></div><div class="card vote-who"></div>
+      <div class="vote-top"></div>
+      <div class="vote-status"><p class="vote-left"><span class="vl-ic">${icon('clock')}</span><span>noch <b class="tnum" id="vote-secs"></b> s</span></p><div class="vote-who"></div></div>
+      <div class="vote-list"></div>
     </div><div class="foot"></div></div>`);
   el.append(wrap);
   const top = wrap.querySelector('.vote-top');
   const list = wrap.querySelector('.vote-list');
+  const status = wrap.querySelector('.vote-status');
   const who = wrap.querySelector('.vote-who');
   const foot = wrap.querySelector('.foot');
 
@@ -122,12 +128,14 @@ export function voteView(el, d, api) {
     put(top, headHtml());
     put(list, data.choices.map(choiceHtml).join(''));
     put(who, whoHtml());
-    who.hidden = !!data.result;
-    put(foot, footHtml());
+    status.hidden = !!data.result;
+    const fh = footHtml();
+    put(foot, fh);
+    foot.hidden = !fh;
     stop();
     stop = () => {};
-    const secs = top.querySelector('#vote-secs');
-    if (secs) stop = countdown(data.left, data.total, (left) => { secs.textContent = String(Math.ceil(left / 1000)); }, { pausable: false });
+    const secs = status.querySelector('#vote-secs');
+    if (secs && !data.result) stop = countdown(data.left, data.total, (left) => { secs.textContent = String(Math.ceil(left / 1000)); }, { pausable: false });
   };
   paint();
 

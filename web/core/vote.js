@@ -1,8 +1,8 @@
 // Abstimmung über das nächste Spiel – reine Logik ohne DOM/Netzwerk/Uhren (Timer und Anzeige: web/tv/vote.js).
 //
-// Ablauf: Die Spielleitung tippt „Abstimmen lassen“ → drei passende Spiele (Spielerzahl, bevorzugt heute noch nicht
-// gespielt) → alle aktiven Plätze wählen VOTE_MS lang (änderbar) → Mehrheit, bei Gleichstand das Los, ohne Stimmen
-// das Los unter den dreien → Sieger REVEAL_MS lang zeigen → Spiel starten wie von der Leitung gewählt.
+// Ablauf: Die Spielleitung tippt „Abstimmen lassen“ → zwei oder drei passende Spiele (Spielerzahl, bevorzugt heute noch
+// nicht gespielt) → alle aktiven Plätze wählen VOTE_MS lang (änderbar) → die meisten Stimmen gewinnen, bei Gleichstand
+// das Los, ohne Stimmen das Los unter den Spielen zur Wahl → Sieger REVEAL_MS lang zeigen → Spiel starten wie von der Leitung gewählt.
 import { shuffle } from '../shared/util.js';
 
 /** So lange dürfen alle wählen. */
@@ -46,7 +46,7 @@ export function pickCandidates(games, activeCount, played = {}, rng = Math.rando
 /**
  * Auszählung.
  * - Es zählen nur Stimmen von `voters` (aktive Plätze) für Spiele der Wahl, die noch passen (`fits`).
- * - Mehrheit gewinnt; Gleichstand → Los unter den Gleichauf liegenden (`tie`); keine gültige Stimme → Los unter den
+ * - Die meisten Stimmen gewinnen; Gleichstand → Los unter den Gleichauf liegenden (`tie`); keine gültige Stimme → Los unter den
  *   passenden (`empty`); Stimmen nur für Spiele, die nicht mehr passen → ebenso Los, aber `stale` statt `empty`.
  *   Passt keins mehr → winner null.
  * @param {string[]} candidates Spiel-IDs der Wahl
@@ -64,7 +64,7 @@ export function tally(candidates, votes, voters, fits = () => true, rng = Math.r
   if (!open.length) return { winner: null, counts, tie: false, empty: false, stale: false, top: [] };
   const best = Math.max(...open.map((id) => counts[id]));
   const top = open.filter((id) => counts[id] === best);
-  // Stimmen gab es, aber nur für Spiele, die nicht mehr passen → kein „Keiner hat gewählt“, sondern `stale`
+  // Stimmen gab es, aber nur für Spiele, die nicht mehr passen → kein „Niemand hat gewählt“, sondern `stale`
   const stale = best === 0 && candidates.some((id) => counts[id] > 0);
   const empty = best === 0 && !stale;
   const tie = best > 0 && top.length > 1;
@@ -137,7 +137,7 @@ export class Vote {
       const lot = tally(this.candidates, new Map(), activeIds, fits, rng);
       Object.assign(res, { winner: lot.winner, top: lot.top, tie: false, empty: false, stale: false });
     }
-    // Gewählt wurde nur, was nicht mehr passt: wie ein neues Los anzeigen („Passt nicht mehr – das Los entscheidet neu“)
+    // Gewählt wurde nur, was nicht mehr passt: wie ein neues Los anzeigen („Auswahl passt nicht mehr – neu gelost“)
     this.result = { ...res, redraw: redraw || res.stale };
     this.phase = res.winner ? 'reveal' : 'open';
     return res.winner;
