@@ -23,7 +23,7 @@ const CHOOSE_MS = DEFAULTS.chooseTimeMs;
 /** So lange wartet ein Zug auf einen getrennten Zeichner, dann geht es weiter. */
 const AWAY_MS = 25_000;
 export const MIN_CUSTOM = 6;
-/** Zettel je Spieler an der Pinnwand (neuester groß, ältere klein darunter). */
+/** Öffentliche Tipps an der Pinnwand, neuester zuerst. */
 const BUBBLES = 3;
 /** Staffelei: Leinwand so groß wie möglich (gemessen), aber nie größer als die Zeichnung selbst. */
 const BOARD_MAX = 844;
@@ -361,7 +361,6 @@ class DrawTv {
       this.ctx.sound.ding();
       this.ctx.send(id, { type: 'event', event: 'draw.result', result: 'correct', points: c.points });
       this.ctx.send(l.drawer, { type: 'event', event: 'draw.tip', name: this.names[id], result: 'correct' });
-      this.bubble(id, { kind: 'good', html: `<span class="stamp good slam">Hat’s!</span><span class="plus">+${c.points}</span><span class="t">${secs(c.ms)} s</span>` });
       this.renderHead();
       this.pulse(id);
       this.pulse(l.drawer);
@@ -373,7 +372,7 @@ class DrawTv {
     this.ctx.send(id, { type: 'event', event: 'draw.result', result: res, text });
     // „Fast richtig“ erfährt nur, wer getippt hat – am TV und beim Zeichner nur die falschen Tipps
     if (res === 'wrong') {
-      this.bubble(id, { kind: 'tip', html: esc(text) });
+      this.publicTip(id, text);
       this.ctx.send(l.drawer, { type: 'event', event: 'draw.tip', name: this.names[id], text, result: 'wrong' });
     }
   }
@@ -457,7 +456,6 @@ class DrawTv {
                   <canvas class="fill-layer" width="${BOARD_W}" height="${BOARD_H}"></canvas>
                   <canvas class="ink-layer" width="${BOARD_W}" height="${BOARD_H}"></canvas>
                   <div class="pen" data-ref="pen"></div>
-                  <div class="sign" data-ref="sign" hidden></div>
                   <div class="overlay" data-ref="overlay" hidden></div>
                 </div>
                 <div class="plate overlay" data-ref="plate" hidden></div>
@@ -560,8 +558,6 @@ class DrawTv {
     this.head.setSub(`Runde ${Math.min(this.rounds, Math.floor(l.turnIndex / perRound) + 1)}/${this.rounds} · Zug ${turnNo}/${l.turns.length}`);
     const d = l.drawer;
     const away = this.awayUntil !== null;
-    r.sign.hidden = l.phase !== 'draw';
-    r.sign.innerHTML = `– <span style="--c:${this.colors[d]}">${esc(this.names[d])}</span>`;
     this.renderPolaroid();
 
     const ov = r.overlay;
@@ -690,13 +686,15 @@ class DrawTv {
     }
     const W = this.hintW ?? 760;
     const tiles = hintTiles(hint);
-    const words = hint.split('   ').map((w) => hintTiles(w).length);
+    // Am nächsten Wortzwischenraum zur Mitte teilen, höchstens zwei Zeilen.
+    const gaps = tiles.flatMap((t, i) => t.kind === 'gap' ? [i] : []);
+    const split = gaps.sort((a, b) => Math.abs(a - tiles.length / 2) - Math.abs(b - tiles.length / 2))[0];
     const units = tiles.reduce((n, t) => n + (t.kind === 'gap' ? 0.6 : 1), 0);
     let size = Math.floor(W / units) - 10;
     let wrap = false;
-    if (size < 44 && words.length > 1) {
+    if (size < 44 && split !== undefined) {
       wrap = true;
-      size = Math.floor(W / Math.max(...words)) - 10;
+      size = Math.floor(W / Math.max(split, tiles.length - split - 1)) - 10;
     }
     size = Math.max(26, Math.min(wrap ? 30 : 64, size));
     node.style.setProperty('--tile', `${size}px`);
@@ -704,7 +702,7 @@ class DrawTv {
     const same = prev.length === tiles.length;
     let k = 0;
     node.innerHTML = tiles.map((t, i) => {
-      if (t.kind === 'gap') return '<i class="gap"></i>';
+      if (t.kind === 'gap') return wrap && i === split ? '<i class="break"></i>' : '<i class="gap"></i>';
       const fresh = same && t.kind === 'letter' && prev[i].kind === 'blank';
       const style = fresh ? ` style="animation-delay:${k++ * 70}ms"` : '';
       return `<span class="tile ${t.kind}${fresh ? ' new' : ''}"${style}>${esc(t.ch)}</span>`;
@@ -717,20 +715,20 @@ class DrawTv {
     this.drawerBase = l.scores[l.drawer];
     this.rows = {};
     const box = this.refs.crowd;
-    box.innerHTML = '';
+    box.innerHTML = '<div class="recent"><h2>Letzte Tipps</h2><div class="public-tips"></div></div><div class="participants"></div>';
+    this.publicTips = box.querySelector('.public-tips');
     const order = [l.drawer, ...l.players.map((p) => p.id).filter((id) => id !== l.drawer)];
-    box.style.setProperty('--rows', Math.ceil(order.length / 2));
-    box.dataset.n = order.length;
-    order.forEach((id, i) => {
+
+    box.style.setProperty('--raters', order.length - 1);
+    order.forEach((id) => {
       const row = document.createElement('div');
       row.className = `who-row${id === l.drawer ? ' drawer' : ''}`;
       row.dataset.id = id;
       row.style.setProperty('--c', this.colors[id]);
-      row.style.setProperty('--tilt', `${[-1.5, 1.2, 0.8, -1][i % 4]}deg`);
       const long = String(this.names[id]).length > 9; // lange Namen ganz zeigen: kleineres Gesicht, Schrift 26 px (tv.css)
       row.innerHTML = `<div class="talk"></div>
         <div class="id${long ? ' long' : ''}">${avatarHtml(this.byId[id], long ? 48 : 56)}<span class="name ${long ? 'long' : ''}">${esc(this.names[id])}</span><span class="pts">${l.scores[id]}</span></div>`;
-      box.append(row);
+      box.querySelector('.participants').append(row);
       this.rows[id] = { row, talk: row.querySelector('.talk'), pts: row.querySelector('.pts'), shown: null };
       this.setRowState(id);
     });
@@ -742,19 +740,14 @@ class DrawTv {
     this.renderHead();
   }
 
-  /** Neuer Zettel eines Spielers (ältere rutschen klein darunter, höchstens drei). */
-  bubble(id, { kind, html }) {
-    const r = this.rows?.[id];
-    if (!r) return;
-    if (kind === 'good') r.talk.innerHTML = '';
-    const el = document.createElement('div');
-    el.className = `bubble ${kind}`;
-    el.innerHTML = `<span class="pin"></span>${html}`;
-    r.talk.prepend(el);
-    while (r.talk.children.length > BUBBLES) r.talk.lastElementChild.remove();
-    // langer Tipp („Schneemann“): Schrift stufenweise kleiner, bis er ganz auf den Zettel passt (nicht unter 28 px)
-    if (kind === 'tip') for (let fs = 40; el.scrollWidth > el.clientWidth + 1 && fs >= 28; fs -= 2) el.style.setProperty('--fs', `${fs}px`);
-    r.shown = 'tips';
+  /** Nur öffentliche Fehlversuche. Nahe Tipps und Treffer bleiben privat. */
+  publicTip(id, text) {
+    const row = document.createElement('div');
+    row.className = 'who-row';
+    row.dataset.id = id;
+    row.innerHTML = `<div class="bubble tip${text.length > 22 ? ' long' : ''}">${avatarHtml(this.byId[id], 64)}<span>${esc(text)}</span></div>`;
+    this.publicTips.prepend(row);
+    if (this.publicTips.children.length > BUBBLES) this.publicTips.lastElementChild.remove();
   }
 
   pulse(id) {
@@ -771,19 +764,20 @@ class DrawTv {
     if (!this.rows) return;
     for (const [id, r] of Object.entries(this.rows)) {
       setText(r.pts, String(l.scores[id]));
-      const done = l.correct?.some((c) => c.id === id);
+      const done = l.correct?.find((c) => c.id === id);
       r.row.classList.toggle('done', !!done);
       let state = null;
       if (!this.ctx.isConnected(id)) state = this.ctx.isAway?.(id) ? 'sitout' : 'off';
       else if (id === l.drawer) state = `${l.phase === 'reveal' ? 'reveal-drawer' : l.phase === 'draw' ? 'drawing' : 'choosing'}:${this.turnGain[id] ?? 0}`;
-      else if (l.phase === 'reveal' && !done) state = 'miss';
-      else if (l.phase === 'reveal') state = 'hit';
+      else if (done) state = 'hit';
+      else if (l.phase === 'reveal') state = 'miss';
       if (state === r.state) continue;
       r.state = state;
       const kind = state?.split(':')[0];
       const plus = this.turnGain[id] ? ` <span class="plus">+${this.turnGain[id]}</span>` : '';
       if (state === 'off') this.status(r, 'sys', `${icon('offline')} Verbindung weg`);
       else if (state === 'sitout') this.status(r, 'sys', `${icon('pause2')} setzt aus`);
+      else if (state === 'hit') this.status(r, 'good', `<span class="stamp good slam">Hat’s!</span><span class="plus">+${done.points}</span><span class="t">${secs(done.ms)} s</span>`);
       else if (kind === 'drawing') this.status(r, 'pen', `malt gerade${plus}`);
       else if (kind === 'choosing') this.status(r, 'pen', 'sucht einen Begriff aus …');
       else if (kind === 'reveal-drawer') this.status(r, 'pen', this.turnGain[id] ? `Bild erkannt${plus}` : l.word ? 'Bild nicht erkannt' : 'übersprungen');
@@ -791,21 +785,11 @@ class DrawTv {
         r.talk.innerHTML = '';
         r.statusKey = null;
         r.shown = null;
-      } else if (state === 'miss' && l.word) this.status(r, 'sys', r.shown === 'tips' ? null : `${icon('cross')} nicht erraten`, true);
+      } else if (state === 'miss' && l.word) this.status(r, 'sys', `${icon('cross')} nicht erraten`);
     }
   }
 
-  /** Status-Zettel (ersetzt Tipps nur, wenn `keep` nicht gesetzt ist bzw. keine Tipps da sind). */
-  status(r, kind, html, keep = false) {
-    if (keep && r.shown === 'tips') {
-      const tag = document.createElement('div');
-      tag.className = 'bubble sys small';
-      tag.innerHTML = `${icon('cross')} nicht erraten`;
-      r.talk.prepend(tag);
-      while (r.talk.children.length > BUBBLES) r.talk.lastElementChild.remove();
-      return;
-    }
-    if (!html) return;
+  status(r, kind, html) {
     const key = `${kind}:${html}`;
     if (r.statusKey === key) return;
     r.statusKey = key;

@@ -20,11 +20,12 @@ export const views = {
     const ask = d.mine ? 'Deine Figur! Was bedeutet sie für <b>dein</b> Jahr?'
       : `Was bedeutet die Figur für <b class="blei-owner" style="--pc:${esc(owner.color ?? 'var(--ga)')}">${esc(genitive(String(d.owner ?? '')))}</b> Jahr?`;
     const wrap = h(`<div class="kit blei-phone">${header(d)}<div class="timerbar"><div></div></div>
-      <div class="blei-phone-fig"><span class="blei-turn">${icon('refresh')}drehen</span>${shapeSvg(d.seed, { size: 220 })}</div>
-      ${promptHtml('', { html: ask })}
+      <div class="blei-top"><div class="blei-phone-fig"><span class="blei-turn">${icon('refresh')}drehen</span>${shapeSvg(d.seed, { size: 220 })}</div>
+      ${promptHtml('', { html: ask })}</div>
       ${d.duo ? `<p class="blei-tip">${icon('star')}<span>Zu zweit: Schreib so, dass man dich fürs Orakel hält – dann kriegst du die Punkte.</span></p>` : ''}
       <label class="blei-note"><span class="sr">Deine Deutung</span><textarea id="t" rows="3" maxlength="${d.maxLength ?? 90}" placeholder="z. B. ${esc(idea)}"></textarea>
         <span class="blei-count"><span id="n">0</span>/${d.maxLength ?? 90}</span></label>
+      <p class="blei-err" role="alert" hidden>${icon('cross')}<span>Schreib erst eine Deutung – mindestens 3 Zeichen.</span></p>
       <button id="s" class="kit-send">Deutung abgeben</button></div>`);
     const figure = wrap.querySelector('.blei-phone-fig');
     const metal = figure.querySelector('.blei-svg');
@@ -43,6 +44,7 @@ export const views = {
     const input = wrap.querySelector('#t');
     const n = wrap.querySelector('#n');
     const btn = wrap.querySelector('#s');
+    const err = wrap.querySelector('.blei-err');
     // Entwurf: übersteht Neuladen und zählt auch, wenn die Zeit abläuft
     const key = `blei-draft-${d.seed}`;
     try { input.value = sessionStorage.getItem(key) ?? ''; } catch { /* egal */ }
@@ -59,8 +61,15 @@ export const views = {
       api.game({ action: 'draft', round: d.round, value: input.value });
     };
     if (input.value) sendDraft();
+    // Tastatur offen: Figur rückt neben die Frage (CSS :focus-within), Feld und Zähler über den Abgabeknopf holen
+    const reveal = () => { if (document.activeElement === input) wrap.scrollTop = wrap.scrollHeight; };
+    input.addEventListener('focus', () => setTimeout(reveal, 60));
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', reveal);
     input.addEventListener('input', () => {
       n.textContent = String(input.value.length);
+      err.hidden = true;
+      input.classList.remove('shake');
       try { sessionStorage.setItem(key, input.value); } catch { /* egal */ }
       // gedrosselt statt entprellt: auch wer bis zum Schluss durchtippt, hat einen frischen Entwurf beim TV
       if (!draftTimer) draftTimer = setTimeout(sendDraft, Math.max(0, 500 - (Date.now() - lastDraft)));
@@ -72,6 +81,7 @@ export const views = {
         input.classList.remove('shake');
         void input.offsetWidth;
         input.classList.add('shake');
+        err.hidden = false;
         return input.focus();
       }
       clearTimeout(draftTimer);
@@ -84,7 +94,7 @@ export const views = {
     };
     el.append(wrap);
     api.attention([40]);
-    const live = liveInput(wrap, d, { destroy: () => { if (!sent) sendDraft(); clearTimeout(draftTimer); } });
+    const live = liveInput(wrap, d, { destroy: () => { if (!sent) sendDraft(); clearTimeout(draftTimer); vv?.removeEventListener('resize', reveal); } });
     return {
       ...live,
       update(next) {

@@ -61,19 +61,17 @@ body[data-theme="slk"]::before { background: linear-gradient(var(--slk-wood), va
 .slk-jhint .ico { width: 22px; height: 22px; vertical-align: -6px; }
 .slk-items { display: flex; flex-direction: column; gap: 14px; padding: 4px 6px 6px 4px; }
 .slk-item { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); }
-.slk-item:nth-child(odd) { transform: rotate(-.5deg); }
-.slk-item:nth-child(even) { transform: rotate(.5deg); }
 .slk-item.yes { border-color: #23845A; }
 .slk-item.no { border-color: var(--bad); }
 .slk-itext { font-family: var(--font-display); font-size: var(--ph-answer); font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
 .slk-itext small { display: block; font-family: var(--font-text); font-size: var(--ph-label); color: var(--muted-paper); font-weight: 800; margin-top: 2px; }
-.slk-ibtns { display: flex; gap: 8px; }
+.slk-ibtns { display: flex; gap: 3px; }
 .slk-ibtns button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 6px 4px; font-family: var(--font-text); font-size: var(--ph-small); font-weight: 800; line-height: 1.1; background: #F1E3BF; color: var(--ink); border: 2px solid var(--ink); border-radius: var(--r-btn); box-shadow: var(--hard-sm); }
 .slk-ibtns button .ico { flex: none; width: 26px; height: 26px; }
 .slk-ibtns .slk-up { color: var(--ink); }
 .slk-ibtns .slk-up .ico { color: var(--good); }
 .slk-ibtns .slk-down .ico { color: var(--bad); }
-.slk-ibtns .slk-lolb { flex: 0 0 56px; }
+.slk-ibtns .slk-lolb { flex: 0 0 48px; margin-left: 13px; border-radius: 50%; }
 .slk-ibtns .slk-lolb .ico { width: 30px; height: 30px; }
 .slk-ibtns button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 var(--shadow-ink); }
 .slk-ibtns .slk-up.on { background: var(--good); }
@@ -81,7 +79,7 @@ body[data-theme="slk"]::before { background: linear-gradient(var(--slk-wood), va
 .slk-ibtns .slk-down.on { background: var(--stamp-red); color: var(--paper); }
 .slk-ibtns .slk-down.on .ico { color: var(--paper); }
 .slk-ibtns .slk-lolb.on { background: var(--accent); }
-.slk-mine { font-size: var(--ph-small); color: var(--muted); text-align: center; }
+.slk-mine { overflow-wrap: anywhere; font-size: 17px; color: var(--muted); text-align: center; }
 .slk-mine b { color: var(--text); }
 .slk-mbad { color: #FF8A80; }
 
@@ -93,3 +91,15 @@ body[data-theme="slk"]::before { background: linear-gradient(var(--slk-wood), va
 /* Zu zweit: Veto verbraucht – „gilt nicht“ gesperrt */
 .slk-ibtns .slk-down.locked { opacity: 0.35; }
 .slk-jhint small { font-size: var(--ph-small); font-weight: 700; }
+
+.slk-entry { display: flex; align-items: center; gap: 8px; }
+.slk-entry input { flex: 1; min-width: 0; }
+.slk-entry > span { display: none; }
+.slk-entry:focus-within > span { display: block; color: var(--accent); font: 800 24px/1 var(--font-display); }
+.slk-ibtns .slk-up { border-radius: 12px 4px 4px 12px; }
+.slk-ibtns .slk-down { border-radius: 4px 12px 12px 4px; }
+.slk-ibtns button.on { position: relative; outline: 2px solid var(--ink); }
+.slk-ibtns button.on::after { content: '✓'; position: absolute; top: -9px; right: -5px; width: 19px; height: 19px; background: var(--ink); color: var(--paper); border-radius: 50%; font-size: 15px; line-height: 19px; }
+/* Platz über dem klebenden Knall-Knopf (56 px + 14 px Tischrand): das aktive Feld verschwindet nicht darunter */
+.slk-field input[type=text] { scroll-margin: 12px 0 92px; }
+.slk-write > .slk-field:last-of-type { margin-bottom: 8px; }

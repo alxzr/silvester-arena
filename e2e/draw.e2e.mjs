@@ -119,6 +119,11 @@ test('Malen & Raten: voller Ablauf mit 3 Handys (Füllen, Rückgängig, Radierer
   await guess(ben, 'Quatsch');
   await tv.waitForSelector('.who-row[data-id] .bubble.tip >> text=Quatsch');
   await anna.waitForSelector('.draw-ticker .tk >> text=Quatsch');
+  assert.ok(await ben.locator('#g').evaluate((el) => el === document.activeElement));
+  for (const text of ['Unsinn eins', 'Unsinn zwei', 'Unsinn drei']) await guess(ben, text);
+  await tv.waitForSelector('.bubble.tip:has-text("Unsinn drei")');
+  assert.deepEqual(await tv.locator('.bubble.tip > span:last-child').allTextContents(), ['Unsinn drei', 'Unsinn zwei', 'Unsinn eins']);
+  assert.equal(await tv.locator('.bubble.tip .avatar').count(), 3);
   // Fast richtig: nur Ben erfährt es, am TV erscheint der Tipp nicht
   const near = nearMiss(word);
   if (near) {
@@ -130,6 +135,13 @@ test('Malen & Raten: voller Ablauf mit 3 Handys (Füllen, Rückgängig, Radierer
   }
   await shot(anna, 'draw-2-canvas');
   await shot(ben, 'draw-2-guess');
+  // Eigene Versuche: jüngster markiert; bei offener Tastatur (kleiner Sichtbereich) wird zuerst der Verlauf kürzer
+  assert.equal(await ben.locator('.draw-fb > *').count() >= 4, true);
+  await ben.setViewportSize({ width: 360, height: 400 });
+  await ben.focus('#g');
+  assert.equal(await ben.locator('.draw-fb > *:visible').count(), 1, 'Tastatur: nur der jüngste Versuch');
+  assert.ok(await ben.locator('#g').isVisible());
+  await ben.setViewportSize({ width: 390, height: 780 });
   await shot(tv, 'draw-2-tv');
 
   // Hinweise: nach gut einem Drittel der Zeit füllen sich die ersten Kacheln
@@ -310,6 +322,10 @@ test('Malen & Raten: Handy-Zeichenfläche bei 360×640 und quer', async () => {
   let r = await fits(anna);
   assert.deepEqual(r.out, []);
   assert.ok(r.square && r.board >= 260, `Zeichenfläche ${r.board}px`);
+  assert.equal(await anna.locator('.draw-pal [aria-pressed=true]').count(), 1);
+  const corners = [[.02, .02], [.98, .02], [.98, .98], [.02, .98]];
+  // Die Stiftkurve rundet Zwischenpunkte ab. Für die Ecken jeweils einen Endpunkt setzen.
+  for (const [x, y] of corners) await stroke(anna, [[x, y], [x, y < .5 ? .1 : .9]]);
   // Langer, schneller Kringel: höchstens ~20 Nachrichten pro Sekunde, alle klein
   await anna.evaluate(() => { window.__sent.length = 0; });
   const c = await anna.locator('.board canvas').boundingBox();
@@ -331,12 +347,24 @@ test('Malen & Raten: Handy-Zeichenfläche bei 360×640 und quer', async () => {
   assert.ok(sent.every(([, len]) => len < 8000), 'kleine Häppchen');
   await stroke(anna, circle(0.5, 0.5, 0.3));
   await shot(anna, 'draw-10-phone-360');
+  for (const [width, height] of [[320, 568], [430, 932], [568, 320]]) {
+    await anna.setViewportSize({ width, height });
+    await anna.waitForTimeout(200);
+    const layout = await fits(anna);
+    assert.deepEqual(layout.out, [], `${width} × ${height}`);
+    assert.ok(layout.square);
+    assert.ok(await anna.locator('.draw-dock button').evaluateAll((buttons) => buttons.every((b) => b.offsetWidth >= 44 && b.offsetHeight >= 44)));
+  }
   // Querformat: Fläche links, Werkzeuge rechts
   await anna.setViewportSize({ width: 740, height: 360 });
   await anna.waitForTimeout(400);
   r = await fits(anna);
   assert.deepEqual(r.out, []);
   assert.ok(r.square && r.board >= 180, `quer: ${r.board}px`);
+  for (const [x, y] of corners) {
+    assert.ok((await phonePixel(anna, x, y))[3] > 0);
+    assert.ok((await tvPixel(tv, 'ink-layer', x, y))[3] > 0);
+  }
   await shot(anna, 'draw-11-phone-landscape');
   // Werkzeuge auch quer bedienbar: Füllen in den Kreis
   await anna.click('[data-tool=fill]');

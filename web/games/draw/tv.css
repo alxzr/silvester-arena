@@ -19,7 +19,7 @@
 
 /* ---------- Links: Polaroid + Staffelei ---------- */
 .draw .studio { display: flex; align-items: flex-start; gap: 26px; min-width: 0; min-height: 0; }
-.draw .draw-polaroid { flex: none; width: 210px; margin-top: 70px; font-size: 26px; transform: rotate(-5deg); z-index: 2; }
+.draw .draw-polaroid { flex: none; width: 210px; margin-top: 70px; font-size: 26px; transform: rotate(-2deg); z-index: 2; }
 .draw .draw-polaroid .photo { aspect-ratio: 1; }
 .draw .draw-polaroid .photo .avatar { width: 150px !important; height: 150px !important; }
 .draw .draw-polaroid .name { font-size: 46px; }
@@ -40,7 +40,7 @@
   transform: scale(var(--k, 0.84));
   transition: transform 0.7s var(--ease-out);
   background: #FFFBF0 var(--grain) repeat;
-  box-shadow: 0 0 0 5px var(--ink), 0 0 0 26px var(--wood), 0 0 0 31px var(--ink), 14px 18px 0 31px var(--shadow-ink);
+  box-shadow: 0 0 0 5px var(--ink), 8px 7px 0 4px #E2D6BA, -9px -6px 0 4px var(--paper), 0 0 0 26px var(--wood), 0 0 0 31px var(--ink), 14px 18px 0 31px var(--shadow-ink);
 }
 .draw .board canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .draw .easel.revealing .board { transform: scale(calc(var(--k, 0.84) * 0.7)); }
@@ -51,16 +51,12 @@
 .draw .board .pen { position: absolute; left: -16px; top: -16px; z-index: 2; width: 32px; height: 32px; border-radius: 50%; background: var(--c, var(--ink)); border: 5px solid var(--ink); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .draw .board .pen.on { opacity: 1; }
 .draw .board .pen.rubber { background: var(--paper); border-style: dashed; }
-/* Signatur unten rechts */
-.draw .board .sign { position: absolute; right: 30px; bottom: 14px; z-index: 2; font-family: var(--font-hand); font-size: 54px; color: var(--muted-paper); pointer-events: none; }
-.draw .board .sign span { color: var(--c); -webkit-text-stroke: 1.5px var(--ink); }
-
 /* ---------- Lückentext unter der Staffelei ---------- */
 .draw .hint { width: 100%; margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .draw .hint .pattern { display: flex; justify-content: center; align-items: flex-end; gap: 8px; min-height: 74px; }
-.draw .hint .pattern.wrap { flex-wrap: wrap; row-gap: 10px; }
+.draw .hint .pattern.wrap { flex-wrap: wrap; row-gap: 4px; }
 .draw .hint .pattern .gap { width: calc(var(--tile) * 0.6); }
-.draw .hint .pattern.wrap .gap { flex-basis: 100%; height: 0; }
+.draw .hint .pattern.wrap .break { flex-basis: 100%; height: 0; }
 .draw .hint .tile {
   position: relative;
   display: grid;
@@ -151,7 +147,28 @@
   border-radius: 12px;
   box-shadow: var(--hard-lg);
 }
-.draw .crowd { height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows, 2), minmax(0, 1fr)); gap: 22px 20px; }
+.draw .board::before, .draw .board::after { content: ''; position: absolute; top: -25px; left: 10%; width: 100px; height: 24px; background: var(--tape-alpha); transform: rotate(-2deg); }
+.draw .board::after { left: auto; right: 10%; transform: rotate(2deg); }
+.draw .crowd { height: 100%; display: flex; flex-direction: column; gap: 20px; }
+.draw .recent { flex: 1; }
+.draw .recent h2 { margin: 0 0 18px; font: 800 40px/1.1 var(--font-display); color: var(--ink); }
+.draw .public-tips { display: grid; gap: 16px; }
+.draw .public-tips:empty::after { content: 'Noch keine Tipps'; color: var(--ink); font-size: 30px; }
+.draw .participants { display: grid; grid-template-columns: repeat(var(--raters), minmax(0, 1fr)); gap: 14px; }
+.draw .participants .who-row { justify-content: flex-end; gap: 4px; }
+.draw .participants .talk { flex: none; padding: 0; overflow: visible; }
+.draw .participants .bubble { padding: 6px 12px; font-size: 28px; transform: none; }
+.draw .participants .pin { display: none; }
+.draw .participants .drawer { grid-column: 1 / -1; flex-direction: row-reverse; align-items: center; gap: 12px; }
+.draw .participants .drawer .id { flex: 1; min-width: 0; }
+.draw .participants .who-row:not(.drawer) .id { display: grid; grid-template-columns: auto 1fr; text-align: center; }
+.draw .participants .who-row:not(.drawer) .name { grid-area: 2 / 1 / 3 / 3; padding-bottom: 6px; line-height: 1.15; }
+.draw .public-tips .bubble.tip.long { font-size: 28px; padding-block: 8px; }
+.draw .participants .id { border-radius: var(--r-card); gap: 8px; }
+.draw .participants .id .name { white-space: normal; overflow-wrap: anywhere; }
+.draw .public-tips .bubble.tip { display: flex; gap: 18px; align-items: center; white-space: normal; overflow-wrap: anywhere; font-size: 36px; transform: none; animation: none; }
+.draw .public-tips .avatar { flex: none; }
+.draw .draw-polaroid .name { white-space: normal; overflow-wrap: anywhere; font-size: 36px; }
 .draw .who-row { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-width: 0; min-height: 0; }
 .draw .who-row.off { opacity: 0.5; }
 .draw .who-row.pop .id { animation: d-pop-id 0.7s var(--ease-out); }
@@ -170,23 +187,16 @@
   box-shadow: var(--hard-sm);
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: var(--fs, 42px); /* --fs: von tv.js verkleinert, damit lange Tipps ganz passen */
+  font-size: 36px;
   line-height: 1.1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transform: rotate(var(--tilt, -1deg));
   animation: d-note 0.35s var(--ease-out) both;
 }
-@keyframes d-note { from { opacity: 0; transform: rotate(var(--tilt, -1deg)) scale(0.5); } }
+@keyframes d-note { from { opacity: 0; transform: scale(0.5); } }
 .draw .bubble .pin { --pin: var(--c); }
 .draw .bubble .ico { font-size: 0.9em; vertical-align: -0.1em; }
-.draw .bubble:not(:first-child) { font-size: 26px; padding: 6px 14px 7px; background: #EFE3C8; opacity: 0.85; animation: none; }
-.draw .bubble:not(:first-child) .pin { display: none; }
-.draw .bubble:nth-child(3) { opacity: 0.6; }
-/* falscher Tipp: nach ~3 s tritt er zurück */
-.draw .bubble.tip:first-child { animation: d-note 0.35s var(--ease-out) both, d-age 0.6s 3s forwards; }
-@keyframes d-age { to { opacity: 0.6; } }
 .draw .bubble.good { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; white-space: normal; background: #E3F6E9; }
 .draw .bubble.good .stamp { font-size: 26px; }
 .draw .bubble .plus { color: var(--good); -webkit-text-stroke: 1px var(--ink); }
