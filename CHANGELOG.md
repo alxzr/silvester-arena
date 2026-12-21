@@ -2,7 +2,7 @@
 
 Neueste Version oben. Die APKs gibt es auf der [Releases-Seite](https://github.com/alxzr/silvester-arena/releases).
 
-## Unveröffentlicht
+## 3.2.0 – 2026-12-21
 
 - **Andenken:** Die Bilder aus Malen & Raten und die „Sprüche des Abends“ (beste Deutungen beim Bleigießen, Antworten mit Lacher bei Stadt, Land, Knall) holt sich jeder aufs Handy – speichern, teilen, kopieren. Am Fernseher zeigt die Galerie die Sprüche als eigene Seite. Siehe [Andenken](docs/spiele.md#andenken-bilder-und-sprüche-des-abends).
 - **Abstimmen lassen (freiwillig):** Statt selbst auszusuchen, tippt die Spielleitung in Lobby oder Ergebnis auf „Abstimmen lassen“. Der Fernseher zeigt drei passende Spiele, alle wählen 15 s lang am Handy (umentscheiden erlaubt), die Mehrheit gewinnt – bei Gleichstand das Los. Im Party-Mix abgewählte Spiele kommen nicht auf die Zettel, und der Schalter Harmlos/Frech gilt auch hier. Wer den Knopf nicht antippt, merkt davon nichts. Siehe [Abstimmen lassen](docs/spiele.md#abstimmen-lassen).
