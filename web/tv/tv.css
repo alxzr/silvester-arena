@@ -177,7 +177,7 @@ h2 { font-size: 44px; font-weight: 800; }
 .lobby-call.call-full .slot.polaroid .photo { height: 214px; }
 .lobby-call .call-rejoin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 18px; font-size: var(--tv-hint); line-height: 1.25; }
 .lobby-call .call-rejoin .call-step { font-size: inherit; font-weight: 700; }
-.lobby-call .url-line { font-family: var(--font-display); font-weight: 800; white-space: nowrap; }
+.lobby-call .url-line { font-family: var(--font-display); font-weight: 800; white-space: nowrap; max-width: 100%; } /* zu lang → fitJoin verkleinert */
 .lobby.arrive .status-line { position: absolute; left: 820px; bottom: 34px; max-width: 1028px; }
 /* Hinweis „anderer Port“ (web/tv/backup.js): Zettel unter dem QR-Zettel bzw. in der Auswahl im QR-Zettel */
 #port-note { position: absolute; left: 56px; bottom: 14px; z-index: 15; width: 740px; padding: 10px 24px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--hard-sm); font-family: var(--font-text); font-size: 26px; line-height: 1.25; transform: rotate(-0.6deg); }

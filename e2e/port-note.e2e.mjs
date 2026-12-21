@@ -70,7 +70,7 @@ function addrProblems(tv) {
       return starts;
     };
     let found = 0;
-    for (const el of document.querySelectorAll('.join-card .url, .qr-pair .cap, .lobby-call .url-big')) {
+    for (const el of document.querySelectorAll('.join-card .url, .qr-pair .cap, .lobby-call .url-big, .lobby-call .url-line')) {
       if (!el.offsetWidth) continue;
       const text = el.textContent;
       const ssid = el.matches('.qr-pair > div:first-child .cap'); // WLAN-Name

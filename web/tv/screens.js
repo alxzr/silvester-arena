@@ -263,10 +263,11 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
 /**
  * Adresse und WLAN-Name im QR-Zettel einpassen: Wird ein Stück zu breit (die Adresse bricht nur vor dem Port-Doppelpunkt,
  * der WLAN-Name nur an Leerzeichen) oder der WLAN-Name länger als zwei Zeilen, wird die Schrift Schritt für Schritt
- * kleiner (bis 18 px). Ein WLAN-Name ohne Leerzeichen, der selbst dann nicht passt, darf als Letztes irgendwo umbrechen.
+ * kleiner (bis 18 px). Das gilt auch für die kleine Adresse unter den Plätzen der vollen Lobby (.url-line), die nie
+ * umbricht. Ein WLAN-Name ohne Leerzeichen, der selbst dann nicht passt, darf als Letztes irgendwo umbrechen.
  */
 function fitJoin(screen) {
-  for (const el of screen.querySelectorAll('.join-card .url, .qr-pair .cap, .lobby-call .url-big')) {
+  for (const el of screen.querySelectorAll('.join-card .url, .qr-pair .cap, .lobby-call .url-big, .lobby-call .url-line')) {
     if (!el.clientWidth) continue; // ohne Layout (Tests ohne DOM-Maße) nichts tun
     const ssid = el.classList.contains('ssid');
     let size = parseFloat(getComputedStyle(el).fontSize);
