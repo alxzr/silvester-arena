@@ -376,7 +376,8 @@ export const views = {
         api.game({ action: 'answer', round: d.round, value, seq });
         input.value = '';
         sync();
-        const line = h(`<div class="wrong pending">${esc(value)} …</div>`);
+        // Versuch und Antwort getrennt auszeichnen (Spiele können „– Leider nicht.“ z. B. kürzer darstellen); Text bleibt gleich
+        const line = h(`<div class="wrong pending"><span class="kf-v">${esc(value)}</span><span class="kf-m"> …</span></div>`);
         line.dataset.v = value;
         pending.set(seq, line);
         fb.prepend(line);
@@ -395,10 +396,10 @@ export const views = {
         pending.delete(msg.seq);
         const near = /nah|dran/i.test(msg.text ?? '');
         if (line) {
-          line.textContent = `${line.dataset.v} – ${msg.text}`;
+          line.querySelector('.kf-m').textContent = ` – ${msg.text}`;
           line.classList.remove('pending');
           line.classList.toggle('near', near);
-        } else fb.prepend(h(`<div class="wrong ${near ? 'near' : ''}">${esc(msg.text)}</div>`));
+        } else fb.prepend(h(`<div class="wrong ${near ? 'near' : ''}"><span class="kf-m">${esc(msg.text)}</span></div>`));
         const field = input.parentElement;
         field.classList.remove('shake');
         void field.offsetWidth;

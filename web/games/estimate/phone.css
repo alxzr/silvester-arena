@@ -36,7 +36,13 @@ body[data-theme="estimate"] .kit-display { flex-wrap: wrap; row-gap: 0; }
 body[data-theme="estimate"] .kit-n { overflow-x: hidden; }
 body[data-theme="estimate"] .kit-display .num { max-width: calc(100% - 12px); }
 @media (max-height: 720px) {
-  body[data-theme="estimate"] .kit-n > .kit-send { position: static; font-size: 17px; }
   body[data-theme="estimate"] .kit-display { min-height: 52px; padding: 2px 8px; }
   body[data-theme="estimate"] .kit-display .unit { font-size: 15px; }
+}
+/* 320×568: Zahlenfeld etwas flacher (Tasten ≥ 44 px), damit „Abschicken“ fest im Bild bleibt */
+@media (max-height: 600px) {
+  body[data-theme="estimate"] .kit-n { gap: 8px; }
+  body[data-theme="estimate"] .kit-n .kit-q { margin-top: 4px; padding: 6px 10px 4px; }
+  body[data-theme="estimate"] .kit-n .kit-display { min-height: 44px; padding-block: 0; }
+  body[data-theme="estimate"] .kit-n .kit-keys { flex-basis: 200px; min-height: 200px; max-height: 200px; }
 }

@@ -9,6 +9,7 @@ import { STATEMENTS } from '../web/games/confess/statements.js';
 import { PUZZLES, CATEGORIES } from '../web/games/emoji/puzzles.js';
 import { ORACLE_TEXTS } from '../web/games/blei/oracle.js';
 import * as WORDS from '../web/games/draw/words.js';
+import { FACTS, CATEGORIES as FIB_CATEGORIES } from '../web/games/fib/facts.js';
 
 let server;
 let browser;
@@ -68,6 +69,13 @@ async function assertFitsTv(tv, selector) {
   assert.ok(await tv.locator(selector).count(), `${selector} fehlt`);
 }
 
+/** Element liegt vollständig im sichtbaren Bereich des Handys. */
+async function assertInView(p, selector) {
+  const box = await p.locator(selector).boundingBox();
+  const { width, height } = p.viewportSize();
+  assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${selector} nicht ganz im Bild: ${JSON.stringify(box)}`);
+}
+
 async function assertFitsPhone(p) {
   const r = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, w: innerWidth }));
   assert.ok(r.sw <= r.w, `Handy scrollt seitlich: ${JSON.stringify(r)}`);
@@ -93,6 +101,11 @@ test('Schätzeisen: längste Fragen auf TV und 360-px-Handy', async () => {
   await phones[1].waitForSelector('.kit-keys');
   await assertFitsPhone(phones[1]);
   await shot(phones[1], 'fit-estimate-phone');
+  // 320 × 568: „Abschicken“ bleibt fest im Bild (nicht unter dem Zahlenfeld verschwunden)
+  await phones[1].setViewportSize({ width: 320, height: 568 });
+  await assertInView(phones[1], '.kit > .kit-send');
+  await shot(phones[1], 'fit-estimate-phone-320');
+  await phones[1].setViewportSize({ width: 360, height: 740 });
   for (const p of phones) {
     await p.click('.kit-keys button:text-is("7")');
     await p.click('.kit-send');
@@ -102,6 +115,47 @@ test('Schätzeisen: längste Fragen auf TV und 360-px-Handy', async () => {
   await assertFitsTv(tv, '.rounds-reveal > .q');
   await assertFitsTv(tv, '.rounds-reveal .answer');
   await shot(tv, 'fit-estimate-tv-reveal');
+  assert.deepEqual(errors, []);
+});
+
+test('Flunkerfakten: längste Aussagen und Erklärungen, Einsatz auf 320-px-Handy', async () => {
+  const errors = [];
+  // längste Erklärung zuerst, dann längste Aussagen – alle kommen in den ersten Runden dran
+  const facts = [...longest(FACTS, (f) => f.x.length, 2), ...longest(FACTS, (f) => f.s.length, 2)];
+  const tv = await tvWith('fib/facts.js', js({ CATEGORIES: FIB_CATEGORIES, FACTS: facts }), errors);
+  const phones = [await phone('Anna', errors), await phone('Ben', errors), await phone('Cleo', errors), await phone('Dora', errors)];
+  await tv.waitForSelector('.slot.filled >> nth=3');
+  await startGame(phones[0], 'Flunkerfakten', ['8', '15 s']);
+  await tv.waitForSelector('.fib-card .fib-q', { timeout: 10000 });
+  await tv.waitForTimeout(600);
+  await assertFitsTv(tv, '.fib-card .fib-q');
+  const small = phones[1];
+  await small.setViewportSize({ width: 320, height: 568 });
+  await small.waitForSelector('.fib-btn');
+  await small.click('.fib-btn.w');
+  await small.click('.fib-bet-opt.sure');
+  await assertFitsPhone(small);
+  // Haupttaste und die Folgen der Wahl bleiben sichtbar, auch wenn die Aussage lang ist
+  await assertInView(small, '.fib-send');
+  await assertInView(small, '.fib-risk');
+  await shot(small, 'fit-fib-phone-320');
+  const bets = ['sure', 'safe', 'sure', 'safe'];
+  for (const [i, p] of phones.entries()) {
+    if (i !== 1) {
+      await p.click(i % 2 ? '.fib-btn.l' : '.fib-btn.w');
+      await p.click(`.fib-bet-opt.${bets[i]}`);
+    }
+    await p.click('.fib-send');
+  }
+  await tv.waitForSelector('.fib-x', { timeout: 8000 });
+  await tv.waitForTimeout(2500);
+  await assertFitsTv(tv, '.fib-card .fib-q');
+  await assertFitsTv(tv, '.fib-x');
+  await shot(tv, 'fit-fib-tv-reveal');
+  await small.waitForSelector('.fib-res', { timeout: 8000 });
+  await assertFitsPhone(small);
+  await assertInView(small, '.fib-summary');
+  await shot(small, 'fit-fib-phone-result-320');
   assert.deepEqual(errors, []);
 });
 

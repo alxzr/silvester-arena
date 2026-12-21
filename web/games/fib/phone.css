@@ -44,6 +44,8 @@ body[data-theme="fib"] {
 .kit.fib.sent .fib-btn:not(.on) .stamp { color: #8A8298; }
 
 .fib-risk { font-size: 15px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+/* Wird es eng, bleibt die Folgen-Zeile direkt über der festen Haupttaste stehen (Taste 56 px + 14 px Rand) */
+.kit.fib > .fib-risk { position: sticky; z-index: 3; bottom: 72px; padding: 2px 0; background: var(--tbl); }
 .fib-res .kr-body { justify-content: flex-start; padding-top: 24px; }
 .fib-summary { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr .75fr; gap: 4px; background: var(--paper); color: var(--ink); padding: 12px 4px; border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-size: 15px; font-weight: 800; }
 .fib-summary b { display: block; margin-top: 4px; font: 800 clamp(16px, 5vw, 22px)/1.3 var(--font-display); font-variant-numeric: tabular-nums; }
@@ -73,8 +75,13 @@ body[data-theme="fib"] {
   .fib-note .fib-stmt { font-size: 17px; }
 }
 .kit.fib { overflow-x: hidden; }
-@media (max-height: 720px) {
-  .kit.fib > .fib-send { position: static; font-size: 17px; }
+/* Sehr niedrige Handys (320×568): alles inkl. Einsatzzeile über der festen Haupttaste, ohne Scrollen */
+@media (max-height: 600px) {
+  .kit.fib { gap: 6px; }
+  .fib-note { margin-top: 8px; padding-top: 8px; padding-bottom: 8px; gap: 4px; }
+  .fib-btn { min-height: 48px; padding-block: 6px; }
+  /* Schrittüberschriften weichen zuerst: Stempel und Einsatzkarten erklären sich selbst */
+  .kit.fib .kit-step { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fib-btn.on .stamp { animation: none; }
