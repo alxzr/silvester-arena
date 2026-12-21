@@ -366,6 +366,8 @@ export const views = {
     let seq = 0;
     const sync = () => { if (!wrap.dataset.sent) btn.disabled = !input.value.trim(); };
     input.addEventListener('input', sync);
+    // Fehlerrahmen nach „Daneben“ gilt nur bis zur nächsten Bearbeitung
+    input.addEventListener('input', () => input.parentElement.classList.remove('shake'));
     const go = () => {
       if (document.body.classList.contains('is-paused')) return;
       const value = input.value.trim();
@@ -384,7 +386,6 @@ export const views = {
       } else submit(api, d, value, wrap);
     };
     btn.onclick = go;
-    input.addEventListener('animationend', () => input.parentElement.classList.remove('shake'));
     input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
     el.append(wrap);
     api.attention([40]);

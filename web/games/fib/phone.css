@@ -78,8 +78,10 @@ body[data-theme="fib"] {
 /* Sehr niedrige Handys (320×568): alles inkl. Einsatzzeile über der festen Haupttaste, ohne Scrollen */
 @media (max-height: 600px) {
   .kit.fib { gap: 6px; }
-  .fib-note { margin-top: 8px; padding-top: 8px; padding-bottom: 8px; gap: 4px; }
-  .fib-btn { min-height: 48px; padding-block: 6px; }
+  .fib-note { margin-top: 4px; padding-top: 8px; padding-bottom: 6px; gap: 4px; }
+  .fib-note .fib-stmt { line-height: 1.22; }
+  .fib-btn { min-height: 44px; padding-block: 4px; }
+  .fib-bet-opt { padding-block: 4px; }
   /* Schrittüberschriften weichen zuerst: Stempel und Einsatzkarten erklären sich selbst */
   .kit.fib .kit-step { display: none; }
 }

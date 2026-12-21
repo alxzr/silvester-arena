@@ -28,7 +28,7 @@ body[data-theme="emoji"] .kit-t .wrong:not(.pending) .kf-v + .kf-m { display: no
 body[data-theme="emoji"] .kit-t .wrong.pending .kf-v::before, body[data-theme="emoji"] .kit-t .wrong.pending .kf-v::after { color: inherit; }
 body[data-theme="emoji"] .kit-t .kit-input { flex: none; }
 body[data-theme="emoji"] .kit-t .kit-input.field.shake { border-color: var(--ink); }
-body[data-theme="emoji"] .kit-input.shake input:placeholder-shown { outline: 3px solid var(--stamp-red); outline-offset: -3px; }
+body[data-theme="emoji"] .kit-input.shake input { outline: 3px solid var(--stamp-red); outline-offset: -3px; }
 @media (max-height: 520px) {
   body[data-theme="emoji"] .kit-t { gap: 8px; }
   body[data-theme="emoji"] .kit-puzzle { margin-block: 0; padding-block: 6px; gap: 4px; }
