@@ -167,11 +167,21 @@ test('Minigolf: wer wartet, zielt vor – beim eigenen Zug liegt der Schlag an, 
   assert.ok(await me.locator('.pad .gp-demo').isVisible(), 'Erklärung beim ersten Zug');
   assert.match(await me.locator('.pad .gp-demo').textContent(), /ziehen, wohin der Ball soll/);
   assert.equal(await me.locator('.pad .help').isVisible(), false);
+  // Erster Versuch ohne Kraft (antippen, nicht ziehen): Meldung sichtbar statt hinter der Erklärung versteckt
+  const mp = await me.locator('.pad').boundingBox();
+  await me.mouse.move(mp.x + mp.width / 2, mp.y + mp.height / 2);
+  await me.mouse.down();
+  await me.mouse.up();
+  await me.waitForSelector('.pad .help:has-text("Zu wenig Kraft")');
+  assert.equal(await me.locator('.pad .gp-demo').isVisible(), false, 'Erklärung macht der Meldung Platz');
   // Der Wartende hat ein eigenes Vorziel-Pad (kein .pad – das bleibt dem Zug vorbehalten), deutlich als „Vorzielen“
   await other.waitForSelector('.golf-ph.wait .prepad');
   assert.equal(await other.locator('.pad').count(), 0);
   assert.equal((await other.locator('.prepad .gp-mode').textContent()).trim(), 'Vorzielen');
   assert.ok(await other.locator('.prepad .gp-demo').isVisible(), 'Erklärung auch beim Vorzielen, solange noch nicht gezogen');
+  // Kein Versprechen eines automatischen Schlags: beim eigenen Zug muss man „Schlag!“ tippen
+  assert.match(await other.locator('.prepad .help').textContent(), /Schlag!/);
+  assert.doesNotMatch(await other.locator('.prepad .help').textContent(), /gespielt, sobald/);
   const box = await other.locator('.prepad').boundingBox();
   const x0 = box.x + box.width / 2;
   const y0 = box.y + box.height / 2;
@@ -188,6 +198,7 @@ test('Minigolf: wer wartet, zielt vor – beim eigenen Zug liegt der Schlag an, 
   await other.mouse.up();
   assert.equal(await other.locator('.prepad .gp-tip').isVisible(), false, 'ohne Finger keine Anzeige');
   await other.waitForSelector('.prepad .help:has-text("Vorgemerkt")');
+  assert.match(await other.locator('.prepad .help').textContent(), /nur noch Schlag! tippen/);
   await other.waitForSelector('.gp-clear:not([hidden])');
   await shot(other, 'golf-phone-preaim');
   // Aktiver schlägt, dann ist der Wartende dran: Schlag liegt an, „Schlag!“ führt ihn aus

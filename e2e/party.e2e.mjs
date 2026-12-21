@@ -46,6 +46,62 @@ async function rawPhone(base, name) {
   return { ws, inbox, wait, send: (m) => ws.send(JSON.stringify(m)) };
 }
 
+test('Reaktionen in der Lobby: nie über dem QR-Zettel; reduzierte Bewegung/Sparmodus: ortsfest, verschwinden auch ohne Animation', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?debug=1&season=off', errors);
+  await tv.waitForSelector('.lobby .join-card');
+  const cem = await rawPhone(server.base, 'Cem');
+  await tv.waitForSelector('.slot.filled');
+  await tv.evaluate(() => {
+    window.__spans = [];
+    new MutationObserver((list) => {
+      for (const m of list) for (const n of m.addedNodes) if (n.classList?.contains('react-bubble')) {
+        const r = n.getBoundingClientRect();
+        window.__spans.push({ left: r.left, right: r.right });
+      }
+    }).observe(document.getElementById('reactions'), { childList: true });
+  });
+  const react = async (r) => {
+    cem.send({ type: 'react', r });
+    await tv.waitForTimeout(760); // Drossel: eine je 700 ms
+  };
+  for (let i = 0; i < 6; i++) await react('clap');
+  const card = await tv.locator('.lobby .join-card').evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; });
+  const spans = await tv.evaluate(() => window.__spans);
+  assert.ok(spans.length >= 5, `Blasen: ${spans.length}`);
+  for (const b of spans) assert.ok(b.left >= card.right || b.right <= card.left, `Blase ${Math.round(b.left)}–${Math.round(b.right)} über dem QR-Zettel (${Math.round(card.left)}–${Math.round(card.right)})`);
+  await tv.waitForFunction(() => !document.querySelector('#reactions .react-bubble'), null, { timeout: 6000 });
+
+  // Reduzierte Bewegung: kein Aufsteigen, kurz an Ort und Stelle, dann weg
+  await tv.emulateMedia({ reducedMotion: 'reduce' });
+  await react('fire');
+  const bubble = tv.locator('#reactions .react-bubble').last();
+  assert.equal(await bubble.evaluate((el) => getComputedStyle(el).animationName), 'react-still');
+  const y1 = (await bubble.boundingBox()).y;
+  await tv.waitForTimeout(700);
+  const y2 = (await bubble.boundingBox()).y;
+  assert.ok(Math.abs(y2 - y1) < 2, `ortsfest (${y1} → ${y2})`);
+  await shot(tv, 'party-4-reaction-still');
+  await tv.waitForFunction(() => !document.querySelector('#reactions .react-bubble'), null, { timeout: 3000 });
+  await tv.emulateMedia({ reducedMotion: 'no-preference' });
+  // Sparmodus: gleiche ruhige Einblendung
+  await tv.evaluate(() => document.body.classList.add('eco'));
+  cem.send({ type: 'react', r: 'laugh' });
+  await tv.waitForSelector('#reactions .react-bubble');
+  assert.equal(await tv.locator('#reactions .react-bubble').last().evaluate((el) => getComputedStyle(el).animationName), 'react-still');
+  await tv.waitForFunction(() => !document.querySelector('#reactions .react-bubble'), null, { timeout: 3000 });
+  await tv.evaluate(() => document.body.classList.remove('eco'));
+  // Ganz ohne Animation (kein animationend): die Blase geht trotzdem wieder weg
+  await tv.addStyleTag({ content: '.react-bubble { animation: none !important; }' });
+  await tv.waitForTimeout(760);
+  cem.send({ type: 'react', r: 'shock' });
+  await tv.waitForSelector('#reactions .react-bubble');
+  await tv.waitForFunction(() => !document.querySelector('#reactions .react-bubble'), null, { timeout: 5000 });
+  assert.deepEqual(errors, []);
+  cem.ws.close();
+  await tv.context().close();
+});
+
 test('Reaktionen: erscheinen am TV in Lobby und Spiel, werden gedrosselt, Schalter aus', async () => {
   const errors = [];
   const tv = await openTv(browser, server.base, '?debug=1&season=off', errors);

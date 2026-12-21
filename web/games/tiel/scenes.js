@@ -742,9 +742,9 @@ export class ArenaFx {
   }
 
   /** Hinter den Vögeln: Kulissen-Animation, Schaukel, Leine, Tropfen, Staubsauger. */
-  back(g, game, t, dt, eco) {
+  back(g, game, t, dt, eco, calm = eco) {
     if (this.arenaId === 'room' && !eco) roomFx(g, t);
-    this.sky?.draw(g, dt);
+    if (!calm) this.sky?.draw(g, dt); // Balkon-Feuerwerk (Silvester) nur bei voller Bewegung
     for (const p of game.perches) {
       if (p.kind === 'swing') drawSwing(g, p);
       else if (p.kind === 'line') drawLine(g, p, game, t);

@@ -940,8 +940,14 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
   72% { opacity: 1; }
   100% { opacity: 0; transform: translate(var(--drift), -640px) scale(.9) rotate(calc(var(--tilt) * -1)); }
 }
-body.eco .react-bubble { animation-duration: 2.6s; }
-@media (prefers-reduced-motion: reduce) { .react-bubble { animation-duration: 2s; } }
+/* Sparmodus/reduzierte Bewegung: nicht aufsteigen, sondern kurz an Ort und Stelle zeigen und ausblenden */
+@keyframes react-still {
+  0% { opacity: 0; transform: translateY(-120px) rotate(var(--tilt)); }
+  10%, 75% { opacity: 1; transform: translateY(-120px) rotate(var(--tilt)); }
+  100% { opacity: 0; transform: translateY(-120px) rotate(var(--tilt)); }
+}
+body.eco .react-bubble { animation: react-still 2.2s linear both; will-change: opacity; }
+@media (prefers-reduced-motion: reduce) { .react-bubble { animation: react-still 2.2s linear both; will-change: opacity; } }
 
 /* ---------- Ruhmeshalle (web/tv/fame-page.js) – aus 3 m lesbar, nichts unter 28 px ----------
    Zwei Seiten: „Gemeinsam“ (Abendsiege, Rekorde je Spiel) und „Allein-Rekorde“; Reiter und Seitenzahl in der Fußzeile. */

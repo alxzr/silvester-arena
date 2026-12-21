@@ -35,7 +35,8 @@ class PagePolicyTest {
         val t = PagePolicy.serverFailedText("Address already in use", listOf(8080, 8081))
         assertTrue(t.startsWith("Die Arena konnte nicht starten – "))
         assertTrue(t.contains("8080, 8081"))
-        assertTrue(t.contains("„Zurück“"))
+        assertTrue(t.contains("„Zurück“, dann „Schließen“"))
+        assertFalse(t.contains("beenden"))
         assertTrue(t.contains("Address already in use"))
         assertFalse(PagePolicy.serverFailedText(null).contains("Fehler:"))
     }

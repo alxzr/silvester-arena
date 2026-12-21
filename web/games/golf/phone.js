@@ -72,7 +72,7 @@ function waitCard(x) {
 // { key, angle, power, sx, sy } – sx/sy: Startpunkt als Anteil der Pad-Größe (die Pads sind verschieden groß)
 let prepared = null;
 let leaving = 0;
-const PREP_HELP = '<b>Vorzielen:</b> ziehen und loslassen – der Schlag wird gespielt, sobald du dran bist';
+const PREP_HELP = '<b>Vorzielen:</b> ziehen und loslassen – bist du dran, tippst du nur noch <b>Schlag!</b>';
 
 /** Vorbereiteter Schlag für diesen Schlüssel – ein alter (anderer Zug, andere Partie) wird dabei verworfen. */
 function preparedFor(key) {
@@ -141,7 +141,7 @@ function prepPad(padEl, key0) {
     const teach = !ok && taught !== matchOf(key);
     demo.hidden = !teach;
     help.hidden = teach;
-    help.innerHTML = ok ? `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – gilt, sobald du dran bist. Neu ziehen überschreibt.` : PREP_HELP;
+    help.innerHTML = ok ? `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – bist du dran, nur noch <b>Schlag!</b> tippen. Neu ziehen überschreibt.` : PREP_HELP;
     if (ok) pad.show(prepared);
     else pad.reset();
   };
@@ -208,9 +208,12 @@ function aimView(el, d, api) {
   const help = padEl.querySelector('.help');
   const fire = padEl.querySelector('.gp-fire');
   const demo = padEl.querySelector('.gp-demo');
-  /** Ruhezustand ohne vorbereiteten Schlag: beim ersten Zug der Partie die Erklärung, sonst der Hinweis. */
+  /**
+   * Ruhezustand ohne vorbereiteten Schlag: beim ersten Zug der Partie die Erklärung, sonst der Hinweis.
+   * Eine Meldung (abgebrochen, zu schwach) geht vor – sonst bliebe sie hinter der Erklärung unsichtbar.
+   */
   const idleHelp = (text = HELP) => {
-    const teach = !done && taught !== matchOf(key);
+    const teach = !done && text === HELP && taught !== matchOf(key);
     demo.hidden = !teach;
     help.hidden = teach;
     help.innerHTML = text;

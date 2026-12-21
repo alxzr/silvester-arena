@@ -163,7 +163,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
   const standings = room.standings();
   const hasPoints = standings.some((s) => s.total > 0);
   const count = room.active().length; // wer aussetzt, zählt für die Spielerzahl nicht mit
-  const choose = !!selection || hasPoints;
+  const choose = !!selection || hasPoints || !!restored; // fortgesetzter Abend: Plakat „Abend fortgesetzt“ auch ohne Punkte
   const offline = offlineTv(phoneUrl);
   const full = room.players.length >= MAX_PLAYERS;
   const stage = !lead ? 'empty' : full ? 'full' : 'first';
