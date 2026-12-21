@@ -153,9 +153,11 @@ h2 { font-size: 44px; font-weight: 800; }
 
 /* Ankommen: großer Zettel links, Ansage rechts, Polaroids darunter */
 .lobby.arrive .join-card { left: 72px; top: 36px; width: 640px; }
-/* Rechte Spalte beim Ankommen (screens.js renderLobby): leer → erste Person → voll besetzt.
-   Plätze und Statuszeile stehen in allen drei Stufen an derselben Stelle (feste Reihe, 4 → 3 → 4 ohne Rutschen). */
+/* Rechte Spalte beim Ankommen (screens.js renderLobby): leer → erste Person → voll besetzt. Ansage und Plätze im Fluss
+   (24 px zwischen den Gruppen, kein leeres Band); die Plätze stehen in jeder Stufe waagerecht gleich (4 → 3 → 4 ohne
+   Rutschen), nur ihre Höhe folgt der Stufe. Statuszeile immer unten. */
 .lobby-call { position: absolute; left: 820px; right: 72px; top: 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.lobby-call > .slots { align-self: stretch; margin-top: 30px; } /* mit dem Spaltenabstand 16–24 px bis Nadel und Leitungs-Schild */
 .lobby-call .call-title { display: flex; align-items: center; gap: 0 18px; font-size: var(--tv-q); font-weight: 800; line-height: 1; letter-spacing: -0.02em; text-wrap: balance; }
 .lobby-call.call-empty .call-title { display: block; font-size: var(--tv-answer); line-height: 0.95; letter-spacing: -0.03em; }
 .lobby-call .call-star { flex: none; display: inline-grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: var(--accent); border: 3px solid var(--ink); box-shadow: var(--hard-sm); }
@@ -169,7 +171,13 @@ h2 { font-size: 44px; font-weight: 800; }
 /* Netzwerkhilfe: eigene Zeile */
 .lobby-call .call-help { font-size: var(--tv-hint); line-height: 1.3; color: var(--muted); }
 .lobby.arrive .join-card .hint-2 { display: none; }
-.lobby.arrive .slots { position: absolute; left: 820px; right: 72px; top: 510px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; }
+.lobby.arrive .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; }
+/* Voll besetzt: Überschrift und Gesichter vorn (größere Fotos), darunter klein der Weg zurück mit der einen Adresse */
+.lobby-call.call-full > .slots { margin-top: 30px; }
+.lobby-call.call-full .slot.polaroid .photo { height: 214px; }
+.lobby-call .call-rejoin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 18px; font-size: var(--tv-hint); line-height: 1.25; }
+.lobby-call .call-rejoin .call-step { font-size: inherit; font-weight: 700; }
+.lobby-call .url-line { font-family: var(--font-display); font-weight: 800; white-space: nowrap; }
 .lobby.arrive .status-line { position: absolute; left: 820px; bottom: 34px; max-width: 1028px; }
 /* Hinweis „anderer Port“ (web/tv/backup.js): Zettel unter dem QR-Zettel bzw. in der Auswahl im QR-Zettel */
 #port-note { position: absolute; left: 56px; bottom: 14px; z-index: 15; width: 740px; padding: 10px 24px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--hard-sm); font-family: var(--font-text); font-size: 26px; line-height: 1.25; transform: rotate(-0.6deg); }
@@ -445,11 +453,13 @@ html:not(.season) .scene-season { display: none; }
 
 /* Rampe: vier feste Plätze */
 .rounds-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; background: var(--card-dark); border-top: var(--ink-w) solid var(--ink); }
-.rounds-status { height: 100%; display: flex; justify-content: center; align-items: center; gap: 28px; padding: 0 40px; }
+/* 14 px unten: die Plätze sitzen 7 px höher, damit die Statuszeile („abgegeben“, „überlegt“) im 3-%-Rand bleibt –
+   mit und ohne Kulisse (mit Kulisse fehlt die Oberkante der Rampe); der Hinweis darüber hängt an der Rampe, nicht an den Plätzen */
+.rounds-status { height: 100%; display: flex; justify-content: center; align-items: center; gap: 28px; padding: 0 40px 14px; }
 /* Nachzügler-Hinweis (kit/rounds.js renderHurry): feste Zeile direkt über der Rampe, höchstens zwei Zeilen.
    Bleibt im Layout (kein Toast, nichts rutscht), sichtbar nur in der Antwortphase. */
 .rounds-hurry {
-  position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 2;
+  position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 2;
   width: max-content; max-width: 1200px; padding: 8px 28px 10px;
   background: var(--paper-2); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm);
   font-size: var(--tv-line); font-weight: 700; line-height: 1.15; text-align: center; text-wrap: balance;
@@ -722,9 +732,12 @@ body[data-mode="results"] #toast.show, body[data-mode="finale"] #toast.show { tr
 body[data-mode="finale"] #toast { right: 48px; bottom: 400px; max-width: 480px; }
 /* Im Spiel: rechts oben unter den Spielerplätzen statt mittig über Frage oder Titel */
 body.has-stage #toast { left: auto; right: 40px; top: 108px; max-width: 640px; font-size: 32px; transform: translateY(-30px) rotate(1.5deg); }
-/* Lobby: im Streifen neben Marke und Uhr – nicht auf Plätzen, Plakat oder „Mitspielen!“ (dort sieht man die Änderung) */
-body[data-mode="lobby"] #toast { left: 880px; top: 32px; max-width: 980px; padding: 10px 32px 14px; font-size: 32px; }
-body[data-mode="lobby"] #toast .ico { width: 40px; height: 40px; }
+/* Lobby: im Streifen zwischen Titelschild und Uhr, höchstens zwei Zeilen, unten über dem Klebeband des QR-Zettels –
+   nicht auf Titel, Uhr, QR-Zettel, Plätzen oder Plakat. Linke Kante und Breite setzt main.js (fitLobbyToast) nach
+   Titelschild und Uhr; die Werte hier gelten ohne Messung. Kaum gedreht: ein breiter Zettel ragt sonst an den Enden heraus. */
+body[data-mode="lobby"] #toast { left: 452px; top: 28px; max-width: 910px; padding: 6px 24px 5px; gap: 12px; font-size: 28px; line-height: 1.05; transform: translateY(-30px) rotate(0.4deg); }
+body[data-mode="lobby"] #toast.show { transform: rotate(0.4deg); }
+body[data-mode="lobby"] #toast .ico { width: 36px; height: 36px; }
 body.has-stage #toast.show { transform: rotate(1.5deg); }
 #toast .ico { flex: none; width: 46px; height: 46px; }
 #offline { position: absolute; top: 110px; left: 50%; z-index: 30; padding: 10px 34px 12px; background: var(--stamp-red); color: var(--paper); border: 3px solid var(--ink); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 30px; font-weight: 800; transform: translateX(-50%) rotate(-1deg); }

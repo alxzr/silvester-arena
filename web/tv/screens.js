@@ -101,10 +101,11 @@ const muteMark = () => `<span class="stage-mute sl-mute" role="img" aria-label="
  * Zwei Zustände: „Ankommen“ (noch keine Punkte, niemand blättert) – der QR-Zettel ist das größte Element;
  * „Auswählen“ (Spielleitung blättert oder der Abend läuft) – das angesehene Spiel als Plakat.
  *
- * Ankommen in drei Stufen (ui-plan 2A), Plätze und QR-Zettel bleiben dabei an Ort und Stelle:
+ * Ankommen in drei Stufen (ui-plan 2A), QR-Zettel bleibt stehen, die Plätze stehen in jeder Stufe waagerecht gleich:
  *   leer  – rechts „Handy ins gleiche WLAN“, darunter genau eine große Adresse, Netzwerkhilfe in eigener Zeile
  *   erste – „★ Anna ist Spielleitung“ wird zur Hauptzeile, Adresse kleiner
- *   voll  – „Anna wählt das erste Spiel“, darunter nur noch der Weg zurück (gleicher Name, gleiche Adresse)
+ *   voll  – „Anna wählt das erste Spiel“ und die Gesichter (größer) oben, darunter klein der Weg zurück (gleicher Name,
+ *           die Adresse in derselben Zeile, ohne gelbes Schild)
  * Die Adresse steht in jedem Zustand genau einmal (Ankommen: rechts, Auswählen: im QR-Zettel), ebenso die
  * Scan-Aufforderung (Überschrift des QR-Zettels). Ohne WLAN wird keine Adresse hervorgehoben.
  */
@@ -169,7 +170,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
     const off = sitout ? `<span class="slot-off slot-sitout">${icon('pause2')} setzt aus</span>` : p.connected ? '' : `<span class="slot-off">${icon('offline')} ${choose ? 'getrennt' : 'Verbindung weg'}</span>`;
     return `<div class="slot polaroid filled ${p.connected && !sitout ? '' : 'offline'} ${sitout ? 'sitout' : ''} ${showLead ? 'leader' : ''} ${popSeat === p.id ? 'pop' : ''}" data-seat="${i + 1}" style="${cvars(p.color)};${tilt}">
       <span class="pin"></span>
-      <div class="photo">${avatarHtml(p, choose ? 92 : 128)}</div>
+      <div class="photo">${avatarHtml(p, choose ? 92 : stage === 'full' ? 168 : 128)}</div>
       <div class="slot-txt"><div class="name ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</div>${off}</div>
       ${showLead ? `<span class="slot-lead" title="Spielleitung">${icon('star')}<span>Leitung</span></span>` : ''}
     </div>`;
@@ -214,14 +215,21 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
         : season && newYear ? 'Frohes neues Jahr!' : 'Handy ins gleiche WLAN';
   const step = offline
     ? (stage === 'empty' ? '' : 'Der Fernseher ist nicht im WLAN – neue Handys kommen erst danach dazu.')
-    : stage === 'full' ? 'Verbindung weg? Mit gleichem Namen wieder beitreten.'
+    : stage === 'full' ? 'Verbindung weg? Mit gleichem Namen zurück:'
       : stage === 'first' ? 'Wer noch mitspielt: Handy ins gleiche WLAN.'
         : season && newYear ? 'Handy ins gleiche WLAN.' : '';
+  // Rechte Spalte als Fluss: Die Plätze folgen direkt auf die Ansage (kein leeres Band). Voll besetzt rücken Überschrift
+  // und Gesichter nach oben; der Weg zurück (gleicher Name + die Adresse, klein und ohne gelbes Schild) steht darunter.
+  const fullCall = stage === 'full' && !offline;
+  const addr = addrHtml(phoneUrl ? String(phoneUrl).replace(/\/$/, '') : '…');
+  const help = `<p class="call-help">${offline ? NO_NET_HELP : NET_HELP}</p>`;
   const call = choose ? '' : `<section class="lobby-call call-${stage}${offline ? ' call-offline' : ''}">
       <h1 class="call-title">${title}</h1>
-      ${step ? `<p class="call-step">${step}</p>` : ''}
-      ${offline ? '' : `<div class="call-sub">Oder im Browser öffnen:</div><div class="url-big">${addrHtml(phoneUrl ? String(phoneUrl).replace(/\/$/, '') : '…')}</div>`}
-      <p class="call-help">${offline ? NO_NET_HELP : NET_HELP}</p>
+      ${fullCall ? '' : `${step ? `<p class="call-step">${step}</p>` : ''}
+      ${offline ? '' : `<div class="call-sub">Oder im Browser öffnen:</div><div class="url-big">${addr}</div>`}
+      ${help}`}
+      <div class="slots">${slots}</div>
+      ${fullCall ? `<div class="call-rejoin"><p class="call-step">${step}</p><span class="url-line">${addr}</span></div>${help}` : ''}
     </section>`;
 
   const kicker = offline ? 'Mitspielen' : 'Mit dem Handy scannen';
@@ -238,7 +246,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
       </section>
       ${call}
       ${note && !choose ? `<div id="port-note" role="status">${noteHtml(portNoteText(note.preferred, note.actual, note.saved))}</div>` : ''}
-      <div class="slots">${slots}</div>
+      ${choose ? `<div class="slots">${slots}</div>` : ''}
       ${choose ? `${poster(selection, leader, count, gameOpts[selection], playedGames[selection] ?? 0)}
         <div class="game-pills">${GAMES.map((g, i) => {
           const off = count > 0 && (count < g.minPlayers || count > g.maxPlayers);

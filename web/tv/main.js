@@ -1717,12 +1717,48 @@ function newsToast(news) {
   return `${icon('trophy')} ${esc(news.join(' · '))}`;
 }
 
+/**
+ * Lobby: Zettel genau in die Lücke zwischen Titelschild und Uhr legen (beide ändern ihre Breite: Saison-Name,
+ * Countdown, Ton-aus-Zeichen) und so klein halten, dass er über dem QR-Zettel samt Klebeband und der Ansage endet –
+ * Umbruch statt „…“, notfalls etwas kleinere Schrift. Andere Ansichten: Werte aus tv.css.
+ */
+function fitLobbyToast(t) {
+  t.style.left = t.style.maxWidth = t.style.fontSize = '';
+  if (state.mode !== 'lobby') return;
+  const app = document.getElementById('app').getBoundingClientRect();
+  const k = app.width / 1920 || 1;
+  const box = (el) => {
+    const r = el?.getBoundingClientRect();
+    return r && r.width ? { left: (r.left - app.left) / k, right: (r.right - app.left) / k, top: (r.top - app.top) / k } : null;
+  };
+  const brand = box(document.querySelector('#topbar .brand'));
+  const clock = box(document.getElementById('clock'));
+  if (!brand || !clock) return;
+  const left = Math.round(brand.right + 24);
+  const width = Math.round(clock.left - 24 - left);
+  t.style.left = `${left}px`;
+  t.style.maxWidth = `${width}px`;
+  // Unterkante: über allem, was darunter in denselben Spalten liegt (QR-Zettel, Klebeband, Ansage beim Ankommen)
+  let floor = Infinity;
+  for (const el of document.querySelectorAll('#screen .join-card, #screen .join-card .tape, #screen .lobby-call')) {
+    const b = box(el);
+    if (b && b.left < left + width && b.right > left) floor = Math.min(floor, b.top - 6);
+  }
+  const top = parseFloat(getComputedStyle(t).top) || 0;
+  let size = parseFloat(getComputedStyle(t).fontSize);
+  while (top + t.offsetHeight > floor && size > 24) {
+    size -= 1;
+    t.style.fontSize = `${size}px`;
+  }
+}
+
 function toast(html) {
   if (!html) return;
   const t = document.getElementById('toast');
   // Zeichen vorn, Text als ein Block daneben (bricht als Ganzes um, nicht Wort für Wort neben dem Zeichen)
   const m = /^\s*(<svg[\s\S]*?<\/svg>)\s*/.exec(html);
   t.innerHTML = m ? `${m[1]}<span>${html.slice(m[0].length)}</span>` : `<span>${html}</span>`;
+  fitLobbyToast(t);
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 3600);

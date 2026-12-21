@@ -19,8 +19,8 @@ function stamp(x, pad) {
     <ellipse cx="-12" cy="716" rx="14" ry="7" fill="${PAPER}" opacity=".35"/></g>`;
 }
 
-function slip(x, y, rot, word, color, w) {
-  return `<g transform="translate(${x} ${y}) rotate(${rot})">
+function slip(x, y, rot, word, color, w, k = 1) {
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${k})">
     ${piece(`<rect x="0" y="0" width="${w}" height="104" rx="4"`, PAPER, { dx: 5, dy: 6 })}
     <rect x="22" y="20" width="${w - 44}" height="64" rx="8" fill="none" stroke="${color}" stroke-width="7" transform="rotate(-3 ${w / 2} 52)"/>
     <text x="${w / 2}" y="70" text-anchor="middle" font-family="'Bricolage Grotesque',sans-serif" font-weight="800" font-size="46" letter-spacing="4" fill="${color}" transform="rotate(-3 ${w / 2} 52)">${word}</text></g>`;
@@ -41,7 +41,9 @@ export function officeScene() {
   const desk = `<rect x="-10" y="700" width="1940" height="300" fill="${DESK}"/>
     <path d="M-10 800H1930M-10 900H1930" stroke="#5A3720" stroke-width="5"/>
     ${piece(`<rect x="-10" y="686" width="1940" height="44"`, DESK_TOP, { dx: 0, dy: 8 })}`;
-  const props = `<g class="fib-props">${stamp(150, GREEN)}${slip(250, 728, -4, 'WAHR', GREEN, 300)}${slip(1350, 730, 3, 'GELOGEN', RED, 360)}${stamp(1790, RED)}</g>`;
+  // Zettel klein und außen neben den Stempeln (Stempel liegen obenauf): Die Mitte des Tisches bleibt frei für die
+  // reservierte Hinweiszeile über der Rampe (bis 1200 px breit, x 360–1560 der Bühne) – nichts Gemaltes darunter.
+  const props = `<g class="fib-props">${slip(118, 748, -4, 'WAHR', GREEN, 300, 0.7)}${slip(1566, 742, 3, 'GELOGEN', RED, 360, 0.7)}${stamp(92, GREEN)}${stamp(1852, RED)}</g>`;
   return sceneSvg(`<defs>${stripes}</defs><rect width="1920" height="992" fill="${WALL}"/><rect width="1920" height="700" fill="url(#fib-wall)"/>${cone}${notes}${desk}${lamp}${props}`, 'fib-scene');
 }
 

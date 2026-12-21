@@ -155,6 +155,32 @@ test('Ankommen: leer → erste Person → voll: eine Adresse, eine Scan-Aufforde
   assert.match(await tv.locator('.lobby-call .call-step').innerText(), /gleichem Namen/, 'Wiederverbindung bleibt erklärt');
   const full = await seatBoxes(tv);
   assert.deepEqual(full.map((s) => s.name), ['Annegretchen', 'Ben', 'Cleo', 'Dave']);
+  // Voll besetzt: Überschrift und Gesichter vorn (obere Bildhälfte, größer als in den Stufen davor), darunter klein
+  // in einer Zeile der Weg zurück mit der einen Adresse – kein gelbes Schild, gut lesbar (≥ 28 px)
+  const fullLook = await tv.evaluate(() => {
+    const r = (el) => el.getBoundingClientRect();
+    const slots = document.querySelector('.lobby-call > .slots');
+    const line = document.querySelector('.lobby-call .call-rejoin');
+    const url = line?.querySelector('.url-line');
+    return {
+      title: r(document.querySelector('.lobby-call .call-title')).bottom,
+      slotsTop: r(slots).top,
+      slotsMid: (r(slots).top + r(slots).bottom) / 2,
+      photo: r(slots.querySelector('.slot.filled .photo')).height,
+      lineTop: line ? r(line).top : null,
+      slotsBottom: r(slots).bottom,
+      addrSize: url ? parseFloat(getComputedStyle(url).fontSize) : 0,
+      addrBg: url ? getComputedStyle(url).backgroundColor : '',
+      bigAddr: document.querySelectorAll('.lobby .url-big').length,
+      oneLine: url ? Math.abs(r(url).top - r(line.querySelector('.call-step')).top) < 12 : false,
+    };
+  });
+  assert.equal(fullLook.bigAddr, 0, 'voll: kein großes Adress-Schild mehr');
+  assert.ok(fullLook.addrSize >= 28, `voll: Adresse gut lesbar (${fullLook.addrSize} px)`);
+  assert.match(fullLook.addrBg, /rgba\(0, 0, 0, 0\)|transparent/, 'voll: Adresse nicht hervorgehoben');
+  assert.ok(fullLook.oneLine, 'voll: Wiederverbindung und Adresse in einer Zeile');
+  assert.ok(fullLook.slotsMid < 540, `voll: Gesichter in der oberen Bildhälfte (Mitte ${fullLook.slotsMid})`);
+  assert.ok(fullLook.slotsTop - fullLook.title <= 60 && fullLook.lineTop - fullLook.slotsBottom <= 40, `voll: kein leeres Band ${JSON.stringify(fullLook)}`);
 
   // 4 → 3: Ben verliert die Verbindung – Platz bleibt, mit Zeichen und Wort; nichts rutscht
   await phones.Ben.context().close();
@@ -172,9 +198,17 @@ test('Ankommen: leer → erste Person → voll: eine Adresse, eine Scan-Aufforde
   await tv.waitForSelector('.slot.empty[data-seat="3"]');
   const three = await seatBoxes(tv);
   assert.equal(three[2].empty, true);
-  for (const i of [0, 1, 3]) assert.deepEqual({ ...three[i] }, { ...full[i] }, `Platz ${i + 1} rutscht nicht`);
+  // Stufe „voll“ → „erste“: die Reihe darf als Ganzes die Höhe wechseln, waagerecht rutscht nichts
+  for (const i of [0, 1, 3]) assert.deepEqual({ ...three[i], cy: 0 }, { ...full[i], cy: 0 }, `Platz ${i + 1} rutscht nicht`);
+  assert.ok(Math.max(...three.map((s) => s.cy)) - Math.min(...three.map((s) => s.cy)) <= 4, 'Reihe bleibt eine Reihe');
   assert.equal(await tv.locator('.slot.empty[data-seat="3"] .slot-no').innerText(), '3');
   await check('drei');
+  // Leeres Band geschlossen: Nadeln und Leitungs-Schild der Plätze folgen 16–24 px nach der Netzwerkhilfe
+  const gap = await tv.evaluate(() => {
+    const top = Math.min(...[...document.querySelectorAll('.lobby-call > .slots, .lobby-call > .slots *')].map((e) => e.getBoundingClientRect().top));
+    return Math.round(top - document.querySelector('.lobby-call .call-help').getBoundingClientRect().bottom);
+  });
+  assert.ok(gap >= 16 && gap <= 24, `erste Stufe: Abstand Hilfezeile → Plätze ${gap} px`);
   // … und zurück auf vier: Emil bekommt die Lücke
   const emil = await openPhone(browser, server.base, 'Emil', errors);
   pages.push(emil);
@@ -386,5 +420,56 @@ test('Ankommen mit Port-Hinweis und WLAN-Code über die Leitung: Code-Beschriftu
   const c = await lobbyCounts(tv, ADDR);
   assert.equal(c.addr, 1);
   assert.equal(c.scan, 1);
+  assert.deepEqual(errors, []);
+});
+
+test('WLAN-Hinweiszettel mit langem Namen: zwischen Titelschild und Uhr, höchstens zwei Zeilen, nicht auf QR-Zettel oder Ansage', async (t) => {
+  const errors = [];
+  const pages = [];
+  closeAfter(t, pages);
+  for (const [w, h] of [[1920, 1080], [1280, 720]]) {
+    const tv = await tvWith(`http://${ADDR}/`, errors, { viewport: { width: w, height: h }, season: 'on' });
+    pages.push(tv);
+    const phones = [];
+    for (const n of ['Annegretchen', 'Ben', 'Cleo']) phones.push(await openPhone(browser, server.base, n, errors));
+    pages.push(...phones);
+    await tv.waitForSelector('.slot.filled >> nth=2');
+    await (await openSettings(phones[0])).getByText('WLAN für Gäste').click();
+    await phones[0].fill('.modal input', 'FritzBox 7590 Gäste Wohnzimmer 2');
+    await phones[0].click('.modal button:text-is("Weiter")');
+    await phones[0].fill('.modal input', 'geheim123');
+    await phones[0].click('.modal button:text-is("Anzeigen")');
+    await tv.waitForSelector('#toast.show');
+    await tv.waitForTimeout(450); // Einblenden fertig
+    const g = await tv.evaluate(() => {
+      const t = document.getElementById('toast');
+      const rect = (el) => el.getBoundingClientRect();
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const tr = rect(t);
+      const others = {
+        brand: document.querySelector('#topbar .brand'),
+        clock: document.getElementById('clock'),
+        card: document.querySelector('.join-card'),
+        tape: document.querySelector('.join-card .tape'),
+        call: document.querySelector('.lobby-call .call-title'),
+      };
+      const span = t.querySelector('span:last-child');
+      const lines = new Set([...(() => { const r = document.createRange(); r.selectNodeContents(span); return r.getClientRects(); })()].map((x) => Math.round(x.top))).size;
+      return {
+        text: t.textContent,
+        hits: Object.entries(others).filter(([, el]) => el && hit(tr, rect(el))).map(([k]) => k),
+        lines,
+        clipped: span.scrollWidth > span.clientWidth + 1 || getComputedStyle(span).textOverflow === 'ellipsis',
+        size: parseFloat(getComputedStyle(t).fontSize),
+      };
+    });
+    assert.match(g.text, /FritzBox 7590 Gäste Wohnzimmer 2/, `${w}: ganzer WLAN-Name ohne „…“`);
+    assert.deepEqual(g.hits, [], `${w}: Zettel überdeckt nichts (${JSON.stringify(g)})`);
+    assert.ok(g.lines <= 2, `${w}: höchstens zwei Zeilen (${g.lines})`);
+    assert.equal(g.clipped, false, `${w}: nichts abgeschnitten`);
+    assert.ok(g.size >= 24, `${w}: lesbar (${g.size} px)`);
+    assert.deepEqual(await outsideSafe(tv), [], `${w}: Schrift im 3-%-Rand`);
+    for (const p of [tv, ...phones]) await p.context().close();
+  }
   assert.deepEqual(errors, []);
 });

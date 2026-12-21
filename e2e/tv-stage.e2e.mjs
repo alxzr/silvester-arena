@@ -105,7 +105,21 @@ test('Flunkerfakten: Hinweis „letzter Spieler“, Auflösung mit freier Rampe,
   assert.equal(h.onCard, false, 'Hinweis liegt nicht auf der Behauptung');
   assert.equal(h.onRamp, false, 'Hinweis liegt nicht auf der Rampe');
   assert.ok(!h.toast, 'kein zusätzlicher Toast');
-  assert.deepEqual(await outsideSafe(tv, '.rounds-hurry'), [], 'Hinweis im 3-%-Rand (die Rampe darunter ist Bestand aller Rundenspiele)');
+  assert.deepEqual(await outsideSafe(tv, '.rounds-hurry'), [], 'Hinweis im 3-%-Rand');
+  assert.deepEqual(await outsideSafe(tv, '.rounds-status'), [], 'Statuszeile der Rampe („abgegeben“, „überlegt“) im 3-%-Rand');
+  // Ruhige Fläche: deckender Papiergrund, 8 px über der Rampe, kein gemalter Zettel oder Stempel darunter
+  const calm = await tv.evaluate(() => {
+    const el = document.querySelector('.rounds-hurry');
+    const s = document.getElementById('app').getBoundingClientRect().width / 1920;
+    const r = el.getBoundingClientRect();
+    const foot = document.querySelector('.rounds-foot').getBoundingClientRect();
+    const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const props = [...document.querySelectorAll('.fib-props > g')].map((g) => g.getBoundingClientRect()).filter((b) => hit(r, b));
+    return { bg: getComputedStyle(el).backgroundColor, gap: Math.round((foot.top - r.bottom) / s), props: props.length };
+  });
+  assert.match(calm.bg, /^rgb\(/, 'Hinweis mit deckendem Papiergrund');
+  assert.equal(calm.gap, 8, '8 px über der Rampe');
+  assert.equal(calm.props, 0, 'Hinweis liegt auf keinem Deko-Zettel und keinem Stempel');
   await shot(tv, 'tv-stage-letzter');
   const qPrompt = await questionLeft(tv);
   // Kopfleiste: Titel und Runden-Punkte nie abgeschnitten (Countdown/Uhr weichen zuerst)
