@@ -2,7 +2,7 @@
 import { icon } from '../../shared/icons.js';
 import { plural } from '../kit/plural.js';
 import { TielGame, BIRD_SCALE, W, H, GROUND, DURATIONS, MELODY_LENGTHS, WHISTLE_POINTS, ARENAS, ARENA_IDS, BOTS, makeMelody, growMelody, matchMelody, melodyMs, resolveArena, botCount } from './logic.js';
-import { drawBird, drawItem, drawSay, drawShadow, Fx, WindowFireworks, NOTE_COLORS, POWER_COLORS } from './render.js';
+import { drawBird, drawItem, drawSay, shadowPath, Fx, WindowFireworks, NOTE_COLORS, POWER_COLORS } from './render.js';
 import { noteSvg, drawNote } from './notes.js';
 import { TagCache, drawNameTag, SCENE_TOP, INK } from '../kit/bits.js';
 import { stageHeadHtml, StageHead } from '../../tv/stage.js';
@@ -27,12 +27,14 @@ const COUNT_STEP = 630;
 const CH = H + SCENE_TOP;
 /** Stufen mit Pfeif-Finale darüber: Szene ohne Namensschilder und Sprechblasen. */
 const FINALE_STAGES = new Set(['finaleIntro', 'listen', 'repeat', 'judge', 'done']);
-/** Dauer, die eine Landung nachfedert (Körper ~90 ms, Haube ~340 ms) – nur Darstellung */
-const LAND_FX = 0.36;
+/** Dauer, die eine Landung nachfedert (Körper ~90 ms, danach Haube ~340 ms) – nur Darstellung */
+const LAND_FX = 0.4;
 /** Schnabel beim Vorpfeifen: so lange klingt ein Ton (wie die gehobene Taste, NOTE_STEP − Pause) */
 const NOTE_ON = 0.38;
 /** Ausweichstellen für Namensschilder (Vielfache von Schildbreite/-höhe): erst seitlich, dann gestaffelt */
 const TAG_SPOTS = [[0, 0], [0.55, 0], [-0.55, 0], [0, -1], [0.55, -1], [-0.55, -1], [1.05, 0], [-1.05, 0], [0, -2]];
+/** Schatten-Durchgänge: 0 = steht, 1 = in der Luft, 2 = abwesend */
+const SHADOW_PASSES = [{ i: 0, c: 'rgba(0,0,0,0.25)' }, { i: 1, c: 'rgba(0,0,0,0.17)' }, { i: 2, c: 'rgba(0,0,0,0.1)' }];
 const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 let lastArena = null; // „Zufall“ nimmt möglichst nicht zweimal hintereinander dieselbe Arena
 
@@ -493,12 +495,20 @@ class TielTv {
     // Im Pfeif-Finale liegt die Szene gedimmt hinter den Kacheln: keine Namen, keine Sprechblasen
     const labels = !FINALE_STAGES.has(this.stage);
     const calm = eco || !!reducedMotion?.matches; // Sparmodus/reduzierte Bewegung: kein Nachfedern
-    // Schatten zuerst (hinter allen Vögeln), nur auf der Fläche, die wirklich darunter liegt
-    for (const b of this.logic.birds) {
-      const sf = this.surfaceUnder(b);
-      if (b.away) g.globalAlpha = 0.4;
-      drawShadow(g, b.x, sf.y, BIRD_SCALE, b.facing, sf.y - b.y, sf.p?.x1 ?? null, sf.p?.x2 ?? null);
-      g.globalAlpha = 1;
+    // Schatten zuerst (hinter allen Vögeln), nur auf der Fläche, die wirklich darunter liegt. Gebündelt:
+    // stehende Vögel kräftig, fliegende blasser, abwesende ganz blass – höchstens drei fill-Aufrufe.
+    for (const pass of SHADOW_PASSES) {
+      let any = false;
+      for (const b of this.logic.birds) {
+        if ((b.away ? 2 : b.ground ? 0 : 1) !== pass.i) continue;
+        const sf = this.surfaceUnder(b);
+        if (!any) g.beginPath();
+        any = shadowPath(g, b.x, sf.y, BIRD_SCALE, b.facing, sf.y - b.y, sf.p ? sf.p.x1 : null, sf.p ? sf.p.x2 : null) || any;
+      }
+      if (any) {
+        g.fillStyle = pass.c;
+        g.fill();
+      }
     }
     for (const b of this.logic.birds) {
       const p = this.look[b.id];
@@ -581,7 +591,7 @@ class TielTv {
       const half = s.tag.w / 2 + 6;
       const near = done.reduce((m, o) => (Math.abs(o.b.x - s.b.x) < Math.abs(m - s.b.x) ? o.b.x : m), Infinity);
       const away = near === Infinity ? 1 : s.b.x >= near ? 1 : -1; // seitlich weg vom Nachbarn
-      const at = (i) => {
+      const spotAt = (i) => {
         const [fx, fy] = TAG_SPOTS[i];
         const x = Math.max(half, Math.min(W - half, s.x + fx * away * s.tag.w));
         const y = Math.max(-SCENE_TOP + s.tag.ay + 8, s.y + fy * h);
@@ -592,7 +602,7 @@ class TielTv {
       let fallback = null;
       const order = [0, s.ps.spot, ...TAG_SPOTS.keys()]; // eigener Platz, sonst die zuletzt gewählte Stelle
       for (const i of order) {
-        const c = { ...at(i), i };
+        const c = { ...spotAt(i), i };
         if (!free(c)) continue;
         if (!fallback) fallback = c;
         if (!hitsItem(c.box)) {
@@ -605,7 +615,7 @@ class TielTv {
         // alles belegt: wie früher über den höchsten Nachbarn stapeln
         let y = s.y;
         for (const o of done) if (Math.abs(s.x - o.x) < (s.tag.w + o.tag.w) / 2 - 16 && Math.abs(y - o.y) < h) y = o.y - h;
-        pick = { ...at(0), y, box: boxOf(s.tag, at(0).x, y), i: 0 };
+        pick = { ...spotAt(0), y, box: boxOf(s.tag, spotAt(0).x, y), i: 0 };
       }
       s.ps.spot = pick.i;
       // Nur die Ausweich-Verschiebung gleitet (das Schild selbst folgt dem Vogel ohne Verzögerung)

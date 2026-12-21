@@ -606,9 +606,11 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, variant = 0, 
   const rising = air && b.vy < -40; // Absprung: Beine anziehen, Flügel am Ansatz öffnen
   const sinking = air && b.vy > 60; // Sinkflug: Schwanz auffächern
   // Landung (land = Sekunden seit dem Aufsetzen, null = keine): Körper federt ~90 ms um höchstens 5 % ein,
-  // die Haube schwingt einmal nach. Füße bleiben dabei auf der Stange (Stauchung um den Fußpunkt).
+  // danach schwingt die Haube einmal nach (sie hinkt dem Körper hinterher). Füße bleiben dabei auf der
+  // Stange (Stauchung um den Fußpunkt).
   const squash = land != null && land < 0.09 ? 0.05 * Math.sin((Math.PI * land) / 0.09) : 0;
-  const crestKick = land != null && land < 0.34 ? 0.22 * Math.sin((2 * Math.PI * land) / 0.34) * (1 - land / 0.34) : 0;
+  const cl = land == null ? -1 : land - 0.06;
+  const crestKick = cl >= 0 && cl < 0.34 ? 0.22 * Math.sin((2 * Math.PI * cl) / 0.34) * (1 - cl / 0.34) : 0;
   const mood = b.mood?.kind;
   const mk = b.mood ? Math.sin(Math.PI * Math.min(1, 1 - b.mood.t / b.mood.dur)) : 0; // 0 → 1 → 0
   let bob = !air && Math.abs(b.vx) > 20 ? Math.abs(Math.sin(b.walk * 3.2)) * 5 : Math.sin(t * 2.4 + b.x * 0.01) * 1.2;
@@ -803,24 +805,23 @@ export function star(g, x, y, r, color) {
 
 /**
  * Schatten eines Vogels auf der Fläche, auf der er steht bzw. über der er fliegt (x1…x2 = Ausdehnung der
- * Stange, null = Boden). h = Höhe der Füße über der Fläche: blasser und schmaler, je höher; ragt nie über
- * das Stangenende hinaus.
+ * Stange, null = Boden). h = Höhe der Füße über der Fläche: schmaler, je höher; ragt nie über das
+ * Stangenende hinaus. Hängt nur eine Ellipse an den aktuellen Pfad – der Aufrufer füllt alle Schatten
+ * gleicher Deckkraft auf einmal (ein fill statt einem je Vogel). Gibt false zurück, wenn zu hoch.
  */
-export function drawShadow(g, x, y, scale, facing, h = 0, x1 = null, x2 = null) {
+export function shadowPath(g, x, y, scale, facing, h = 0, x1 = null, x2 = null) {
   const k = 1 - Math.min(1, Math.max(0, h) / 380);
-  if (k <= 0.05) return;
+  if (k <= 0.05) return false;
   let rx = 34 * scale * (0.55 + 0.45 * k);
   let cx = x - 6 * facing * scale;
   if (x1 != null) {
     rx = Math.min(rx, (x2 - x1) / 2);
     cx = Math.max(x1 + rx, Math.min(x2 - rx, cx));
   }
-  g.globalAlpha = k;
-  g.fillStyle = 'rgba(0,0,0,0.25)';
-  g.beginPath();
-  g.ellipse(cx, y + 4 * scale, rx, 6 * scale * (0.6 + 0.4 * k), 0, 0, Math.PI * 2);
-  g.fill();
-  g.globalAlpha = 1;
+  const cy = y + 4 * scale;
+  g.moveTo(cx + rx, cy);
+  g.ellipse(cx, cy, rx, 6 * scale * (0.6 + 0.4 * k), 0, 0, Math.PI * 2);
+  return true;
 }
 
 // ---- Futter -------------------------------------------------------------------------------------
