@@ -83,7 +83,7 @@ test('Lobby: deckende Polaroids, ausgewogenes Sticker-Raster, Abendwertung passt
   for (const p of [...phones, tv]) await p.context().close();
 });
 
-test('Podest: lange Namen und Gleichstand werden nicht abgeschnitten, Einzahl „Abendpunkt“', async () => {
+test('Podest: lange Namen und Gleichstand werden nicht abgeschnitten, Spiel- und Abendpunkte getrennt', async () => {
   const errors = [];
   const tv = await openTv(browser, server.base, '?season=off&debug=1', errors);
   const phones = [];
@@ -93,13 +93,31 @@ test('Podest: lange Namen und Gleichstand werden nicht abgeschnitten, Einzahl �
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
   await tv.evaluate(() => window.__arena.finishGame([1, 1, 3, 4]));
   await tv.waitForSelector('.results .pod.p4');
+  // „Gesamt heute“: die Endsumme steht von Anfang an (nur „Dazu“ zählt hoch)
+  const early = await tv.evaluate(() => [...document.querySelectorAll('.evening .ev-total')].map((el) => el.textContent));
+  const totals = await tv.evaluate(() => window.__arena.players.map((p) => p.total).sort((a, b) => b - a).map(String));
+  assert.deepEqual(early, totals, 'Endsummen sofort lesbar');
   await tv.waitForTimeout(3500);
   const res = await tv.evaluate((clippedSrc) => {
     const clip = new Function(`return (${clippedSrc})`)();
-    return { clipped: clip('.pod .name'), awards: [...document.querySelectorAll('.pod .award')].map((el) => el.textContent.trim()) };
+    const pods = [...document.querySelectorAll('.pod')].map((el) => ({ place: el.querySelector('.pod-num').textContent, h: el.querySelector('.pod-block').offsetHeight, crown: !!el.querySelector('.crown') }));
+    return {
+      clipped: clip('.pod .name, .evening .nm'),
+      stamps: [...document.querySelectorAll('.pod .award')].map((el) => el.textContent.trim()),
+      pods,
+      gains: [...document.querySelectorAll('.evening .ev-gain')].map((el) => el.textContent.trim()),
+      cols: [...document.querySelectorAll('.evening .ev-cols span')].map((el) => el.textContent).join(' '),
+    };
   }, clipped.toString());
-  assert.deepEqual(res.clipped, [], 'Namen auf dem Podest vollständig');
-  assert.ok(res.awards.includes('+1 Abendpunkt'), `Einzahl: ${res.awards}`);
+  assert.deepEqual(res.clipped, [], 'Namen auf dem Podest und in der Abendwertung vollständig');
+  assert.ok(res.stamps.every((t) => !/Abendpunkt/.test(t)), `Podest zeigt Spielpunkte: ${res.stamps}`);
+  assert.equal(res.cols, 'Dazu Gesamt');
+  assert.deepEqual(res.gains, ['+10', '+10', '+3', '+1']);
+  // Gleichstand auf Platz 1: gleich hohe Kartons, beide mit Krone
+  const firsts = res.pods.filter((x) => x.place === '1');
+  assert.equal(firsts.length, 2);
+  assert.equal(firsts[0].h, firsts[1].h);
+  assert.ok(firsts.every((x) => x.crown));
   assert.deepEqual(errors, []);
   for (const p of [...phones, tv]) await p.context().close();
 });

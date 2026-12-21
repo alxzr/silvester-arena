@@ -338,7 +338,9 @@ function holderText(r) {
 }
 
 /**
- * Texte fürs Ergebnisbild (TV und Handy): { status, title, line } oder null.
+ * Texte fürs Ergebnisbild (TV und Handy): { status, title, line, head, today, best, note } oder null.
+ * title/line: alles in einem Satz (ältere Handys); head/today/best/note: Überschrift, „Heute“, Rekord
+ * ({label, value, by} oder null) und ein Hinweis – so stehen Heute und Rekord nebeneinander.
  * Ein fremder Rekordhalter wird mit Name und Datum genannt, der eigene nicht. Ein übernommener Rekord ohne Namen
  * (Korkenknall-Bestwert aus 3.1.0) heißt „von früher“ – niemand wird als „früherer Rekord“ angesprochen.
  */
@@ -349,21 +351,26 @@ export function soloLines(info) {
   const old = prev && !prev.name; // übernommen, ohne Namen
   const mine = prev && prev.name && normName(prev.name) === normName(info.name);
   const holder = prev && prev.name && !mine ? ` (${holderText(prev)})` : '';
+  // Für die Ergebnisbilder (ui-plan 3A): Heute und Rekord nebeneinander, gleiche Einheit (beides fertige Labels),
+  // ein fremder Halter mit Namen und Datum, ein übernommener Wert „von früher“.
+  const best = (label) => prev && { label, value: shownValue(prev), by: old ? 'von früher' : mine ? '' : holderText(prev) };
+  const cells = (head, label, note = '') => ({ head, today, best: label ? best(label) : null, note });
   switch (info.status) {
     case 'first':
-      return { status: 'first', title: 'Erster Solo-Rekord!', line: `${today} – ab jetzt die Marke, die du knacken musst.` };
+      return { status: 'first', title: 'Erster Solo-Rekord!', line: `${today} – ab jetzt die Marke, die du knacken musst.`, ...cells('Erster Solo-Rekord!', '', 'Ab jetzt die Marke, die du knacken musst.') };
     case 'new':
-      return { status: 'new', title: 'Neuer Solo-Rekord!', line: `Heute: ${today} – alter Rekord: ${shownValue(prev)}${old ? ' (von früher)' : holder}` };
+      return { status: 'new', title: 'Neuer Solo-Rekord!', line: `Heute: ${today} – alter Rekord: ${shownValue(prev)}${old ? ' (von früher)' : holder}`, ...cells('Neuer Solo-Rekord!', 'Alter Rekord') };
     case 'tie':
-      return { status: 'tie', title: 'Rekord eingestellt!', line: `Heute: ${today} – genau wie ${mine ? 'dein Rekord' : old ? 'der Rekord von früher' : `der Rekord${holder}`}` };
+      return { status: 'tie', title: 'Rekord eingestellt!', line: `Heute: ${today} – genau wie ${mine ? 'dein Rekord' : old ? 'der Rekord von früher' : `der Rekord${holder}`}`, ...cells('Rekord eingestellt!', mine ? 'Dein Rekord' : 'Rekord') };
     case 'kept':
       return {
         status: 'kept',
         title: `${mine ? 'Dein Rekord' : 'Rekord'}: ${shownValue(prev)}${old ? ' (von früher)' : ''}`,
         line: `Heute: ${today}${holder ? ` · Rekord hält ${holderText(prev)}` : ''}`,
+        ...cells(mine ? 'Dein Rekord bleibt stehen' : 'Der Rekord bleibt stehen', mine ? 'Dein Rekord' : 'Rekord'),
       };
     case 'none':
-      return { status: 'none', title: 'Noch kein Solo-Rekord', line: 'Hol beim nächsten Mal Punkte – dann steht hier dein erster.' };
+      return { status: 'none', title: 'Noch kein Solo-Rekord', line: 'Hol beim nächsten Mal Punkte – dann steht hier dein erster.', ...cells('Noch kein Solo-Rekord', '', 'Hol beim nächsten Mal Punkte – dann steht hier dein erster.') };
     default:
       return null;
   }

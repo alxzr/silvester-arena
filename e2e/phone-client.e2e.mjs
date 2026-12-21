@@ -486,3 +486,72 @@ test('Optik (Review 5-D): Name im Kopf ganz lesbar, Platz-Sticker mit Zahl, ein 
   tv.ws.close();
   await p.context().close();
 });
+
+test('Ergebnis und Siegerehrung (ui-plan 3A): ganze Tabelle bei 390 × 780, Knopf nach Ziel, Solo nebeneinander, getrennte neue Wertung', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  const p = await phone(errors);
+  await p.setViewportSize({ width: 390, height: 780 });
+  await p.fill('#name', 'Anna');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  const board = [
+    { id: 's3', name: 'Cleo', color: '#ff7ac8', total: 10, place: 1, award: 10 },
+    { id: 's4', name: 'Dave', color: '#b18cff', total: 6, place: 2, award: 6 },
+    { id: 's1', name: 'Anna', color: '#ff5f6d', total: 3, place: 3, award: 3 },
+    { id: 's2', name: 'Ben', color: '#5ab0ff', total: 3, place: 3, award: 3 },
+  ];
+  const res = { view: 'results', game: 'Schätzeisen', gameId: 'estimate', place: 3, award: 3, scoreLabel: '0 Punkte', total: 3, mix: null, away: [], sitOut: [], canVote: true,
+    highlights: [{ title: 'Augenmaß des Abends', icon: 'target' }], board };
+  // Leitung, kein Mix: Kopfzeile, alle vier Zeilen ohne Scrollen sichtbar, dann erst Auszeichnung; Knopf „Zur Spielauswahl“
+  tv.view(res);
+  await p.waitForSelector('.result-phone .rank-board');
+  await sleep(800);
+  const fit = await p.evaluate(() => {
+    const body = document.querySelector('.result-phone .page-body').getBoundingClientRect();
+    const rows = [...document.querySelectorAll('.rank-board .board-row')].map((r) => r.getBoundingClientRect());
+    const order = [...document.querySelector('.result-phone .page-body').children].map((c) => c.className.split(' ')[0]);
+    return { rows: rows.length, hidden: rows.filter((r) => r.bottom > body.bottom + 1 || r.top < body.top - 1).length, order };
+  });
+  assert.equal(fit.rows, 4);
+  assert.equal(fit.hidden, 0, 'ganze Tabelle bei 390 × 780 sichtbar');
+  assert.ok(fit.order.indexOf('card') < fit.order.indexOf('award-pill'), `Tabelle vor Auszeichnung: ${fit.order}`);
+  assert.equal(await p.innerText('.result-phone h1'), 'Platz 3');
+  assert.match(await p.innerText('.result-phone .pts-line'), /^\+3 Abendpunkte · im Spiel: 0 Punkte$/);
+  assert.match(await p.innerText('.rank-board .board-h'), /Gesamt heute\s*Dazu\s*Gesamt/i);
+  assert.equal((await p.innerText('#next')).trim(), 'Zur Spielauswahl');
+  // Party-Mix: „Nächstes Spiel“ bzw. „Zur Siegerehrung“; Gast erfährt, worauf gewartet wird
+  tv.view({ ...res, mix: { index: 1, total: 3, next: 'Zeitgefühl', remaining: 0, hold: true, blocked: null, waiting: [] } });
+  await p.waitForFunction(() => document.querySelector('#next')?.textContent.trim() === 'Nächstes Spiel');
+  tv.view({ ...res, mix: { index: 3, total: 3, next: null, remaining: 0, hold: true, blocked: null, waiting: [] } });
+  await p.waitForFunction(() => document.querySelector('#next')?.textContent.trim() === 'Zur Siegerehrung');
+  tv.view({ ...res, me: { ...ME, leader: false }, leaderName: 'Cleo' });
+  await p.waitForSelector('.result-phone .wait-pill');
+  assert.match(await p.innerText('.result-phone .foot'), /geht gleich zur Spielauswahl/);
+  // Solo: Heute und Rekord nebeneinander, gleiche Einheit, fremder Halter mit Namen; keine Ein-Zeilen-Tabelle
+  const solo = { status: 'kept', title: 'Rekord: 15 Punkte', line: 'Heute: 3 Punkte · Rekord hält Ben, 3. Dez. 2026', head: 'Der Rekord bleibt stehen', today: '3 Punkte', best: { label: 'Rekord', value: '15 Punkte', by: 'Ben, 3. Dez. 2026' }, note: '' };
+  tv.view({ ...res, place: 1, scoreLabel: '3 Punkte', board: [board[2]], solo, highlights: [] });
+  await p.waitForSelector('.solo-card .sc-cell.best');
+  const cells = await p.evaluate(() => [...document.querySelectorAll('.solo-card .sc-cell')].map((c) => ({ text: c.innerText, top: Math.round(c.getBoundingClientRect().top) })));
+  assert.match(cells[0].text, /Heute\s*3 Punkte/i);
+  assert.match(cells[1].text, /Rekord\s*15 Punkte\s*Ben, 3\. Dez\. 2026/i);
+  assert.equal(cells[0].top, cells[1].top, 'nebeneinander');
+  assert.equal(await p.locator('.result-phone .rank-board').count(), 0, 'keine Tabelle mit nur einer Zeile');
+  assert.equal(await p.innerText('.result-phone h1'), 'Solo-Partie');
+  assert.doesNotMatch(await p.innerText('.result-phone .pts-line'), /im Spiel/, 'Heute steht schon im Zettel');
+  // Älterer TV ohne die neuen Felder: Titel und Zeile wie bisher
+  tv.view({ ...res, place: 1, board: [board[2]], solo: { status: 'first', title: 'Erster Solo-Rekord!', line: '3 Punkte – ab jetzt die Marke' }, highlights: [] });
+  await p.waitForFunction(() => /ab jetzt die Marke/.test(document.querySelector('.solo-card')?.innerText ?? ''));
+  // Siegerehrung: Weiterspielen und abgesetzt darunter die neue Wertung mit ihren Folgen
+  tv.view({ view: 'finale', place: 3, total: 3, count: 4, winners: 1, awards: [], board: board.map(({ award, ...x }) => x) });
+  await p.waitForSelector('.finale-phone .fresh-block');
+  assert.match(await p.innerText('.fresh-block'), /Neue Wertung starten\s*Alle auf 0/);
+  const fin = await p.evaluate(() => {
+    const body = document.querySelector('.finale-phone .page-body').getBoundingClientRect();
+    return [...document.querySelectorAll('.rank-board .board-row')].filter((r) => r.getBoundingClientRect().bottom > body.bottom + 1).length;
+  });
+  assert.equal(fin, 0, 'Abendwertung im Finale ganz sichtbar');
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
