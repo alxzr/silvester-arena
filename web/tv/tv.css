@@ -767,7 +767,8 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 .pod-av .medal { position: absolute; right: -26px; bottom: -14px; width: 76px; height: 76px; font-size: 40px; --sticker-rot: 10deg; }
 .pod .name { max-width: 286px; margin-top: 8px; font-family: var(--font-display); font-size: 42px; font-weight: 800; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
 .pod .name.long { font-size: 34px; }
-.pod .score { font-size: 30px; font-weight: 700; color: var(--muted); text-align: center; }
+/* Spaltenkopf „Dieses Spiel“ (links) – Gegenstück zu „Gesamt heute“ rechts */
+.res-col-h { align-self: flex-start; margin: 0 0 auto 24px; font-family: var(--font-display); font-size: 36px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); animation: fade-in 0.5s 0.2s both; }
 .pod-block {
   position: relative;
   width: 100%;
@@ -790,7 +791,7 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 @keyframes block-up { from { transform: scaleY(0); } }
 .pod-num { font-family: var(--font-display); font-size: 104px; font-weight: 800; line-height: 0.9; color: var(--c); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
 .pod.p4 .pod-num { font-size: 64px; line-height: 1; }
-.pod .award { max-width: 100%; white-space: normal; text-align: center; text-wrap: balance; font-size: 26px; background: var(--paper); --stamp-rot: -5deg; animation: stamp-slam var(--t-stamp) var(--ease-in) both; animation-delay: calc(var(--d) + 0.45s); }
+.pod .award { max-width: 100%; white-space: normal; text-align: center; text-wrap: balance; font-size: 30px; background: var(--paper); --stamp-rot: -5deg; animation: stamp-slam var(--t-stamp) var(--ease-in) both; animation-delay: calc(var(--d) + 0.45s); }
 .pod.winner .pod-block { background: #D9AC66; }
 .pod-awards { display: flex; justify-content: center; gap: 22px; min-height: 0; }
 .pa-col { flex: 0 0 286px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -809,6 +810,20 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 .solo-note .sn-title { font-family: var(--font-display); font-size: 54px; font-weight: 800; line-height: 1.05; }
 .solo-note .sn-line { font-size: 32px; font-weight: 700; line-height: 1.2; color: var(--muted-paper); overflow-wrap: anywhere; }
 .solo-note.new .sn-title, .solo-note.first .sn-title { color: var(--stamp-red); }
+/* Heute und Rekord nebeneinander, gleiche Einheit, gleiche Schrift (fame.js → soloLines: today/best) */
+.sn-cells { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; }
+.sn-cell { min-width: 250px; display: flex; flex-direction: column; gap: 2px; padding: 10px 22px 12px; background: var(--paper-2); border: 3px solid var(--ink); border-radius: var(--r-card); }
+.sn-cell.best { background: var(--paper); border-style: dashed; }
+.sn-k { font-size: 28px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-paper); }
+.sn-v { font-family: var(--font-display); font-size: 56px; font-weight: 800; line-height: 1.05; white-space: nowrap; }
+.sn-by { font-size: 28px; font-weight: 700; color: var(--ink-soft); overflow-wrap: anywhere; }
+/* Allein gespielt: kein Podest – Gesicht, Name und Rekord-Zettel nebeneinander */
+.res-stage.alone { justify-content: center; }
+.solo-stage { display: flex; align-items: center; justify-content: center; gap: 56px; }
+.solo-who { flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 320px; animation: who-in 0.6s var(--ease-pop) 0.3s both; }
+.solo-who .name { font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
+.solo-stage .solo-note { margin-bottom: 0; flex: 0 1 auto; min-width: 0; }
+.res-stage.alone .pod-awards { margin-top: 18px; }
 .res-side { position: absolute; right: 48px; top: 36px; bottom: 104px; width: 520px; display: flex; flex-direction: column; gap: 30px; }
 .res-side .evening { flex: 1; min-height: 0; }
 .res-side .corner-join { align-self: flex-end; }
@@ -829,14 +844,22 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 .evening h2 { font-size: 46px; line-height: 1; }
 .evening .st-sub { font-size: 32px; color: var(--muted-paper); }
 .mix-race { list-style: none; display: flex; flex-direction: column; gap: 16px; margin-top: 20px; }
-.mix-race li { position: relative; display: flex; align-items: center; gap: 14px; padding-bottom: 12px; font-size: 32px; animation: rank-shift 0.9s calc(var(--at) + 0.2s) var(--ease-out) both; }
+.mix-race li { position: relative; display: flex; align-items: center; gap: 10px; padding-bottom: 12px; font-size: 32px; animation: rank-shift 0.9s calc(var(--at) + 0.2s) var(--ease-out) both; }
 @keyframes rank-shift { from { transform: translateY(calc(var(--shift) * 100%)); } }
-.mix-race .place { flex: none; width: 30px; font-family: var(--font-display); font-weight: 800; color: var(--muted-paper); }
+.mix-race .place { flex: none; width: 26px; font-family: var(--font-display); font-weight: 800; color: var(--muted-paper); }
 .mix-race li:first-child .place { color: var(--stamp-red); }
 .mix-race .nm { flex: 1; min-width: 0; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mix-race .nm.long { font-size: 27px; letter-spacing: -0.01em; }
-.mix-race .ev-gain { flex: none; font-family: var(--font-hand); font-size: 36px; color: #1F7A4D; }
-.mix-race b { flex: none; min-width: 1.6em; text-align: right; font-family: var(--font-display); font-size: 42px; font-weight: 800; font-variant-numeric: tabular-nums; }
+/* Spalten „Dazu“ und „Gesamt“: feste Breiten, damit Kopf und Zahlen untereinander stehen */
+/* Schmal gehalten, damit zwölf Zeichen lange Namen ungekürzt bleiben; „Gesamt“ darf über die schmale Spalte nach links ragen */
+.evening { --ev-col: 70px; --ev-sum: 94px; padding-left: 26px; padding-right: 26px; }
+.ev-cols { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; font-size: 28px; font-weight: 800; color: var(--muted-paper); }
+.ev-cols span { flex: none; width: var(--ev-col); display: flex; justify-content: flex-end; white-space: nowrap; }
+.ev-cols span:last-child { width: var(--ev-sum); }
+.ev-cols + .mix-race { margin-top: 6px; }
+.mix-race .ev-gain { flex: none; width: var(--ev-col); text-align: right; font-family: var(--font-display); font-size: 36px; font-weight: 800; color: #1F7A4D; }
+.mix-race .ev-gain.none { color: var(--muted-paper); }
+.mix-race b { flex: none; width: var(--ev-sum); text-align: right; font-family: var(--font-display); font-size: 42px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .mix-race .bar { position: absolute; left: 44px; right: 0; bottom: 0; height: 8px; background: var(--c); border: 2px solid var(--ink); transform-origin: 0 50%; transform: scaleX(var(--w, 0)); animation: bar-in 0.9s calc(var(--at) + 0.2s) var(--ease-out) both; }
 
 /* Neuaufbau derselben Ehrung (z. B. Handy verbindet neu): nichts erneut abspielen */
@@ -876,6 +899,10 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 .cert-portrait.many { display: grid; grid-template-columns: repeat(2, auto); gap: 64px 18px; padding-top: 30px; }
 .cert-portrait.many .crown { top: -52px; width: 76px; height: 76px; margin-left: -38px; }
 .cert-portrait.many + .cert-text .cert-name { font-size: min(84px, calc(900px / var(--nl, 6))); }
+/* Mehrere Sieger: Namen gleich groß, jeder am Stück; „&“ kleiner dazwischen */
+.cert-name.group { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.25em; row-gap: 0.08em; }
+.cert-name .cn { white-space: nowrap; }
+.cert-name .amp { font-size: 0.6em; color: var(--ink-soft); }
 @keyframes winner-in { from { opacity: 0; transform: scale(0.6) rotate(-4deg); } to { opacity: 1; transform: none; } }
 .finale-winner { font-family: var(--font-display); font-size: 52px; font-weight: 800; color: var(--stamp-red); animation: fade-in 0.6s both; animation-delay: calc(var(--win) + 0.5s); }
 .cert-pts { display: flex; align-items: center; gap: 18px; margin-top: 10px; font-family: var(--font-display); font-size: 40px; font-weight: 800; }
@@ -891,6 +918,7 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 .others li:nth-child(odd) { transform: rotate(-1deg); }
 .others li:nth-child(even) { transform: rotate(1deg); }
 .others .sticker { flex: none; width: 64px; height: 64px; font-size: 32px; }
+.others li.win { background: var(--paper-2); }
 .others li > div { min-width: 0; }
 .others .nm { font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .others .pts { font-size: 28px; font-weight: 700; color: var(--muted-paper); }

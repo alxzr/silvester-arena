@@ -87,23 +87,27 @@ test('Solo-Rekord: erste Partie legt an, zweite vergleicht – TV, Handy, Ruhmes
   await skipToResults(tv, anna);
   await tv.waitForSelector('.solo-note.kept');
   const tvText = await tv.locator('.solo-note').innerText();
-  assert.match(tvText, /Dein Rekord: 3 Punkte/);
-  assert.match(tvText, /Heute: 0 Punkte/);
+  // Heute und Rekord nebeneinander mit derselben Einheit (ui-plan 3A)
+  assert.match(tvText, /Dein Rekord bleibt stehen/);
+  assert.match(tvText, /Heute\s*0 Punkte\s*Dein Rekord\s*3 Punkte/i);
   await anna.waitForSelector('.solo-card.kept');
-  assert.match(await anna.locator('.solo-card').innerText(), /Dein Rekord: 3 Punkte[\s\S]*Heute: 0 Punkte/);
+  assert.match(await anna.locator('.solo-card').innerText(), /Heute\s*0 Punkte\s*Dein Rekord\s*3 Punkte/i);
   await ben.waitForSelector('.result-phone');
   assert.equal(await ben.locator('.solo-card').count(), 0, 'Zuschauer bekommt keinen Solo-Zettel');
   await tv.waitForTimeout(2500);
   await shot(tv, 'solo-record-tv-kept');
   await shot(anna, 'solo-record-phone-kept');
-  // Zettel im Bild und nicht über dem Podest-Namen
+  // Allein: kein Podest mit leeren Plätzen; Zettel im Bild, neben Gesicht und Name, Heute und Rekord auf einer Höhe
   const fit = await tv.evaluate(() => {
     const note = document.querySelector('.solo-note').getBoundingClientRect();
-    const who = document.querySelector('.pod-who').getBoundingClientRect();
-    return { top: note.top, overlap: note.bottom > who.top + 1 };
+    const who = document.querySelector('.solo-who').getBoundingClientRect();
+    const [a, b] = [...document.querySelectorAll('.solo-note .sn-cell')].map((c) => c.getBoundingClientRect());
+    return { top: note.top, bottom: note.bottom, overlap: note.left < who.right - 1, podium: !!document.querySelector('.podium'), side: b && a.right <= b.left + 1 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 16 }; // Zettel ist leicht gedreht
   });
-  assert.ok(fit.top >= 0, 'Zettel ragt oben heraus');
-  assert.equal(fit.overlap, false, 'Zettel liegt über dem Podest');
+  assert.ok(fit.top >= 0 && fit.bottom <= 1080, 'Zettel ragt heraus');
+  assert.equal(fit.overlap, false, 'Zettel liegt über dem Namen');
+  assert.equal(fit.podium, false, 'kein Podest bei einer Person');
+  assert.equal(fit.side, true, 'Heute und Rekord nebeneinander');
 
   // Ruhmeshalle: Solo-Rubrik mit weiteren Rekorden (langer Name, alter Korkenknall-Wert ohne Namen)
   await anna.click('#next');

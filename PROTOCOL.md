@@ -263,7 +263,7 @@ das Handy mit den gewählten Optionen „ca. 8 Min“ rechnet (`web/core/game-me
   alles Gewählte passte nicht mehr, neu gelost – jeweils „Das Los entscheidet“), sonst null. Ob ein Tipp gilt, sieht das Handy an der nächsten Ansicht (`mine`).
 - `rules {gameId, game, rules}`, `spectate {game, mix, next}` (`next` = Titel des nächsten Party-Mix-Spiels oder null), `midnight {happy, rehearsal}` (Jahreszahl während der Feier, sonst null; `rehearsal` = nur eine Probe).
 - `results {game, gameId, place, award, scoreLabel, total, mix, highlights, away, sitOut, board, keepsakes, canVote, solo, askKind, fixedName}` –
-  `keepsakes` und `canVote` wie in `lobby`; `solo` = Solo-Rekord `{status, title, line}` (`status` = `first` | `new` | `tie` | `kept` |
+  `keepsakes` und `canVote` wie in `lobby`; `solo` = Solo-Rekord `{status, title, line, head, today, best, note}` (`best` = `{label, value, by}` oder null – Heute und Rekord nebeneinander; ältere Handys nutzen `title`/`line`; `status` = `first` | `new` | `tie` | `kept` |
   `none`, Texte fertig vom TV, `web/tv/fame.js` → `soloLines`) – nur an den Platz, der allein gespielt hat, sonst null; `mix` = `{index, total, next, remaining, hold, blocked, waiting}`, `highlights` = eigene Auszeichnungen `[{title, icon}]` (`icon` = Name eines Zeichens aus `web/shared/icons.js`)
   (`blocked`: `midnight` | `away` (niemand aktiv: alle setzen aus oder alle Handys sind weg) | null; solange niemand aktiv ist,
   bleibt der restliche Plan stehen – auch „Überspringen“ auf dem Pausenschild verwirft ihn dann nicht); `away` = getrennte Plätze (`kick`), `sitOut` = verbundene andere Plätze

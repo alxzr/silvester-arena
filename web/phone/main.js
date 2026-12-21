@@ -718,16 +718,22 @@ function waitPill(text) {
   return `<p class="foot-note">${esc(text)}</p><div class="wait-pill">${lead?.color ? face(lead, 30) : ''}<span>Warte auf ${esc(lead?.name || 'die Spielleitung')}</span><i class="dots" aria-hidden="true"><i></i><i></i><i></i></i></div>`;
 }
 
-/** Rangliste des Abends (Ergebnis, Finale): Platz, Gesicht, Name, +Punkte, gesamt; eigene Zeile hervorgehoben. */
+/**
+ * Rangliste des Abends (Ergebnis, Finale): Platz, Gesicht, Name, gesamt; eigene Zeile hervorgehoben.
+ * plus (Ergebnis): wie am TV „Gesamt heute“ mit den Spalten „Dazu“ (Abendpunkte aus diesem Spiel) und „Gesamt“.
+ */
 function boardCard(board, { plus = false } = {}) {
   if (!board?.length) return '';
   const rows = board.map((p) => {
     const mine = p.name === me?.name;
     // „(du)“ nur bei kurzen Namen – lange Namen sollen ganz passen; die eigene Zeile ist ohnehin markiert
-    return `<div class="board-row ${mine ? 'mine' : ''}" style="--pc:${esc(p.color)}"><span class="br-pl tnum">${p.place}</span>${face(p, 32, { self: mine })}
-      <span class="br-n">${esc(p.name)}${mine && String(p.name).length <= 9 ? ' <small>(du)</small>' : ''}</span>${plus && p.award ? `<span class="br-plus tnum">+${p.award}</span>` : ''}<b class="br-t tnum">${p.total}</b></div>`;
+    return `<div class="board-row ${mine ? 'mine' : ''}" style="--pc:${esc(p.color)}"><span class="br-pl tnum">${p.place}</span>${face(p, 28, { self: mine })}
+      <span class="br-n">${esc(p.name)}${mine && String(p.name).length <= 9 ? ' <small>(du)</small>' : ''}</span>${plus ? `<span class="br-plus tnum">${p.award ? `+${p.award}` : ''}</span>` : ''}<b class="br-t tnum">${p.total}</b></div>`;
   }).join('');
-  return `<div class="card rank-board"><div class="board-h"><span>Abendwertung</span><span>Punkte</span></div>${rows}</div>`;
+  const head = plus
+    ? '<span>Gesamt heute</span><span class="bh-c plus">Dazu</span><span class="bh-c">Gesamt</span>'
+    : '<span>Abendwertung</span><span class="bh-c">Punkte</span>';
+  return `<div class="card rank-board${plus ? ' with-plus' : ''}"><div class="board-h">${head}</div>${rows}</div>`;
 }
 
 /** Auszeichnungen als Karten mit Sticker. */
@@ -922,20 +928,26 @@ const CORE_VIEWS = {
     const place = d.place ?? 0;
     const mix = d.mix;
     const title = d.game ? plain(d.game) : '';
+    // Kompakte Kopfzeile (Gesicht, Platz, Abendpunkte), danach die ganze Tabelle, erst dann Auszeichnungen und
+    // Aktionen (ui-plan 3A). Allein gespielt: keine Tabelle mit einer Zeile, dafür „gesamt“ in der Kopfzeile.
+    const alone = (d.board?.length ?? 0) <= 1;
+    const solo = d.place != null && d.solo?.title ? d.solo : null; // Solo-Zettel zeigt „Heute“ schon selbst
     const body = `
       <div class="res-top">
-        <div class="res-face">${meFace(96)}${place ? `<span class="sticker ${['', 'gold', 'silver', 'bronze'][place] ?? 'paper-st'} res-place tnum">${place}</span>` : ''}</div>
+        <div class="res-face">${meFace(64)}${place && !solo ? `<span class="sticker ${['', 'gold', 'silver', 'bronze'][place] ?? 'paper-st'} res-place tnum">${place}</span>` : ''}</div>
         <div class="res-head">${title || mix ? `<p class="kicker">${esc(title)}${mix ? ` · <span class="nobr">Spiel ${mix.index} von ${mix.total}</span>` : ''}</p>` : ''}
-          <h1>${place ? `Platz ${place}` : 'Spiel beendet'}</h1>
-          <p class="pts-line"><b class="gold">+${d.award}</b> ${d.award === 1 ? 'Abendpunkt' : 'Abendpunkte'} · gesamt <b>${d.total}</b></p>
-          ${d.scoreLabel ? `<p class="muted res-score">Im Spiel: ${esc(d.scoreLabel)}</p>` : ''}</div>
+          <h1>${solo ? 'Solo-Partie' : place ? `Platz ${place}` : 'Spiel beendet'}</h1>
+          <p class="pts-line"><b class="gold tnum">+${d.award}</b> ${d.award === 1 ? 'Abendpunkt' : 'Abendpunkte'}${alone ? ` · <span class="nobr">gesamt <b class="tnum">${d.total}</b></span>` : ''}${d.scoreLabel && !solo ? ` · <span class="nobr res-score">im Spiel: ${esc(d.scoreLabel)}</span>` : ''}</p></div>
       </div>
-      ${d.place != null ? soloCard(d.solo) : ''}
-      ${awardCards(d.highlights)}
-      ${boardCard(d.board, { plus: true })}`;
+      ${soloCard(solo)}
+      ${alone ? '' : boardCard(d.board, { plus: true })}
+      ${awardCards(d.highlights)}`;
     const lead = !!me?.leader;
+    // Beschriftung nach dem tatsächlichen Ziel (TV: continueFromResults → Lobby, nächstes Mix-Spiel oder Siegerehrung)
+    const target = mix ? (mix.next ? 'Nächstes Spiel' : 'Zur Siegerehrung') : 'Zur Spielauswahl';
+    const guestWait = mix ? (mix.next ? 'startet gleich das nächste Spiel' : 'zeigt gleich die Siegerehrung') : 'geht gleich zur Spielauswahl';
     const foot = `${mix ? `<p class="foot-note mix-next">${mix.next ? `Als Nächstes: <b>${esc(plain(mix.next))}</b>` : 'Gleich: <b>Siegerehrung</b>'} · <span id="mixcount"></span></p>` : ''}
-      ${lead ? `<button id="next" class="pbtn">${icon('skip')} ${mix ? (mix.next ? 'Nächstes Spiel' : 'Zur Siegerehrung') : 'Weiter'}</button>` : waitPill(`${leaderName || 'Die Spielleitung'} macht gleich weiter`)}
+      ${lead ? `<button id="next" class="pbtn">${icon('skip')} ${target}</button>` : waitPill(`${leaderName || 'Die Spielleitung'} ${guestWait}`)}
       ${lead && mix ? `<div class="foot-row"><button id="hold" class="secondary small">${mix.hold ? `${icon('play2')} Automatisch weiter` : `${icon('pause2')} Pausieren`}</button>
         ${mix.next ? `<button id="endmix" class="secondary small">${icon('trophy')} Mix beenden</button>` : ''}</div>` : ''}`;
     const wrap = page(`result-phone place-${place}`, body, foot);
@@ -982,25 +994,28 @@ const CORE_VIEWS = {
     const win = place === 1;
     const text = win ? (d.winners > 1 ? 'Ihr teilt euch den Sieg!' : 'Du gewinnst den Abend!') : place ? `Platz ${place} von ${d.count}` : 'Siegerehrung';
     const co = win && d.winners > 1 ? (d.board ?? []).filter((p) => p.place === 1 && p.name !== me?.name) : [];
+    // Kopf in einer Zeile (Pokal bzw. Gesicht links, Text rechts), damit die ganze Abendwertung darunter Platz hat
     const hero = win
-      ? `<div class="trophy">${icon('trophy')}<span class="trophy-face">${meFace(84)}</span><span class="trophy-plate tnum">${new Date().getFullYear()}</span></div>
-         ${co.length ? `<div class="co-win">${co.map((p) => face(p, 44)).join('')}<span>mit ${co.map((p) => esc(p.name)).join(' und ')}</span></div>` : ''}`
-      : `<div class="res-face big">${meFace(120)}${place ? `<span class="sticker ${['', 'gold', 'silver', 'bronze'][place] ?? 'paper-st'} res-place tnum">${place}</span>` : ''}</div>`;
+      ? `<div class="trophy">${icon('trophy')}<span class="trophy-face">${meFace(84)}</span><span class="trophy-plate tnum">${new Date().getFullYear()}</span></div>`
+      : `<div class="res-face">${meFace(64)}${place ? `<span class="sticker ${['', 'gold', 'silver', 'bronze'][place] ?? 'paper-st'} res-place tnum">${place}</span>` : ''}</div>`;
     const wrap = page(`result-phone finale-phone place-${place}${win ? ' win' : ''}`, `
       <div class="fin-hero">${win ? `<div class="confetti-bits always" aria-hidden="true"></div>${confetti(18)}` : ''}
-        <p class="kicker">${win ? 'Abendsieg' : 'Siegerehrung'}</p>
         ${hero}
-        <h1>${esc(text)}</h1>
-        <p class="pts-line"><b class="gold">${d.total}</b> ${d.total === 1 ? 'Abendpunkt' : 'Abendpunkte'}</p>
+        <div class="fin-txt"><p class="kicker">${win ? 'Abendsieg' : 'Siegerehrung'}</p>
+          <h1>${esc(text)}</h1>
+          <p class="pts-line"><b class="gold tnum">${d.total}</b> ${d.total === 1 ? 'Abendpunkt' : 'Abendpunkte'}</p></div>
+        ${co.length ? `<div class="co-win">${co.map((p) => face(p, 30)).join('')}<span>mit ${co.map((p) => esc(p.name)).join(' und ')}</span></div>` : ''}
       </div>
       ${boardCard(d.board)}
       <div class="awards">${(d.awards ?? []).map((x, i) => `<div class="award-pill card orden" style="--i:${i}"><small class="kicker">Orden</small><b>${esc(plain(x?.title ?? x))}</b></div>`).join('')}</div>
       <div class="fin-keeps"></div>
       <p class="muted kw-text">${icon('tv')}Schau auf den Fernseher!</p>`,
+    // Zwei getrennte Wege: Weiterspielen (Hauptaktion) – und abgesetzt darunter die neue Wertung mit ihren Folgen
     me?.leader
       ? `<button id="next" class="pbtn">${icon('play2')} Weiterspielen <small class="btn-sub">Punkte bleiben</small></button>
-         <div class="foot-row"><button id="fresh" class="secondary small">${icon('refresh')} Neue Wertung starten</button></div>`
-      : waitPill(`${leaderName || 'Die Spielleitung'} entscheidet, wie es weitergeht`));
+         <div class="fresh-block"><button id="fresh" class="secondary small">${icon('refresh')} Neue Wertung starten</button>
+           <p class="foot-note fresh-note">Alle auf 0, Bilder und Sprüche weg – Plätze bleiben.</p></div>`
+      : waitPill(`${leaderName || 'Die Spielleitung'} entscheidet: weiterspielen oder neue Wertung`));
     el.append(wrap);
     wrap.querySelector('.fin-keeps').append(keeps.row(d.keepsakes) ?? ''); // Andenken holen, bevor eine neue Wertung sie löscht
     once(el.querySelector('#next'), () => net.send({ type: 'continue', from: 'finale' }));

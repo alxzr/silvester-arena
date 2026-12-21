@@ -328,14 +328,14 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 
 /* ---------- Zwischenergebnis: eigener Platz groß, Rangliste, Auszeichnung als Sticker ---------- */
 .result-phone .page-body { gap: 14px; }
-.res-top { display: flex; align-items: center; gap: 16px; padding-top: 4px; }
+/* Ergebnis (ui-plan 3A): kompakte Kopfzeile, damit die ganze Tabelle bei 390 × 780 ohne Scrollen passt */
+.res-top { display: flex; align-items: center; gap: 14px; padding-top: 2px; }
 .res-face { position: relative; flex: none; animation: pop-in .45s var(--ease-pop) both; }
-.res-face .res-place { position: absolute; right: -8px; bottom: -6px; width: 46px; height: 46px; font-size: 22px; color: var(--ink); /* nicht die Textfarbe von .gold (= Stickerfarbe) */ }
-.res-face.big .res-place { width: 56px; height: 56px; font-size: 26px; }
+.res-face .res-place { position: absolute; right: -8px; bottom: -6px; width: 34px; height: 34px; font-size: 17px; color: var(--ink); /* nicht die Textfarbe von .gold (= Stickerfarbe) */ }
 .res-head { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.res-head h1 { font-size: 40px; line-height: 1; }
+.res-head h1 { font-size: 24px; line-height: 1.05; }
 .result-phone .pts-line { font-size: var(--ph-small); color: var(--muted); }
-.result-phone .pts-line b.gold { font-family: var(--font-display); font-size: 26px; color: var(--accent); }
+.result-phone .pts-line b.gold { font-family: var(--font-display); font-size: 20px; color: var(--accent); }
 .result-phone .pts-line b:not(.gold) { color: var(--text); }
 .res-score { font-size: var(--ph-small); }
 /* Solo-Rekord (phone/solo.js): Papierzettel, neuer Rekord in Stempelrot */
@@ -345,6 +345,15 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .solo-card .sc-title { font-family: var(--font-display); font-size: 22px; line-height: 1.1; }
 .solo-card .sc-line { font-size: var(--ph-small); font-weight: 700; color: var(--muted-paper); overflow-wrap: anywhere; }
 .solo-card.new .sc-title, .solo-card.first .sc-title { color: var(--stamp-red); }
+/* Heute und Rekord nebeneinander, gleiche Einheit (fame.js → soloLines: today/best) */
+.sc-cells { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.sc-cell { flex: 1 1 110px; min-width: 0; display: flex; flex-direction: column; padding: 6px 10px 8px; background: var(--paper-2); border: 2px solid var(--ink); border-radius: var(--r-btn); }
+.sc-cell.best { background: transparent; border-style: dashed; }
+.sc-k { font-size: var(--ph-label); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-paper); }
+.sc-v { font-family: var(--font-display); font-size: 20px; line-height: 1.15; overflow-wrap: anywhere; }
+.sc-by { font-size: var(--ph-label); font-weight: 700; color: var(--ink-soft); overflow-wrap: anywhere; }
+/* Abstimmen-Angebot im Ergebnis ohne Untertitel – die Tabelle hat Vorrang (Erklärung steht in der Abstimmung) */
+.result-phone .vote-offer .vo-t small { display: none; }
 /* Auszeichnungen, Orden und Abendwertung: Papier mit Tuschrand wie am TV (statt Tonpapier-Karten) */
 .award-pill, .orden, .rank-board { background-color: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); }
 .award-pill .kicker, .orden .kicker, .rank-board .board-h { color: var(--muted-paper); }
@@ -355,31 +364,37 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .aw-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .aw-t .kicker { font-size: var(--ph-label); }
 .aw-t b { font-family: var(--font-display); font-size: 19px; line-height: 1.15; }
-.rank-board { position: relative; gap: 4px; margin-top: 10px; padding: 18px 10px 10px; transform: rotate(-.5deg);
+.rank-board { position: relative; gap: 4px; margin-top: 10px; padding: 18px 6px 10px; transform: rotate(-.5deg);
   background-image: repeating-linear-gradient(180deg, transparent 0 54px, rgba(90, 82, 120, .16) 54px 56px); background-position: 0 40px; }
 .rank-board::before { content: ''; position: absolute; left: 50%; top: -12px; width: 96px; height: 24px; margin-left: -48px; background: var(--tape-alpha); border-left: 3px dashed rgba(27, 22, 48, .16); border-right: 3px dashed rgba(27, 22, 48, .16); transform: rotate(-3deg); }
-.board-h { display: flex; justify-content: space-between; padding: 0 10px 6px; font-size: var(--ph-label); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.board-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 10px; border-radius: var(--r-btn); }
+.board-h { display: flex; gap: 8px; padding: 0 8px 6px; font-size: var(--ph-label); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.board-h > :first-child { flex: 1; min-width: 0; }
+/* Spaltenköpfe ohne Versalien (schmal), Breiten wie die Zahlen darunter */
+.board-h .bh-c { flex: none; width: 50px; display: flex; justify-content: flex-end; white-space: nowrap; text-transform: none; letter-spacing: 0; }
+.board-h .bh-c.plus { width: 40px; }
+.board-row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 5px 8px; border-radius: var(--r-btn); }
 .board-row.mine { background: var(--paper-shade); }
 .board-row.mine::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 2px; background: var(--pc); }
-.br-pl { width: 18px; flex: none; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--muted-paper); }
+.br-pl { width: 14px; flex: none; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--muted-paper); }
 .board-row:first-of-type .br-pl { color: var(--stamp-red); }
 .br-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
 .board-row.mine .br-n { color: var(--ink); text-decoration: underline 3px var(--pc); text-underline-offset: 3px; text-decoration-skip-ink: none; }
 .br-n small { font-size: 1em; font-weight: 700; }
-.br-plus { flex: none; font-size: var(--ph-small); font-weight: 800; color: #1F8A55; }
-.br-t { flex: none; min-width: 34px; text-align: right; font-family: var(--font-display); font-size: 22px; }
+.br-plus { flex: none; width: 40px; text-align: right; font-size: var(--ph-text); font-weight: 800; color: #1F7A4D; }
+.br-t { flex: none; min-width: 50px; text-align: right; font-family: var(--font-display); font-size: 22px; }
 .mix-next { margin-bottom: -2px; }
 .foot .foot-row button.small { min-height: 48px; }
 .away-card .row { min-height: 52px; }
 
 /* ---------- Finale: gemalter Pokal, Spielerfarbe als Fläche, Konfetti ---------- */
 .finale-phone .page-body { gap: 14px; padding-top: 0; }
-.fin-hero { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 6px 12px 10px; overflow: hidden; }
-.finale-phone.win .fin-hero { padding: 16px 22px 20px; background: var(--me); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-ph-lg); box-shadow: 0 6px 0 var(--shadow-ink); }
+/* Kopf in einer Zeile (Pokal bzw. Gesicht links, Text rechts) – die ganze Abendwertung passt darunter */
+.fin-hero { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 2px 0 4px; overflow: hidden; }
+.fin-txt { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.finale-phone.win .fin-hero { padding: 10px 14px; background: var(--me); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-ph-lg); box-shadow: 0 6px 0 var(--shadow-ink); }
 .finale-phone.win .fin-hero .kicker { color: var(--ink); letter-spacing: .3em; }
 .finale-phone.win .fin-hero .pts-line, .finale-phone.win .fin-hero .pts-line b.gold { color: var(--ink); }
-.fin-hero h1 { font-size: 34px; position: relative; }
+.fin-hero h1 { font-size: 24px; line-height: 1.1; position: relative; }
 .fin-hero .confetti-bits.always { display: block; position: absolute; inset: 0; pointer-events: none; background-image:
     linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--p3), var(--p3)), linear-gradient(var(--p2), var(--p2)),
     linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--accent), var(--accent)), linear-gradient(var(--p4), var(--p4));
@@ -390,14 +405,16 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
     linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--accent), var(--accent)),
     linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--p2), var(--p2)); }
 .fin-hero .kr-confetti { top: 40%; }
-.trophy { position: relative; width: 210px; height: 200px; display: grid; place-items: center; animation: pop-in .6s var(--ease-pop) both; }
+.trophy { position: relative; flex: none; width: 210px; height: 200px; display: grid; place-items: center; zoom: .52; animation: pop-in .6s var(--ease-pop) both; }
 .trophy > .ico { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--medal-1); }
 .trophy-face { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); }
 .trophy-face .face { border-color: var(--ink); }
 .trophy-plate { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); padding: 2px 12px; border-radius: 4px; background: var(--stamp-red); color: var(--paper); border: 2px solid var(--ink); font-family: var(--font-display); font-weight: 800; font-size: 15px; }
-.co-win { display: flex; align-items: center; gap: 6px; font-weight: 800; }
+.co-win { position: relative; flex: 1 0 100%; display: flex; align-items: center; gap: 6px; font-weight: 800; }
+.fresh-block { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-top: 10px; border-top: 2px dashed var(--card-dark-line); }
+.fresh-note { font-size: var(--ph-label); }
 .fin-hero .pts-line { font-size: var(--ph-small); }
-.fin-hero .pts-line b.gold { font-family: var(--font-display); font-size: 26px; }
+.fin-hero .pts-line b.gold { font-family: var(--font-display); font-size: 20px; }
 .awards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .awards:empty { display: none; }
 .orden { flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; transform: rotate(var(--rot, -.8deg)); animation: rise-in .35s calc(var(--i, 0) * .1s + .3s) var(--ease-out) both; }
@@ -925,7 +942,6 @@ body.rx-on #view { padding-bottom: 10px; }
   .kit-keys button { font-size: 24px; }
   .kw-check { width: 84px; height: 84px; }
   .kw h1 { font-size: 28px; }
-  .res-head h1 { font-size: 34px; }
   .catalog .head { min-height: 100px; }
   .avatar-board { width: min(100% - 100px, 230px, 32vh); }
   .wait-pick .emblem { width: 60px; height: 60px; }

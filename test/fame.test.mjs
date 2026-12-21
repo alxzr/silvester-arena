@@ -209,17 +209,25 @@ test('Solo-Rekord: erste Partie legt an, besser übertrifft, schlechter und glei
   assert.equal(first.status, 'first');
   assert.equal(first.prev, null);
   assert.deepEqual(d.solo, [{ key: 'estimate|rounds=8|solo', game: 'estimate', value: 12, better: 'high', name: 'Anna', label: '12 Punkte', at: 1000 }]);
-  assert.deepEqual(soloLines(first), { status: 'first', title: 'Erster Solo-Rekord!', line: '12 Punkte – ab jetzt die Marke, die du knacken musst.' });
+  assert.deepEqual(soloLines(first), {
+    status: 'first', title: 'Erster Solo-Rekord!', line: '12 Punkte – ab jetzt die Marke, die du knacken musst.',
+    head: 'Erster Solo-Rekord!', today: '12 Punkte', best: null, note: 'Ab jetzt die Marke, die du knacken musst.',
+  });
 
   const worse = solo(d, 'estimate', 9, 2000);
   assert.equal(worse.status, 'kept');
   assert.equal(d.solo[0].value, 12, 'schlechter: Rekord bleibt');
-  assert.deepEqual(soloLines(worse), { status: 'kept', title: 'Dein Rekord: 12 Punkte', line: 'Heute: 9 Punkte' });
+  assert.deepEqual(soloLines(worse), {
+    status: 'kept', title: 'Dein Rekord: 12 Punkte', line: 'Heute: 9 Punkte',
+    head: 'Dein Rekord bleibt stehen', today: '9 Punkte', best: { label: 'Dein Rekord', value: '12 Punkte', by: '' }, note: '',
+  });
 
   const tie = solo(d, 'estimate', 12, 3000, { name: 'Ben' });
   assert.equal(tie.status, 'tie');
   assert.equal(d.solo[0].name, 'Anna', 'gleich: der alte Halter bleibt');
   assert.match(soloLines(tie).line, /genau wie der Rekord \(Anna, /);
+  assert.equal(soloLines(tie).head, 'Rekord eingestellt!');
+  assert.match(soloLines(tie).best.by, /^Anna, /, 'Gleichstand: fremder Halter mit Namen');
 
   const better = solo(d, 'estimate', 15, 4000, { name: 'Ben' });
   assert.equal(better.status, 'new');
@@ -229,6 +237,9 @@ test('Solo-Rekord: erste Partie legt an, besser übertrifft, schlechter und glei
   const lines = soloLines(better);
   assert.equal(lines.title, 'Neuer Solo-Rekord!');
   assert.match(lines.line, /^Heute: 15 Punkte – alter Rekord: 12 Punkte \(Anna, \d+\. .+ 1970\)$/, 'fremder Halter mit Name und Datum');
+  assert.equal(lines.today, '15 Punkte');
+  assert.deepEqual([lines.best.label, lines.best.value], ['Alter Rekord', '12 Punkte'], 'gleiche Einheit wie heute');
+  assert.match(lines.best.by, /^Anna, /);
   // jemand anderes schafft ihn nicht: Halter mit Name und Datum, „Dein“ nur für den Halter selbst
   const other = soloLines(solo(d, 'estimate', 3, 5000, { name: 'Cem' }));
   assert.equal(other.title, 'Rekord: 15 Punkte');
@@ -244,12 +255,28 @@ test('Solo-Rekord: übernommener Bestwert ohne Namen heißt „von früher“ (k
   };
   const kork = (d, score) => solo(d, 'kork', score, 1000, { optionsKey: 'time=30' });
   const kept = soloLines(kork(take(), 40));
-  assert.deepEqual(kept, { status: 'kept', title: 'Rekord: 85 Punkte (von früher)', line: 'Heute: 40 Punkte' });
+  assert.deepEqual(kept, {
+    status: 'kept', title: 'Rekord: 85 Punkte (von früher)', line: 'Heute: 40 Punkte',
+    head: 'Der Rekord bleibt stehen', today: '40 Punkte', best: { label: 'Rekord', value: '85 Punkte', by: 'von früher' }, note: '',
+  });
   const tie = soloLines(kork(take(), 85));
   assert.equal(tie.line, 'Heute: 85 Punkte – genau wie der Rekord von früher');
   const better = soloLines(kork(take(), 90));
   assert.equal(better.line, 'Heute: 90 Punkte – alter Rekord: 85 Punkte (von früher)');
   for (const l of [kept, tie, better]) assert.doesNotMatch(`${l.title} ${l.line}`, /früherer Rekord|hält/);
+  assert.equal(better.best.by, 'von früher');
+});
+
+test('Solo-Rekord: Ergebnisbild bei negativem Wert und ohne Punkte (ui-plan 3A)', () => {
+  const d = emptyFame(0);
+  solo(d, 'estimate', 7, 1000);
+  const neg = soloLines(solo(d, 'estimate', -2, 2000, { label: '−2 Punkte' }));
+  assert.equal(neg.status, 'kept', 'negativ ist kein Rekord');
+  assert.equal(neg.today, '−2 Punkte');
+  assert.deepEqual(neg.best, { label: 'Dein Rekord', value: '7 Punkte', by: '' });
+  const none = soloLines(solo(emptyFame(0), 'estimate', 0, 3000));
+  assert.deepEqual([none.status, none.today, none.best], ['none', '0 Punkte', null]);
+  assert.match(none.note, /nächsten Mal/);
 });
 
 test('Solo-Rekord: Minigolf umgekehrt – weniger Schläge sind besser', () => {
