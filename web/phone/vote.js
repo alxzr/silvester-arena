@@ -1,5 +1,5 @@
 // Abstimmung über das nächste Spiel – Handy-Seite: Knopf „Abstimmen lassen“ (Spielleitung in Lobby und Ergebnis)
-// und die Ansicht `vote` (drei Zettel antippen, Countdown, wer schon gewählt hat, Sieger). Logik: web/tv/vote.js.
+// und die Ansicht `vote` (zwei oder drei Karten antippen, Countdown, wer schon gewählt hat, Sieger). Logik: web/tv/vote.js.
 import { badge } from '../shared/art.js';
 import { icon } from '../shared/icons.js';
 import { esc, h, store, countdown, face, vibrate } from './ui.js';
@@ -39,9 +39,9 @@ export function voteButton(d, send, { flat = false } = {}) {
   // flat: flache Zeile direkt unter „Party-Mix | Einzelspiel“ in der Lobby (gleiche Wirkung, weniger Gewicht)
   const btn = h(flat
     ? `<button class="list-row vote-row" id="vote-start"><span class="lr-ic">${icon('dice')}</span>
-    <span class="lr-t"><b>Gruppe abstimmen lassen</b><small>Alle wählen aus drei Spielen</small></span>${icon('chevron')}</button>`
+    <span class="lr-t"><b>Gruppe abstimmen lassen</b><small>Ihr wählt das nächste Spiel</small></span>${icon('chevron')}</button>`
     : `<button class="secondary vote-offer" id="vote-start"><span class="vo-ic">${icon('dice')}</span>
-    <span class="vo-t"><b>Abstimmen lassen</b><small>Alle wählen aus drei Spielen – die Mehrheit gewinnt</small></span>${icon('chevron')}</button>`);
+    <span class="vo-t"><b>Abstimmen lassen</b><small>Ihr wählt das nächste Spiel – die meisten Stimmen gewinnen</small></span>${icon('chevron')}</button>`);
   btn.onclick = () => {
     if (btn.disabled) return;
     btn.disabled = true; // Doppeltipp startet nur eine Abstimmung; die nächste Ansicht baut den Knopf neu
@@ -61,12 +61,19 @@ export function voteView(el, d, api) {
   const choiceHtml = (c) => {
     const res = data.result;
     const mine = data.mine === c.id;
-    const state = res ? (res.winner === c.id ? 'win' : 'lose') : mine ? 'mine' : '';
-    return `<button class="vote-choice ${state} ${c.fits ? '' : 'unfit'}" data-id="${esc(c.id)}" style="--ga:var(--g-${esc(c.id)}, var(--accent))"
+    const tied = !!res && res.winner !== c.id && outcome(res, data.choices).top.includes(c.id);
+    const state = res ? (res.winner === c.id ? 'win' : 'lose') : '';
+    // Haken + „Deine Wahl“ stehen immer im Markup und werden per Klasse `mine` gezeigt: so wechselt die Auswahl
+    // beim Antippen sofort (ohne Neuaufbau), und die Karte springt nicht.
+    const side = res
+      ? `<span class="vc-count tnum">${c.count ?? 0}<small>${c.count === 1 ? 'Stimme' : 'Stimmen'}</small></span>`
+      : `<span class="vc-pick"><span class="vc-tick">${icon('check')}</span><span class="vc-mine">Deine Wahl</span></span>`;
+    const tags = (res && mine ? `<span class="vc-tag">${icon('check')} Deine Wahl</span>` : '') + (tied ? '<span class="vc-tag tie">Gleichauf</span>' : '');
+    return `<button class="vote-choice ${state} ${mine ? 'mine' : ''} ${tied ? 'tied' : ''} ${c.fits ? '' : 'unfit'}" data-id="${esc(c.id)}" style="--ga:var(--g-${esc(c.id)}, var(--accent))"
         aria-pressed="${mine}" ${res || !c.fits ? 'disabled' : ''}>
       <span class="vc-art">${badge(c.id)}</span>
-      <span class="vc-t"><b>${esc(c.title)}</b><small>${c.fits ? esc(c.facts) : `${icon('lock')} passt gerade nicht`}</small></span>
-      ${res ? `<span class="vc-count tnum">${c.count ?? 0}<small>${c.count === 1 ? 'Stimme' : 'Stimmen'}</small></span>` : `<span class="vc-tick">${icon('check')}</span>`}
+      <span class="vc-t"><b>${esc(c.title)}</b><small>${c.fits ? esc(c.facts) : `${icon('lock')} passt gerade nicht`}</small>${tags ? `<span class="vc-tags">${tags}</span>` : ''}</span>
+      ${side}
     </button>`;
   };
 
@@ -77,9 +84,10 @@ export function voteView(el, d, api) {
         <p class="vote-left"><span class="vl-ic">${icon('clock')}</span><span>noch <b class="tnum" id="vote-secs"></b> s</span></p>`;
     }
     const win = data.choices.find((c) => c.id === res.winner);
-    const why = res.redraw ? 'Passt nicht mehr – das Los entscheidet neu' : res.empty ? 'Keiner hat gewählt – das Los entscheidet'
-      : res.tie ? 'Gleichstand – das Los entscheidet' : 'Die Mehrheit hat entschieden';
-    return `<p class="kicker">${esc(why)}</p><h1>${esc(win?.title ?? '')}</h1><p class="vote-go">${icon('tv')} Gleich geht’s los – schau auf den Fernseher!</p>`;
+    const o = outcome(res, data.choices, data.voters.length);
+    return `<p class="kicker">${esc(o.kicker)}</p><h1>${esc(win?.title ?? '')}</h1>
+      <p class="vote-why">${o.lot ? icon('dice') : ''}${esc(o.line)}</p>
+      <p class="vote-go">${icon('tv')}Gleich geht’s los – schau auf den Fernseher!</p>`;
   };
 
   const whoHtml = () => {
@@ -90,8 +98,9 @@ export function voteView(el, d, api) {
 
   const footHtml = () => {
     if (data.result) return '<p class="foot-note">Die Einstellungen sind die vom Abend – wie beim Start durch die Spielleitung.</p>';
-    if (lead()) return `<p class="foot-note">Du stimmst mit ab. Umentscheiden geht bis zum Schluss.</p><button class="secondary" id="vote-cancel">${icon('close')} Abstimmung abbrechen</button>`;
-    return '<p class="foot-note">Tipp auf dein Lieblingsspiel – umentscheiden geht bis zum Schluss.</p>';
+    const rule = 'Die meisten Stimmen gewinnen. Umentscheiden geht bis zum Schluss.';
+    if (lead()) return `<p class="foot-note">Du stimmst mit ab. ${rule}</p><button class="secondary" id="vote-cancel">${icon('close')} Abstimmung abbrechen</button>`;
+    return `<p class="foot-note">${rule}</p>`;
   };
 
   const wrap = h(`<div class="page vote-page ${d.result ? 'reveal' : 'open'}"><div class="scroll page-body">
@@ -155,4 +164,23 @@ export function voteView(el, d, api) {
     },
     destroy: () => stop(),
   };
+}
+
+/**
+ * Ausgang der Wahl für die Handy-Ansicht: Gleichstand, keine Stimme (alle enthalten) und ungültig gewordene Auswahl
+ * (neu gelost) getrennt von „meiste Stimmen“. `top` = gleichauf liegende, noch passende Spiele (aus den Zählungen).
+ * @param {{winner:string, tie:boolean, empty:boolean, redraw:boolean}} res
+ * @param {{id:string,title:string,fits:boolean,count:number|null}[]} choices
+ * @param {number} [voters] aktive Plätze
+ */
+export function outcome(res, choices, voters = 0) {
+  const open = choices.filter((c) => c.fits);
+  const best = Math.max(0, ...open.map((c) => c.count ?? 0));
+  const top = res.tie ? open.filter((c) => (c.count ?? 0) === best).map((c) => c.id) : [];
+  const stimmen = (k) => `${k} ${k === 1 ? 'Stimme' : 'Stimmen'}`;
+  if (res.redraw) return { kind: 'redraw', lot: true, top, kicker: 'Neu gelost', line: 'Die Auswahl passt nicht mehr zur Spielerzahl – das Los hat neu entschieden' };
+  if (res.empty) return { kind: 'empty', lot: true, top, kicker: 'Das Los entscheidet', line: 'Niemand hat gewählt – gezogen wurde unter den Spielen zur Wahl' };
+  if (res.tie) return { kind: 'tie', lot: true, top, kicker: 'Gleichstand', line: `Je ${stimmen(best)} – das Los hat entschieden` };
+  const k = choices.find((c) => c.id === res.winner)?.count ?? 0;
+  return { kind: 'most', lot: false, top, kicker: 'Die meisten Stimmen', line: voters ? `${k} von ${voters} ${voters === 1 ? 'Stimme' : 'Stimmen'}` : stimmen(k) };
 }

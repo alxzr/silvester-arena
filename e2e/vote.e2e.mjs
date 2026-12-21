@@ -49,6 +49,8 @@ test('Normale Abstimmung: die Mehrheit gewinnt und startet wie von der Leitung g
   const [anna, ben, max] = phones;
   // Gäste sehen den Knopf nicht
   assert.equal(await ben.locator('#vote-start').count(), 0);
+  // Einladung neutral: keine feste Zahl an Spielen, keine „Mehrheit“
+  assert.match(await anna.locator('#vote-start').innerText(), /Ihr wählt das nächste Spiel/);
   await anna.locator('#vote-start').scrollIntoViewIfNeeded();
   await snap(anna, 'vote-1-phone-leader-button');
 
@@ -66,6 +68,11 @@ test('Normale Abstimmung: die Mehrheit gewinnt und startet wie von der Leitung g
   await tv.waitForSelector('.vt-voter.done');
   await pick(ben, ids[1]); // umentschieden
   await ben.waitForSelector(`.vote-choice.mine[data-id="${ids[1]}"]`);
+  // Auswahl mit Haken und „Deine Wahl“ – nur an der eigenen Karte sichtbar
+  assert.equal(await ben.locator('.vote-choice.mine .vc-mine').isVisible(), true);
+  assert.deepEqual(await ben.locator('.vc-mine').evaluateAll((els) => els.filter((e) => getComputedStyle(e).visibility === 'visible').length), 1);
+  // TV zeigt bis zur Auflösung nur, wer gewählt hat – keine Zwischenstände
+  assert.equal(await tv.locator('.vt-count').count(), 0);
   await snap(ben, 'vote-2-phone-choice');
   await anna.waitForSelector('#vote-cancel');
   await snap(tv, 'vote-3-tv-open');
@@ -80,9 +87,14 @@ test('Normale Abstimmung: die Mehrheit gewinnt und startet wie von der Leitung g
   // Alle haben gewählt → sofort Ende, Sieger mit Stimmenzahl
   await tv.waitForSelector(`.vote-screen.reveal .vt-card.win[data-id="${ids[1]}"]`, { timeout: 3000 });
   assert.match(await tv.locator('.vt-card.win .vt-count').innerText(), /2 Stimmen/);
-  assert.match(await tv.locator('.vt-head h1').innerText(), /Mehrheit/);
+  assert.match(await tv.locator('.vt-head h1').innerText(), /meisten Stimmen/);
+  assert.match(await tv.locator('.vt-why').innerText(), /2 von 3 Stimmen/);
   await snap(tv, 'vote-4-tv-result');
   await max.waitForSelector('.vote-page.reveal');
+  // Handy: eigene Wahl bleibt nach der Auflösung erkennbar, keine Taste mehr (Stimme steht fest)
+  await anna.waitForSelector('.vote-page.reveal');
+  assert.match(await anna.locator(`.vote-choice[data-id="${ids[1]}"] .vc-tag`).innerText(), /Deine Wahl/);
+  assert.equal(await anna.locator('.vote-page .foot button').count(), 0);
 
   await tv.waitForFunction((id) => window.__arena.game === id, ids[1], { timeout: 6000 });
   assert.deepEqual((await tv.evaluate(() => window.__arena.shellPlayers)).length, 3);
@@ -99,6 +111,17 @@ test('Abbruch durch die Leitung und per Zurück auf der Fernbedienung → Lobby,
   await ben.waitForSelector('.vote-choice');
   const ids = await choiceIds(ben);
   await pick(ben, ids[0]);
+  // Leitungswechsel mitten in der Wahl: Abbruch wandert mit, die Stimme bleibt änderbar
+  const seatOf = (n) => tv.evaluate((name) => window.__arenaVote.room.players.find((p) => p.name === name).id, n);
+  const lead = (id) => tv.evaluate((x) => { window.__arenaVote.room.leaderId = x; window.__arenaVote.syncAll(); }, id);
+  await lead(await seatOf('Ben'));
+  await ben.waitForSelector('#vote-cancel');
+  await anna.waitForSelector('#vote-cancel', { state: 'detached' });
+  await pick(ben, ids[1]);
+  await ben.waitForSelector(`.vote-choice.mine[data-id="${ids[1]}"]`);
+  await lead(await seatOf('Anna'));
+  await anna.waitForSelector('#vote-cancel');
+  await ben.waitForSelector('#vote-cancel', { state: 'detached' });
   await anna.click('#vote-cancel');
   await tv.waitForSelector('.vote-screen', { state: 'detached' });
   await tv.waitForSelector('#toast.show >> text=/Abstimmung abgebrochen/');

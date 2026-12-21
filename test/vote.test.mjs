@@ -3,7 +3,7 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { Vote, VOTE_MS, REVEAL_MS, canVote, pickCandidates, tally, fitsCount } from '../web/core/vote.js';
-import { VoteHost } from '../web/tv/vote.js';
+import { VoteHost, outcome as tvOutcome, ACTS } from '../web/tv/vote.js';
 import { Room } from '../web/core/room.js';
 import { makeRng } from '../web/shared/util.js';
 
@@ -322,7 +322,9 @@ test('TV: Keins der drei passt mehr → Abbruch mit Hinweis; niemand aktiv → A
   host.check();
   mock.timers.tick(1);
   assert.equal(host.active, false);
-  assert.match(log.toasts.pop(), /passt mehr zur Spielerzahl/);
+  const unfit = log.toasts.pop();
+  assert.match(unfit, /passt mehr zur Spielerzahl/);
+  assert.doesNotMatch(unfit, /drei/, 'neutral: es können auch zwei zur Wahl stehen');
   host.games = GAMES;
   for (const n of ['Ben', 'Cem', 'Dora']) room.setAway(seat(n).id, false);
   msg('Anna', { action: 'start' });
@@ -489,4 +491,90 @@ test('Handy: Schärfe geht zur Abstimmung nur mit, wenn selbst angetippt (Standa
   const all = { confess: { rounds: 10, spice: 'spicy' }, whowould: { spice: 'mild' }, x: 'kaputt' };
   assert.deepEqual(savedOptions(all, { whowould: { spice: true } }), { confess: { rounds: 10 }, whowould: { spice: 'mild' } });
   assert.deepEqual(savedOptions(all, {}), { confess: { rounds: 10 }, whowould: {} }, 'ältere Handys ohne Merker: übrige Einstellungen bleiben');
+});
+
+// ---- Anzeige (Paket 3B): zwei/drei Plakate, nur freigegebene Infos bis zur Auflösung, Losgründe unterscheiden ----
+
+test('TV-Anzeige: zwei Kandidaten → zwei gleich große Plakate ohne Lücke; bis zur Auflösung keine Stimmenzahl', (t) => {
+  const { host, msg } = setup({ players: ['Anna', 'Ben', 'Cem', 'Dora'] });
+  t.after(() => mock.timers.reset());
+  host.games = GAMES.filter((g) => g.minPlayers >= 2); // nur b und c passen → zwei zur Wahl
+  msg('Anna', { action: 'start' });
+  const [x, y] = host.vote.candidates;
+  msg('Anna', { action: 'pick', game: x });
+  msg('Ben', { action: 'pick', game: x });
+  const open = host.html();
+  assert.match(open, /class="vote-screen open two"/, 'Variante für zwei Plakate');
+  assert.equal(open.match(/<li class="vt-card/g).length, 2);
+  assert.doesNotMatch(open, /Stimmen?</, 'keine Zwischenstände vor der Auflösung');
+  assert.match(open, /die meisten Stimmen gewinnen/);
+  assert.doesNotMatch(open, /Mehrheit|drei/);
+  msg('Cem', { action: 'pick', game: y });
+  msg('Dora', { action: 'pick', game: x });
+  const done = host.html();
+  assert.match(done, /class="vote-screen reveal two"/);
+  assert.match(done, /3 Stimmen/);
+  assert.match(done, /Die meisten Stimmen entscheiden/);
+  assert.match(done, new RegExp(`${host.games.find((g) => g.id === x).title} · 3 von 4 Stimmen`));
+  assert.match(done, /Gewonnen!/);
+});
+
+test('TV-Anzeige: Gleichstand markiert alle Gleichauf liegenden, gezogen wird einer', (t) => {
+  const { host, msg } = setup({ players: ['Anna', 'Ben'] });
+  t.after(() => mock.timers.reset());
+  msg('Anna', { action: 'start' });
+  const [x, y, z] = host.vote.candidates;
+  msg('Anna', { action: 'pick', game: x });
+  msg('Ben', { action: 'pick', game: y });
+  const html = host.html();
+  assert.match(html, /Gleichstand – das Los entscheidet/);
+  assert.match(html, /Gezogen!/);
+  assert.equal((html.match(/class="vt-tied"/g) ?? []).length, 1, 'der nicht gezogene Gleichauf-Kandidat');
+  const loser = [x, y].find((id) => id !== host.vote.result.winner);
+  assert.match(html, new RegExp(`vt-card lose tied" data-id="${loser}"`));
+  assert.doesNotMatch(html, new RegExp(`tied" data-id="${z}"`), 'das Spiel ohne Stimme ist nicht gleichauf');
+});
+
+test('Ausgang (TV): meiste Stimmen, Gleichstand, alle enthalten und ungültig gewordene Auswahl sind verschieden', () => {
+  const title = (id) => ({ a: 'Alpha', b: 'Beta', c: 'Gamma' }[id]);
+  const base = { counts: { a: 2, b: 1, c: 0 }, tie: false, empty: false, redraw: false, top: ['a'], winner: 'a' };
+  const most = tvOutcome(base, title, 3);
+  assert.deepEqual([most.kind, most.lot, most.line], ['most', false, 'Alpha · 2 von 3 Stimmen']);
+  const tie = tvOutcome({ ...base, counts: { a: 1, b: 1, c: 1 }, tie: true, top: ['a', 'b', 'c'] }, title, 3);
+  assert.equal(tie.kind, 'tie');
+  assert.equal(tie.line, 'Alpha, Beta und Gamma mit je 1 Stimme');
+  const empty = tvOutcome({ ...base, counts: { a: 0, b: 0, c: 0 }, empty: true, top: ['a', 'b', 'c'] }, title, 3);
+  assert.equal(empty.kind, 'empty');
+  assert.match(empty.title, /Niemand hat gewählt/);
+  const redraw = tvOutcome({ ...base, redraw: true }, title, 3);
+  assert.equal(redraw.kind, 'redraw');
+  assert.match(redraw.title, /passt nicht mehr/);
+  assert.ok([tie, empty, redraw].every((o) => o.lot));
+  assert.equal(new Set([most, tie, empty, redraw].map((o) => o.title)).size, 4, 'vier verschiedene Überschriften');
+});
+
+test('Plakat-Tätigkeit: kurz und für jedes Spiel der Sammlung vorhanden', async () => {
+  const { GAMES: all } = await import('../web/games/tv-registry.js');
+  for (const id of all.map((g) => g.id)) {
+    assert.ok(ACTS[id], `${id}: Tätigkeit fehlt`);
+    assert.ok(ACTS[id].length <= 36, `${id}: „${ACTS[id]}“ ist zu lang fürs Plakat`);
+  }
+});
+
+test('Ausgang (Handy): Gleichauf aus den Zählungen, ungültige Spiele zählen nicht mit', async () => {
+  const { outcome } = await import('../web/phone/vote.js');
+  const ch = (id, count, fits = true) => ({ id, title: id, fits, count });
+  const tie = outcome({ winner: 'a', tie: true, empty: false, redraw: false }, [ch('a', 1), ch('b', 1), ch('c', 0)], 2);
+  assert.deepEqual(tie.top, ['a', 'b']);
+  assert.equal(tie.kicker, 'Gleichstand');
+  assert.match(tie.line, /Je 1 Stimme – das Los/);
+  const most = outcome({ winner: 'a', tie: false, empty: false, redraw: false }, [ch('a', 2), ch('b', 1)], 3);
+  assert.deepEqual([most.kind, most.lot, most.line, most.top], ['most', false, '2 von 3 Stimmen', []]);
+  const empty = outcome({ winner: 'b', tie: false, empty: true, redraw: false }, [ch('a', 0), ch('b', 0)], 2);
+  assert.equal(empty.kind, 'empty');
+  assert.match(empty.line, /Niemand hat gewählt/);
+  const redraw = outcome({ winner: 'b', tie: false, empty: false, redraw: true }, [ch('a', 2, false), ch('b', 0)], 2);
+  assert.equal(redraw.kind, 'redraw');
+  assert.equal(redraw.kicker, 'Neu gelost');
+  assert.equal(new Set([tie.kicker, most.kicker, empty.kicker, redraw.kicker]).size, 4, 'vier verschiedene Gründe');
 });
