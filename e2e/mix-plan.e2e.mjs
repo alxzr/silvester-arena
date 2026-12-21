@@ -2,7 +2,7 @@
 // Fortschrittsleiste mit Emblemen auf dem Zwischenstand.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, watchErrors, mixOptions } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, watchErrors, mixOptions, joinAs } from './harness.mjs';
 import { MIX_OPTIONS, MIX_SHORT } from '../web/core/mix.js';
 
 let server;
@@ -92,8 +92,7 @@ async function mixWithRules(t, errors) {
     pages.push(p);
     watchErrors(p, n, errors);
     await p.goto(`${server.base}/?debug=1`);
-    await p.fill('#name', n);
-    await p.click('#go');
+    await joinAs(p, n);
     phones.push(p);
   }
   await tv.waitForSelector('.slot.filled >> nth=1');

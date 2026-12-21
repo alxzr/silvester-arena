@@ -7,7 +7,7 @@ import { COLORS, drawStroke } from '../games/draw/shared.js';
 import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown, face, rememberPeople, setSelfFace } from './ui.js';
 import { gameTitles, setMyName, confetti, plain } from './kit.js';
 import { Sketch } from './sketch.js';
-import { avatarHtml, avatarThumb } from '../tv/avatar.js';
+import { avatarHtml, avatarThumb, BAR_FACE } from '../tv/avatar.js';
 import { AVATAR_BGS, DEFAULT_BG, STICKERS, resolveBg, stickerStrokes } from '../shared/avatar-art.js';
 import { keepAwake } from './awake.js';
 import { ReactionBar } from './reactions.js';
@@ -52,36 +52,57 @@ document.documentElement.classList.toggle('season', season);
 document.title = brand();
 if (!season) meEl.querySelector('.name').textContent = brand();
 
-// Verbindungsbanner: erst „wird wiederhergestellt“, nach 15 s konkrete Hilfe
-// Zwei Stufen: zuerst eine schmale Leiste unter der Kopfzeile („Verbinde neu …“), nach 15 s ein Blatt von unten,
-// das sagt, was los ist und was zu tun ist. Das Blatt fängt keine Tipps ab – nur sein Knopf.
+// Verbindung: je Zustand genau eine Aussage und höchstens eine Handlung (#conn[data-state]):
+//   retry  – schmale Leiste unter der Kopfzeile „Verbindung wird wiederhergestellt …“ (Ansicht bleibt bedienbar)
+//   failed – nach 15 s ohne Erfolg ein Blatt von unten mit konkreter Hilfe und „Nochmal versuchen“
+//            (verbindet neu, ohne die Seite neu zu laden – Getipptes bleibt stehen)
+//   tab    – die Arena ist in einem anderen Tab offen („Hier weiterspielen“ lädt neu)
+//   full   – zu viele Geräte; es geht von selbst weiter, keine Handlung
+// Wieder verbunden → Blatt bzw. Leiste zu; die Ansicht wird aktualisiert statt neu aufgebaut (show → update).
+// Das Blatt fängt keine Tipps ab – nur sein Knopf.
 const connEl = document.getElementById('conn');
 let connTimer = null;
-const connSheet = (title, text, steps, btn) => `<div class="conn-sheet"><i class="grip" aria-hidden="true"></i>
-  <div class="conn-art">${icon('tv', { size: 64 })}<span>${icon('cross', { size: 30 })}</span></div>
-  <h2>${title}</h2><p class="muted">${text}</p>
+const CONN_FAIL_MS = 15_000;
+const connSheet = (art, title, text, steps, btn) => `<div class="conn-sheet" role="alertdialog" aria-labelledby="conn-h"><i class="grip" aria-hidden="true"></i>
+  <div class="conn-art">${icon(art, { size: 64 })}<span>${icon('cross', { size: 30 })}</span></div>
+  <h2 id="conn-h">${title}</h2><p class="muted">${text}</p>
   ${steps.length ? `<ol class="conn-steps">${steps.map((x) => `<li>${x}</li>`).join('')}</ol>` : ''}
   ${btn ? `<button class="pbtn" id="reconnect">${btn}</button>` : ''}</div>`;
 const reportError = errorReporter((m) => net.send(m)); // Fehler → TV-Debug-Overlay (PROTOCOL.md: clientError)
 reportError.install();
-function connShow(kind, html) {
+function connShow(kind, html, state, onAct) {
   connEl.hidden = false;
   connEl.className = kind;
+  connEl.dataset.state = state;
   connEl.innerHTML = html;
   document.body.classList.toggle('is-offline', kind !== 'off');
-  connEl.querySelector('#reconnect')?.addEventListener('click', () => location.reload());
+  const btn = connEl.querySelector('#reconnect');
+  if (btn) btn.onclick = onAct;
+}
+/** Neuer Versuch: Leiste zeigen und erst nach weiteren 15 s ohne Erfolg die Hilfe. */
+function connRetry() {
+  clearTimeout(connTimer);
+  connShow('strip', '<span class="conn-spin" aria-hidden="true"></span><b role="status">Verbindung wird wiederhergestellt …</b>', 'retry');
+  connTimer = setTimeout(() => {
+    connShow('sheet', connSheet('tv', 'Fernseher nicht erreichbar', 'Deine Punkte sind sicher. Prüf kurz:',
+      ['Läuft die Arena-App am Fernseher noch?', 'Ist dein Handy im selben WLAN wie der Fernseher?'], `${icon('refresh')} Nochmal versuchen`), 'failed', () => {
+      connRetry();
+      net.reconnect();
+    });
+  }, CONN_FAIL_MS);
 }
 let wasOffline = false; // für keeps.resume() nach einer Neuverbindung
 const net = new PlayerConnection(deviceId, onMessage, (online, code) => {
   if (code === 4000) {
     // Dasselbe Handy hat die Arena in einem anderen Tab geöffnet – dieser Tab ist abgemeldet
     clearTimeout(connTimer);
-    connShow('sheet', connSheet('Die Arena ist in einem anderen Tab offen', 'Hier ruht dein Platz gerade. Willst du hier weiterspielen?', [], `${icon('refresh')} Hier weiterspielen`));
+    connShow('sheet', connSheet('phone', 'Die Arena ist in einem anderen Tab offen', 'Hier ruht dein Platz gerade.', [], `${icon('refresh')} Hier weiterspielen`), 'tab', () => location.reload());
     return;
   }
   if (code === 4003) {
     // Server-Grenze erreicht (PROTOCOL.md) – net.js versucht es selbst in 10 s wieder
-    connShow('sheet', connSheet('Zu viele Geräte verbunden', 'Schließ die Arena auf Handys, die nicht mitspielen – es geht gleich automatisch weiter.', [], ''));
+    clearTimeout(connTimer);
+    connShow('sheet', connSheet('people', 'Zu viele Geräte verbunden', 'Schließ die Arena auf Handys, die nicht mitspielen – es geht gleich von selbst weiter.', [], ''), 'full');
     return;
   }
   const down = !online;
@@ -91,16 +112,14 @@ const net = new PlayerConnection(deviceId, onMessage, (online, code) => {
     clearTimeout(connTimer);
     connEl.hidden = true;
     connEl.className = '';
+    delete connEl.dataset.state;
+    connEl.innerHTML = '';
     document.body.classList.remove('is-offline');
     return;
   }
   wasOffline = true;
-  if (!connEl.hidden) return;
-  connShow('strip', '<span class="conn-spin" aria-hidden="true"></span><b>Verbindung wird wiederhergestellt …</b>');
-  connTimer = setTimeout(() => {
-    connShow('sheet', connSheet('Fernseher nicht erreichbar', 'Keine Verbindung zum Fernseher. Deine Punkte sind sicher – wir versuchen es weiter.',
-      ['Läuft die Arena-App am Fernseher noch?', 'Ist dein Handy im selben WLAN?'], `${icon('refresh')} Neu verbinden`));
-  }, 15_000);
+  if (!connEl.hidden) return; // Leiste oder Blatt steht schon – nicht bei jedem Fehlversuch neu anfangen
+  connRetry();
 }, { beforeFlush: join });
 
 const keeps = keepsakes((m) => net.send(m)); // Andenken: Bilder und Sprüche des Abends (web/phone/keepsakes.js)
@@ -130,7 +149,7 @@ function join() {
   const name = store.get('name');
   if (name) return net.sendRaw({ type: 'join', name });
   // Beitrittsseite schon offen → stehen lassen (halb getippter Name, Fokus); sonst leer zeigen
-  if (current?.name !== 'join') show({ view: 'join', claimable: [] });
+  if (current?.name !== 'join') show({ view: 'join', claimable: [], local: true }); // freie Plätze kommen gleich vom TV
   // Jede Nachricht eines Geräts ohne Platz beantwortet der TV mit der Beitrittsseite samt freien Plätzen
   net.sendRaw({ type: 'hello' });
 }
@@ -228,6 +247,8 @@ function setMe(m, c) {
   reactBar.setSeated(!!m);
   // Den Namen merken, den der TV vergeben hat (z. B. „Anna 2“) – sonst landet ein Wiedereinstieg per Name am falschen Platz
   if (m?.name && store.get('name') !== m.name) store.set('name', m.name);
+  // … und getrennt davon, auf welchem Platz dieses Handy zuletzt saß (bleibt nach „Abend verlassen“ für „Als Ben zurück“)
+  if (m?.name && store.get('lastName') !== m.name) store.set('lastName', m.name);
   if (m) document.documentElement.style.setProperty('--me', m.color);
   document.body.classList.toggle('seated', !!m);
   const html = !m
@@ -601,21 +622,64 @@ function menuModal(title, buttons, extra = null, onOpen = null) {
 }
 
 // ---- Allgemeine Ansichten ----------------------------------------------------------
-function claimButtons(list) {
-  if (!list?.length) return null;
-  const box = h(`<div class="claim-list"><p class="muted">Oder einen freien Platz übernehmen (z. B. nach Handywechsel):</p></div>`);
-  for (const c of list) {
+/** Name so vergleichen, wie der TV ihn vergleicht (room.js cleanName, ohne Groß/klein). */
+const sameName = (a, b) => String(a ?? '').replace(/\s+/g, ' ').trim().toLowerCase() === String(b ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** Freien Platz zurückholen (Handywechsel, nach „Abend verlassen“). */
+function claimSeat(c) {
+  unlockAudio();
+  store.set('name', c.name);
+  net.send({ type: 'claim', seat: c.id });
+}
+
+/**
+ * Freie Plätze: Den Platz, auf dem dieses Handy zuletzt saß (lastName), zeigt die Beitrittsseite als eigene Karte
+ * „Als Ben zurück“; alle anderen stehen hier als „Ich bin …“ – sprachlich „Platz zurückholen“, nicht „übernehmen“
+ * (das heißt bei der Spielleitung so) und getrennt vom Neubeitritt.
+ */
+function claimButtons(list, skip = null) {
+  const rest = (list ?? []).filter((c) => c !== skip);
+  if (!rest.length) return null;
+  const box = h(`<div class="claim-list"><p class="claim-h">Schon mitgespielt? Hol dir deinen Platz zurück:</p></div>`);
+  for (const c of rest) {
     const b = h(`<button class="secondary claim">${face(c, 36)}<span>Ich bin <b style="color:${esc(c.color)}">${esc(c.name)}</b></span></button>`);
-    b.onclick = () => {
-      unlockAudio();
-      store.set('name', c.name);
-      net.send({ type: 'claim', seat: c.id });
-    };
+    b.onclick = () => claimSeat(c);
     box.append(b);
   }
   return box;
 }
 
+/** Platz dieses Handys unter den freien Plätzen (zuletzt hier gespielter Name) – sonst null. */
+const ownSeat = (list) => (list ?? []).find((c) => store.get('lastName') && sameName(c.name, store.get('lastName'))) ?? null;
+
+/** Eigene Karte „Als Ben zurück“ mit Gesicht – getrennt vom Feld für neue Gäste. */
+function backCard(c) {
+  if (!c) return null;
+  const card = h(`<div class="card join-back"><button class="claim-me" id="claim-me">${face(c, 56)}<span class="cm-t"><b>Als <span style="color:${esc(c.color)}">${esc(c.name)}</span> zurück</b><small>Dein Platz wartet noch auf dich</small></span>${icon('chevron')}</button></div>`);
+  card.querySelector('button').onclick = () => claimSeat(c);
+  return card;
+}
+
+/**
+ * Wenig Höhe (offene Tastatur, Querformat): Konfetti und großes Schild weichen zuerst, damit Name, Fehler und
+ * „Mitspielen“ zusammen sichtbar bleiben. Gemessen an der sichtbaren Höhe (visualViewport), nicht am Fenster.
+ */
+function fitToKeyboard(wrap, field) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    if (!wrap.isConnected) return stop();
+    const hgt = vv?.height ?? innerHeight;
+    // mit Karte „Als … zurück“ braucht die Seite mehr Platz – das Schild weicht dann schon früher
+    wrap.classList.toggle('tight', hgt < (wrap.querySelector('.join-back') ? 700 : 620));
+    wrap.classList.toggle('tiny', hgt < 440);
+    if (document.activeElement === field.querySelector('input')) field.scrollIntoView({ block: 'nearest' });
+  };
+  const stop = () => { vv?.removeEventListener('resize', fit); removeEventListener('resize', fit); };
+  vv?.addEventListener('resize', fit);
+  addEventListener('resize', fit);
+  fit();
+  return { stop, fit };
+}
 
 /** Seite mit scrollendem Inhalt und fester Fußleiste (Primärknopf immer an derselben Stelle). */
 function page(cls, body, foot = '') {
@@ -673,42 +737,96 @@ const awardCards = (list) => (list ?? []).map((x, i) => `<div class="award-pill 
 const CORE_VIEWS = {
   join(el, d) {
     let claim = null;
+    let back = null;
+    let list = d.claimable ?? [];
+    let known = !d.local; // freie Plätze vom TV schon da? Sonst erst fragen, bevor ein Name einen Platz übernimmt
+    let waiting = 0;
     const wrap = page('join-page', `
       <div class="center join-hero">
         <div class="hero-mark"><div class="confetti-bits" aria-hidden="true"></div>
           <div class="paper ink sign"><span class="tape top"></span><span class="hero-pre">Die große</span><b class="hero-kicker">${brand()}</b></div></div>
         <h1>Willkommen!</h1>
-        <p class="muted">Wie heißt du?</p>
-        <label class="field name-field"><input type="text" id="name" maxlength="12" placeholder="Dein Name" autocomplete="off" enterkeyhint="go"><span class="count tnum">0/12</span></label>
+        <div class="join-slot"></div>
+        <div class="join-new">
+          <p class="join-or" aria-hidden="true">Oder neu mitspielen</p>
+          <label class="join-label" for="name">Wie heißt du?</label>
+          <span class="field name-field"><input type="text" id="name" maxlength="12" placeholder="Dein Name" autocomplete="off" enterkeyhint="go" aria-describedby="join-err"><span class="count tnum" aria-hidden="true">0/12</span></span>
+          <div class="join-err" id="join-err" role="alert" hidden></div>
+        </div>
         <p class="join-note">Gleich bekommst du deine Farbe – und malst dir dein Gesicht.</p>
       </div>`, '<button id="go" class="pbtn">Mitspielen</button>');
     el.append(wrap);
     const hero = wrap.querySelector('.join-hero');
-    claim = claimButtons(d.claimable);
-    if (claim) hero.append(claim);
+    const slot = wrap.querySelector('.join-slot');
+    const field = wrap.querySelector('.join-new');
     const input = el.querySelector('#name');
     const count = el.querySelector('.count');
+    const err = el.querySelector('#join-err');
+    const seats = () => {
+      claim?.remove();
+      back?.remove();
+      const own = ownSeat(list);
+      back = backCard(own);
+      if (back) slot.append(back);
+      // Mit eigener Karte heißt das Feld darunter ausdrücklich „neu“
+      field.classList.toggle('as-new', !!back);
+      claim = claimButtons(list, own);
+      if (claim) hero.append(claim);
+    };
+    seats();
+    const say = (html) => {
+      err.hidden = !html;
+      err.innerHTML = html ? `<p>${icon('cross')}<span>${html}</span></p>` : '';
+      field.querySelector('.field').classList.toggle('bad', !!html);
+      if (html) err.scrollIntoView({ block: 'nearest' });
+    };
     const sync = () => { count.textContent = `${input.value.length}/12`; };
     input.value = store.get('name') || '';
     sync();
-    input.addEventListener('input', sync);
+    input.addEventListener('input', () => { sync(); if (!err.hidden) say(''); });
     const go = () => {
       const name = input.value.trim();
-      if (!name) return input.focus();
+      if (!name) {
+        say('Tipp erst deinen Namen ein.');
+        return input.focus();
+      }
+      if (!known) {
+        // Liste der freien Plätze steht noch aus (gerade erst verbunden): kurz abwarten, dann prüfen
+        if (!waiting) waiting = setTimeout(() => { known = true; go(); }, 1500);
+        return void net.sendRaw({ type: 'hello' });
+      }
+      // Gleicher Name wie ein freier Platz: Der TV würde ihn sofort zurückgeben – ungefragt nur, wenn es der eigene ist
+      const seat = list.find((c) => sameName(c.name, name));
+      if (seat && seat !== ownSeat(list)) {
+        say(`<b>${esc(seat.name)}</b> hat hier schon einen Platz. Bist du das?`);
+        const ask = h(`<div class="join-ask"><button class="secondary small" id="ask-yes">Ja, Platz zurückholen</button><button class="secondary small" id="ask-no">Anderer Name</button></div>`);
+        ask.querySelector('#ask-yes').onclick = () => claimSeat(seat);
+        ask.querySelector('#ask-no').onclick = () => { say(''); input.select(); input.focus(); };
+        err.append(ask);
+        return;
+      }
+      say('');
       unlockAudio();
       store.set('name', name);
       net.send({ type: 'join', name });
     };
     el.querySelector('#go').onclick = go;
     input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    const fitter = fitToKeyboard(wrap, field);
+    input.addEventListener('focus', () => setTimeout(() => field.scrollIntoView({ block: 'nearest' }), 300));
     // Erneut (Reconnect, Antwort des TV) → nur die freien Plätze auffrischen, getippter Name bleibt
     return {
       update(nd) {
-        claim?.remove();
-        claim = claimButtons(nd.claimable);
-        if (claim) hero.append(claim);
+        const next = nd.claimable ?? [];
+        if (!nd.local) known = true;
+        if (waiting) { clearTimeout(waiting); waiting = 0; list = next; seats(); fitter.fit(); go(); return true; }
+        if (JSON.stringify(next) === JSON.stringify(list)) return true;
+        list = next;
+        seats();
+        fitter.fit();
         return true;
       },
+      destroy() { fitter.stop(); clearTimeout(waiting); },
     };
   },
 
@@ -733,7 +851,10 @@ const CORE_VIEWS = {
     const wrap = page('full-page', `<div class="center"><div class="hero-ic">${icon('people', { size: 72 })}</div><h1>Alle Plätze belegt</h1>
       <p class="muted">Vier spielen gleichzeitig. Wechselt euch ab – sobald ein Platz frei ist, tipp auf „Nochmal versuchen“.</p></div>`, '<button class="pbtn" id="retry">Nochmal versuchen</button><button class="secondary" id="other">Anderer Name</button>');
     el.append(wrap);
-    const claim = claimButtons(d.claimable);
+    const own = ownSeat(d.claimable);
+    const back = backCard(own);
+    if (back) wrap.querySelector('.center').append(back);
+    const claim = claimButtons(d.claimable, own);
     if (claim) wrap.querySelector('.center').append(claim);
     wrap.querySelector('#retry').onclick = join;
     wrap.querySelector('#other').onclick = () => { store.set('name', ''); show({ view: 'join', claimable: d.claimable }); };
@@ -742,8 +863,8 @@ const CORE_VIEWS = {
   nameTaken(el, d) {
     const s = d.seat;
     const wrap = page('taken-page', `<div class="center">${face(s, 96)}<h1><span style="color:${esc(s.color)}">${esc(s.name)}</span> spielt schon mit</h1>
-      <p class="muted">Bist du das – mit neuem Handy? Dann übernimm deinen Platz samt Punkten.</p></div>`,
-    '<button class="pbtn" id="take">Ja, Platz übernehmen</button><button class="secondary" id="fresh">Nein, ich bin jemand anderes</button>');
+      <p class="muted">Bist du das – mit neuem Handy? Dann hol dir deinen Platz samt Punkten zurück.</p></div>`,
+    '<button class="pbtn" id="take">Ja, Platz zurückholen</button><button class="secondary" id="fresh">Nein, ich bin jemand anderes</button>');
     wrap.querySelector('#take').onclick = () => { unlockAudio(); net.send({ type: 'claim', seat: s.id, force: true }); };
     wrap.querySelector('#fresh').onclick = () => { unlockAudio(); net.send({ type: 'join', name: store.get('name') || s.name, asNew: true }); };
     el.append(wrap);
@@ -754,7 +875,7 @@ const CORE_VIEWS = {
     store.set('name', '');
     const wrap = page('replaced-page', `<div class="center"><div class="hero-ic">${icon('phone', { size: 72 })}</div><h1>Platz übernommen</h1>
       <p class="muted">Auf deinem Platz spielt jetzt ein anderes Handy.</p></div>`, '<button class="secondary" id="again">Neu mitspielen</button>');
-    wrap.querySelector('#again').onclick = () => show({ view: 'join', claimable: [] });
+    wrap.querySelector('#again').onclick = () => { show({ view: 'join', claimable: [], local: true }); net.sendRaw({ type: 'hello' }); };
     el.append(wrap);
   },
 
@@ -1700,7 +1821,11 @@ function lobbyView(el, data) {
 const AV_SIZES = [0.01, 0.022, 0.045, 0.075];
 const AV_MAX_STROKES = 80; // so viele nimmt der TV an
 
-/** Avatar malen: Pinsel, Radierer, Sticker, Hintergrund, Live-Vorschau im TV-Rahmen. Gibt die Zeichenfläche zurück. */
+/**
+ * Avatar malen: Zeichnen (Farbe, Pinsel, Radierer), Sticker, Hintergrund; Rückgängig und Löschen stehen getrennt
+ * unter der Fläche, „Fertig“ fest in der Fußleiste. Vorschau in Spielerleistengröße. Gibt die Zeichenfläche zurück.
+ * Größenwechsel (Tastatur zu, Drehen) malt die Fläche aus den Strichen neu (Sketch.resize) – nichts geht verloren.
+ */
 function avatarEditor(el, { done }) {
   let color = COLORS[0];
   let size = AV_SIZES[1];
@@ -1710,23 +1835,24 @@ function avatarEditor(el, { done }) {
   let bg = saved && 'bg' in saved ? saved.bg : DEFAULT_BG;
   const pc = me?.color ?? '#FF7A3D';
   const wrap = h(`<div class="page av-page"><div class="scroll av-editor">
-    <div class="av-top"><h2>Mal dich selbst!</h2><div class="av-preview" title="So erscheinst du auf dem Fernseher">${icon('tv')}<div class="av-preview-shots"></div></div></div>
-    <div class="avatar-board"><canvas></canvas><div class="av-hint" hidden></div></div>
+    <div class="av-top"><h2>Mal dich selbst!</h2><div class="av-preview" title="So groß erscheinst du in der Spielerleiste am Fernseher"><div class="av-preview-shots"></div><small>${icon('tv')}so am TV</small></div></div>
+    <div class="av-stage">
+      <button class="secondary av-edit" id="undo" aria-label="Rückgängig">${icon('undo')}</button>
+      <div class="avatar-board"><canvas></canvas><div class="av-hint" hidden></div></div>
+      <button class="secondary av-edit danger-ic" id="clear" aria-label="Alles löschen">${icon('trash')}</button></div>
     <div class="seg av-tabs" role="tablist" aria-label="Werkzeuge">
       <button data-tab="pen" role="tab">Stift</button><button data-tab="st" role="tab">Sticker</button><button data-tab="bg" role="tab">Hintergrund</button></div>
     <div class="av-pane" data-pane="pen">
       <div class="palette"></div>
-      <div class="tools">
+      <div class="tools" role="group" aria-label="Zeichnen">
         ${AV_SIZES.map((s, i) => `<button class="secondary" data-size="${i}" aria-label="Pinselgröße ${i + 1}"><span class="size" style="width:${5 + i * 6}px;height:${5 + i * 6}px"></span></button>`).join('')}
         <button class="secondary" id="erase" aria-label="Radierer">${icon('eraser')}</button>
-        <button class="secondary" id="undo" aria-label="Rückgängig">${icon('undo')}</button>
-        <button class="secondary danger-ic" id="clear" aria-label="Alles löschen">${icon('trash')}</button>
       </div>
     </div>
     <div class="av-pane av-section" data-pane="st" hidden><p class="muted av-tip">Antippen, dann auf dein Bild tippen</p><div class="av-stickers"></div></div>
     <div class="av-pane av-section" data-pane="bg" hidden><div class="av-bgs"></div></div>
   </div>
-  <div class="foot foot-split"><button class="secondary" id="cancel">Abbrechen</button><button class="pbtn" id="save">Speichern</button></div></div>`);
+  <div class="foot foot-split"><button class="secondary" id="cancel">Abbrechen</button><button class="pbtn" id="save">Fertig</button></div></div>`);
   el.append(wrap);
   const hint = wrap.querySelector('.av-hint');
   const preview = wrap.querySelector('.av-preview-shots');
@@ -1750,8 +1876,9 @@ function avatarEditor(el, { done }) {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
       const p = { name: me?.name ?? '?', color: pc, avatar: sketch.strokes.length ? data() : null };
-      preview.innerHTML = avatarHtml(p, 26, { festive: false }) + avatarHtml(p, 36, { festive: false }) + avatarHtml(p, 48, { festive: season });
-      wrap.querySelector('#save').textContent = sketch.strokes.length || !me?.hasAvatar ? 'Speichern' : 'Figur statt Bild';
+      // genau so groß wie in der Spielerleiste am TV (dort ohne Partyhut)
+      preview.innerHTML = avatarHtml(p, BAR_FACE, { festive: false });
+      wrap.querySelector('#save').textContent = sketch.strokes.length || !me?.hasAvatar ? 'Fertig' : 'Figur statt Bild';
     }, 120);
   };
   let dirty = false; // seit dem Öffnen etwas geändert?

@@ -26,11 +26,11 @@
 import { badge } from '../shared/art.js';
 import { icon } from '../shared/icons.js';
 import { esc } from './dom.js';
-import { avatarHtml } from './avatar.js';
+import { avatarHtml, BAR_FACE } from './avatar.js';
 
 /** Gesicht eines Platzes: Avatar, für Bots (Haubenalarm) ein gezeichneter Roboter. */
 function faceHtml(p) {
-  return p.bot ? `<span class="sh-botface">${icon('bot')}</span>` : avatarHtml(p, 56, { festive: false });
+  return p.bot ? `<span class="sh-botface">${icon('bot')}</span>` : avatarHtml(p, BAR_FACE, { festive: false });
 }
 
 /**

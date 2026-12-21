@@ -449,8 +449,8 @@ export async function chaosRun(browser, base, opts) {
           } else if (ph.state === 'gone') {
             note(`${ph.name} kommt mit neuem Handy zurück`);
             await openPhone(ph.name, ph);
-            // Alter Platz gilt evtl. noch als verbunden → „Platz übernehmen“
-            const take = ph.page.locator('text=Platz übernehmen');
+            // Alter Platz gilt evtl. noch als verbunden (bzw. getrennt, Rückfrage am neuen Handy) → „Platz zurückholen“
+            const take = ph.page.locator('text=Platz zurückholen');
             if (await take.waitFor({ timeout: 2500 }).then(() => true, () => false)) await take.click().catch(() => {});
             ph.graceUntil = Date.now() + 10_000;
           }

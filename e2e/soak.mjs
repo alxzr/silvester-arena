@@ -6,7 +6,7 @@
 // Bewusst kein *.e2e.mjs (läuft nicht im Standard-e2e). Aufruf:  npm run soak
 // Umgebung: SOAK_GAMES (Anzahl, Standard 24 = jedes Spiel zweimal, mindestens 22), SOAK_GAME_MS (Spielzeit bis zum
 // erzwungenen Ende, Standard 35000), SOAK_SEED, CHROMIUM.
-import { startServer, launch, watchErrors } from './harness.mjs';
+import { startServer, launch, watchErrors, joinAs } from './harness.mjs';
 import { BOTS, SHORT, rng } from './chaos-kit.mjs';
 
 const GAME_IDS = ['golf', 'tiel', 'kork', 'draw', 'estimate', 'emoji', 'fib', 'confess', 'whowould', 'timing', 'blei', 'slk'];
@@ -89,8 +89,7 @@ async function main() {
       const page = await ctx.newPage();
       watchErrors(page, name, { push: (e) => { if (!(Date.now() < noisy && NET_NOISE.test(e))) errors.push(e); } });
       await page.goto(`${server.base}/?debug=1`);
-      await page.fill('#name', name);
-      await page.click('#go');
+      await joinAs(page, name);
       phones.push({ name, ctx, page, seen: new Set(), busy: false });
     }
     await tv.waitForFunction(() => window.__arena.players.filter((p) => p.connected).length === 4, null, { timeout: 20_000 });

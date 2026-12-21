@@ -2,7 +2,7 @@
 // Abbruch in der Pause, Mitternacht mitten im Mix (Silvester-Modus an und aus).
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, watchErrors } from './harness.mjs';
+import { startServer, launch, watchErrors, joinAs } from './harness.mjs';
 import { GAMES } from '../web/games/tv-registry.js';
 
 let server;
@@ -46,8 +46,7 @@ async function phone(name, errors, { time } = {}) {
   const p = await ctx.newPage();
   watchErrors(p, name, errors);
   await p.goto(`${server.base}/?debug=1`);
-  await p.fill('#name', name);
-  await p.click('#go');
+  await joinAs(p, name);
   await p.waitForFunction(() => window.__phone?.view === 'lobby' || window.__phone?.view === 'results' || window.__phone?.view === 'spectate');
   return p;
 }

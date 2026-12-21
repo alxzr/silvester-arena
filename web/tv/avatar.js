@@ -8,6 +8,10 @@ const cache = new Map();
 const CACHE_MAX = 64;
 let festive = false;
 
+/** Gesicht in der Spielerleiste am TV (Kopfleiste, web/tv/stage.js) – der Avatar-Editor am Handy zeigt seine
+ *  Vorschau in genau dieser Größe, damit zu feine Striche schon beim Malen auffallen. */
+export const BAR_FACE = 56;
+
 /** Silvester-Modus: Avatare bekommen einen Partyhut. */
 export function setAvatarFestive(on) {
   festive = !!on;
