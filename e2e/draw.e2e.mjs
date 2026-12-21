@@ -1,7 +1,7 @@
 // Malen & Raten: voller Ablauf mit Werkzeugen, Raten, Hinweisen, Reconnect und Zweierpartie.
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu, joinAs } from './harness.mjs';
 import { judgeGuess } from '../web/games/draw/logic.js';
 
 let server;
@@ -284,8 +284,7 @@ test('Malen & Raten: Handy-Zeichenfläche bei 360×640 und quer', async () => {
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
     await p.goto(`${server.base}/`);
-    await p.fill('#name', name);
-    await p.click('#go');
+    await joinAs(p, name);
     phones.push(p);
   }
   const [anna] = phones;
@@ -371,8 +370,7 @@ async function netPhone(name, errors) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   await p.goto(`${server.base}/?debug=1`);
-  await p.fill('#name', name);
-  await p.click('#go');
+  await joinAs(p, name);
   return p;
 }
 /** Deckend gemalt (Tinte oder Füllung) an normierter Stelle? Handy: sichtbare Fläche nach dem nächsten Bild. */

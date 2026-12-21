@@ -2,7 +2,7 @@
 // Leitungswechsel (und für den Start per Fernbedienung) erhalten.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, handOver } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, handOver, joinAs } from './harness.mjs';
 
 let server;
 let browser;
@@ -70,8 +70,7 @@ test('Kartenzeile „1–4 Leute · Quiz · ca. … Min“ bleibt am 360-px-Hand
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const anna = await ctx.newPage();
   await anna.goto(`${server.base}/`);
-  await anna.fill('#name', 'Anna');
-  await anna.click('#go');
+  await joinAs(anna, 'Anna');
   t.after(closeAll([tv, anna]));
   await anna.waitForSelector('.catalog .game-card');
   const titles = await anna.locator('.catalog .game-card .gc-title > span').allTextContents();

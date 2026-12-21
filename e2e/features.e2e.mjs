@@ -40,7 +40,7 @@ test('Avatar vom letzten Abend: neuer Raum am TV → Handy schickt die gespeiche
   // Editor lädt die Striche
   await anna.click('.av-btn');
   await anna.waitForSelector('.avatar-board canvas');
-  assert.equal(await anna.locator('#save').innerText(), 'Speichern');
+  assert.equal(await anna.locator('#save').innerText(), 'Fertig');
   // „Figur statt Bild“: beim nächsten neuen Abend nicht von selbst zurückholen
   await anna.click('#clear');
   await anna.waitForFunction(() => document.querySelector('#save')?.textContent === 'Figur statt Bild');

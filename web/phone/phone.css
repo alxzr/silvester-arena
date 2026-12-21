@@ -236,6 +236,13 @@ body.in-game .pts-pill { display: none; } /* im Spiel zählen die Spielpunkte; P
 .conn-steps li { counter-increment: st; display: flex; align-items: center; gap: 12px; font-weight: 700; }
 .conn-steps li::before { content: counter(st); flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--ink); font-family: var(--font-display); font-weight: 800; }
 .conn-sheet .pbtn { margin-top: 4px; }
+/* Ohne Verbindung ist eine Abgabe nur vorgemerkt: kein grünes „Abgeschickt“, bis der TV wieder antwortet (dessen
+   Warteansicht ist die Bestätigung). Gilt für alle Primärknöpfe im Zustand „gesendet“ (.kit.sent, .done). */
+body.is-offline .kit.sent .kit-send, body.is-offline .kit-send.done, body.is-offline .pbtn.done { background: var(--paper-locked); color: var(--ink); box-shadow: 0 6px 0 #A79E88; font-size: 0; }
+body.is-offline .kit.sent > .kit-send, body.is-offline .kit > .kit-send.done { box-shadow: 0 6px 0 #A79E88, 0 0 0 14px var(--tbl); }
+body.is-offline .kit.sent .kit-send > *, body.is-offline .kit-send.done > *, body.is-offline .pbtn.done > * { display: none; }
+body.is-offline .kit.sent .kit-send::after, body.is-offline .kit-send.done::after, body.is-offline .pbtn.done::after { content: 'Wartet auf Verbindung …'; font-size: 18px; }
+body.is-offline .kit.sent .kit-display { border-color: var(--card-dark-line); }
 
 /* ---------- Pause: Schleier über der Ansicht, Karte sagt wer, was und was zu tun ist ---------- */
 #pausebar { position: fixed; left: 0; right: 0; top: 0; bottom: var(--rx-h, 0px); z-index: 20; display: grid; place-items: center; padding: calc(60px + env(safe-area-inset-top)) 20px 20px; /* ab Oberkante, unter #bar (z 25): kein Spalt, egal wie hoch die Leiste ist */ background: rgba(14, 12, 34, .82); }
@@ -270,8 +277,39 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .join-hero h1 { font-size: 30px; }
 .join-note { font-size: var(--ph-small); color: var(--muted); text-wrap: balance; }
 .name-field input { font-size: 22px; }
+/* Feld für neue Gäste: sichtbares Label, Zähler rechts im Feld, Fehler mit Symbol direkt darunter */
+.join-new { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.join-label { font-family: var(--font-display); font-weight: 800; font-size: 20px; color: var(--text); }
+.join-or { display: none; font-size: var(--ph-label); font-weight: 800; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+.join-new.as-new .join-or { display: block; }
+.join-new.as-new { padding-top: 16px; border-top: 2px dashed var(--card-dark-line); }
+.join-err p { display: flex; align-items: flex-start; gap: 8px; font-size: var(--ph-small); font-weight: 700; color: var(--text); line-height: 1.35; }
+.join-err p .ico { flex: none; width: 22px; height: 22px; }
+.join-ask { display: flex; gap: 8px; margin-top: 8px; }
+.join-ask > button { flex: 1; min-width: 0; }
+/* „Als Ben zurück“: eigene Karte mit Gesicht, deutlich getrennt vom Neubeitritt */
+.join-back { padding: 0; gap: 0; }
+.claim-me { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 8px 14px 8px 8px; text-align: left; background: transparent; color: var(--text); border: 0; box-shadow: none; border-radius: var(--r-ph); }
+.claim-me:active { transform: translateY(2px); }
+.claim-me .cm-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.claim-me b { font-family: var(--font-display); font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+.claim-me small { font-size: var(--ph-label); color: var(--muted); font-weight: 700; }
+.claim-me > .ico { flex: none; width: 20px; height: 20px; color: var(--muted); }
+.join-slot:empty { display: none; }
 .claim-list { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 420px; }
+.claim-h { font-size: var(--ph-small); color: var(--muted); }
 .claim { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 56px; padding: 8px 14px 8px 8px; font-size: 17px; }
+/* Wenig sichtbare Höhe (Tastatur offen): erst Konfetti und Schild klein, dann ganz weg – Name, Fehler, Absenden bleiben */
+.join-page.tight .confetti-bits, .join-page.tight .join-note { display: none; }
+.join-page.tight .join-hero { justify-content: flex-start; gap: 10px; }
+.join-page.tight .hero-mark { padding: 4px 8px 2px; }
+.join-page.tight .sign { flex-direction: row; gap: 8px; padding: 8px 14px; transform: rotate(-1deg); }
+.join-page.tight .hero-kicker { font-size: 22px; white-space: nowrap; }
+.join-page.tight .hero-pre { white-space: nowrap; letter-spacing: .12em; }
+.join-page.tight .join-hero h1 { display: none; }
+.join-page.tiny .hero-mark, .join-page.tiny .more-hint { display: none; }
+.join-page.tiny .join-hero { gap: 8px; }
+.join-page.tiny .page-body { padding-bottom: 8px; }
 
 /* ---------- Regelkarte ---------- */
 .rules-phone .page-body { justify-content: center; padding-top: 22px; }
@@ -541,11 +579,20 @@ button.set-muted { width: 100%; padding: 12px 14px; border-radius: var(--r-ph); 
 /* ---------- Avatar malen: Reiter (Stift · Sticker · Hintergrund), „Speichern“ unten fest ---------- */
 .av-page .scroll { gap: 14px; }
 .av-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.av-top h2 { font-size: 26px; }
-.av-preview { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r-ph); background: var(--card-dark); color: var(--muted); }
-.av-preview > .ico { width: 18px; height: 18px; }
-.av-preview-shots { display: flex; align-items: center; gap: 8px; }
-.avatar-board { position: relative; flex: none; width: min(100%, 270px, 34vh); aspect-ratio: 1; align-self: center; border-radius: 50%; padding: 8px; touch-action: none; background: var(--me); box-shadow: 0 6px 0 var(--shadow-ink); }
+.av-top h2 { font-size: 24px; min-width: 0; }
+/* Vorschau in echter Spielerleistengröße (BAR_FACE, web/tv/avatar.js) – ohne Rahmen um den Ring, damit nichts schrumpft */
+.av-preview { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 8px 4px; border-radius: var(--r-ph); background: var(--card-dark); color: var(--muted); }
+.av-preview small { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; }
+.av-preview small .ico { width: 14px; height: 14px; }
+.av-preview-shots { display: flex; align-items: center; }
+.av-preview-shots .avatar { flex: none; }
+/* Rückgängig links, Löschen rechts neben der Fläche – für Stift, Sticker und Hintergrund gleich erreichbar und weit
+   auseinander, damit kein Tipp das Bild versehentlich leert */
+.av-stage { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px; }
+.av-stage .av-edit { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; }
+.av-stage .av-edit .ico { width: 22px; height: 22px; }
+.av-stage .av-edit.danger-ic { color: #FF7B72; }
+.avatar-board { position: relative; flex: none; width: min(100% - 100px, 270px, 34vh); aspect-ratio: 1; align-self: center; border-radius: 50%; padding: 8px; touch-action: none; background: var(--me); box-shadow: 0 6px 0 var(--shadow-ink); }
 .avatar-board canvas { width: 100%; height: 100%; display: block; border-radius: 50%; touch-action: none; }
 .avatar-board .av-hint { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 700; padding: 6px 12px; border-radius: var(--r-pill); white-space: nowrap; pointer-events: none; }
 .av-tabs { flex-wrap: nowrap; gap: 4px; padding: 4px; border-radius: var(--r-ph); background: var(--card-dark); }
@@ -868,7 +915,7 @@ body.rx-on #view { padding-bottom: 10px; }
   .kw h1 { font-size: 28px; }
   .res-head h1 { font-size: 34px; }
   .catalog .head { min-height: 100px; }
-  .avatar-board { width: min(100%, 230px, 36vh); }
+  .avatar-board { width: min(100% - 100px, 230px, 32vh); }
   .wait-card { min-height: 0; }
   .wait-main { padding: 14px; }
   .wait-pick .emblem { width: 84px; height: 84px; }

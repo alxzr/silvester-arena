@@ -7,7 +7,8 @@
   <link rel="icon" href="data:,">
   <!-- Nur für web/dev/styleguide.html (als iframe): echte Bausteine mit den echten Stilen.
        ?part=tv    → Kopfleiste (StageHead) in drei Spielarten + Spielerrampe, 1920 breit
-       ?part=phone → Handy-Bausteine (Runde, Warteansicht, Warteliste, Verbindungsleiste, Knöpfe), 390 breit
+       ?part=phone → Handy-Bausteine (Runde, Warteansicht, Warteliste, Beitritt, Platz zurückholen, Verbindungsleiste,
+                     Knöpfe samt „wartet auf Verbindung“), 390 breit
        &season=on  → Silvester-Saison -->
   <link rel="stylesheet" href="../shared/theme.css">
   <style>
@@ -79,11 +80,19 @@
           <div class="wait-main"><div class="wait-pick idle">${face(me, 96)}</div><h2>Du bist dabei, Ben!</h2><p class="muted wait-blurb">Schau auf den Fernseher – gleich geht’s los!</p></div></div>
         <div class="bl-cap">Warteliste</div>
         <div class="kw-who"><p>Wir warten noch auf <b class="pname" style="--pc:${PLAYERS[2].color}">Cleo</b></p><div class="kw-faces">${PLAYERS.slice(0, 3).map((p, i) => `<span class="kw-p ${i < 2 ? 'done' : 'open'}">${face(p, 52)}${i < 2 ? `<span class="kw-tick">${icon('check')}</span>` : ''}<span class="kw-n">${p.name}</span><small>${i < 2 ? 'fertig' : 'tippt noch …'}</small></span>`).join('')}</div></div>
+        <div class="bl-cap">Beitritt – sichtbares Label, Zähler im Feld, Fehler mit Symbol und Text</div>
+        <div class="join-new"><label class="join-label" for="bl-name">Wie heißt du?</label>
+          <span class="field name-field bad"><input type="text" id="bl-name" placeholder="Dein Name"><span class="count tnum">0/12</span></span>
+          <div class="join-err"><p>${icon('cross')}<span>Tipp erst deinen Namen ein.</span></p></div></div>
+        <div class="bl-cap">Platz zurückholen – eigene Karte „Als … zurück“ (getrennt vom Neubeitritt)</div>
+        <div class="card join-back"><button class="claim-me">${face(me, 56)}<span class="cm-t"><b>Als <span style="color:${me.color}">Ben</span> zurück</b><small>Dein Platz wartet noch auf dich</small></span>${icon('chevron')}</button></div>
         <div class="bl-cap">Verbindungsleiste</div>
         <div id="conn" class="strip" style="position:relative"><span class="conn-spin" aria-hidden="true"></span><b>Verbindung wird wiederhergestellt …</b></div>
         <div class="bl-cap">Knöpfe</div>
         <button class="pbtn">Abschicken</button>
-        <button class="pbtn" disabled>Warte auf die anderen</button>`);
+        <button class="pbtn" disabled>Warte auf die anderen</button>
+        <div class="bl-cap">Abgeschickt – erst grün, wenn die Verbindung steht (ohne Verbindung: body.is-offline)</div>
+        <button class="pbtn done">${icon('check')} Abgeschickt</button>`);
     }
     await fontsReady();
     // Höhe an die Elternseite melden (iframe passt sich an)

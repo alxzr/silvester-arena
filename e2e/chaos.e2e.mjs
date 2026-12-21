@@ -49,7 +49,7 @@ test('Handy-Reload im Spiel, Handywechsel per Name, alle weg → Pause → weite
   // Bens Handy „stirbt“, neues Gerät tritt mit gleichem Namen bei → übernimmt Platz
   await ben.context().close();
   ben = await openPhone(browser, server.base, 'Ben', errors);
-  await ben.click('text=Platz übernehmen'); // altes Handy gilt evtl. noch als verbunden
+  await ben.click('text=Platz zurückholen'); // altes Handy gilt evtl. noch als verbunden
   await ben.waitForSelector('.pad', { timeout: 15000 });
   const seats = await tv.locator('.chip').allTextContents();
   assert.equal(seats.filter((s) => s.includes('Ben')).length, 1, 'kein „Ben 2“');

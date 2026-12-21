@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
-import { startServer, launch, watchErrors } from './harness.mjs';
+import { startServer, launch, watchErrors, joinAs } from './harness.mjs';
 
 let server;
 let browser;
@@ -28,8 +28,7 @@ async function phone(name, errors) {
   const p = await ctx.newPage();
   watchErrors(p, name, errors);
   await p.goto(`${server.base}/?debug=1`);
-  await p.fill('#name', name);
-  await p.click('#go');
+  await joinAs(p, name);
   await p.waitForFunction(() => window.__phone?.view === 'lobby');
   return p;
 }
@@ -220,8 +219,7 @@ test('Party-Mix-Ergebnis ohne verbundenes Handy: OK auf der Fernbedienung beende
   const back = await (await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })).newPage();
   watchErrors(back, 'Anna', errors);
   await back.goto(`${server.base}/?debug=1`);
-  await back.fill('#name', 'Anna');
-  await back.click('#go');
+  await joinAs(back, 'Anna');
   await back.waitForFunction(() => window.__phone?.view === 'results'); // gleicher Name → eigener Platz
   await tv.waitForTimeout(1300); // Doppeldruck-Sperre der Fernbedienung
   await tv.keyboard.press('Enter');

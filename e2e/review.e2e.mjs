@@ -2,7 +2,7 @@
 // Mitternacht wird mit der Playwright-Uhr nachgestellt – ohne ?silvester=, das die Saison erzwingen würde.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, watchErrors, shot, startGame, leaderMenu } from './harness.mjs';
+import { startServer, launch, watchErrors, shot, startGame, leaderMenu, joinAs } from './harness.mjs';
 import { QUESTIONS } from '../web/games/estimate/questions.js';
 
 let server;
@@ -54,8 +54,7 @@ async function phoneAt(time, name, errors) {
     });
   });
   await p.goto(`${server.base}/`);
-  await p.fill('#name', name);
-  await p.click('#go');
+  await joinAs(p, name);
   return p;
 }
 
@@ -113,8 +112,7 @@ test('Schätzeisen auf 360×640: „Abschicken“ bleibt auch bei der längsten 
     const p = await ctx.newPage();
     watchErrors(p, name, errors);
     await p.goto(`${server.base}/`);
-    await p.fill('#name', name);
-    await p.click('#go');
+    await joinAs(p, name);
     phones.push(p);
   }
   await tv.waitForSelector('.slot.filled >> nth=1');
@@ -151,8 +149,7 @@ test('Bleigießen: fünf lange Deutungen stehen nicht hinter der Kerze und passe
     const p = await ctx.newPage();
     watchErrors(p, name, errors);
     await p.goto(`${server.base}/`);
-    await p.fill('#name', name);
-    await p.click('#go');
+    await joinAs(p, name);
     phones.push(p);
   }
   await tv.waitForSelector('.slot.filled >> nth=3');
@@ -198,8 +195,7 @@ test('Ruhmeshalle: Party-Mix allein ist kein Mix-Sieg, zu zweit schon', async ()
     const p = await c.newPage();
     watchErrors(p, name, errors);
     await p.goto(`${server.base}/`);
-    await p.fill('#name', name);
-    await p.click('#go');
+    await joinAs(p, name);
     return p;
   };
   const mixWins = () => tv.evaluate(() => Object.fromEntries((JSON.parse(localStorage.getItem('silvester-arena.fame') || '{}').players ?? []).map((p) => [p.name, p.mixWins])));
@@ -243,8 +239,7 @@ test('Stadt, Land, Knall: während der Pause getippter Entwurf kommt nach „Wei
     const p = await c.newPage();
     watchErrors(p, name, errors);
     await p.goto(`${server.base}/`);
-    await p.fill('#name', name);
-    await p.click('#go');
+    await joinAs(p, name);
     return p;
   };
   const anna = await phone('Anna');

@@ -3,7 +3,7 @@
 // Geprüft: Lobby, Leitungs-Menü, Aussetz-Karte, Pausenschild, Ergebnis, Siegerehrung und Ruhmeshalle.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, shot } from './harness.mjs';
+import { startServer, launch, openTv, shot, joinAs } from './harness.mjs';
 
 const NAMES = ['Konstantinos', 'Maximilianus', 'Bartholomäus', 'Kunigundchen'];
 
@@ -26,8 +26,7 @@ async function phone(name, width, height, errors) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   await p.goto(`${server.base}/`);
-  await p.fill('#name', name);
-  await p.click('#go');
+  await joinAs(p, name);
   return p;
 }
 

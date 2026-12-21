@@ -44,17 +44,27 @@ export async function openTv(browser, base, query = '', errors = []) {
   return tv;
 }
 
-/** Neues Handy (eigener Browser-Kontext = eigenes Gerät) tritt mit Namen bei. */
+/** Neues Handy (eigener Browser-Kontext = eigenes Gerät) tritt mit Namen bei (joinAs). */
 export async function openPhone(browser, base, name, errors = []) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const p = await ctx.newPage();
   watchErrors(p, name, errors);
   await p.goto(`${base}/`);
-  if (name) {
-    await p.fill('#name', name);
-    await p.click('#go');
-  }
+  if (name) await joinAs(p, name);
   return p;
+}
+
+/**
+ * Namen tippen und „Mitspielen“. Gibt es schon einen getrennten Platz mit diesem Namen, fragt die Beitrittsseite
+ * „Bist du das?“ – der Test-Gast ist dann dieselbe Person mit neuem Handy und holt sich den Platz zurück (früher
+ * geschah das ohne Rückfrage).
+ */
+export async function joinAs(p, name) {
+  await p.fill('#name', name);
+  await p.click('#go');
+  const asked = await p.waitForFunction(() => !document.querySelector('.join-page') || document.querySelector('.join-ask'), null, { timeout: 5000 })
+    .then(() => p.locator('.join-ask #ask-yes').count(), () => 0);
+  if (asked) await p.click('.join-ask #ask-yes');
 }
 
 export async function shot(page, name) {

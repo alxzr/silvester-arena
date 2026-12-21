@@ -4,7 +4,7 @@
 // werden nach dem Zeitlimit bzw. nach Rückkehr in den Vordergrund neu gestellt.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu, openSettings } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu, openSettings, joinAs } from './harness.mjs';
 
 let server;
 let browser;
@@ -49,8 +49,7 @@ test('Andenken: Bild und Spruch des Abends aufs Handy holen – auch wer aussetz
   cleo.on('pageerror', (e) => errors.push(`Cleo: ${e.message}`));
   t.after(() => Promise.all([tv, anna, ben, cleo].map((p) => p.context().close().catch(() => {}))));
   await cleo.goto(`${server.base}/`);
-  await cleo.fill('#name', 'Cleo');
-  await cleo.click('#go');
+  await joinAs(cleo, 'Cleo');
   await tv.waitForSelector('.slot.filled >> nth=2');
 
   // Noch nichts gesammelt: kein Einstieg „Andenken“
@@ -216,8 +215,7 @@ test('Andenken: verlorene Bild-Anfragen hängen nicht – Zeitlimit mit neuem Ve
   eva.on('pageerror', (e) => errors.push(`Eva: ${e.message}`));
   t.after(() => Promise.all([tv, eva].map((p) => p.context().close().catch(() => {}))));
   await eva.goto(`${server.base}/`);
-  await eva.fill('#name', 'Eva');
-  await eva.click('#go');
+  await joinAs(eva, 'Eva');
   await tv.waitForSelector('.slot.filled');
   await tv.evaluate(async () => {
     const k = await import('/tv/keepsakes.js');

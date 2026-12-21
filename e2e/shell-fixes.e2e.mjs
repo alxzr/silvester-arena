@@ -3,7 +3,7 @@
 // Warten auf Gegangene, Eingaben Aussetzender, Probe → echte Mitternacht, „Neue Wertung“, Lobby-only-Nachrichten.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, watchErrors } from './harness.mjs';
+import { startServer, launch, watchErrors, joinAs } from './harness.mjs';
 
 let server;
 let browser;
@@ -36,8 +36,7 @@ async function phone(pages, name, errors, { time } = {}) {
   pages.push(p);
   watchErrors(p, name, errors);
   await p.goto(`${server.base}/?debug=1`);
-  await p.fill('#name', name);
-  await p.click('#go');
+  await joinAs(p, name);
   await p.waitForFunction(() => window.__phone?.view === 'lobby');
   return p;
 }
