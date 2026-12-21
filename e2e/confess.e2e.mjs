@@ -38,6 +38,14 @@ test('Hand aufs Herz: eine Runde mit drei Handys, Auflösung ohne Einzelantworte
   await anna.click('.cf-g[data-g="2"]');
   await shot(anna, 'confess-phone-answer');
   await anna.click('.cf-send');
+  await anna.waitForSelector('.kw-sent');
+  assert.equal(await anna.locator('.cf-opt').count(), 0);
+  assert.equal(await anna.locator('.kw-mine b').textContent(), 'Tipp: 2× Ja');
+  assert.equal(await ben.locator('.cf-opt.on, .cf-g.on').count(), 0);
+  assert.equal(await tv.locator('.cf-hand').count(), 0);
+  await anna.reload();
+  await anna.waitForSelector('.kw-sent', { timeout: 8000 });
+  assert.equal(await anna.locator('.cf-opt, .kw-mine').count(), 0);
   await answer(ben, false, 1);
   await tv.waitForSelector('.rs-player.done >> nth=1');
   await answer(cara, true, 2);
@@ -58,4 +66,26 @@ test('Hand aufs Herz: eine Runde mit drei Handys, Auflösung ohne Einzelantworte
   await cara.waitForSelector('text=+3');
   await shot(ben, 'confess-phone-result');
   assert.deepEqual(errors, []);
+});
+
+test('Hand aufs Herz: bei Einstimmigkeit bleibt die Summe zwischen zwei anonymen Kartenpaaren', async () => {
+  const tv = await openTv(browser, server.base);
+  await tv.addStyleTag({ url: server.base + '/games/confess/tv.css' });
+  for (const self of [false, true]) {
+    await tv.evaluate(async (yes) => {
+      const { default: game } = await import('/games/confess/tv.js');
+      const players = ['Anna', 'Ben', 'Cara', 'Dana'].map((name) => ({ id: name, name }));
+      const confess = game.create({ players, options: {} });
+      const answers = Object.fromEntries(players.map(({ id }) => [id, { value: { self: yes, guess: 2 } }]));
+      document.body.classList.add('eco');
+      document.body.innerHTML = '<div class="confess">' + confess.score({ t: 'Test' }, answers).html + '</div>';
+      document.getAnimations().forEach((a) => a.finish());
+    }, self);
+    const count = await tv.locator('.cf-count').boundingBox();
+    const cards = await tv.locator('.cf-hand').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+    assert.equal(cards.filter((card) => card.right < count.x).length, 2);
+    assert.equal(cards.filter((card) => card.left > count.x + count.width).length, 2);
+    assert.equal(await tv.locator('.cf-count').textContent(), (self ? '4' : '0') + ' von 4 sagen Ja');
+  }
+  await tv.context().close();
 });

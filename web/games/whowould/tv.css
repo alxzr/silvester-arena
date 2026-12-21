@@ -56,32 +56,40 @@
 .rounds.whowould .rounds-reveal { width: 100%; height: 100%; gap: 0; justify-content: flex-start; }
 .ww-top { display: flex; flex-direction: column; align-items: center; gap: 4px; animation: rp-in 0.5s both; }
 .ww-top .ww-lead { font-size: 34px; }
-.rounds.whowould .rounds-reveal .ww-sign { margin-top: 6px; padding: 14px 44px 20px; font-size: 54px; box-shadow: var(--hard); }
+.rounds.whowould .rounds-reveal .ww-sign { margin-top: 6px; padding: 14px 44px 20px; font-size: 48px; box-shadow: var(--hard); }
 .rounds.whowould .rounds-reveal .ww-sign::before, .rounds.whowould .rounds-reveal .ww-sign::after { top: -100px; height: 100px; }
-.ww-head { margin-top: 18px; font-family: var(--font-display); font-size: 66px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; --ww-tilt: -1.5deg; transform: rotate(var(--ww-tilt)); opacity: 0; animation: ww-pop 0.55s var(--ease-pop) var(--d, 0s) forwards; }
+.ww-head { margin-top: 18px; font-family: var(--font-display); font-size: 52px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; --ww-tilt: -1.5deg; transform: rotate(var(--ww-tilt)); opacity: 0; animation: ww-pop 0.55s var(--ease-pop) var(--d, 0s) forwards; }
 .ww-head b { -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; }
 @keyframes ww-pop { from { opacity: 0; transform: rotate(var(--ww-tilt, 0deg)) scale(0.6); } to { opacity: 1; transform: rotate(var(--ww-tilt, 0deg)) scale(1); } }
-.ww-bars { margin-top: auto; margin-bottom: 40px; width: 100%; display: flex; justify-content: space-around; align-items: flex-end; }
+.ww-bars { margin-top: auto; margin-bottom: 20px; width: 100%; display: flex; justify-content: space-around; align-items: flex-end; }
 .ww-stand { position: relative; flex: 0 1 300px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
 .ww-who { position: relative; z-index: 2; margin-bottom: -4px; }
 .ww-stand.top .ww-who .avatar { animation: ww-jump 0.5s var(--ease-pop) both; animation-delay: var(--late, 0s); }
 .ww-stack { display: flex; flex-direction: column-reverse; align-items: center; }
 /* Stimm-Klotz: neutrale Marke (wer gezeigt hat, bleibt geheim), Karton in der Farbe des Sockels */
-.ww-vote { display: block; width: 150px; height: 42px; margin-top: -4px; background: var(--c); border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: inset 0 -8px 0 rgba(27, 22, 48, 0.22); opacity: 0; transform: translateY(-120px); animation: ww-drop 0.4s var(--ease-pop) var(--d) forwards; }
-.ww-vote::after { content: ''; display: block; width: 20px; height: 20px; margin: 7px auto 0; border-radius: 50%; background: var(--paper); border: 3px solid var(--ink); }
+.ww-vote { display: block; width: 150px; height: 32px; margin-top: -4px; background: var(--c); border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: inset 0 -8px 0 rgba(27, 22, 48, 0.22); opacity: 0; transform: translateY(-120px); animation: ww-drop 0.4s var(--ease-pop) var(--d) forwards; }
+.ww-vote::after { content: ''; display: block; width: 20px; height: 20px; margin: 2px auto 0; border-radius: 50%; background: var(--paper); border: 3px solid var(--ink); }
 .ww-stack { margin-top: 6px; }
 @keyframes ww-drop { to { opacity: 1; transform: none; } }
 .ww-base { position: relative; z-index: 1; min-width: 210px; padding: 4px 18px 8px; background: #9C6534; color: var(--paper); border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 32px; font-weight: 800; text-align: center; white-space: nowrap; }
-.ww-base b { font-size: 44px; line-height: 1; }
+.ww-base b { font-size: 54px; line-height: 1; }
 .ww-stand.top .ww-base { background: var(--accent); color: var(--ink); animation: ww-pop 0.45s var(--ease-pop) both; animation-delay: var(--d); }
-.ww-name { max-width: 100%; margin-top: 6px; font-family: var(--font-hand); font-size: 40px; line-height: 1.1; color: var(--paper); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ww-crown { position: absolute; z-index: 3; left: 50%; top: -74px; width: 96px; height: 96px; margin-left: -48px; opacity: 0; transform: translateY(-160px) rotate(-30deg); animation: ww-crown 0.6s var(--ease-pop) forwards; }
+.ww-name { max-width: 100%; margin-top: 6px; font-family: var(--font-text); font-size: 30px; font-weight: 800; line-height: 1.1; color: var(--paper); overflow-wrap: anywhere; min-height: 66px; }
+.ww-crown { position: absolute; z-index: 3; left: 50%; top: -62px; width: 96px; height: 96px; margin-left: -48px; opacity: 0; transform: translateY(-160px) rotate(-30deg); animation: ww-crown 0.6s var(--ease-pop) forwards; }
 .ww-stand.king .ww-crown { animation-delay: var(--late, 0s); }
 .ww-crown .ico { width: 100%; height: 100%; }
 @keyframes ww-crown { to { opacity: 1; transform: rotate(-10deg); } }
 @keyframes ww-jump { 40% { transform: translateY(-34px); } }
-.ww-honor { position: absolute; z-index: 3; right: -4px; top: -40px; width: 132px; height: 132px; --sticker-rot: 10deg; font-size: 44px; line-height: 0.85; animation-delay: var(--late, 0s); }
+.ww-honor { position: absolute; z-index: 3; right: -22px; top: -14px; width: 132px; height: 132px; --sticker-rot: 10deg; font-size: 44px; line-height: 0.85; animation-delay: var(--late, 0s); }
 .ww-honor small { display: block; font-size: 26px; letter-spacing: 0.02em; }
 
 body.eco .ww-drape { transition: none; }
 body.eco .ww-vote, body.eco .ww-crown, body.eco .cast .avatar, body.eco .ww-stand .avatar { animation-duration: 0.01s !important; }
+.ww-stack.empty { width: 210px; border-bottom: 5px solid var(--paper); margin-bottom: -5px; z-index: 2; }
+.ww-stack.empty + .ww-base { background: var(--ink); border-color: var(--ink); box-shadow: none; }
+body.eco .ww-spot { transition: none; }
+body.eco .ww-bars *, body.eco .ww-head { animation-delay: 0s !important; animation-duration: .01s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .ww-spot { transition: none; }
+  .ww-bars *, .ww-head { animation-delay: 0s !important; animation-duration: .01s !important; }
+}

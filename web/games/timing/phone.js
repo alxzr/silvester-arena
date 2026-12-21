@@ -22,7 +22,7 @@ export const views = {
       ${header(d)}
       <div class="timerbar"><div></div></div>
       ${banner}
-      ${promptHtml('', { html: down ? `Countdown ab ${target} – tippe genau bei <b>0</b>!` : `Stoppe bei <b>${fmt(target)} s</b>` })}
+      ${promptHtml('', { html: down ? `Countdown ab ${target} – tippe genau bei <b>0</b>!` : `Stoppe bei <b>${fmt(target)}&nbsp;s</b>` })}
       <div class="tm-clock">${down ? fmt(target) : '0,00'}</div>
       <div class="tm-stage"><button class="tm-btn">START</button></div>
       <p class="muted tm-note">${visible ? `Die Uhr verschwindet nach ${visible} s.` : fake ? 'Nur im Kopf zählen – die Fernseh-Uhr lügt!' : 'Die Uhr ist zugedeckt – im Kopf zählen!'}</p>
@@ -53,6 +53,7 @@ export const views = {
       t0 = null;
       btn.textContent = 'START';
       btn.classList.remove('running');
+      wrap.classList.remove('measuring');
       clock.classList.remove('hidden');
       clock.textContent = down ? fmt(target) : '0,00';
       note.textContent = msg ?? noteText;
@@ -65,6 +66,7 @@ export const views = {
         t0 = performance.now();
         btn.textContent = 'STOPP';
         btn.classList.add('running');
+        wrap.classList.add('measuring');
         note.textContent = visible ? noteText : 'Läuft … im Kopf zählen!';
         if (!visible) {
           clock.classList.add('hidden');

@@ -53,13 +53,12 @@
 .cf-hand.no .front { background: var(--cf-no); color: var(--paper); }
 .cf-hand .front .ico { width: 128px; height: 128px; }
 .cf-hand .lb { font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
-.cf-side { position: absolute; left: 50%; top: 0; transform: translateX(calc(-50% + var(--x))); font-family: var(--font-display); font-size: 40px; font-weight: 800; white-space: nowrap; animation: rp-in 0.45s both; animation-delay: var(--count); }
-.cf-side.yes { color: var(--tape); }
-.cf-side.no { color: #CDBBFF; }
-.cf-count { position: absolute; left: 50%; top: 64px; width: 300px; height: 240px; margin-left: -150px; display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translateX(var(--x)); animation: cf-count 0.55s var(--ease-pop) both; animation-delay: var(--count); }
-@keyframes cf-count { from { opacity: 0; transform: translateX(var(--x)) scale(0.3); } }
-.cf-count .big { font-family: var(--font-display); font-size: var(--tv-hero); font-weight: 800; line-height: 0.9; color: var(--tape); font-variant-numeric: tabular-nums; }
-.cf-count .of { font-family: var(--font-display); font-size: 48px; font-weight: 800; color: var(--paper); }
-.cf-count .txt { font-size: 30px; font-weight: 800; color: var(--muted); }
+.cf-count { position: absolute; left: 50%; top: 64px; width: 460px; height: 240px; margin-left: -230px; display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; justify-content: center; column-gap: 22px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font: 800 72px/1 var(--font-display); font-variant-numeric: tabular-nums; animation: cf-count .28s var(--ease-pop) var(--count) both; }
+@keyframes cf-count { from { opacity: 0; transform: scale(.8); } }
+.cf-count .big { font-size: 136px; }
+.cf-count .txt { width: 100%; text-align: center; font-size: 54px; }
 .cf-say { padding: 6px 30px 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 48px; transform: rotate(1deg); animation: rp-in 0.5s both; }
-body.eco .cf-hand, body.eco .cf-inner { animation-duration: 0.01s; }
+body.eco .cf-board *, body.eco .cf-say { animation-delay: 0s !important; animation-duration: .01s !important; }
+@media (prefers-reduced-motion: reduce) {
+  .cf-board *, .cf-say { animation-delay: 0s !important; animation-duration: .01s !important; }
+}

@@ -17,9 +17,8 @@ body[data-theme="timing"]::before {
 .tm .tm-clock .ico { width: 52px; height: 52px; }
 .tm-cover, .tm .tm-clock.stopped { display: flex; align-items: center; gap: 10px; }
 .tm .tm-clock small { font-family: var(--font-hand); font-size: 28px; font-weight: 400; color: var(--muted-paper); }
-.tm .tm-clock.hidden { background: var(--card-dark-2); color: var(--text); animation: tm-peek 1.6s ease-in-out infinite; }
+.tm .tm-clock.hidden { background: var(--card-dark-2); color: var(--text); }
 .tm .tm-clock.hidden small { color: var(--muted); }
-@keyframes tm-peek { 50% { transform: rotate(-1deg) translateY(-2px); } }
 
 /* Buzzer: flacher Knopf, Papierring + Tintenrand als Doppelring (kein ridge), harte Kante nach unten */
 .tm-stage { flex: 1; display: grid; place-items: center; min-height: 236px; padding: 12px 0 22px; }
@@ -33,20 +32,16 @@ body[data-theme="timing"]::before {
   font-family: var(--font-display); font-size: 40px; font-weight: 800; letter-spacing: .04em;
   box-shadow: 0 0 0 9px var(--paper), 0 0 0 13px var(--ink), 0 12px 0 13px var(--shadow-ink);
   touch-action: manipulation; user-select: none; -webkit-user-select: none;
-  transition: transform .06s, box-shadow .06s;
-  animation: tm-ready 2.2s ease-in-out infinite;
+  transition: none;
 }
 /* flacher Glanz oben links (keine Verläufe) */
 .tm .tm-btn::before { content: ''; position: absolute; left: 22%; top: 12%; width: 34%; height: 16%; border-radius: 50%; background: rgba(255, 255, 255, .45); transform: rotate(-24deg); pointer-events: none; }
-.tm .tm-btn:active:not(:disabled) { transform: translateY(10px); box-shadow: 0 0 0 9px var(--paper), 0 0 0 13px var(--ink), 0 2px 0 13px var(--shadow-ink); animation: none; }
-.tm .tm-btn.running { background: var(--stamp-red); color: var(--paper); animation: tm-run 1s ease-in-out infinite; }
-.tm .tm-btn:disabled { display: flex; flex-direction: column; gap: 2px; background: var(--good); color: var(--ink); font-size: 26px; opacity: 1; animation: pop-in .4s var(--ease-pop); }
+.tm .tm-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 9px var(--paper), 0 0 0 13px var(--ink), 0 10px 0 13px var(--shadow-ink); animation: none; }
+.tm .tm-btn.running { background: var(--stamp-red); color: var(--paper); }
+.tm .tm-btn:disabled { display: flex; flex-direction: column; gap: 2px; background: var(--good); color: var(--ink); font-size: 26px; opacity: 1; animation: pop-in .16s var(--ease-pop); }
 .tm .tm-btn:disabled .ico { width: 56px; height: 56px; }
 .tm .tm-btn:disabled::before { display: none; }
-@keyframes tm-ready { 50% { transform: scale(1.03); } }
-@keyframes tm-run { 50% { transform: scale(.97); } }
 .tm .tm-note { text-align: center; font-size: var(--ph-small); }
-@media (prefers-reduced-motion: reduce) { .tm .tm-btn, .tm .tm-clock.hidden { animation: none; } } /* das Handy kennt kein body.eco */
 
 @media (max-height: 720px) {
   .tm .tm-clock { min-height: 68px; font-size: 46px; }
@@ -59,3 +54,7 @@ body[data-theme="timing"]::before {
 .tm .tm-banner.final { background: var(--medal-1); }
 .tm .tm-banner.fake { background: var(--warn); color: var(--ink); }
 .tm .tm-banner .ico { flex: none; width: 30px; height: 30px; }
+
+/* Die Rundenfrist darf beim Zählen weder Takt noch Sekunden verraten. */
+.tm.measuring .kit-secs, .tm.measuring .timerbar { visibility: hidden; }
+.tm .tm-note { min-height: 2.6em; }

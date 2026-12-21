@@ -40,7 +40,7 @@ class TimingTv extends RoundGame {
     this.errors = {}; // id → Summe der Abweichungen
     this.played = {}; // id → Anzahl Runden mit Zeit
     this.running = new Set(); // Stoppuhr läuft, noch nicht gestoppt
-    this.dropped = new Set(); // Uhr lief, dann ausgesetzt oder Verbindung weg → diese Runde ohne Zeit
+    this.dropped = new Map(); // Uhr lief, dann ausgesetzt oder Verbindung weg → diese Runde ohne Zeit
   }
 
   /** Uhrwerk-Kulisse (Messing-Zahnräder auf Petrol) – einmal gebaut, bleibt über alle Phasen. */
@@ -160,7 +160,7 @@ class TimingTv extends RoundGame {
   onPlayerLeft(id) {
     if (this.phase === 'answer' && this.running.has(id)) {
       this.running.delete(id);
-      this.dropped.add(id);
+      this.dropped.set(id, this.ctx.isAway?.(id) ? 'Du hast ausgesetzt.' : 'Verbindung verloren.');
     }
     super.onPlayerLeft(id);
   }
@@ -172,7 +172,7 @@ class TimingTv extends RoundGame {
   syncPlayer(id) {
     if ((this.phase === 'answer' || this.phase === 'closing') && this.dropped.has(id)) {
       return this.ctx.send(id, { type: 'view', round: this.index, rounds: this.rounds.length, label: this.roundLabel(), score: this.scores[id], theme: 'timing', game: this.cfg.title,
-        view: 'kit.wait', kind: 'idle', title: 'Diese Runde ohne dich', text: 'Deine Uhr lief, als du weg warst – ab der nächsten Runde bist du wieder dabei (nach einer Pause schon früher).' });
+        view: 'kit.wait', kind: 'idle', title: 'Diese Runde ohne dich', text: `${this.dropped.get(id)} Deine Messung wurde abgebrochen. Ab der nächsten Runde bist du wieder dabei (nach einer Pause schon früher).` });
     }
     return super.syncPlayer(id);
   }
@@ -269,7 +269,14 @@ class TimingTv extends RoundGame {
     const HAND_STEP = 0.38;
     const rowsAt = handsAt + n * HAND_STEP + 0.3;
     const rows = order
-      .map((o) => this.resultRow(o.id, `<b class="tm-t tnum">${down ? (o.err < 0.005 ? '±0,00' : `${late(o) ? '+' : '−'}${fmtSec(o.err)}`) : fmtSec(o.time)} s</b>${down ? '' : ` <span class="tm-d tnum ${late(o) ? 'late' : 'early'}">${late(o) ? '+' : '−'}${fmtSec(o.err)}</span>`}<span class="tm-l">${o.best ? 'am genauesten!' : precisionLabel(o.err) || (late(o) ? 'zu spät' : 'zu früh')}</span>`, o.points))
+      .map((o) => {
+        const exact = o.err < 0.005;
+        const delta = exact ? '±0,00' : `${late(o) ? '+' : '−'}${fmtSec(o.err)}`;
+        const direction = exact ? 'im Ziel' : late(o) ? 'zu spät' : 'zu früh';
+        const time = `<b class="tm-t tnum">${down ? delta : fmtSec(o.time)}&nbsp;s</b>`;
+        const diff = down ? '' : ` <span class="tm-d tnum">${delta}</span>`;
+        return this.resultRow(o.id, `${time}${diff} <span class="tm-l">${direction}</span>`, o.points);
+      })
       .join('');
     const silent = this.players.filter((p) => !(p.id in times)).map((p) => this.name(p.id));
     const goal = down ? `Countdown ab ${r.target} · Ziel <b>0</b>` : `Ziel <b class="tnum">${fmtSec(r.target)} s</b>`;
@@ -290,7 +297,7 @@ class TimingTv extends RoundGame {
       const label = precisionLabel(o.err);
       lines[o.id] = down
         ? resultLines([['Getippt', o.err < 0.005 ? 'genau bei 0' : `${fmtSec(o.err)} s ${late(o) ? 'nach' : 'vor'} 0`]], label)
-        : resultLines([['Du', `${fmtSec(o.time)} s`], ['Ziel', `${fmtSec(r.target)} s`], [late(o) ? 'Zu spät um' : 'Zu früh um', `${fmtSec(o.err)} s`]], label, note);
+        : resultLines([['Du', `${fmtSec(o.time)} s`], ['Ziel', `${fmtSec(r.target)} s`], [o.err < 0.005 ? 'Abweichung' : late(o) ? 'Zu spät um' : 'Zu früh um', `${fmtSec(o.err)} s`]], label, note);
     }
     return { gains, html, lines, revealDelayMs };
   }
@@ -463,17 +470,29 @@ function dialHtml(marks, at, step, goal) {
   }).join('');
   const [ex1, ey1] = xy(-135, RD - 18);
   const [ex2, ey2] = xy(135, RD - 18);
-  // Marker um das Zifferblatt: Zeiger in Spielerfarbe, Avatar außen; zu dichte Nachbarn rücken eine Bahn nach außen
+  // Nur die Porträts am Rand auffächern. Die Zeiger behalten ihren exakten Winkel.
   const sorted = marks.map((m, i) => ({ ...m, a: ang(m.d), i })).sort((a, b) => a.a - b.a);
-  let prev = null;
+  const gap = 19; // 96 px Bogenlänge bei 290 px Radius, inklusive Siegerkontur
+  // Von beiden Seiten Platz reservieren, damit gleiche Zeiten mittig bleiben.
+  let edge = -135;
   for (const m of sorted) {
-    m.lane = prev && Math.abs(m.a - prev.a) < 14 && prev.lane === 0 ? 1 : 0;
-    prev = m;
+    m.face = Math.max(edge, m.a);
+    edge = m.face + gap;
+  }
+  edge = 135;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const m = sorted[i];
+    const right = Math.min(edge, m.a);
+    edge = right - gap;
+    m.face = Math.max(-135 + i * gap, Math.min(135 - (sorted.length - 1 - i) * gap, (m.face + right) / 2));
   }
   const hands = sorted.map((m) => {
     const k = marks.length - 1 - m.i; // Weitester zuerst
-    return `<div class="tm-hand ${m.best ? 'best' : ''} ${m.lane ? 'out' : ''}" style="--a:${m.a.toFixed(1)}deg;--c:${m.p.color};--hd:${(at + k * step).toFixed(2)}s">
-        <i></i><span class="tm-hav">${avatarHtml(m.p, 64)}</span></div>`;
+    const offset = (m.face - m.a) * Math.PI / 180;
+    const dx = 290 * Math.sin(offset);
+    const dy = 290 * Math.cos(offset) - 200;
+    return `<div class="tm-hand ${m.best ? 'best' : ''}" style="--a:${m.a.toFixed(1)}deg;--offset:${(m.face - m.a).toFixed(1)}deg;--line:${Math.hypot(dx, dy).toFixed(1)}px;--turn:${Math.atan2(dx, dy).toFixed(3)}rad;--c:${m.p.color};--hd:${(at + k * step).toFixed(2)}s">
+        <i></i><span class="tm-pin"><span class="tm-hav">${avatarHtml(m.p, 64)}</span></span></div>`;
   }).join('');
   // Skalen-Enden mittig unter dem Zifferblatt – an den Anschlägen (±135°) sitzen die Avatare früher/später Stopps
   return `<div class="tm-dial">

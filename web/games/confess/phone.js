@@ -12,14 +12,19 @@ export const views = {
       ${header(d)}
       <div class="timerbar"><div></div></div>
       <div class="kit-q cf-q ${String(d.statement ?? '').length > 100 ? 'long' : ''}${d.double ? ' x2' : ''}"><i class="kq-tape" aria-hidden="true"></i>${d.double ? '<span class="cf-x2" title="doppelte Punkte">×2</span>' : ''}<p class="kit-prompt cf-stmt">${esc(d.statement ?? '')}</p></div>
-      <div class="kit-step"><i>1</i>Hand aufs Herz – du?</div>
-      <div class="cf-yn">
-        <button class="cf-opt" data-self="1">${icon('handYes')}<span><b>Ja</b>Hab ich schon gemacht</span></button>
-        <button class="cf-opt" data-self="0">${icon('handNo')}<span><b>Nein</b>Noch nie</span></button>
-      </div>
-      <p class="cf-secret">${icon('lock')} Deine Antwort sieht niemand – nur die Summe.</p>
-      <div class="kit-step"><i>2</i>Wie viele von uns sagen Ja?</div>
-      <div class="cf-guess" style="--cols:${n + 1}"></div>
+      <section class="cf-step">
+        <div class="kit-step"><i>1</i>Deine Antwort</div>
+        <p class="cf-secret">${icon('lock')} Geheim – nur die Summe wird gezeigt.</p>
+        <div class="cf-yn">
+          <button class="cf-opt" data-self="1">${icon('handYes')}<span><b>Ja</b>Hab ich schon gemacht</span></button>
+          <button class="cf-opt" data-self="0">${icon('handNo')}<span><b>Nein</b>Noch nie</span></button>
+        </div>
+      </section>
+      <section class="cf-step">
+        <div class="kit-step"><i>2</i>Deine Schätzung</div>
+        <p>Wie viele von uns sagen Ja?</p>
+        <div class="cf-guess" style="--cols:${n + 1}"></div>
+      </section>
       <button class="kit-send cf-send" disabled></button>
     </div>`);
     const send = wrap.querySelector('.cf-send');
@@ -41,7 +46,8 @@ export const views = {
     send.onclick = () => {
       if (self === null || guess === null) return;
       wrap.dataset.sent = '1'; // geht die Antwort verloren, baut liveInput die Ansicht neu auf
-      wrap.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+      wrap.querySelectorAll('.cf-step').forEach((step) => step.remove());
+      send.disabled = true;
       send.innerHTML = `${icon('check')} Abgeschickt`;
       remember(d, `Tipp: ${guess}× Ja`); // die eigene Ja/Nein-Antwort bleibt geheim, auch auf dem Warte-Bildschirm
       api.game({ action: 'answer', round: d.round, value: { self, guess } });
