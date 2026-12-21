@@ -1003,8 +1003,8 @@ const CORE_VIEWS = {
         ${hero}
         <div class="fin-txt"><p class="kicker">${win ? 'Abendsieg' : 'Siegerehrung'}</p>
           <h1>${esc(text)}</h1>
+          ${co.length ? `<div class="co-win">${co.map((p) => face(p, 24)).join('')}<span>mit ${co.map((p) => esc(p.name)).join(' und ')}</span></div>` : ''}
           <p class="pts-line"><b class="gold tnum">${d.total}</b> ${d.total === 1 ? 'Abendpunkt' : 'Abendpunkte'}</p></div>
-        ${co.length ? `<div class="co-win">${co.map((p) => face(p, 30)).join('')}<span>mit ${co.map((p) => esc(p.name)).join(' und ')}</span></div>` : ''}
       </div>
       ${boardCard(d.board)}
       <div class="awards">${(d.awards ?? []).map((x, i) => `<div class="award-pill card orden" style="--i:${i}"><small class="kicker">Orden</small><b>${esc(plain(x?.title ?? x))}</b></div>`).join('')}</div>

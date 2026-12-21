@@ -852,10 +852,12 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 .mix-race .nm.long { font-size: 27px; letter-spacing: -0.01em; }
 /* Spalten „Dazu“ und „Gesamt“: feste Breiten, damit Kopf und Zahlen untereinander stehen */
 /* Schmal gehalten, damit zwölf Zeichen lange Namen ungekürzt bleiben; „Gesamt“ darf über die schmale Spalte nach links ragen */
-.evening { --ev-col: 70px; --ev-sum: 94px; padding-left: 26px; padding-right: 26px; }
+.evening { --ev-col: 80px; --ev-sum: 108px; padding-left: 16px; padding-right: 16px; }
 .ev-cols { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; font-size: 28px; font-weight: 800; color: var(--muted-paper); }
-.ev-cols span { flex: none; width: var(--ev-col); display: flex; justify-content: flex-end; white-space: nowrap; }
+.ev-cols span { position: relative; flex: none; width: var(--ev-col); display: flex; justify-content: flex-end; white-space: nowrap; }
+/* „Gesamt“ steht rechtsbündig über der Summe; ein feiner Strich trennt es sichtbar von „Dazu“ */
 .ev-cols span:last-child { width: var(--ev-sum); }
+.ev-cols span:last-child::before { content: ''; position: absolute; left: -3px; top: 6px; bottom: 4px; width: 2px; background: var(--muted-paper); opacity: 0.55; }
 .ev-cols + .mix-race { margin-top: 6px; }
 .mix-race .ev-gain { flex: none; width: var(--ev-col); text-align: right; font-family: var(--font-display); font-size: 36px; font-weight: 800; color: #1F7A4D; }
 .mix-race .ev-gain.none { color: var(--muted-paper); }
