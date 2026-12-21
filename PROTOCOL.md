@@ -120,6 +120,44 @@ Meldung nur einmal, `message` ≤ 300 Zeichen. Der TV nimmt sie auch von Geräte
 Gerät, und schreibt sie mit Spielername in eine eigene Liste im Fehlerprotokoll des Debug-Overlays (`web/tv/debug.js`; verdrängt
 keine TV-Fehler); eine Antwort gibt es nicht.
 
+**Andenken** (alle mit Platz – auch wer aussetzt oder nur zuschaut; Lobby, Ergebnis, Aussetz-Karte, Siegerehrung; im Spiel und um
+Mitternacht antwortet der TV nicht): `keepsakes` fragt die Übersicht an, Antwort direkt an dieses Gerät (ohne `me`/`ctl`):
+`{type:'keepsakes', epoch, pics:[{id, word, name}], quotes:[{id, game, text, by, about?, cat?, letter?, lols?}]}` – neueste zuerst,
+**ohne Bilddaten**. `game` = `blei` (beste Deutung einer Figur: `by` = Autor(en), `about` = wem die Figur gehört) oder `slk`
+(Antwort mit Lacher: `cat` = Kategorie, `letter`, `lols` = Zahl der Lacher). `keepsakePic {id, epoch}` holt **ein** Bild:
+`{type:'keepsakePic', id, epoch, image}` (`image` = data-URL eines JPEG, 720 px breit, höchstens 400 000 Zeichen – weit unter
+der Relay-Grenze von 1 MiB) bzw. `{…, missing: true}`, wenn es das Bild (oder die Sammlung `epoch`, z. B. nach Neuladen des
+TV) nicht mehr gibt. Das Handy fragt die Bilder nacheinander an, höchstens zwei gleichzeitig. Bleibt eine Antwort (Bild oder
+Übersicht) 6 s aus, fragt es erneut, höchstens dreimal, dann „Nochmal laden“; nach Neuverbindung oder Rückkehr aus dem Hintergrund
+stellt ein offenes Blatt alle offenen Anfragen neu (doppelte Antworten schaden nicht). Drossel am TV je Gerät:
+höchstens 40 Bild- und 12 Übersichts-Anfragen in 10 s, der Rest wird still verworfen. Höchstens 24 Bilder und 40 Sprüche
+(älteste fallen raus); Bilder nur im Arbeitsspeicher des TV, Sprüche zusätzlich im `localStorage` (`silvester-arena.keepsakes`,
+damit auch in der Sicherung der App). `resetTotals`, `continue {reset: true}` und `newEvening` leeren beides.
+
+**Abstimmung über das nächste Spiel** (`web/core/vote.js`, `web/tv/vote.js`, `web/phone/vote.js`): `vote {action, …}`.
+- `action: 'start', options?, tone?` – nur die Spielleitung, nur in Lobby oder Ergebnis, nicht im Party-Mix, nicht um Mitternacht und nur,
+  wenn mindestens zwei Spiele zur Zahl aktiver Plätze passen (`canVote` in Lobby- und Ergebnis-Ansicht). `options` = am Handy der
+  Leitung gemerkte Einstellungen je Spiel (`{spielId: {…}}`; die Schärfe `spice` nur, wenn die Leitung sie selbst angetippt hat –
+  die Lobby speichert sonst auch Standardwerte mit); `tone` = Mix-Schalter am Handy der Leitung (`'mild'` | `'spicy'`, fehlt er,
+  gilt der zuletzt am TV gestartete Mix-Ton). Vorrang je Einstellung: heute am TV gewählt (`games[].chosen`) → `options` →
+  bei „Hand aufs Herz“ und „Wer von uns“ die Schärfe aus `tone` → Standard des Spiels. Der TV zieht bis zu drei passende Spiele
+  (bevorzugt heute noch nicht gespielte, sonst die am wenigsten gespielten, unter Gleichen Zufall) – ohne die im Party-Mix
+  abgewählten (Mix-Auswahl am TV, `lobby.mix[].on`), außer es blieben dann weniger als zwei passende: dann gelten wieder alle
+  passenden. Danach wechselt er – auch vom Ergebnis aus – in die Lobby mit der Abstimmung darüber.
+- `action: 'pick', game, id?` – jeder aktive Platz (auch die Leitung), solange gewählt wird; erneut tippen ändert die Wahl. Spiele, die
+  gerade nicht passen, lehnt der TV ab (Antwort: aktuelle Ansicht). `id` = Kennung aus der Ansicht `vote`: Gehört sie zu einer
+  früheren Abstimmung (nachgeschickter Tipp), verwirft der TV die Nachricht; ohne `id` gilt die laufende.
+- `action: 'cancel', id?` – nur die (ggf. vertretende) Spielleitung: Abbruch, zurück zur Lobby (`id` wie bei `pick`). Zurück auf der
+  Fernbedienung bricht ebenso ab.
+Die Wahl dauert 15 s und endet sofort, sobald alle aktiven Plätze gewählt haben. Wer aussetzt, geht oder die Verbindung verliert,
+dessen Stimme fällt weg (kommt er zurück, wählt er neu). Mehrheit gewinnt; Gleichstand → Los unter den Gleichauf liegenden; ohne Stimme
+→ Los unter den passenden. Stimmen für ein Spiel, das inzwischen nicht mehr zur Spielerzahl passt, verfallen (gab es nur solche,
+heißt das Ergebnis `redraw` statt `empty`). Der TV zeigt den
+Sieger 2,6 s und startet ihn dann wie `startGame` der Leitung (Einstellungen merken, Regelkarte beim ersten Mal). Passt der Sieger
+bis dahin nicht mehr, entscheidet ein neues Los unter den noch passenden; passt keins mehr oder ist niemand aktiv, bricht der TV mit
+Hinweis ab. Mitternacht (Countdown, Probe) bricht die Abstimmung ab, ebenso ein Spielstart auf anderem Weg. Ein TV-Neustart
+verwirft sie (die Handys landen in der Lobby).
+
 Während des Neujahrsfeuerwerks startet `rocket` eine Rakete in der eigenen Spielerfarbe (höchstens eine je Platz in 1,2 Sekunden).
 
 Jederzeit (Lobby, Regelkarte, Spiel – auch in der Pause –, Ergebnis, Siegerehrung; nicht während Mitternacht) schickt
@@ -134,7 +172,8 @@ Optionen – das TV-Plakat zeigt sie, und der TV merkt sie sich je Spiel für de
 react = Reaktionen am TV, boolescher Wert), `season {mode}` (auto, on oder off), `rehearse {stop?}` (Mitternacht proben: nur in der Lobby, in jedem Silvester-Modus
 20 s Countdown und 15 s Feuerwerk, am TV als „Probe“ beschriftet; `stop: true` beendet die Probe – ebenso Zurück auf der Fernbedienung),
 `mixPick {game, on}` (Spiel für den Party-Mix ab-
-bzw. wieder anwählen; mindestens zwei bleiben ausgewählt, sonst lehnt der TV ab), `gallery {page}` (ab 0, null zum Schließen),
+bzw. wieder anwählen; mindestens zwei bleiben ausgewählt, sonst lehnt der TV ab), `gallery {page}` (Galerie des Abends am TV, ab 0, null zum
+Schließen; erst die Bilderseiten zu je 6, danach die Seiten „Sprüche des Abends“ zu je 6 – `pages` in der Lobby zählt beide),
 `fame {open}` (Ruhmeshalle am TV öffnen/schließen; schließt die Galerie und umgekehrt), `fameReset` (Ruhmeshalle aller Abende löschen),
 `dropWord {word}` (einen eigenen Begriff löschen, egal von wem), `clearWords` (alle eigenen Begriffe löschen) – beide wie
 `setWifi` nur in der Lobby (sonst antwortet der TV mit der aktuellen Ansicht; die Liste der eigenen Begriffe hat ohnehin nur die Lobby),
@@ -143,9 +182,9 @@ Spielen, die zur Spielerzahl passen; `tone` = `mild` (Harmlos) oder `spicy` (Fre
 und „Wer von uns“, `length` = `short` (weniger Runden je Spiel) oder `normal` (Standard); der TV merkt sich Anzahl, Ton und Länge für den
 Start per Fernbedienung. Nach dem Start zeigt der TV einige Sekunden den Spielplan – das erste Spiel wartet so lange (`paused`
 „Gleich geht’s los“ mit `pauseReason: 'plan'` – für das Handy keine Pause, sondern der Auftakt), OK auf der Fernbedienung legt sofort los), `finale` (Siegerehrung; nur wenn es Abendpunkte gibt), `resetTotals` (Abendpunkte auf 0,
-Galerie und Auszeichnungen leeren, Spielzähler und Marke „heute gespielt“ (`games[].played`) auf 0; die Regelkarten erscheinen wieder,
+Andenken (Bilder und Sprüche) und Auszeichnungen leeren, Spielzähler und Marke „heute gespielt“ (`games[].played`) auf 0; die Regelkarten erscheinen wieder,
 die heute gewählten Optionen bleiben), `newEvening` (neuer Abend: alle Plätze frei,
-Punkte, Galerie, Auszeichnungen weg; die auslösende Spielleitung sitzt sofort wieder und leitet, alle anderen Handys bekommen `rejoin`), `setWifi {ssid, pass}` (WLAN-QR für Gäste; leere `ssid` blendet aus).
+Punkte, Andenken, Auszeichnungen weg; die auslösende Spielleitung sitzt sofort wieder und leitet, alle anderen Handys bekommen `rejoin`), `setWifi {ssid, pass}` (WLAN-QR für Gäste; leere `ssid` blendet aus).
 Ruhmeshalle und Galerie schließen sich am TV auch von selbst (OK auf der Fernbedienung, kein Handy verbunden oder 2 Minuten ohne
 Bedienung durch die Spielleitung).
 
@@ -204,7 +243,8 @@ Ansichten des TV-Kerns (Spiele haben eigene, `<spiel>.<ansicht>`):
   ein abgelaufenes Angebot wird bei `claim {force}` mit einem frischen `nameTaken` beantwortet), `full {claimable}`,
   `replaced` (ein anderes Handy hat den Platz übernommen – per Handywechsel oder weil sich jemand mit gleichem Namen auf den
   getrennten Platz gesetzt hat).
-- `lobby` mit `pages`, `page`, `fame` (Ruhmeshalle offen), `display` (`{eco, oled, react}`), `seasonMode`, `tvNow` (Uhrzeit des TV in ms
+- `lobby` mit `pages` (Seiten der TV-Galerie: Bilder und Sprüche), `page`, `keepsakes` (`{pics, quotes}` = so viele Andenken gibt es; > 0 → Einstieg
+  „Andenken“ am Handy; auch in `results`, `away` und `finale`), `fame` (Ruhmeshalle offen), `display` (`{eco, oled, react}`), `seasonMode`, `tvNow` (Uhrzeit des TV in ms
 inkl. Abgleich mit den Handys – das Einstellungsblatt zeigt, auf welche Zeit der TV bis 0:00 zählt), `audio` (`{music, fx}`),
   `muted` (Ton am TV aus), `selection`, `leaderName`, `leaderId`, `myId`, `players` (`[{id, name, color, connected, away, recent, thumb}]`,
   `recent` = erst seit Kurzem getrennt → Rückfrage beim Spielstart, `away` = setzt aus), `games` (`[{id, title, blurb, options, playable, reason, minPlayers, maxPlayers, kind, duration, chosen, played}]` – das Spiel-Emblem
@@ -212,16 +252,26 @@ zeichnet das Handy selbst aus `id`; `playable`/`reason` und Mix-`fits` zählen n
 das Handy mit den gewählten Optionen „ca. 8 Min“ rechnet (`web/core/game-meta.js`), `chosen` = heute gewählte Optionen oder null
 (gelten vor den im Handy gespeicherten), `played` = so oft heute gespielt),
   `mix` (`[{id, label, title, on, fits}]` – Mix-Auswahl, `fits` = passt zur Spielerzahl), `hasPoints`, `wifiSsid`, `myWords`,
-  `customCount`, `minCustom` (so viele eigene Begriffe braucht „Nur eigene“), `allWords` (nur an die Spielleitung: `[{word, author}]`), `total`.
+  `customCount`, `minCustom` (so viele eigene Begriffe braucht „Nur eigene“), `allWords` (nur an die Spielleitung: `[{word, author}]`), `total`,
+  `canVote` (Knopf „Abstimmen lassen“ möglich – zeigt nur die Spielleitung; ebenso in `results`).
+- `vote {id, phase, left, total, mine, choices, voters, result}` – Abstimmung (statt `lobby`; aussetzende Plätze bekommen weiter
+  `away`, um Mitternacht `midnight`). `id` = Kennung der Abstimmung, `phase` = `open` (wählen) | `reveal` (Sieger steht, gleich
+  geht’s los), `left`/`total` = Restzeit/Dauer in ms, `mine` = eigene Wahl oder null (übersteht Neuladen),
+  `choices` = `[{id, title, facts, fits, count}]` (`facts` = „Quiz · ca. 8 Min“, bei Spielen mit Schärfe samt ihr: „Gesellig · Harmlos · ca. 9 Min“, `fits` = passt gerade zur Spielerzahl, `count` = Stimmen,
+  nur bei `reveal`), `voters` = aktive Plätze `[{id, name, color, done}]` (wer schon gewählt hat, nicht was),
+  `result` = `{winner, tie, empty, redraw}` bei `reveal` (`tie` = Gleichstand, `empty` = niemand hat gewählt, `redraw` = Sieger bzw.
+  alles Gewählte passte nicht mehr, neu gelost – jeweils „Das Los entscheidet“), sonst null. Ob ein Tipp gilt, sieht das Handy an der nächsten Ansicht (`mine`).
 - `rules {gameId, game, rules}`, `spectate {game, mix, next}` (`next` = Titel des nächsten Party-Mix-Spiels oder null), `midnight {happy, rehearsal}` (Jahreszahl während der Feier, sonst null; `rehearsal` = nur eine Probe).
-- `results {game, gameId, place, award, scoreLabel, total, mix, highlights, away, sitOut, board}` – `mix` = `{index, total, next, remaining, hold, blocked, waiting}`, `highlights` = eigene Auszeichnungen `[{title, icon}]` (`icon` = Name eines Zeichens aus `web/shared/icons.js`)
+- `results {game, gameId, place, award, scoreLabel, total, mix, highlights, away, sitOut, board, keepsakes, canVote, solo, askKind, fixedName}` –
+  `keepsakes` und `canVote` wie in `lobby`; `solo` = Solo-Rekord `{status, title, line}` (`status` = `first` | `new` | `tie` | `kept` |
+  `none`, Texte fertig vom TV, `web/tv/fame.js` → `soloLines`) – nur an den Platz, der allein gespielt hat, sonst null; `mix` = `{index, total, next, remaining, hold, blocked, waiting}`, `highlights` = eigene Auszeichnungen `[{title, icon}]` (`icon` = Name eines Zeichens aus `web/shared/icons.js`)
   (`blocked`: `midnight` | `away` (niemand aktiv: alle setzen aus oder alle Handys sind weg) | null; solange niemand aktiv ist,
   bleibt der restliche Plan stehen – auch „Überspringen“ auf dem Pausenschild verwirft ihn dann nicht); `away` = getrennte Plätze (`kick`), `sitOut` = verbundene andere Plätze
   `[{id, name, color, away}]` (Spielleitung: „setzt aus“).
-- `away {where, game, leaderName}` – der eigene Platz setzt aus: ruhige Karte mit „Bin wieder da“ (statt Lobby, Spiel, Ergebnis
+- `away {where, game, leaderName, keepsakes}` – der eigene Platz setzt aus: ruhige Karte mit „Bin wieder da“ (statt Lobby, Spiel, Ergebnis
   und Siegerehrung; nur Mitternacht geht vor). `where` = `lobby` | `game` | `results` | `finale`, `game` = Titel des laufenden Spiels.
-  Solange der Platz aussetzt, schickt das laufende Spiel ihm nichts.
-- `finale {place, total, count, winners, awards, board}` – `winners` = Zahl der Plätze auf Rang 1 (> 1: geteilter Sieg), `awards` wie `highlights` (`[{title, icon}]`).
+  Solange der Platz aussetzt, schickt das laufende Spiel ihm nichts; ein offenes Andenken-Blatt schließt bei `where: 'game'`.
+- `finale {place, total, count, winners, awards, board, keepsakes}` – `winners` = Zahl der Plätze auf Rang 1 (> 1: geteilter Sieg), `awards` wie `highlights` (`[{title, icon}]`).
   `board` (Ergebnis und Siegerehrung) = Abendwertung fürs Handy: `[{id, name, color, total, place, award?}]` (`award` = Punkte aus diesem Spiel).
 
 Spiel-Ansichten (Auswahl, Felder, die mehrere Spiele teilen): Rundenspiele (`web/games/kit/rounds.js`) schicken in jeder Ansicht
@@ -246,7 +296,8 @@ Zeitgefühl: `timing.play {target, visible, mode, factor}` – `mode` = `up` | `
 getrennt führt), ist für diese Runde raus (zählt als nicht gestoppt); das Handy bekommt dann `kit.wait {kind: 'idle'}`, bis die
 Runde endet. Ausnahme Pause: Danach dürfen alle diese Runde neu starten, auch wer vorher raus war (`dropped` wird geleert).
 
-Display, Silvester-Modus, Ton-Stufen und Mix-Auswahl speichert der TV (`localStorage`); die Zeichnungen bleiben auf dem TV.
+Display, Silvester-Modus, Ton-Stufen und Mix-Auswahl speichert der TV (`localStorage`); die Zeichnungen bleiben im Arbeitsspeicher
+des TV (die Handys holen sie nur auf Anfrage als Andenken, siehe oben).
 
 Spielleitung: fester Platz (`leaderId`, wird mit dem Raum gespeichert). Ist ihr Handy weg oder setzt sie aus, vertritt der erste
 aktive Platz (bzw. wer per `askLeader` um die Leitung gebeten hat, solange sie aussetzt – `standInId`, ebenfalls mit dem Raum

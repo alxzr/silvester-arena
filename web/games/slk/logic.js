@@ -210,11 +210,17 @@ export function pickLetters(count, rng = Math.random) {
  * Kategorien je Runde: eine klassische, zwei Party-Kategorien, nichts doppelt.
  * @param {string[]} classic  (schon um heute Gespieltes bereinigt, s. used-store)
  * @param {string[]} funny
+ * @param {string|null} fixed  Party-Kategorie, die sicher genau einmal vorkommt (Silvester-Saison)
  * @returns {{label:string, funny:boolean}[][]}
  */
-export function pickCategories(count, classic, funny, rng = Math.random) {
+export function pickCategories(count, classic, funny, rng = Math.random, fixed = null) {
   const c = shuffle(classic, rng);
-  const f = shuffle(funny, rng);
+  const f = shuffle(funny.filter((x) => x !== fixed), rng);
+  if (fixed && count > 0) {
+    // an eine zufällige Party-Stelle einer zufälligen Runde
+    const at = 2 * Math.floor(rng() * count) + (rng() < 0.5 ? 0 : 1);
+    f.splice(Math.min(at, f.length), 0, fixed);
+  }
   const rounds = [];
   for (let i = 0; i < count; i++) {
     const cl = c[i % c.length];

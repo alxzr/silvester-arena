@@ -1,6 +1,6 @@
 // Muss zuerst laden: stellt den gesicherten Speicher wieder her, bevor andere Module ihn lesen (App-Brücke).
 import { backup, backupHooks, portNote } from './backup.js';
-import { gallery, showGallery } from './gallery.js';
+import { galleryPages, showGallery, clearKeepsakes, keepsakeCounts, answerKeepsakes } from './keepsakes.js';
 import { badge } from '../shared/art.js';
 import { icon } from '../shared/icons.js';
 // TV-Seite: Sitzplätze, Lobby, Spielablauf, Abendwertung, Mitternacht.
@@ -28,6 +28,7 @@ import { FameHall } from './fame-page.js';
 import { optionsKey } from './fame.js';
 import { REACT_GAP_MS } from '../core/reactions.js';
 import { cleanOptions } from '../core/game-meta.js';
+import { VoteHost } from './vote.js';
 
 
 const ROOM_KEY = 'silvester-arena.room';
@@ -130,10 +131,11 @@ saveDisplay();
 window.addEventListener('keydown', wakeDisplay);
 const bgFireworks = new Fireworks(document.getElementById('bg-fireworks'), { intensity: 0.35 });
 // Hintergrund-Feuerwerk nur in der Silvester-Saison und nicht im Sparmodus (Ganzjahr: ruhiger Tisch).
-// Ergebnis, Ruhmeshalle und Galerie haben viel Text direkt auf dem Tisch (Titel, Stempel, Namen) – dort
+// Ergebnis, Ruhmeshalle, Galerie und Abstimmung haben viel Text direkt auf dem Tisch (Titel, Stempel, Namen) – dort
 // liefe es durch die Schrift; Lobby und Siegerehrung tragen ihren Text auf Papier, das das Feuerwerk verdeckt.
 function syncBgFireworks() {
-  const busy = state.mode === 'results' || (state.mode === 'lobby' && (state.fame || (state.page != null && gallery.length > 0)));
+  const busy = state.mode === 'results'
+    || (state.mode === 'lobby' && (state.fame || votes.active || (state.page != null && galleryPages() > 0)));
   if (perf.eco || !state.season || busy) bgFireworks.stop();
   else bgFireworks.start();
 }
@@ -189,6 +191,12 @@ showMute();
 // Reaktionen (😂 👏 …) vom Handy – laufen neben der Spiel-Shell, auch während Pause/Regelkarte
 const reactions = new ReactionHub(app, { sound, eco: () => perf.eco });
 const fame = new FameHall(); // Ruhmeshalle über alle Abende
+// Abstimmung über das nächste Spiel (web/tv/vote.js) – liegt über der Lobby
+const votes = new VoteHost({
+  room, games: GAMES, state, sound, toast, syncAll, syncPlayer, toLobby, closeRemote, redraw: render,
+  mixOff: () => mixOff, mixTone: () => mixLast.tone, // Abstimmung beachtet die Mix-Auswahl und den Ton (PROTOCOL.md)
+  start: (id, options) => { rememberOptions(gameById(id), options); return startGame(id, options); }, // wie `startGame` der Leitung
+});
 
 /** Verlauf des Abends: Optionen je Spiel (überleben einen Leitungswechsel) und gespielte Spiele (Marke „heute gespielt“). */
 function loadEvening() {
@@ -358,7 +366,7 @@ function closePages() {
 /** Neuer Abend: Plätze, Punkte, Galerie, Auszeichnungen und „Regeln schon gesehen“ zurücksetzen, Ton wieder an. */
 function newEvening() {
   room.clear();
-  gallery.length = 0;
+  clearKeepsakes();
   state.page = null;
   state.fame = false;
   state.selection = null;
@@ -446,9 +454,13 @@ function onMessage(device, msg) {
       return onAway(player, msg);
     case 'leave':
       return onLeave(device, player);
+    case 'keepsakes': case 'keepsakePic': // Andenken aufs Handy (alle mit Platz; nicht im Spiel, nicht um Mitternacht)
+      return answerKeepsakes(device, msg, (data) => net.send(device, data), state.mode !== 'game' && !state.midnight);
+    case 'vote': // Abstimmung: starten/abbrechen (Leitung), wählen (alle aktiven) – prüft web/tv/vote.js
+      return votes.onMessage(player, msg);
     case 'rules':
       // „?“ am Handy: Regeln des laufenden Spiels als Blatt (auch für Zuschauer und später Dazugekommene)
-      if (state.mode === 'game' && state.gameDef?.rules?.length) send(seat, { type: 'event', event: 'rules', gameId: state.gameDef.id, game: state.gameDef.title, rules: state.gameDef.rules });
+      if (state.mode === 'game' && state.gameDef?.rules?.length) send(seat, { type: 'event', event: 'rules', gameId: state.gameDef.id, game: state.gameDef.title, rules: rulesOf(state.gameDef) });
       return;
   }
 
@@ -476,7 +488,7 @@ function onMessage(device, msg) {
       if (state.mode === 'lobby') {
         state.fame = false;
         state.pageAt = Date.now();
-        state.page = Number.isInteger(msg.page) && msg.page >= 0 && msg.page*6 < gallery.length ? msg.page : null;
+        state.page = Number.isInteger(msg.page) && msg.page >= 0 && msg.page < galleryPages() ? msg.page : null;
         render();
         syncAll();
       }
@@ -684,6 +696,8 @@ function onMessage(device, msg) {
  */
 function abortGame(then) {
   if (state.mode !== 'game') return;
+  // Spiel ist schon aus und hat etwas angesagt, das erst beim Ende gespeichert wird (Korkenknall: „Neuer Rekord!“)
+  if (state.shell?.game?.finishNow?.()) return;
   if (state.mix && then === 'next') {
     // Niemand aktiv: nicht den Rest des Mix verwerfen (wie continueFromResults) – das Spiel wartet weiter
     if (!room.active().length) return toast(noActiveText());
@@ -726,9 +740,9 @@ function skipStep(what = null) {
   return true;
 }
 
-/** Abendwertung neu: Punkte auf 0, Galerie und Auszeichnungen leer, Regelkarten kommen wieder. */
+/** Abendwertung neu: Punkte auf 0, Andenken (Bilder, Sprüche) und Auszeichnungen leer, Regelkarten kommen wieder. */
 function resetScores() {
-  gallery.length = 0;
+  clearKeepsakes();
   state.page = null;
   room.resetTotals();
   state.awards = [];
@@ -827,7 +841,7 @@ function onLeave(device, player) {
 function awayView() {
   const game = state.mode === 'game' ? state.gameDef?.title ?? null : null;
   const where = state.mode === 'game' ? 'game' : state.mode; // lobby | results | finale | game
-  return { type: 'view', view: 'away', where, game, leaderName: room.leader?.name ?? '' };
+  return { type: 'view', view: 'away', where, game, leaderName: room.leader?.name ?? '', keepsakes: keepsakeCounts() };
 }
 
 /** Für die Zeile „Spielleitung übernehmen?“ am Handy: was beim Tippen passiert (Room.askKind) und wer die feste Leitung ist. */
@@ -986,6 +1000,7 @@ function send(seatId, data) {
 
 // ---- Handys synchronisieren ----------------------------------------------------
 function syncAll() {
+  votes.check(); // Abstimmung: Stimmen Inaktiver streichen, ggf. Ende/Abbruch
   persist();
   for (const p of room.players) if (p.connected) syncPlayer(p.id);
 }
@@ -1006,7 +1021,8 @@ function syncPlayer(seat) {
     const r = state.results.find((x) => x.id === seat);
     const mix = mixInfo();
     return send(seat, {
-      type: 'view', view: 'results', game: state.gameDef.title, place: r?.place ?? null, award: r?.award ?? 0, scoreLabel: r?.scoreLabel ?? '', total: p.total, ...askInfo(),
+      type: 'view', view: 'results', game: state.gameDef.title, place: r?.place ?? null, award: r?.award ?? 0, scoreLabel: r?.scoreLabel ?? '', total: p.total, ...askInfo(), keepsakes: keepsakeCounts(), canVote: votes.offer(),
+      solo: fame.soloFor(seat, state.results), // Solo-Rekord ({status, title, line}) nur für den, der allein gespielt hat, sonst null
       mix: mix && { index: mix.index, total: mix.total, next: mix.next, remaining: mix.deadline ? Math.max(0, mix.deadline - Date.now()) : 0, hold: mix.hold, blocked: mix.blocked, waiting: mix.waiting },
       highlights: state.highlights.filter((x) => x.id === seat).map((x) => ({ title: x.title, icon: x.icon })),
       away: room.players.filter((x) => !x.connected).map((x) => ({ id: x.id, name: x.name })),
@@ -1022,13 +1038,15 @@ function syncPlayer(seat) {
       winners: standings.filter((x) => x.place === 1).length, // > 1: geteilter Sieg
       awards: state.awards.filter((x) => x.id === seat).map((x) => ({ title: x.title, icon: x.icon })),
       board: standings.map((x) => ({ id: x.id, name: x.name, color: x.color, total: x.total, place: x.place })), // Handy: Rangliste
+      keepsakes: keepsakeCounts(), // Einstieg „Andenken“ – vor „Neue Wertung starten“, das sie löscht
     });
   }
+  if (votes.active) return send(seat, votes.view(seat));
   const count = room.active().length; // wer aussetzt, zählt für die Spielerzahl nicht mit
   const now = Date.now();
   send(seat, {
     type: 'view',
-    view: 'lobby', pages: Math.ceil(gallery.length/6), page: state.page, fame: !!state.fame, display, seasonMode, tvNow: clock.now(), audio: audio.levels, muted: sound.muted, selection: state.selection,
+    view: 'lobby', pages: galleryPages(), keepsakes: keepsakeCounts(), page: state.page, fame: !!state.fame, display, seasonMode, tvNow: clock.now(), audio: audio.levels, muted: sound.muted, selection: state.selection,
     leaderName: room.leader?.name ?? '',
     leaderId: room.leader?.id ?? null,
     ...askInfo(),
@@ -1055,6 +1073,7 @@ function syncPlayer(seat) {
       on: !mixOff.includes(g.id), fits: count >= g.minPlayers && count <= g.maxPlayers,
     })),
     hasPoints: room.players.some((x) => x.total > 0),
+    canVote: votes.offer(), // Knopf „Abstimmen lassen“ (nur die Leitung zeigt ihn)
     wifiSsid: state.wifi?.ssid ?? '',
     myWords: words.byAuthor(p.name),
     customCount: words.all().length,
@@ -1077,7 +1096,7 @@ function startGame(gameId, options) {
   closeRemote({ keepSelection: true });
   state.pauseConfirm = false;
   state.pauseFocus = 0;
-  const intro = rulesIntro(def);
+  const intro = rulesIntro(def, players.length);
   state.mode = 'game';
   state.gameDef = def;
   state.gameOptions = options;
@@ -1187,8 +1206,16 @@ function hideRulesCard() {
   state.rulesEl = null;
 }
 
+/**
+ * Regeln für die Spielerzahl der Partie: Spiele mit eigener Wertung zu zweit liefern sie über rulesFor(n)
+ * (null = die allgemeinen def.rules). Ohne n gilt die Zahl der laufenden Partie.
+ */
+function rulesOf(def, n = state.lastPlayers?.length ?? 0) {
+  return (typeof def?.rulesFor === 'function' ? def.rulesFor(n) : null) ?? def?.rules ?? [];
+}
+
 /** Regelkarte – nur beim ersten Mal pro Spiel und Abend. */
-function rulesIntro(def) {
+function rulesIntro(def, n) {
   if (!def.rules?.length) return null;
   let seen = [];
   try {
@@ -1203,8 +1230,8 @@ function rulesIntro(def) {
     onBegin: () => {
       try { localStorage.setItem(RULES_KEY, JSON.stringify({ at: Date.now(), ids: [...seen, def.id] })); } catch { /* egal */ }
     },
-    html: rulesHtml(def),
-    view: { type: 'view', view: 'rules', gameId: def.id, game: def.title, rules: def.rules },
+    html: rulesHtml(def, { n }),
+    view: { type: 'view', view: 'rules', gameId: def.id, game: def.title, rules: rulesOf(def, n) },
   };
 }
 
@@ -1223,8 +1250,9 @@ function ruleIcon(text, i) {
  * Regelkarte: links Emblem und Titel, rechts die Schritte als Zettel, unten Start-Hinweis mit Fortschritt und Restzeit.
  * again: auf Wunsch der Spielleitung mitten im Spiel gezeigt (kein Zeitbalken, „Weiter“ statt „Los geht’s“).
  */
-function rulesHtml(def, { again = false } = {}) {
+function rulesHtml(def, { again = false, n } = {}) {
   const leader = room.leader;
+  const rules = rulesOf(def, n);
   if (again) {
     return `<div class="rules-inner">
       <div class="rules-side">
@@ -1232,7 +1260,7 @@ function rulesHtml(def, { again = false } = {}) {
         <h1>${esc(def.title)}</h1>
         <div class="rules-label stamp">So geht’s</div>
       </div>
-      <ol class="rules-steps">${def.rules.map((r, i) => `<li style="animation-delay:${0.2 + i * 0.2}s"><span class="rn">${i + 1}</span><span class="ri">${icon(ruleIcon(r, i))}</span><span class="rt">${esc(r)}</span></li>`).join('')}</ol>
+      <ol class="rules-steps">${rules.map((r, i) => `<li style="animation-delay:${0.2 + i * 0.2}s"><span class="rn">${i + 1}</span><span class="ri">${icon(ruleIcon(r, i))}</span><span class="rt">${esc(r)}</span></li>`).join('')}</ol>
       <div class="rules-foot again">
         <span class="rf-ic">${icon('pause')}</span>
         <div class="rf-txt"><b>Das Spiel wartet</b>
@@ -1246,7 +1274,7 @@ function rulesHtml(def, { again = false } = {}) {
         <h1>${esc(def.title)}</h1>
         <div class="rules-label stamp">So geht’s</div>
       </div>
-      <ol class="rules-steps">${def.rules.map((r, i) => `<li style="animation-delay:${0.3 + i * 0.45}s"><span class="rn">${i + 1}</span><span class="ri">${icon(ruleIcon(r, i))}</span><span class="rt">${esc(r)}</span></li>`).join('')}</ol>
+      <ol class="rules-steps">${rules.map((r, i) => `<li style="animation-delay:${0.3 + i * 0.45}s"><span class="rn">${i + 1}</span><span class="ri">${icon(ruleIcon(r, i))}</span><span class="rt">${esc(r)}</span></li>`).join('')}</ol>
       <div class="rules-foot">
         <span class="rf-ic">${icon('megaphone')}</span>
         <div class="rf-txt"><b>${leader ? `${esc(leader.name)} startet am Handy` : 'Gleich geht’s los'}</b>
@@ -1527,17 +1555,24 @@ function markMode() {
 
 function render() {
   markMode();
+  // Abstimmung, Galerie und Ruhmeshalle liegen über der Lobby: kein Fernbedienungs-Menü, aber die Musik zieht nach
+  // (sonst läuft nach einer Abstimmung vom Ergebnis aus bis zum Spielstart noch der Ergebnis-Tusch)
+  const lobby = state.mode === 'lobby';
+  const over = lobby && (votes.active || (state.page != null && galleryPages() > 0) || !!state.fame);
   try {
-    if (state.mode === 'lobby' && state.page != null && gallery.length) return showGallery(screen, state.page);
-    if (state.mode === 'lobby' && state.fame) return fame.render(screen, { room, games: GAMES });
-    if (state.mode === 'lobby') renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi, played: state.booked ?? 0, pick: !!state.pick, gameOpts: state.gameOpts, playedGames: state.playedGames, portNote });
-    else if (state.mode === 'results') renderResults(screen, { room, gameDef: state.gameDef, results: state.results, mix: mixInfo(), highlights: state.highlights, phoneUrl: state.phoneUrl, played: state.booked ?? 0 });
-    else if (state.mode === 'finale') renderFinale(screen, { room, awards: state.awards, phoneUrl: state.phoneUrl, season: state.season, played: state.booked ?? 0 });
-    renderRemote();
+    if (lobby && votes.active) votes.draw(screen);
+    else if (lobby && state.page != null && galleryPages()) showGallery(screen, state.page);
+    else if (lobby && state.fame) fame.render(screen, { room, games: GAMES });
+    else {
+      if (lobby) renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi, played: state.booked ?? 0, pick: !!state.pick, gameOpts: state.gameOpts, playedGames: state.playedGames, portNote });
+      else if (state.mode === 'results') renderResults(screen, { room, gameDef: state.gameDef, results: state.results, mix: mixInfo(), highlights: state.highlights, phoneUrl: state.phoneUrl, played: state.booked ?? 0, solo: fame.soloResult });
+      else if (state.mode === 'finale') renderFinale(screen, { room, awards: state.awards, phoneUrl: state.phoneUrl, season: state.season, played: state.booked ?? 0 });
+      renderRemote();
+    }
   } catch (err) {
     logError(err, 'render');
   }
-  popSeat = null;
+  if (!over) popSeat = null; // Platz-Animation erst, wenn die Lobby wirklich zu sehen ist
   syncMusic();
 }
 
@@ -2196,6 +2231,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (state.midnight) return;
+  if (votes.active) { if (ok) toast(`${icon('tv')} Zurück auf der Fernbedienung bricht die Abstimmung ab`); return; }
   if (dir) return remoteMove(dir, e);
   if (!(ok || playPause)) return;
   // Doppeldruck abfangen (sonst startet OK das nächste Spiel und pausiert es gleich wieder)
@@ -2250,6 +2286,7 @@ function remoteMove(dir, e) {
 
 /** Zurück: Rückfrage, Menü, Spielwahl, Spielplan bzw. Regelkarte schließen. @returns {boolean} ob etwas geschlossen wurde */
 function remoteBack() {
+  if (votes.active) { votes.cancel('remote'); return true; } // Abstimmung abbrechen (zurück zur Lobby)
   if (state.mode === 'game' && state.pauseConfirm && !pauseEl.hidden) {
     state.pauseConfirm = false;
     state.pauseFocus = 2;
@@ -2360,6 +2397,7 @@ if (new URLSearchParams(location.search).has('debug')) {
 // Wurde der TV mitten im Party-Mix neu gestartet? Kurz Bescheid geben (Punkte sind gespeichert).
 try {
   if (freshEvening) {
+    clearKeepsakes();
     localStorage.removeItem(MIX_KEY);
     localStorage.removeItem(RULES_KEY);
     localStorage.removeItem(EVENING_KEY);

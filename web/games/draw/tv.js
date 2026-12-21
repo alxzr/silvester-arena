@@ -1,7 +1,7 @@
 // Malen & Raten – TV-Seite.
 import { icon } from '../../shared/icons.js';
 import { stageHeadHtml, StageHead } from '../../tv/stage.js';
-import { rememberDrawing } from '../../tv/gallery.js';
+import { rememberDrawing } from '../../tv/keepsakes.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { DrawGame, DEFAULTS, ORDER_BONUS } from './logic.js';
 import { DEFAULT_WORDS, NEUTRAL_WORDS, PARTY_WORDS, ADULT } from './words.js';
@@ -40,8 +40,8 @@ export default {
   rules: [
     'Reihum malt jemand am Handy – die Zeichnung erscheint live auf dem Fernseher. Keine Buchstaben malen!',
     'Wer malt, wählt einen von drei Begriffen: leicht ×1, mittel ×1,25 oder schwer ×1,5 Punkte.',
-    `Alle anderen tippen ihre Tipps ins Handy. Erraten: 50 + bis zu 250 Punkte je nach Restzeit, erster Treffer +${ORDER_BONUS[0]}, zweiter +${ORDER_BONUS[1]}.`,
-    'Wer malt, bekommt je Treffer 25 + bis zu 75 Punkte – schnell erkannte Bilder zahlen sich aus.',
+    `Alle anderen tippen ihre Tipps ins Handy. Erraten: 50 + bis zu 250 Punkte je nach Restzeit, erster Treffer +${ORDER_BONUS[0]}, zweiter +${ORDER_BONUS[1]} (zu zweit kein Bonus).`,
+    'Wer malt, bekommt je Treffer 25 + bis zu 75 Punkte, zu dritt ×1,5, zu zweit ×3 – schnell erkannte Bilder zahlen sich bei jeder Spielerzahl aus.',
   ],
   minPlayers: 2,
   maxPlayers: 4,

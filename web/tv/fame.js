@@ -7,6 +7,9 @@
 //   Eintrag: { key, name, evenings, games, wins, mixWins, sent, cheered, firstAt, lastAt,
 //              byGame: { <spiel>: { played, wins } }, awards: [{ title, icon, n }] }
 //   Rekord:  { key: '<spiel>|<optionen>', game, value, better: 'high'|'low', name, label, at }
+//   solo (optional – Stände bis 3.1 haben es nicht): [Solo-Rekord], getrennt von `records`
+//   Solo-Rekord: { key: '<spiel>|<optionen>|solo', game, value, better, name, label, at }
+//            name '' = aus der Zeit vor der Ruhmeshalle übernommen (Korkenknall-Bestwert ohne Namen)
 //
 // Namen gelten unabhängig von Groß-/Kleinschreibung und doppelten Leerzeichen als gleich.
 
@@ -22,10 +25,12 @@ export const EVENING_GAP_MS = 6 * 3600_000;
 export const WIN_MILESTONES = [5, 10, 25, 50, 75, 100, 150, 200, 300, 500, 750, 1000];
 const MAX_AWARDS = 30;
 const MAX_RECORDS = 80;
+/** Höchstens so viele Solo-Rekorde (je Spiel und Einstellung einer) – die ältesten fliegen zuerst. */
+export const MAX_SOLO = 80;
 const NUM_MAX = 1e7;
 
 export function emptyFame(now = Date.now()) {
-  return { v: FAME_VERSION, since: now, games: 0, players: [], records: [] };
+  return { v: FAME_VERSION, since: now, games: 0, players: [], records: [], solo: [] };
 }
 
 /** Vergleichsschlüssel eines Namens. */
@@ -78,6 +83,11 @@ function migrate(data, now) {
     if (rec && !out.records.some((x) => x.key === rec.key)) out.records.push(rec);
   }
   out.records = out.records.slice(-MAX_RECORDS);
+  for (const r of Array.isArray(data.solo) ? data.solo : []) {
+    const rec = cleanSolo(r);
+    if (rec && !out.solo.some((x) => x.key === rec.key)) out.solo.push(rec);
+  }
+  out.solo = capSolo(out.solo);
   prune(out);
   return out;
 }
@@ -145,6 +155,23 @@ function cleanRecord(r) {
   const key = text(r.key, 200) || game;
   if (!key.startsWith(`${game}|`) && key !== game) return null;
   return { key, game, value, better: r.better, name, label: text(r.label, 40), at: time(r.at) };
+}
+
+function cleanSolo(r) {
+  if (!r || typeof r !== 'object') return null;
+  const game = text(r.game, 24);
+  const value = Number(r.value);
+  if (!GAME_ID.test(game) || !Number.isFinite(value) || r.better !== soloBetter(game)) return null;
+  const key = text(r.key, 200);
+  if (!key.startsWith(`${game}|`) || !key.endsWith(SOLO_SUFFIX)) return null;
+  return { key, game, value, better: r.better, name: text(r.name, 24).trim(), label: text(r.label, 40), at: time(r.at) };
+}
+
+/** Obergrenze: die jüngsten MAX_SOLO behalten (Reihenfolge bleibt). */
+function capSolo(list, max = MAX_SOLO) {
+  if (list.length <= max) return list;
+  const keep = new Set([...list].sort((a, b) => b.at - a.at).slice(0, max));
+  return list.filter((r) => keep.has(r));
 }
 
 /** Eintrag zu einem Namen (legt ihn bei Bedarf an). */
@@ -236,6 +263,127 @@ function recordFrom(res, ranking, byId) {
   return { key: `${res.game}|${res.optionsKey ?? ''}`, game: res.game, value: best.score, better, name: byId.get(best.id).name, label };
 }
 
+// ---- Solo-Rekorde ---------------------------------------------------------------------------
+// Wer allein spielt, spielt gegen den Bestwert dieses Fernsehers: ein Rekord je Spiel und Einstellung
+// (Schlüssel '<spiel>|<optionen>|solo', Optionen wie bei den Mehrspieler-Rekorden, siehe optionsKey). Er gehört
+// dem Gerät, nicht einem Namen – das Ergebnisbild sagt dazu, wer ihn hält, wenn es jemand anderes war.
+
+const SOLO_SUFFIX = '|solo';
+/** Spiele, in denen weniger besser ist (Minigolf: Schläge). Alle anderen: mehr ist besser. */
+const LOW_IS_BETTER = ['golf'];
+export const soloBetter = (game) => (LOW_IS_BETTER.includes(game) ? 'low' : 'high');
+export const soloKey = (game, optsKey = '') => `${game}|${optsKey}${SOLO_SUFFIX}`;
+
+/**
+ * Solo-Partie gegen den Rekord halten. Nur bei genau einer Person mit Zahl (`score`).
+ * Bei „mehr ist besser“ zählt 0 nicht als Rekord (nichts geschafft ist kein Ziel).
+ * @returns {null | {game, key, better, value, label, name, status: 'first'|'new'|'tie'|'kept'|'none', prev: object|null}}
+ *   prev: der Rekord vor dieser Partie (bei 'new' der überbotene).
+ */
+export function recordSolo(data, res, now = Date.now()) {
+  if (data.readOnly || !GAME_ID.test(res?.game ?? '')) return null;
+  const byId = new Map((res.players ?? []).map((p) => [p.id, p]));
+  const ranking = (res.ranking ?? []).filter((r) => byId.has(r?.id) && Number.isFinite(r.place));
+  if (ranking.length !== 1 || !Number.isFinite(Number(ranking[0].score))) return null;
+  if (!Array.isArray(data.solo)) data.solo = [];
+  const r = ranking[0];
+  const game = res.game;
+  const better = soloBetter(game);
+  const value = Number(r.score);
+  const key = soloKey(game, res.optionsKey ?? '');
+  const name = text(byId.get(r.id).name, 24).trim();
+  const label = text(r.scoreLabel, 40);
+  const old = data.solo.find((x) => x.key === key) ?? null;
+  const prev = old ? { ...old } : null;
+  const info = { game, key, better, value, label, name, prev };
+  if (better === 'high' && value <= 0) return { ...info, status: prev ? 'kept' : 'none' };
+  const beats = !old || (better === 'high' ? value > old.value : value < old.value);
+  if (!beats) return { ...info, status: value === old.value ? 'tie' : 'kept' };
+  data.solo = capSolo([...data.solo.filter((x) => x.key !== key), { key, game, value, better, name, label, at: now }]);
+  return { ...info, status: old ? 'new' : 'first' };
+}
+
+/** Bestwert eines Spiels unter diesen Optionen (oder null) – z. B. für die Anzeige im laufenden Spiel. */
+export function soloRecord(data, game, optsKey = '') {
+  return (data?.solo ?? []).find((x) => x.key === soloKey(game, optsKey)) ?? null;
+}
+
+/**
+ * Alte eigene Bestwerte (z. B. Korkenknall bis 3.1: Zahl ohne Namen) übernehmen. Nur, wenn es unter dem
+ * Schlüssel noch keinen oder einen schlechteren Rekord gibt. @returns {boolean} etwas übernommen?
+ */
+export function importSolo(data, { game, optsKey = '', value, label = '' }) {
+  if (data.readOnly || !GAME_ID.test(game ?? '')) return false;
+  const v = Number(value);
+  const better = soloBetter(game);
+  if (!Number.isFinite(v) || (better === 'high' && v <= 0)) return false;
+  if (!Array.isArray(data.solo)) data.solo = [];
+  const key = soloKey(game, optsKey);
+  const old = data.solo.find((x) => x.key === key);
+  if (old && (better === 'high' ? old.value >= v : old.value <= v)) return false;
+  data.solo = capSolo([...data.solo.filter((x) => x.key !== key), { key, game, value: v, better, name: '', label: text(label, 40), at: 0 }]);
+  return true;
+}
+
+const shownValue = (r) => r.label || String(r.value);
+/** „21. Dez. 2026“ – leer, wenn unbekannt. */
+export function shortDate(at) {
+  if (!at) return '';
+  try { return new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; }
+}
+/** Wer hielt den Rekord? „Anna, 3. Dez. 2026“ – nur für Rekorde mit Namen (übernommene alte Werte haben keinen). */
+function holderText(r) {
+  const when = shortDate(r.at);
+  return when ? `${r.name}, ${when}` : r.name;
+}
+
+/**
+ * Texte fürs Ergebnisbild (TV und Handy): { status, title, line } oder null.
+ * Ein fremder Rekordhalter wird mit Name und Datum genannt, der eigene nicht. Ein übernommener Rekord ohne Namen
+ * (Korkenknall-Bestwert aus 3.1.0) heißt „von früher“ – niemand wird als „früherer Rekord“ angesprochen.
+ */
+export function soloLines(info) {
+  if (!info) return null;
+  const today = shownValue(info);
+  const prev = info.prev;
+  const old = prev && !prev.name; // übernommen, ohne Namen
+  const mine = prev && prev.name && normName(prev.name) === normName(info.name);
+  const holder = prev && prev.name && !mine ? ` (${holderText(prev)})` : '';
+  switch (info.status) {
+    case 'first':
+      return { status: 'first', title: 'Erster Solo-Rekord!', line: `${today} – ab jetzt die Marke, die du knacken musst.` };
+    case 'new':
+      return { status: 'new', title: 'Neuer Solo-Rekord!', line: `Heute: ${today} – alter Rekord: ${shownValue(prev)}${old ? ' (von früher)' : holder}` };
+    case 'tie':
+      return { status: 'tie', title: 'Rekord eingestellt!', line: `Heute: ${today} – genau wie ${mine ? 'dein Rekord' : old ? 'der Rekord von früher' : `der Rekord${holder}`}` };
+    case 'kept':
+      return {
+        status: 'kept',
+        title: `${mine ? 'Dein Rekord' : 'Rekord'}: ${shownValue(prev)}${old ? ' (von früher)' : ''}`,
+        line: `Heute: ${today}${holder ? ` · Rekord hält ${holderText(prev)}` : ''}`,
+      };
+    case 'none':
+      return { status: 'none', title: 'Noch kein Solo-Rekord', line: 'Hol beim nächsten Mal Punkte – dann steht hier dein erster.' };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Solo-Rubrik der Ruhmeshalle: ein Rekord je Spiel – der mit den Standard-Optionen (`defaultKeys[game]` =
+ * Mehrspieler-Schlüssel '<spiel>|<optionen>'), sonst der jüngste. In Spielreihenfolge.
+ */
+export function soloBoard(data, gameIds, defaultKeys = {}) {
+  const out = [];
+  for (const game of gameIds) {
+    const recs = (data.solo ?? []).filter((r) => r.game === game);
+    if (!recs.length) continue;
+    const std = recs.find((r) => r.key === `${defaultKeys[game] ?? `${game}|`}${SOLO_SUFFIX}`);
+    out.push(std ?? [...recs].sort((a, b) => b.at - a.at)[0]);
+  }
+  return out;
+}
+
 /** Siegerehrung nach einem Party-Mix: Abendsieger bekommen einen Mix-Sieg. */
 export function recordMixWin(data, names, now = Date.now()) {
   if (data.readOnly) return [];
@@ -273,12 +421,17 @@ export function prune(data, max = MAX_NAMES) {
 
 /** Als Text für den Speicher – passt es nicht unter maxBytes, fliegen die ältesten Namen. */
 export function serializeFame(data, maxBytes = MAX_BYTES) {
-  const copy = { ...data, players: [...data.players], records: [...data.records] };
+  const copy = { ...data, players: [...data.players], records: [...data.records], solo: [...(data.solo ?? [])] };
   delete copy.readOnly;
   let json = JSON.stringify(copy);
-  while (json.length > maxBytes && (copy.players.length > 1 || copy.records.length)) {
-    if (copy.records.length > copy.players.length) copy.records.shift();
-    else prune(copy, Math.max(1, Math.floor(copy.players.length * 0.8)));
+  // Erst Rekorde (Solo- und Mehrspieler, je die ältesten), sobald es mehr davon gibt als Namen, dann Namen
+  while (json.length > maxBytes) {
+    if (copy.solo.length > copy.players.length && copy.solo.length >= copy.records.length) copy.solo = capSolo(copy.solo, copy.solo.length - 1);
+    else if (copy.records.length > copy.players.length) copy.records.shift();
+    else if (copy.players.length > 1) prune(copy, Math.max(1, Math.floor(copy.players.length * 0.8)));
+    else if (copy.records.length) copy.records.shift();
+    else if (copy.solo.length) copy.solo = capSolo(copy.solo, copy.solo.length - 1);
+    else break;
     json = JSON.stringify(copy);
   }
   return json;

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run, players } from './stub-game.mjs';
-import { SILVESTER_CATS } from '../web/games/slk/categories.js';
+import { SILVESTER_CATS, autoSilvesterChance } from '../web/games/slk/categories.js';
 import { SILVESTER_WORDS } from '../web/games/draw/words.js';
 
 const games = {};
@@ -39,6 +39,52 @@ test('Stadt, Land, Knall und Malen & Raten bei „Aus“: keine Silvester-Katego
     const words = (d.game.logic.words ?? d.game.logic.pool ?? []).map((w) => w.word);
     assert.ok(words.length > 100, 'Wortpool gefunden');
     assert.ok(words.every((w) => !sil.has(w)), 'Silvesterwort im Standardpool');
+  }
+});
+
+test('Stadt, Land, Knall in der Saison: genau eine Silvester-Kategorie je Partie', () => {
+  for (let i = 0; i < 30; i++) {
+    const rounds = 3 + (i % 3);
+    const s = run(games.slk, players(2), { rounds }, { ctx: SEASON });
+    const labels = s.game.games.flatMap((x) => x.cats.map((c) => c.label));
+    assert.equal(labels.length, rounds * 3);
+    assert.equal(new Set(labels).size, labels.length, 'nichts doppelt');
+    assert.equal(labels.filter((l) => SILVESTER_CATS.has(l)).length, 1, labels.join(' / '));
+  }
+  assert.ok(SILVESTER_CATS.size >= 15, `nur ${SILVESTER_CATS.size} Silvester-Kategorien`);
+});
+
+test('Stadt, Land, Knall außerhalb der Saison („Auto“): höchstens eine Silvester-Kategorie, nie häufiger als früher', () => {
+  // Früher: 5 Silvester- unter 104 Party-Kategorien, je Runde zwei Party-Felder ohne Zurücklegen gezogen
+  const before = (rounds) => {
+    let none = 1;
+    for (let i = 0; i < 2 * rounds; i++) none *= (99 - i) / (104 - i);
+    return 1 - none;
+  };
+  for (let rounds = 1; rounds <= 8; rounds++) {
+    const p = autoSilvesterChance(rounds);
+    assert.ok(p > 0 && p <= before(rounds), `${rounds} Runden: ${p.toFixed(3)} > früher ${before(rounds).toFixed(3)}`);
+  }
+  const AUTO = { season: false, seasonMode: 'auto' };
+  let withSil = 0;
+  for (let i = 0; i < 150; i++) {
+    const s = run(games.slk, players(2), { rounds: 5 }, { ctx: AUTO });
+    const labels = s.game.games.flatMap((x) => x.cats.map((c) => c.label));
+    assert.equal(labels.length, 15);
+    assert.equal(new Set(labels).size, labels.length, 'nichts doppelt');
+    const sil = labels.filter((l) => SILVESTER_CATS.has(l)).length;
+    assert.ok(sil <= 1, `außerhalb der Saison ${sil} Silvester-Kategorien: ${labels.join(' / ')}`);
+    withSil += sil;
+  }
+  // erwartet ≈ 39 % (58 von 150); Grenzen weit genug, dass der Zufall den Test nicht kippt
+  assert.ok(withSil >= 25 && withSil <= 95, `${withSil} von 150 Partien mit Silvester-Kategorie`);
+});
+
+test('Stadt, Land, Knall bei „Aus“ und in der Saison: keine bzw. genau eine, auch mit nur einer Runde', () => {
+  for (let i = 0; i < 40; i++) {
+    const count = (ctx) => run(games.slk, players(2), { rounds: 1 }, { ctx }).game.games.flatMap((x) => x.cats.map((c) => c.label)).filter((l) => SILVESTER_CATS.has(l)).length;
+    assert.equal(count(OFF), 0);
+    assert.equal(count(SEASON), 1);
   }
 });
 

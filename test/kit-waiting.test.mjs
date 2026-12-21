@@ -35,3 +35,195 @@ test('Warte-Karte: Verbindungsverlust und Rückkehr erreichen die Handys, die sc
   assert.deepEqual(lastWho(g, 'p3'), { Anna: true, Ben: false, Cem: true });
   assert.equal(g.error, null);
 });
+
+// ---- Nachzügler-Bremse (web/games/kit/rounds.js) ----
+
+const left = (g) => g.game.deadline - g.ctx.now();
+
+test('Bremse: ab drei Aktiven bleiben dem Letzten höchstens 20 s – TV-Frist und sein Handy', () => {
+  const g = run(estimate, players(4));
+  g.advance(3000);
+  assert.equal(g.game.phase, 'answer');
+  assert.ok(left(g) > 39_000);
+  g.msg('p1', { action: 'answer', round: 0, value: 1 });
+  g.msg('p2', { action: 'answer', round: 0, value: 2 });
+  assert.ok(left(g) > 39_000, 'zwei fehlen noch → keine Bremse');
+  const before = g.sent.length;
+  g.msg('p3', { action: 'answer', round: 0, value: 3 });
+  assert.equal(left(g), 20_000);
+  const phone = g.sent.slice(before).filter(([to, d]) => to === 'p4' && d.view === 'kit.number');
+  assert.equal(phone.length, 1, 'Handy des Letzten bekommt die verkürzte Uhr');
+  assert.equal(phone[0][1].remaining, 20_000);
+  assert.equal(phone[0][1].total, 40_000, 'Gesamtzeit bleibt – die Leiste springt auf die Hälfte');
+  g.advance(19_000);
+  assert.equal(g.game.phase, 'answer');
+  g.advance(1500);
+  assert.equal(g.game.phase, 'reveal', 'Frist abgelaufen');
+  assert.equal(g.error, null);
+});
+
+test('Bremse: zu zweit und zu dritt mit einem Aussetzer greift sie nicht', () => {
+  const duo = run(estimate, players(2));
+  duo.advance(3000);
+  duo.msg('p1', { action: 'answer', round: 0, value: 1 });
+  assert.ok(left(duo) > 39_000);
+
+  const away = new Set(['p3']);
+  const g = run(estimate, players(3), {}, { connected: (id) => !away.has(id) });
+  g.advance(3000);
+  g.msg('p1', { action: 'answer', round: 0, value: 1 });
+  assert.ok(left(g) > 39_000, 'nur zwei Aktive');
+  assert.equal(duo.error ?? g.error, null);
+});
+
+test('Bremse: nie verlängern – ist die Restzeit schon kürzer, bleibt sie', () => {
+  const g = run(estimate, players(3));
+  g.advance(3000);
+  g.msg('p1', { action: 'answer', round: 0, value: 1 });
+  g.advance(30_000);
+  const was = g.game.deadline;
+  g.msg('p2', { action: 'answer', round: 0, value: 2 });
+  assert.equal(g.game.deadline, was);
+  assert.ok(left(g) < 20_000);
+  assert.equal(g.error, null);
+});
+
+test('Bremse: Aussetzen/Verbindungsverlust – löst aus, Rückkehr stellt die ursprüngliche Frist wieder her, schließt ab', () => {
+  const online = new Set(['p1', 'p2', 'p3', 'p4']);
+  const g = run(estimate, players(4), {}, { connected: (id) => online.has(id) });
+  g.advance(3000);
+  const full = g.game.deadline;
+  g.msg('p1', { action: 'answer', round: 0, value: 1 });
+  g.msg('p2', { action: 'answer', round: 0, value: 2 });
+  // p4 ist kurz weg → drei Aktive, nur noch p3 offen → Bremse, mit Hinweis am TV
+  online.delete('p4');
+  g.game.onPlayerLeft('p4');
+  assert.equal(left(g), 20_000);
+  assert.match(g.toasts.at(-1), /Nur noch Cem fehlt – noch 20 Sekunden/);
+  g.advance(5000);
+  // p4 kommt zurück → wieder zwei offen: die ursprüngliche Frist gilt wieder (nicht mehr)
+  online.add('p4');
+  const sent = g.sent.length;
+  g.game.onPlayerReturned('p4');
+  assert.equal(g.game.deadline, full, 'zurück auf die ursprüngliche Frist');
+  assert.ok(g.sent.slice(sent).some(([to, d]) => to === 'p3' && d.remaining === full - g.ctx.now()), 'Uhr des anderen Offenen springt zurück');
+  // p3 gibt ab → p4 ist der Letzte: Bremse greift erneut
+  g.msg('p3', { action: 'answer', round: 0, value: 3 });
+  assert.equal(left(g), 20_000);
+  // der Nachzügler geht → alle Aktiven fertig, Runde schließt
+  online.delete('p4');
+  g.game.onPlayerLeft('p4');
+  assert.equal(g.game.phase, 'closing');
+  assert.equal(g.error, null);
+});
+
+test('Bremse zurücknehmen nur bei zwei Offenen und nie über die ursprüngliche Frist', () => {
+  const online = new Set(['p1', 'p2', 'p3', 'p4']);
+  const g = run(estimate, players(4), {}, { connected: (id) => online.has(id) });
+  g.advance(3000);
+  const full = g.game.deadline;
+  g.msg('p1', { action: 'answer', round: 0, value: 1 });
+  g.msg('p2', { action: 'answer', round: 0, value: 2 });
+  g.msg('p3', { action: 'answer', round: 0, value: 3 }); // p4 ist der Letzte → Bremse
+  assert.equal(left(g), 20_000);
+  // Ein Fertiger kommt zurück (war nie weg) – weiter nur einer offen: bleibt gekürzt
+  g.game.onPlayerReturned('p1');
+  assert.equal(left(g), 20_000);
+  // Zweimal gebremst (erst p4 weg, dann zurück, dann wieder allein) – Ziel bleibt die erste Frist
+  online.delete('p4');
+  g.game.onPlayerLeft('p4');
+  online.add('p4');
+  g.game.onPlayerReturned('p4');
+  assert.ok(g.game.deadline <= full);
+  assert.equal(g.error, null);
+
+  // Hat das Spiel die Frist nach der Bremse selbst gekürzt (wie ein Knall), stellt die Rückkehr nichts zurück
+  const on2 = new Set(['p1', 'p2', 'p3', 'p4']);
+  const h = run(estimate, players(4), {}, { connected: (id) => on2.has(id) });
+  h.advance(3000);
+  h.msg('p1', { action: 'answer', round: 0, value: 1 });
+  h.msg('p2', { action: 'answer', round: 0, value: 2 });
+  on2.delete('p4');
+  h.game.onPlayerLeft('p4'); // Bremse für p3
+  h.game.deadline = h.ctx.now() + 8000; // Spiel kürzt selbst
+  on2.add('p4');
+  h.game.onPlayerReturned('p4');
+  assert.equal(h.game.deadline - h.ctx.now(), 8000);
+  assert.equal(h.error, null);
+});
+
+test('Bremse je Spiel: Zeitgefühl und Emoji-Orakel ohne, Bleigießen 30 s beim Deuten und 20 s beim Abstimmen, SLK nur beim Abstimmen', async () => {
+  const load = async (id) => (await import(`../web/games/${id}/tv.js`)).default;
+  const timing = run(await load('timing'), players(3));
+  assert.equal(timing.game.finishMs(timing.game.rounds[0]), 0);
+  timing.advance(3000);
+  const tWas = timing.game.deadline;
+  timing.msg('p1', { action: 'answer', round: 0, value: 5000 });
+  timing.msg('p2', { action: 'answer', round: 0, value: 5000 });
+  assert.equal(timing.game.deadline, tWas, 'Zeitgefühl: Frist unverändert');
+
+  const emoji = run(await load('emoji'), players(3));
+  assert.equal(emoji.game.finishMs(emoji.game.rounds[0]), 0);
+
+  const blei = run(await load('blei'), players(3), { per: 1 });
+  blei.advance(3000);
+  assert.equal(blei.game.round.kind, 'write');
+  blei.msg('p1', { action: 'answer', round: 0, value: 'Ein Hut voller Glück' });
+  blei.msg('p2', { action: 'answer', round: 0, value: 'Ein Schiff auf Reisen' });
+  assert.equal(left(blei), 30_000, 'Deuten: 30 s für den Letzten');
+  blei.msg('p3', { action: 'answer', round: 0, value: 'Ein Drache mit Schluckauf' });
+  blei.advance(6000);
+  assert.equal(blei.game.round.kind, 'vote');
+  assert.equal(blei.game.phase, 'answer');
+  const ballot = blei.game.round.fig.ballot;
+  const pick = (id) => ballot.find((b) => !b.authors.includes(id)).key;
+  const voters = blei.game.players.map((p) => p.id);
+  blei.msg(voters[0], { action: 'answer', round: blei.game.index, value: pick(voters[0]) });
+  blei.msg(voters[1], { action: 'answer', round: blei.game.index, value: pick(voters[1]) });
+  assert.equal(left(blei), 20_000, 'Abstimmen: 20 s');
+
+  const slk = run(await load('slk'), players(3));
+  assert.equal(slk.game.finishMs(slk.game.rounds.find((r) => r.kind === 'write')), 0);
+  assert.equal(slk.game.finishMs(slk.game.rounds.find((r) => r.kind === 'judge')), 20_000);
+  for (const x of [timing, emoji, blei, slk]) assert.equal(x.error, null);
+});
+
+test('Bremse ändert keine Punkte: gleiche Antworten, gleiche Gewinne wie ohne Bremse', async () => {
+  const { QUESTIONS } = await import('../web/games/estimate/questions.js');
+  const q = QUESTIONS.find((x) => !x.year);
+  const play = (finish) => {
+    let gains = null;
+    const g = run(estimate, players(3), {}, {
+      patch: (game) => {
+        game.cfg.finishMs = finish;
+        game.buildRounds = () => [q];
+        const score = game.score.bind(game);
+        game.score = (r, a) => { const res = score(r, a); gains = res.gains; return res; };
+      },
+    });
+    g.advance(3000);
+    g.msg('p1', { action: 'answer', round: 0, value: q.a });
+    g.advance(1000);
+    g.msg('p2', { action: 'answer', round: 0, value: q.a * 2 });
+    g.advance(41_000);
+    assert.equal(g.error, null);
+    return gains;
+  };
+  const withBrake = play(20_000);
+  assert.ok(withBrake && Object.keys(withBrake).length, 'Runde gewertet');
+  assert.deepEqual(withBrake, play(0));
+});
+
+test('Hand aufs Herz: zu dritt keine Bremse (ohne die dritte Antwort gäbe es für niemanden Punkte), zu viert schon', async () => {
+  const confess = (await import('../web/games/confess/tv.js')).default;
+  const three = run(confess, players(3));
+  three.advance(3000);
+  const was = three.game.deadline;
+  three.msg('p1', { action: 'answer', round: 0, value: { self: true, guess: 1 } });
+  three.msg('p2', { action: 'answer', round: 0, value: { self: false, guess: 1 } });
+  assert.ok(three.game.answers.p2?.final, 'Antworten angenommen');
+  assert.equal(three.game.deadline, was, 'zu dritt: Frist unverändert');
+  const four = run(confess, players(4));
+  assert.ok(four.game.finishMs(four.game.rounds[0]) > 0, 'zu viert: Bremse wie überall');
+  assert.equal(three.error, null);
+});

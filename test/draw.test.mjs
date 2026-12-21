@@ -89,7 +89,7 @@ test('Punkte: schneller = mehr, Erster bekommt Bonus, Zeichner pro Treffer', () 
   g.guess('c', g.word, 500);
   assert.equal(g.scores.b, guessPoints(1, 0, lvl));
   assert.equal(g.scores.c, guessPoints(0.5, 1, lvl));
-  assert.equal(g.scores.a, drawerPoints(1, lvl) + drawerPoints(0.5, lvl));
+  assert.equal(g.scores.a, drawerPoints(1, lvl, 2) + drawerPoints(0.5, lvl, 2), 'zu dritt: zwei Ratende, Gewicht ×1,5');
   assert.ok(g.scores.b > g.scores.c);
   assert.deepEqual(g.correct.map((c) => c.ms), [0, 500]);
   assert.equal(g.phase, 'reveal', 'alle haben erraten → aufdecken');
@@ -110,6 +110,85 @@ test('Wertung: Formel, Schwierigkeit und Rundung auf 5', () => {
   assert.equal(guessPoints(2, 0, 1), 350, 'Rest wird begrenzt');
 });
 
+test('Maler-Gewicht 3 / Anzahl Ratende: Formel und Rundung', () => {
+  // 70 % Restzeit, leicht (×1): 25 + 52,5 = 77,5
+  assert.equal(drawerPoints(0.7, 1), 80, 'ohne Angabe wie zu viert');
+  assert.equal(drawerPoints(0.7, 1, 3), 80);
+  assert.equal(drawerPoints(0.7, 1, 2), 115); // × 1,5 = 116,25
+  assert.equal(drawerPoints(0.7, 1, 1), 235); // × 3 = 232,5
+  assert.equal(drawerPoints(1, 3, 1), 450); // 100 × 1,5 × 3
+  assert.equal(drawerPoints(0, 1, 0), 25, 'ohne Ratende kein Gewicht (und keine Treffer)');
+  assert.equal(drawerPoints(0.5, 2, 5), drawerPoints(0.5, 2, 3), 'mehr als drei Ratende: nie unter Gewicht 1');
+});
+
+/** Ein Zug, in dem alle Ratenden bei 70 % Restzeit treffen (Begriff „leicht“). Ergebnis: Punkte je Person. */
+function turnAt70(n) {
+  const g = new DrawGame({ players: [...P, { id: 'd', name: 'Dana' }].slice(0, n), words: words(DEFAULT_WORDS), rounds: 1, drawTimeMs: 10_000, rng: makeRng(7) });
+  g.nextTurn();
+  const easy = g.options.findIndex((o) => o.level === 1);
+  assert.ok(easy >= 0, 'leichter Begriff im Angebot');
+  g.choose('a', easy, 0);
+  for (const id of g.guessers) assert.equal(g.guess(id, g.word, 3000), 'correct');
+  assert.equal(g.phase, 'reveal');
+  return { ...g.scores };
+}
+
+test('Wertung je Spielerzahl: bei einem schnell erkannten Bild liegt der Maler nah am schnellsten Rater', () => {
+  // vorher (ohne Gewicht): zu zweit Maler 80 / Rater 275, zu dritt 160 / 275+245, zu viert 240 / 275+245+225;
+  // zu zweit gibt es keinen Erster-Bonus (ein Rater, kein Rennen): Maler 235 / Rater 225 statt 235 / 275
+  assert.deepEqual(turnAt70(2), { a: 235, b: 225 });
+  assert.deepEqual(turnAt70(3), { a: 230, b: 275, c: 245 });
+  assert.deepEqual(turnAt70(4), { a: 240, b: 275, c: 245, d: 225 }, 'zu viert wie bisher');
+});
+
+test('Maler-Gewicht gilt für den ganzen Zug, auch wenn jemand mittendrin wegfällt', () => {
+  const g = new DrawGame({ players: [...P, { id: 'd', name: 'Dana' }], words: words(DEFAULT_WORDS), rounds: 1, drawTimeMs: 10_000, rng: makeRng(7) });
+  g.nextTurn();
+  g.choose('a', 0, 0);
+  assert.equal(g.raters, 3);
+  g.dropPlayer('d');
+  g.guess('b', g.word, 0);
+  assert.equal(g.scores.a, drawerPoints(1, g.level, 3), 'Gewicht vom Zugbeginn (×1), nicht ×1,5');
+});
+
+test('Zu zweit kein Erster-Bonus: Maler und Rater liegen bei jedem Treffer gleichauf oder der Maler vorn', () => {
+  assert.equal(guessPoints(1, 0, 1, 1), 300);
+  assert.equal(guessPoints(1, 0, 1, 2), 350, 'ab zwei Ratenden mit Bonus');
+  for (let r = 0; r <= 1.0001; r += 0.05) {
+    for (const lvl of [1, 2, 3]) {
+      const diff = drawerPoints(r, lvl, 1) - guessPoints(r, 0, lvl, 1);
+      assert.ok(diff >= 0, `r=${r.toFixed(2)} Stufe ${lvl}: Maler ${diff} hinter dem Rater`);
+    }
+  }
+  assert.equal(drawerPoints(1, 1, 1), guessPoints(1, 0, 1, 1), 'sofort erkannt: 300 zu 300');
+});
+
+test('Rater fehlt bei der Wortwahl und kommt im Zug zurück: Maler bekommt nicht das doppelte Gewicht', () => {
+  const normal = turnAt70(3);
+  const g = new DrawGame({ players: P.slice(0, 3), words: words(DEFAULT_WORDS), rounds: 1, drawTimeMs: 10_000, rng: makeRng(7) });
+  g.nextTurn();
+  g.dropPlayer('c'); // kurz weg, während a das Wort wählt
+  g.choose('a', g.options.findIndex((o) => o.level === 1), 0);
+  assert.equal(g.raters, 1);
+  g.restorePlayer('c');
+  assert.equal(g.guess('b', g.word, 3000), 'correct');
+  assert.equal(g.guess('c', g.word, 3000), 'correct');
+  assert.deepEqual({ ...g.scores }, normal, 'wie ohne Unterbrechung (vorher Maler 470)');
+  // Zu viert: d fehlt bei der Wortwahl (×1,5), b trifft, d kommt zurück, c und d treffen –
+  // die Maler-Punkte des ganzen Zugs werden mit ×1 neu gerechnet (sonst 1,5 + 1 + 1 statt 3 × 1)
+  const h = new DrawGame({ players: [...P, { id: 'd', name: 'Dana' }], words: words(DEFAULT_WORDS), rounds: 1, drawTimeMs: 10_000, rng: makeRng(7) });
+  h.nextTurn();
+  h.dropPlayer('d');
+  h.choose('a', 0, 0);
+  h.guess('b', h.word, 2000);
+  assert.equal(h.scores.a, drawerPoints(0.8, h.level, 2));
+  h.restorePlayer('d');
+  h.guess('c', h.word, 5000);
+  h.guess('d', h.word, 6000);
+  assert.equal(h.phase, 'reveal');
+  assert.equal(h.scores.a, drawerPoints(0.8, h.level, 3) + drawerPoints(0.5, h.level, 3) + drawerPoints(0.4, h.level, 3));
+});
+
 test('Zu zweit: ein Rater, Punkte nach Zeit, Zug endet beim Treffer', () => {
   const g = new DrawGame({ players: P.slice(0, 2), words: words(DEFAULT_WORDS), rounds: 1, drawTimeMs: 10_000, rng: makeRng(5) });
   assert.ok(g.nextTurn());
@@ -117,7 +196,8 @@ test('Zu zweit: ein Rater, Punkte nach Zeit, Zug endet beim Treffer', () => {
   assert.equal(g.guess('b', 'quatsch', 1000), 'wrong');
   assert.equal(g.guess('b', g.word, 7500), 'correct');
   assert.equal(g.phase, 'reveal');
-  assert.equal(g.scores.b, guessPoints(0.25, 0, g.level));
+  assert.equal(g.scores.b, guessPoints(0.25, 0, g.level, 1));
+  assert.equal(g.scores.a, drawerPoints(0.25, g.level, 1), 'Maler zu zweit ×3');
   assert.ok(g.nextTurn());
   assert.equal(g.drawer, 'b');
   g.choose('b', 2, 0);

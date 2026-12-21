@@ -378,7 +378,15 @@ function eveningSheet(room, results, at, played) {
   </aside>`;
 }
 
-export function renderResults(screen, { room, gameDef, results, mix = null, highlights = [], phoneUrl = '', played = 0 }) {
+/** Solo-Rekord als Zettel über dem Podest (Texte aus tv/fame.js → soloLines). */
+export function soloNote(solo) {
+  if (!solo?.title) return '';
+  const win = solo.status === 'new' || solo.status === 'first';
+  return `<div class="solo-note paper ${esc(solo.status)}"><span class="tape top"></span>
+    ${icon(win ? 'trophy' : 'target', { cls: 'sn-ic' })}<div class="sn-text"><b class="sn-title">${esc(solo.title)}</b><span class="sn-line">${esc(solo.line)}</span></div></div>`;
+}
+
+export function renderResults(screen, { room, gameDef, results, mix = null, highlights = [], phoneUrl = '', played = 0, solo = null }) {
   resetFx();
   lobbyShown = false;
   const fresh = lastCeremony !== results;
@@ -401,7 +409,7 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
         ${badge(gameDef.id)}<span class="stamp res-stamp">Ergebnis</span>
         <h1 class="big">${esc(gameDef.title)}</h1>
       </div>
-      <div class="res-stage">${html}${awards}</div>
+      <div class="res-stage">${results.length === 1 ? soloNote(solo) : ''}${html}${awards}</div>
       <div class="res-side">
         ${eveningSheet(room, results, winnerAt + 650, played)}
         ${mix ? mixTrack(mix) : ''}

@@ -9,6 +9,7 @@ import { topOf } from '../../core/highlights.js';
 import { esc } from '../../tv/dom.js';
 import { seasonInfo } from '../kit/season.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
+import { FAME_KEY, parseFame, soloRecord, optionsKey } from '../../tv/fame.js';
 
 const READY_MS = 3200;
 const END_MS = 2400;
@@ -17,7 +18,7 @@ const TAG_Y = 562;
 /** Canvas-Höhe: Spielfeld (H) plus Kulisse darüber bis zur Kopfleiste – füllt die ganze Bühne (992 px). */
 const CH = H + SCENE_TOP;
 
-export default {
+const def = {
   id: 'kork',
   title: 'Korkenknall',
   mood: 'action', // Musik: treibend (Actionspiel, nicht die ruhige Rätselmusik)
@@ -36,13 +37,16 @@ export default {
   ],
   create: (ctx) => new KorkTv(ctx),
 };
+export default def;
 
-const bestKey = (d) => `silvester-arena.kork.best.${d}`;
-function loadBest(d) {
-  try { return Number(localStorage.getItem(bestKey(d))) || 0; } catch { return 0; }
-}
-function saveBest(d, v) {
-  try { localStorage.setItem(bestKey(d), String(v)); } catch { /* egal */ }
+/**
+ * Solo-Bestwert zum Anzeigen im Spiel. Er steht (nach 3.1) in der Ruhmeshalle (Solo-Rekorde, tv/fame.js) – dort wird
+ * er nach dem Spiel auch gespeichert; der alte eigene Wert wird beim Start übernommen (tv/fame-page.js).
+ */
+function loadBest(options) {
+  try {
+    return soloRecord(parseFame(localStorage.getItem(FAME_KEY)), 'kork', optionsKey(def, options))?.value || 0;
+  } catch { return 0; }
 }
 
 class KorkTv {
@@ -57,7 +61,7 @@ class KorkTv {
     this.lastSecond = null;
     this.tags = new TagCache();
     this.solo = ctx.players.length === 1;
-    this.best = this.solo ? loadBest(this.logic.duration) : 0;
+    this.best = this.solo ? loadBest(ctx.options) : 0;
   }
 
   hasPlayer(id) {
@@ -235,13 +239,22 @@ class KorkTv {
     const top = this.logic.ranking()[0];
     if (this.solo && top && top.score > this.best) {
       this.call(this.best ? 'Neuer Rekord!' : 'Rekord aufgestellt!', 'record', `${top.score} ${top.score === 1 ? 'Punkt' : 'Punkte'}`);
-      this.newBest = top.score;
-      saveBest(this.logic.duration, top.score);
+      this.newBest = top.score; // gespeichert wird beim Eintragen in die Ruhmeshalle (Spielende)
     } else this.call('Zeit um!', 'end');
     this.ctx.sound.fanfare();
     this.updateHead();
     this.syncEveryone();
     this.later(END_MS, () => this.finishGame());
+  }
+
+  /**
+   * Abbruch durch die Leitung in den END_MS zwischen „Zeit um“ und Ergebnis: Ein schon angesagter Solo-Rekord wird
+   * erst beim Spielende gespeichert – darum dann regulär beenden statt verwerfen. @returns {boolean} beendet
+   */
+  finishNow() {
+    if (this.stage !== 'over' || this.newBest == null) return false;
+    this.finishGame();
+    return true;
   }
 
   finishGame() {

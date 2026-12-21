@@ -25,6 +25,11 @@
 //     in die Anzeigetafel oben, die dann hochzählt und sich neu sortiert.
 //   - Mit revealDelayMs werden die Punkte erst nach der Animation verbucht (Handys warten so lange).
 //
+// Nachzügler-Bremse: Sind ab drei Aktiven (verbunden, nicht aussetzend) alle bis auf einen fertig,
+// schrumpft die Restzeit auf höchstens finishMs(round) (Standard 20 s, cfg.finishMs; 0 = aus); ein Hinweis
+// am TV sagt, auf wen noch gewartet wird. Sind danach wieder zwei oder mehr offen (z. B. jemand ist nach
+// kurzem Funkloch zurück), gilt wieder die ursprüngliche Frist – nie mehr als die. Punkte ändert das Gerüst nicht.
+//
 // Optionale Haken fürs Aussehen:
 //   sceneHtml()            → statische Kulisse (randlos, 1920 × 992 unter Frage/Auflösung/Rampe), einmal gebaut
 //   statusMark(id)         → eigener Zwischenstand auf der Rampe, solange jemand noch antwortet
@@ -39,6 +44,10 @@ import { stageHeadHtml, StageHead, countUp, restart } from '../../tv/stage.js';
 
 const INTRO_MS = 2600;
 const ALL_IN_DELAY = 900;
+/** Nachzügler-Bremse: so viel Restzeit bleibt dem Letzten höchstens (überschreibbar je Spiel/Phase). */
+export const FINISH_MS = 20_000;
+/** Ab so vielen Aktiven greift die Bremse – zu zweit wäre es Druck vom einzigen Gegner. */
+export const FINISH_MIN_PLAYERS = 3;
 const FLY_MS = 850; // Flugzeit der Punkte zur Anzeigetafel
 /** Takt der gestaffelten Ergebniszeilen (s) – auch für revealRows(). */
 export const ROW_STEP = 0.22;
@@ -46,11 +55,11 @@ export const ROW_STEP = 0.22;
 export class RoundGame {
   /**
    * @param {object} ctx  GameShell-Kontext
-   * @param {{title:string, icon:string, answerMs:number, revealMs?:number, introMs?:number, className?:string}} cfg
+   * @param {{title:string, icon:string, answerMs:number, revealMs?:number, introMs?:number, finishMs?:number, className?:string}} cfg
    */
   constructor(ctx, cfg) {
     this.ctx = ctx;
-    this.cfg = { revealMs: 7000, introMs: INTRO_MS, ...cfg };
+    this.cfg = { revealMs: 7000, introMs: INTRO_MS, finishMs: FINISH_MS, ...cfg };
     this.players = ctx.players;
     this.byId = Object.fromEntries(ctx.players.map((p) => [p.id, p]));
     this.scores = Object.fromEntries(ctx.players.map((p) => [p.id, 0]));
@@ -132,6 +141,7 @@ export class RoundGame {
       this.phase = 'answer';
       this.render();
     }
+    if (this.phase === 'answer') this.relaxHurry(); // Bremse zurücknehmen, wenn wieder mehrere offen sind
     this.renderStatus();
     this.syncPlayer(id);
     this.syncWaiting(id); // Warte-Karten der anderen: wer zurück ist, tippt wieder mit
@@ -171,6 +181,7 @@ export class RoundGame {
     this.phase = 'answer';
     this.startedAt = this.ctx.now();
     this.deadline = this.startedAt + this.answerMs(this.round);
+    this.hurry = null; // Nachzügler-Bremse: { from: Frist davor, to: gekürzte Frist } – relaxHurry() stellt zurück
     this.render();
     this.syncEveryone();
   }
@@ -178,6 +189,11 @@ export class RoundGame {
   /** Antwortzeit pro Runde (überschreibbar). */
   answerMs() {
     return this.cfg.answerMs;
+  }
+
+  /** Nachzügler-Bremse: Restzeit für den Letzten (ms; 0 = keine Bremse). Überschreibbar je Phase. */
+  finishMs() {
+    return this.cfg.finishMs;
   }
 
   tick() {
@@ -230,7 +246,48 @@ export class RoundGame {
       this.phase = 'closing';
       if (this.refs) this.refs.root.dataset.phase = 'closing';
       this.later(ALL_IN_DELAY, () => this.reveal());
+      return;
     }
+    this.hurryLast(online);
+  }
+
+  /**
+   * Nachzügler-Bremse: Fehlt ab drei Aktiven nur noch einer, bleibt ihm höchstens finishMs().
+   * Gekürzt wird nur, nie über die ursprüngliche Frist verlängert; relaxHurry() nimmt die Kürzung zurück.
+   * @param {{id:string}[]} online  Aktive (verbunden, nicht aussetzend)
+   */
+  hurryLast(online) {
+    if (this.phase !== 'answer' || online.length < FINISH_MIN_PLAYERS) return;
+    const open = online.filter((p) => !this.isDone(p.id));
+    if (open.length !== 1) return;
+    const ms = Number(this.finishMs(this.round)) || 0;
+    if (ms <= 0) return;
+    const capped = this.ctx.now() + ms;
+    if (!(this.deadline > capped)) return;
+    this.hurry = { from: this.hurry?.to === this.deadline ? this.hurry.from : this.deadline, to: capped };
+    this.deadline = capped;
+    this.renderTimer(this.deadline - this.ctx.now());
+    this.syncPlayer(open[0].id); // Handy des Letzten: Uhr springt auf die verkürzte Zeit (Eingabe bleibt stehen)
+    // Sonst springt die Uhr ohne Erklärung (z. B. 55 → 20): sagen, auf wen gewartet wird
+    this.ctx.toast?.(`Nur noch ${this.name(open[0].id)} fehlt – noch ${Math.round(ms / 1000)} Sekunden`);
+  }
+
+  /**
+   * Bremse zurücknehmen: Sind wieder zwei oder mehr Aktive offen (jemand ist nach einem Funkloch oder vom
+   * Aussetzen zurück), gilt wieder die ursprüngliche Frist – nie mehr als die. Sonst träfe ein kurzer
+   * Verbindungsverlust des einen den anderen Offenen dauerhaft.
+   */
+  relaxHurry() {
+    // Nur die eigene Kürzung zurücknehmen: Hat das Spiel die Frist seitdem selbst geändert (Knall, erste
+    // richtige Lösung …), bleibt es dabei
+    const h = this.hurry;
+    if (this.phase !== 'answer' || !h || this.deadline !== h.to || !(h.from > h.to)) return;
+    const open = this.players.filter((p) => this.ctx.isConnected(p.id) && !this.isDone(p.id));
+    if (open.length < 2) return;
+    this.hurry = null;
+    this.deadline = h.from;
+    this.renderTimer(this.deadline - this.ctx.now());
+    for (const p of open) this.syncPlayer(p.id); // Uhren der Offenen wieder auf die volle Restzeit
   }
 
   reveal() {

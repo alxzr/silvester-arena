@@ -1,0 +1,72 @@
+/* Abstimmung über das nächste Spiel (web/tv/vote.js) – drei Zettel, wer schon gewählt hat, Countdown, Sieger.
+   Bühne: #screen (1920 × 984 unter der Markenleiste). Kein :has(), keine Einzel-Transforms (TV-WebView 88). */
+.vote-screen {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 34px; padding: 20px 80px 56px;
+}
+.vt-head { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
+.vt-kicker { font-size: 32px; color: var(--accent); }
+.vt-head h1 { font-family: var(--font-display); font-size: 84px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; color: var(--text); margin: 0; }
+.vt-sub { font-size: 42px; color: var(--muted); }
+.vt-lot { display: inline-flex; align-items: center; gap: 22px; }
+.vt-lot .ico { width: 84px; height: 84px; flex: none; }
+
+.vt-cards { display: flex; justify-content: center; align-items: stretch; gap: 56px; list-style: none; padding: 0; margin: 0; }
+.vt-card {
+  position: relative; flex: 0 0 470px; display: flex; flex-direction: column; align-items: center; gap: 14px;
+  padding: 44px 26px 28px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink);
+  border-top: 16px solid var(--g); border-radius: var(--r-paper); box-shadow: var(--hard-lg);
+  transform: rotate(var(--tilt, 0deg)); animation: vt-in 0.5s var(--ease-pop) both;
+  transition: opacity var(--t-slow) var(--ease-out), transform var(--t-slow) var(--ease-pop);
+}
+@keyframes vt-in { from { opacity: 0; transform: translateY(50px) rotate(var(--tilt, 0deg)); } }
+.vt-card .emblem { --emblem: 150px; }
+.vt-n {
+  position: absolute; left: -18px; top: -30px; display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%;
+  background: var(--accent); border: 3px solid var(--ink); font-family: var(--font-display); font-size: 34px; font-weight: 800;
+}
+/* Lange Titel brechen um statt abgeschnitten zu werden */
+.vt-title { font-family: var(--font-display); font-size: 52px; font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; text-align: center; overflow-wrap: break-word; hyphens: manual; max-width: 100%; }
+.vt-facts { font-size: 32px; font-weight: 700; color: var(--muted-paper); text-align: center; }
+.vt-unfit { display: none; align-items: center; gap: 8px; font-size: 28px; font-weight: 800; color: var(--stamp-red); }
+.vt-unfit .ico { width: 30px; height: 30px; }
+.vt-card.unfit { opacity: 0.5; }
+.vt-card.unfit .vt-unfit { display: inline-flex; }
+.vt-card.unfit .vt-facts { display: none; }
+.vt-count { margin-top: auto; padding: 4px 22px; border-radius: var(--r-pill); background: var(--paper-2); border: 3px solid var(--ink); font-family: var(--font-display); font-size: 38px; font-weight: 800; }
+.vt-stamp { position: absolute; right: -26px; top: 18px; font-size: 40px; --stamp-rot: 8deg; color: var(--good); background: var(--paper); }
+
+/* Sieger: größer, gerade, Rest tritt zurück (die Zettel liegen schon – kein zweites Einfliegen) */
+.vote-screen.reveal .vt-card { animation: none; }
+.vote-screen.reveal .vt-card.win { transform: rotate(0deg) scale(1.08); box-shadow: 10px 14px 0 var(--shadow-ink), 0 0 0 8px var(--accent); z-index: 1; animation: vt-win 0.5s var(--ease-pop); }
+@keyframes vt-win { from { transform: rotate(var(--tilt, 0deg)) scale(1); } }
+.vote-screen.reveal .vt-card.lose { opacity: 0.42; transform: rotate(var(--tilt, 0deg)) scale(0.94); }
+
+.vt-foot { display: flex; align-items: center; justify-content: center; gap: 64px; min-height: 150px; }
+.vt-who { display: flex; align-items: flex-start; gap: 34px; }
+.vt-voter { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 130px; opacity: 0.6; transition: opacity var(--t-med); }
+.vt-voter.done { opacity: 1; }
+.vt-mark {
+  position: absolute; left: calc(50% + 14px); top: 40px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--card-dark-2); color: var(--text); border: 3px solid var(--ink);
+}
+.vt-mark .ico { width: 24px; height: 24px; }
+.vt-voter.done .vt-mark { background: var(--good); color: var(--ink); animation: vt-pop 0.3s var(--ease-pop); }
+@keyframes vt-pop { from { transform: scale(0.3); } }
+/* Namen (bis 12 Zeichen) stehen ganz in einer Zeile */
+.vt-name { font-size: 28px; font-weight: 800; line-height: 1.1; color: var(--text); text-align: center; white-space: nowrap; }
+.vt-clock {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; width: 150px; height: 150px; border-radius: 50%;
+  background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); box-shadow: var(--hard);
+}
+.vt-clock b { font-family: var(--font-display); font-size: 72px; font-weight: 800; line-height: 0.9; }
+.vt-clock span { font-size: 24px; font-weight: 800; color: var(--muted-paper); }
+.vt-clock.hot { background: var(--stamp-red); color: var(--paper); }
+.vt-clock.hot span { color: var(--paper); }
+.vt-go { display: flex; align-items: center; gap: 16px; font-size: 46px; font-weight: 700; color: var(--text); }
+.vt-go .ico { width: 56px; height: 56px; }
+.vt-hint { position: absolute; right: 40px; bottom: 16px; display: flex; align-items: center; gap: 10px; font-size: 24px; color: var(--muted); }
+.vt-hint .ico { width: 30px; height: 30px; }
+.vote-screen.reveal .vt-hint { display: none; }
+
+body.eco .vt-card, body.eco .vote-screen.reveal .vt-card.win, body.eco .vt-voter.done .vt-mark { animation: none; }

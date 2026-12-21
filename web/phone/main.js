@@ -13,6 +13,9 @@ import { keepAwake } from './awake.js';
 import { ReactionBar } from './reactions.js';
 import { errorReporter } from './report.js';
 import { gameFacts } from '../core/game-meta.js';
+import { keepsakes } from './keepsakes.js';
+import { voteView, voteButton } from './vote.js';
+import { soloCard } from './solo.js';
 
 
 keepAwake();
@@ -68,6 +71,7 @@ function connShow(kind, html) {
   document.body.classList.toggle('is-offline', kind !== 'off');
   connEl.querySelector('#reconnect')?.addEventListener('click', () => location.reload());
 }
+let wasOffline = false; // für keeps.resume() nach einer Neuverbindung
 const net = new PlayerConnection(deviceId, onMessage, (online, code) => {
   if (code === 4000) {
     // Dasselbe Handy hat die Arena in einem anderen Tab geöffnet – dieser Tab ist abgemeldet
@@ -82,12 +86,15 @@ const net = new PlayerConnection(deviceId, onMessage, (online, code) => {
   }
   const down = !online;
   if (!down) {
+    if (wasOffline) setTimeout(() => keeps.resume(), 0); // Andenken-Blatt offen? Verlorene Anfragen neu stellen
+    wasOffline = false;
     clearTimeout(connTimer);
     connEl.hidden = true;
     connEl.className = '';
     document.body.classList.remove('is-offline');
     return;
   }
+  wasOffline = true;
   if (!connEl.hidden) return;
   connShow('strip', '<span class="conn-spin" aria-hidden="true"></span><b>Verbindung wird wiederhergestellt …</b>');
   connTimer = setTimeout(() => {
@@ -95,6 +102,8 @@ const net = new PlayerConnection(deviceId, onMessage, (online, code) => {
       ['Läuft die Arena-App am Fernseher noch?', 'Ist dein Handy im selben WLAN?'], `${icon('refresh')} Neu verbinden`));
   }, 15_000);
 }, { beforeFlush: join });
+
+const keeps = keepsakes((m) => net.send(m)); // Andenken: Bilder und Sprüche des Abends (web/phone/keepsakes.js)
 
 // Reaktionsleiste (😂 👏 …) unter der Ansicht – flüchtig gesendet, alte Reaktionen werden nicht nachgeschickt
 const reactBar = new ReactionBar({ root, send: (data) => net.sendVolatile(data) });
@@ -136,6 +145,7 @@ function onMessage(msg) {
   if (msg.ask !== undefined) setAsk(msg.ask);
   if (msg.askKind !== undefined) askState = { kind: msg.askKind, fixed: String(msg.fixedName ?? '') };
   if (msg.type === 'rejoin') return join();
+  if (keeps.onMessage(msg)) return;
   if (msg.type === 'event' && msg.event === 'leaderAsk') return; // trägt nur `ask` (oben)
   if (msg.type === 'event' && msg.event === 'rules') return showRulesSheet(msg);
   if (msg.type === 'view') return show(msg);
@@ -408,6 +418,7 @@ function show(data) {
   if (data.game && /^[a-z]+$/.test(data.theme ?? '')) gameTitles.set(data.theme, data.game);
   if (data.total != null && ['lobby', 'results', 'finale'].includes(name)) setEvening(data.total);
   if (data.board) rememberPeople(data.board);
+  keeps.onView(name, data);
   // Gleiche Ansicht erneut → aktualisieren statt neu aufbauen (Eingaben bleiben erhalten).
   // update() darf false liefern, wenn doch neu aufgebaut werden soll.
   if (current?.name === name && current.inst?.update && current.inst.update(data) !== false) return;
@@ -709,8 +720,9 @@ const CORE_VIEWS = {
     el.append(wrap);
     once(wrap.querySelector('#back'), () => net.send({ type: 'away', on: false }));
     wrap.querySelector('#leave-room').onclick = () => selfChoice('leave');
+    if (d.where !== 'game') wrap.querySelector('.page-body').append(keeps.row(d.keepsakes) ?? '');
     // Gleicher Stand erneut → stehen lassen (Knopf nicht unter dem Finger tauschen)
-    return { update: (nd) => nd.where === d.where && nd.game === d.game && nd.leaderName === d.leaderName };
+    return { update: (nd) => nd.where === d.where && nd.game === d.game && nd.leaderName === d.leaderName && JSON.stringify(nd.keepsakes) === JSON.stringify(d.keepsakes) };
   },
 
   full(el, d) {
@@ -743,6 +755,7 @@ const CORE_VIEWS = {
   },
 
   lobby: lobbyView,
+  vote: voteView, // Abstimmung über das nächste Spiel (web/phone/vote.js)
 
   spectate(el, d) {
     el.append(h(`<div class="center spectate"><div class="hero-ic">${icon('tv', { size: 80 })}</div><p class="kicker">Läuft gerade</p><h1>${esc(d.game)}</h1>
@@ -782,6 +795,7 @@ const CORE_VIEWS = {
           <p class="pts-line"><b class="gold">+${d.award}</b> ${d.award === 1 ? 'Abendpunkt' : 'Abendpunkte'} · gesamt <b>${d.total}</b></p>
           ${d.scoreLabel ? `<p class="muted res-score">Im Spiel: ${esc(d.scoreLabel)}</p>` : ''}</div>
       </div>
+      ${d.place != null ? soloCard(d.solo) : ''}
       ${awardCards(d.highlights)}
       ${boardCard(d.board, { plus: true })}`;
     const lead = !!me?.leader;
@@ -807,11 +821,13 @@ const CORE_VIEWS = {
       }
       wrap.querySelector('.page-body').append(box);
     }
+    if (lead) wrap.querySelector('.foot')?.append(voteButton(d, (m) => net.send(m)) ?? '');
     if (lead) {
       const sit = sitOutCard(d.sitOut ?? []);
       if (sit) wrap.querySelector('.page-body').append(sit);
     }
     if (!lead && me) wrap.querySelector('.page-body').append(askLeaderRow(leaderName));
+    wrap.querySelector('.page-body').append(keeps.row(d.keepsakes) ?? '');
     const mc = el.querySelector('#mixcount');
     let stop = () => {};
     if (mc && mix) {
@@ -844,16 +860,18 @@ const CORE_VIEWS = {
       </div>
       ${boardCard(d.board)}
       <div class="awards">${(d.awards ?? []).map((x, i) => `<div class="award-pill card orden" style="--i:${i}"><small class="kicker">Orden</small><b>${esc(plain(x?.title ?? x))}</b></div>`).join('')}</div>
+      <div class="fin-keeps"></div>
       <p class="muted kw-text">${icon('tv')}Schau auf den Fernseher!</p>`,
     me?.leader
       ? `<button id="next" class="pbtn">${icon('play2')} Weiterspielen <small class="btn-sub">Punkte bleiben</small></button>
          <div class="foot-row"><button id="fresh" class="secondary small">${icon('refresh')} Neue Wertung starten</button></div>`
       : waitPill(`${leaderName || 'Die Spielleitung'} entscheidet, wie es weitergeht`));
     el.append(wrap);
+    wrap.querySelector('.fin-keeps').append(keeps.row(d.keepsakes) ?? ''); // Andenken holen, bevor eine neue Wertung sie löscht
     once(el.querySelector('#next'), () => net.send({ type: 'continue', from: 'finale' }));
     el.querySelector('#fresh')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
-      if (!(await confirmModal('Neue Wertung starten?', 'Alle Abendpunkte gehen auf 0, Auszeichnungen und Galerie werden geleert. Die Plätze bleiben.', 'Neu starten'))) return;
+      if (!(await confirmModal('Neue Wertung starten?', 'Alle Abendpunkte gehen auf 0, Auszeichnungen, Bilder und Sprüche werden geleert. Die Plätze bleiben.', 'Neu starten'))) return;
       btn.disabled = true;
       net.send({ type: 'continue', from: 'finale', reset: true });
     });
@@ -1031,7 +1049,7 @@ function openSettings() {
         <button class="secondary set-act" data-a="leader">${icon('people')}<span>Spielleitung abgeben</span><small></small></button>
       </section>
       <section class="set-sec"><h3 class="opt-label">Zurücksetzen</h3>
-        <button class="danger set-act" data-a="reset">${icon('trash')}<span>Abendwertung zurücksetzen</span><small>Punkte auf 0, Auszeichnungen und Galerie weg, Regelkarten kommen wieder</small></button>
+        <button class="danger set-act" data-a="reset">${icon('trash')}<span>Abendwertung zurücksetzen</span><small>Punkte auf 0, Auszeichnungen, Bilder und Sprüche weg, Regelkarten kommen wieder</small></button>
         <button class="danger set-act" data-a="evening">${icon('refresh')}<span>Neuer Abend</span><small>Alle Plätze frei, Punkte weg – alle melden sich neu an</small></button>
         <button class="danger set-act" data-a="fame">${icon('trash')}<span>Ruhmeshalle zurücksetzen</span><small>Siege, Orden und Rekorde aller Abende löschen</small></button>
       </section>
@@ -1074,7 +1092,7 @@ function openSettings() {
   const tvClockTimer = setInterval(showTvClock, 5000);
   act('leader').onclick = () => handOff(otherPlayers(lobbyData));
   act('reset').onclick = async () => {
-    if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte gehen auf 0, Auszeichnungen und die Galerie des Abends werden gelöscht, und die Regelkarten erscheinen wieder. Die Plätze bleiben.', 'Zurücksetzen')) net.send({ type: 'resetTotals' });
+    if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte gehen auf 0, Auszeichnungen sowie die Bilder und Sprüche des Abends werden gelöscht, und die Regelkarten erscheinen wieder. Die Plätze bleiben.', 'Zurücksetzen')) net.send({ type: 'resetTotals' });
   };
   act('evening').onclick = async () => {
     if (await confirmModal('Neuer Abend?', 'Alle Plätze werden frei und alle Punkte gelöscht. Die Handys melden sich gleich neu an – du bleibst Spielleitung. Die Ruhmeshalle bleibt.', 'Neuer Abend')) net.send({ type: 'newEvening' });
@@ -1251,6 +1269,15 @@ function sitOutCard(list) {
   return card;
 }
 
+/** Merkt, welche Einstellung die Leitung selbst angetippt hat (`optionsSet`, siehe web/phone/vote.js savedOptions). */
+function markOptionSet(gameId, key) {
+  let set = {};
+  try { set = JSON.parse(store.get('optionsSet') || '{}') || {}; } catch { /* neu anlegen */ }
+  if (!set[gameId] || typeof set[gameId] !== 'object') set[gameId] = {};
+  set[gameId][key] = true;
+  store.set('optionsSet', JSON.stringify(set));
+}
+
 function lobbyView(el, data) {
   const optState = JSON.parse(store.get('options') || '{}');
   let d = data;
@@ -1323,6 +1350,8 @@ function lobbyView(el, data) {
         }
       }
       wrap.append(tools);
+      const vote = voteButton(d, (m) => net.send(m)); // „Abstimmen lassen“ (web/phone/vote.js)
+      if (vote) wrap.append(vote);
       // Fußknopf folgt der offenen Karte: „Schätzeisen starten“, sonst „Party-Mix starten“ – startet, was man sieht
       const start = h(`<button class="pbtn mix-start" id="party-start">Party-Mix starten</button>`);
       const note = h('<p class="foot-note"></p>');
@@ -1379,6 +1408,7 @@ function lobbyView(el, data) {
             b.onclick = () => {
               opts[o.key] = c.value;
               store.set('options', JSON.stringify(optState));
+              markOptionSet(g.id, o.key); // selbst gewählt (Abstimmung: verdeckt den Mix-Schalter, Standardwerte nicht)
               seg.querySelectorAll('button').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); });
               b.classList.add('on');
               b.setAttribute('aria-pressed', 'true');
@@ -1435,6 +1465,7 @@ function lobbyView(el, data) {
     const wordsBtn = rowBtn('words-btn', 'image', 'Eigene Begriffe', `${d.myWords.length} für Malen &amp; Raten`);
     wordsBtn.onclick = () => { sub = 'words'; render(); };
     mine.append(wordsBtn);
+    mine.append(keeps.row(d.keepsakes) ?? '');
     if (!me?.leader && d.players.length > 1) mine.append(askLeaderRow(d.leaderName));
     const rename = rowBtn('rename-btn', 'pencil', 'Namen ändern');
     rename.onclick = async () => {
@@ -1725,7 +1756,11 @@ function parseJson(s) {
 // iOS legt den Ton beim Sperren schlafen → bei jedem Tippen und beim Zurückkehren wieder wecken
 // pointerdown zählt auf Touch-Geräten nicht als Nutzeraktion (Safari weckt den Ton dort nicht) → auch beim Loslassen
 for (const t of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(t, unlockAudio, { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') unlockAudio(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  unlockAudio();
+  keeps.resume(); // zurück aus dem Hintergrund: offene Andenken-Anfragen gingen evtl. verloren
+});
 
 // Test-Haken (nur mit ?debug=1): aktuelle Ansicht lesen und Spielaktionen schicken (Störungstests, e2e/chaos-kit.mjs)
 if (new URLSearchParams(location.search).has('debug')) {

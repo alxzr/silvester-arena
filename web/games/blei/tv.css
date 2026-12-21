@@ -149,3 +149,4 @@ body.eco .foundry .ladle { transform: rotate(34deg); }
 /* Volltreffer (gleiche Wahl wie der Besitzer): „+1“ am Stimm-Pin und eine Zeile unter der Figur */
 .blei-res .vdot .blei-plus { position: absolute; right: -12px; bottom: -12px; z-index: 1; padding: 0 7px 2px; background: var(--accent); color: var(--ink); border: 3px solid var(--ink); border-radius: 10px; font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1.1; }
 .blei-matchline { margin-top: 12px; background: #2F6B4F; }
+.blei-missline { margin-top: 12px; background: #8A3B3B; }

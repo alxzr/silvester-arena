@@ -1,0 +1,38 @@
+/* Andenken am Handy (web/phone/keepsakes.js): Blatt von unten mit Reitern „Bilder“ und „Sprüche“ */
+.ks-sheet { max-width: 520px; height: 92vh; max-height: 92vh; padding: 10px 0 0; gap: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ks-tabs { flex: none; padding: 10px 16px; flex-wrap: nowrap; }
+.ks-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 6px 16px max(22px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 18px; }
+.ks-wait, .ks-empty { margin: 24px 4px; text-align: center; line-height: 1.45; }
+
+.ks-pic { margin: 0; padding: 12px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ks-pic:nth-child(odd) { transform: rotate(-0.6deg); }
+.ks-pic:nth-child(even) { transform: rotate(0.6deg); }
+.ks-img { display: grid; place-items: center; min-height: 160px; background: #fff9ee; border: 2px solid var(--ink); border-radius: 4px; overflow: hidden; }
+/* Echtes <img>: auf iOS lässt es sich lange drücken → „Sichern“ (Rückfall ohne Teilen/Download) */
+.ks-img img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+.ks-load { font-family: var(--font-hand); font-size: 22px; color: var(--muted-paper); }
+.ks-img { align-content: center; gap: 10px; } /* „Bild kam nicht an“ + Knopf „Nochmal laden“ mittig untereinander */
+.ks-fail { margin: 24px 4px; display: grid; gap: 12px; justify-items: center; text-align: center; }
+.ks-pic figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.ks-pic figcaption b { font-family: var(--font-hand); font-size: 28px; line-height: 1.05; overflow-wrap: anywhere; }
+.ks-pic figcaption span { color: var(--muted-paper); font-size: 15px; }
+.ks-acts:empty { display: none; }
+a.pbtn { text-decoration: none; }
+.pbtn.small { min-height: 48px; padding: 10px 14px; font-size: 16px; border-radius: var(--r-btn); box-shadow: 0 4px 0 var(--edge-accent); }
+.ks-hint { margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted-paper); }
+
+.ks-all { align-self: flex-end; }
+.ks-quote { margin: 0; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ks-quote:nth-of-type(odd) { transform: rotate(0.5deg); }
+.ks-quote:nth-of-type(even) { transform: rotate(-0.5deg); }
+.ks-quote > p { margin: 0; font-family: var(--font-hand); font-size: 26px; line-height: 1.1; overflow-wrap: anywhere; }
+.ks-quote footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 14px; line-height: 1.3; }
+.ks-quote footer b { font-size: 16px; }
+.ks-quote footer span { color: var(--muted-paper); }
+.ks-quote footer small { padding: 1px 8px; border: 2px solid var(--ink); border-radius: 4px; font-weight: 800; background: var(--g-blei); }
+.ks-quote.g-slk footer small { background: var(--g-slk); }
+.ks-quote .ks-copy { align-self: flex-start; background: var(--card-dark); color: var(--text); }
+.ks-done { background: var(--good) !important; color: var(--ink) !important; border-color: var(--good) !important; }
+.ks-manual { display: flex; flex-direction: column; gap: 6px; }
+.ks-manual p { margin: 0; font-size: 14px; }
+.ks-manual textarea { width: 100%; font-size: 16px; padding: 8px; border-radius: 6px; border: 2px solid var(--ink); background: #fff; color: var(--ink); }

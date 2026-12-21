@@ -36,6 +36,9 @@ export default {
   create: (ctx) => new ConfessTv(ctx),
 };
 
+/** Erst ab so vielen Antworten wird aufgelöst und gewertet. */
+const MIN_ANSWERS = 3;
+
 class ConfessTv extends RoundGame {
   constructor(ctx) {
     super(ctx, { title: 'Hand aufs Herz', answerMs: 30000, revealMs: 11000, className: 'confess', used: 'confess', usedKey: (r) => r.t });
@@ -53,6 +56,14 @@ class ConfessTv extends RoundGame {
 
   sceneHtml() {
     return confessionScene();
+  }
+
+  /**
+   * Nachzügler-Bremse nur ab vier Aktiven: Gewertet wird erst ab drei Antworten (sonst verriete die Zahl
+   * Einzelne). Zu dritt fehlte mit der Bremse dem Letzten oft nur Zeit – und dann gäbe es für niemanden Punkte.
+   */
+  finishMs(r) {
+    return this.players.filter((p) => this.ctx.isConnected(p.id)).length <= MIN_ANSWERS ? 0 : super.finishMs(r);
   }
 
   introHtml(r) {
@@ -98,7 +109,7 @@ class ConfessTv extends RoundGame {
     }
     const { yes, total, gains, order } = scoreRound(valid, this.n, r.double);
     if (this.exact == null) this.exact = {};
-    if (total >= 3) for (const o of order) if (o.exact) this.exact[o.id] = (this.exact[o.id] ?? 0) + 1;
+    if (total >= MIN_ANSWERS) for (const o of order) if (o.exact) this.exact[o.id] = (this.exact[o.id] ?? 0) + 1;
 
     this.lastOrder = order;
     const lines = {};
@@ -107,7 +118,7 @@ class ConfessTv extends RoundGame {
     }
 
     // Weniger als drei Antworten → Zahl würde Einzelne verraten: nicht auflösen, keine Punkte.
-    if (total < 3) {
+    if (total < MIN_ANSWERS) {
       this.lastOrder = [];
       return {
         gains: {},

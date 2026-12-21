@@ -224,6 +224,22 @@ test('Kategorien je Runde: eine klassische, zwei Party, nichts doppelt', () => {
   assert.ok(firsts.size > 1);
 });
 
+test('Kategorien: eine fest eingeplante Party-Kategorie kommt genau einmal vor', () => {
+  for (let i = 0; i < 60; i++) {
+    const count = 3 + (i % 3);
+    const fixed = 'Guter Vorsatz, der bis zum 3. Januar hält';
+    const rounds = pickCategories(count, CLASSIC, FUNNY, makeRng(i + 1), fixed);
+    const all = rounds.flat().map((c) => c.label);
+    assert.equal(all.filter((l) => l === fixed).length, 1, all.join(' / '));
+    assert.equal(new Set(all).size, count * 3, 'nichts doppelt');
+    assert.ok(rounds.flat().find((c) => c.label === fixed).funny, 'als Party-Kategorie');
+    for (const r of rounds) assert.equal(r.filter((c) => !c.funny).length, 1);
+  }
+  // verteilt sich über die Runden
+  const where = new Set(Array.from({ length: 40 }, (_, i) => pickCategories(4, CLASSIC, FUNNY, makeRng(i + 7), 'Prophezeiung fürs neue Jahr').findIndex((r) => r.some((c) => c.label === 'Prophezeiung fürs neue Jahr'))));
+  assert.ok(where.size >= 3, [...where].join());
+});
+
 test('Kategorien: genug, kurz genug, eindeutig', () => {
   assert.ok(CLASSIC.length >= 30, `nur ${CLASSIC.length} klassische`);
   assert.ok(FUNNY.length >= 90, `nur ${FUNNY.length} lustige`);

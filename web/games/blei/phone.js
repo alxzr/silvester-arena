@@ -22,6 +22,7 @@ export const views = {
     const wrap = h(`<div class="kit blei-phone">${header(d)}<div class="timerbar"><div></div></div>
       <div class="blei-phone-fig"><span class="blei-turn">${icon('refresh')}drehen</span>${shapeSvg(d.seed, { size: 220 })}</div>
       ${promptHtml('', { html: ask })}
+      ${d.duo ? `<p class="blei-tip">${icon('star')}<span>Zu zweit: Schreib so, dass man dich fürs Orakel hält – dann kriegst du die Punkte.</span></p>` : ''}
       <label class="blei-note"><span class="sr">Deine Deutung</span><textarea id="t" rows="3" maxlength="${d.maxLength ?? 90}" placeholder="z. B. ${esc(idea)}"></textarea>
         <span class="blei-count"><span id="n">0</span>/${d.maxLength ?? 90}</span></label>
       <button id="s" class="kit-send">Deutung abgeben</button></div>`);

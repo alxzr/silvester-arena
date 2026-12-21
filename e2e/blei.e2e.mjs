@@ -118,3 +118,56 @@ test('Bleigießen: Auflösung mit 4 Leuten und langen Deutungen – Endzustand o
   assert.equal(await tv.locator('.blei-plus').count(), 2, 'Volltreffer-„+1“ an zwei Stimm-Pins');
   assert.deepEqual(errors, []);
 });
+
+test('Bleigießen zu zweit: drei Zettel, „Welche ist echt?“, Wertung (TV 1280×720, Handy 390 px)', async (t) => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=off', errors);
+  await tv.setViewportSize({ width: 1280, height: 720 });
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  const ben = await openPhone(browser, server.base, 'Ben', errors);
+  t.after(() => Promise.all([tv, anna, ben].map((p) => p.context().close().catch(() => {}))));
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await startGame(anna, 'Bleigießen');
+  const texts = { anna: 'Ein Igel im Schlafsack – endlich ausschlafen', ben: 'Eine Trompete mit Schnupfen – leiser feiern' };
+  for (const p of [anna, ben]) await p.waitForSelector('.blei-phone textarea', { timeout: 10000 });
+  // Zu zweit sagen TV und Handy beim Deuten, dass Tarnen Punkte bringt
+  assert.match(await anna.locator('.blei-tip').innerText(), /fürs Orakel hält/);
+  await tv.waitForSelector('.blei-write');
+  assert.match(await tv.locator('.blei-paper').innerText(), /fürs Orakel hält/);
+  await anna.fill('.blei-phone textarea', texts.anna);
+  await ben.fill('.blei-phone textarea', texts.ben);
+  await shot(anna, 'blei-duo-phone-write');
+  await anna.click('.blei-phone #s');
+  await ben.click('.blei-phone #s');
+  // Abstimmung: drei Zettel (Gegenüber + zwei vom Orakel), die eigene Deutung fehlt
+  for (const p of [anna, ben]) await p.waitForSelector('.kit-choice', { timeout: 10000 });
+  await tv.waitForSelector('.blei-vote');
+  assert.equal(await tv.locator('.blei-opt').count(), 4, 'am TV alle vier Zettel');
+  assert.match(await tv.locator('.blei-ask').innerText(), /Welche Deutung ist echt\?/);
+  assert.match(await tv.locator('.blei-hint').innerText(), /nicht abgestimmt/);
+  for (const [p, mine, mate] of [[anna, texts.anna, 'Ben'], [ben, texts.ben, 'Anna']]) {
+    const labels = await p.locator('.kit-choice').allTextContents();
+    assert.equal(labels.length, 3, labels.join(' | '));
+    assert.ok(!labels.some((l) => l.includes(mine)), 'eigene Deutung nicht wählbar');
+    assert.match(await p.locator('.kit-q').innerText(), new RegExp(`Welche Deutung ist von ${mate}\\?`));
+  }
+  await tv.waitForTimeout(1200);
+  await shot(tv, 'blei-duo-tv-vote');
+  await shot(ben, 'blei-duo-phone-vote');
+  // Anna findet Bens Trompete, Ben fällt aufs Orakel rein → Anna bekommt beide Stimmen (3 + 2), Ben nichts
+  await anna.click('.kit-choice:has-text("Trompete")');
+  const benPick = (await ben.locator('.kit-choice').allTextContents()).findIndex((l) => !l.includes('Igel'));
+  await ben.locator('.kit-choice').nth(benPick).click();
+  await tv.waitForSelector('.blei-reveal', { timeout: 10000 });
+  await tv.waitForFunction(() => /durchschaut/.test(document.querySelector('.blei-head')?.textContent ?? ''), null, { timeout: 8000 });
+  await anna.waitForSelector('text=Richtig erkannt', { timeout: 10000 });
+  await tv.waitForTimeout(1500);
+  await shot(tv, 'blei-duo-tv-reveal');
+  await shot(anna, 'blei-duo-phone-result');
+  const annaText = await anna.locator('body').innerText();
+  assert.match(annaText, /\+5/, 'Anna: gefunden + gut getarnt = 5');
+  assert.match(annaText, /gut getarnt/);
+  await ben.waitForSelector('text=reingefallen', { timeout: 8000 });
+  assert.match(await tv.locator('.blei-reveal').innerText(), /Aufs Orakel reingefallen/);
+  assert.deepEqual(errors, []);
+});

@@ -6,14 +6,16 @@
 // Am TV: eine Schultafel. Die Zündschnur unten ist die einzige Zeitanzeige (die Zeit-Kapsel bleibt aus).
 import { RoundGame } from '../kit/rounds.js';
 import { resultLines } from '../kit/result-lines.js';
-import { CLASSIC, FUNNY, SILVESTER_CATS, XMAS_CATS } from './categories.js';
-import { seasonInfo, seasonPool } from '../kit/season.js';
+import { CLASSIC, FUNNY, SILVESTER_CATS, XMAS_CATS, autoSilvesterChance } from './categories.js';
+import { seasonInfo, seasonPool, silvesterQuota } from '../kit/season.js';
 import { buildBallot, choicesFor, cleanTexts, cleanVote, allFilled, judge, upCount, pickLetters, pickCategories, drumStrip, limitDowns, downsOf, POINTS, MAX_LEN, KNALL_MS, SLOTS, DUO_VETOS } from './logic.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
 import { icon } from '../../shared/icons.js';
+import { slkQuotes } from '../../core/keepsakes.js';
+import { rememberQuotes } from '../../tv/keepsakes.js';
 
 const ROUNDS = [3, 4, 5];
 const TIMES = [45, 60];
@@ -66,10 +68,17 @@ class SlkTv extends RoundGame {
 
   buildRounds() {
     const classic = freshPool('slk', CLASSIC, KEY, this.count);
-    const funnyAll = seasonPool(FUNNY, seasonInfo(this.ctx), (c) => SILVESTER_CATS.has(c), (c) => XMAS_CATS.has(c));
-    const funny = freshPool('slk', funnyAll, KEY, this.count * 2);
+    const info = seasonInfo(this.ctx);
+    const funnyAll = seasonPool(FUNNY, info, (c) => SILVESTER_CATS.has(c), (c) => XMAS_CATS.has(c));
+    // Silvester-Kategorien kommen nie zufällig aus dem Party-Topf, sondern höchstens eine fest eingeplant:
+    // in der Saison genau eine je Partie, außerhalb („Auto“) nur mit autoSilvesterChance(), bei „Aus“ keine
+    const isSil = (c) => SILVESTER_CATS.has(c);
+    const want = silvesterQuota(info.level, 1, autoSilvesterChance(this.count));
+    const funny = freshPool('slk', funnyAll.filter((c) => !isSil(c)), KEY, this.count * 2 - want);
+    const sil = want ? freshPool('slk', funnyAll.filter(isSil), KEY, 1) : [];
+    const fixed = sil.length ? sil[Math.floor(Math.random() * sil.length)] : null;
     const letters = pickLetters(this.count);
-    const cats = pickCategories(this.count, classic, funny);
+    const cats = pickCategories(this.count, classic, funny, Math.random, fixed);
     this.games = letters.map((letter, n) => ({ n, letter, cats: cats[n], strip: drumStrip(letter), texts: {}, knaller: null, vetoes: {} }));
     return this.games.flatMap((g) => [{ kind: 'write', g }, ...g.cats.map((cat, k) => ({ kind: 'judge', g, k, cat, ballot: null }))]);
   }
@@ -149,6 +158,11 @@ class SlkTv extends RoundGame {
     }
     super.openAnswers();
     if (Object.keys(this.answers).length) this.checkAllIn();
+  }
+
+  /** Schreiben: der Knall kürzt schon (10 s). Abstimmen: Nachzügler-Bremse des Gerüsts (20 s). */
+  finishMs(r) {
+    return r.kind === 'write' ? 0 : super.finishMs(r);
   }
 
   answerMs(r) {
@@ -459,6 +473,8 @@ class SlkTv extends RoundGame {
     const duo = this.duo();
     if (duo) for (const [id, v] of Object.entries(votes)) r.g.vetoes[id] = (r.g.vetoes[id] ?? 0) + downsOf(v);
     const res = judge(b, votes, r.cat.funny);
+    // Andenken: Antworten mit Lacher kommen zu den „Sprüchen des Abends“
+    rememberQuotes(slkQuotes(res.items, { label: r.cat.label, letter: r.g.letter }, (id) => this.byId[id]?.name ?? ''));
     const byItem = Object.fromEntries(res.items.map((it) => [it.key, it]));
     for (const it of res.items) {
       for (const a of it.authors) {

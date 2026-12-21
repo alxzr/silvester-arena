@@ -295,6 +295,13 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .result-phone .pts-line b.gold { font-family: var(--font-display); font-size: 26px; color: var(--accent); }
 .result-phone .pts-line b:not(.gold) { color: var(--text); }
 .res-score { font-size: var(--ph-small); }
+/* Solo-Rekord (phone/solo.js): Papierzettel, neuer Rekord in Stempelrot */
+.solo-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background-color: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); transform: rotate(-0.8deg); animation: pop-in .45s var(--ease-pop) .3s both; }
+.solo-card .sc-ic { flex: none; width: 40px; height: 40px; }
+.solo-card .sc-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.solo-card .sc-title { font-family: var(--font-display); font-size: 22px; line-height: 1.1; }
+.solo-card .sc-line { font-size: var(--ph-small); font-weight: 700; color: var(--muted-paper); overflow-wrap: anywhere; }
+.solo-card.new .sc-title, .solo-card.first .sc-title { color: var(--stamp-red); }
 /* Auszeichnungen, Orden und Abendwertung: Papier mit Tuschrand wie am TV (statt Tonpapier-Karten) */
 .award-pill, .orden, .rank-board { background-color: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); }
 .award-pill .kicker, .orden .kicker, .rank-board .board-h { color: var(--muted-paper); }

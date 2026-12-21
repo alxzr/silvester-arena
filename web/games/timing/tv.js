@@ -33,7 +33,8 @@ export default {
 
 class TimingTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Zeitgefühl', answerMs: 30000, revealMs: 8000, className: 'timing' });
+    // Keine Nachzügler-Bremse (finishMs: 0): Hier ist die Zeit das Spiel – eine gekürzte Frist schnitte laufende Stoppuhren ab.
+    super(ctx, { title: 'Zeitgefühl', answerMs: 30000, revealMs: 8000, className: 'timing', finishMs: 0 });
     this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.timing.rounds ? ctx.options.rounds : 8; // Party-Mix „Kurz“: weniger
     this.season = seasonInfo(ctx).season; // Countdown-Runde nur in der Saison mit Mitternacht/🎆
     this.errors = {}; // id → Summe der Abweichungen

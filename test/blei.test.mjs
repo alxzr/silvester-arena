@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBallot, choicesFor, scoreBallot, cleanText, planFigures, OWNER_POINTS, VOTE_POINTS, MATCH_POINTS } from '../web/games/blei/logic.js';
+import { buildBallot, choicesFor, scoreBallot, cleanText, planFigures, duoHasTarget, OWNER_POINTS, VOTE_POINTS, MATCH_POINTS, DUO_ORACLES } from '../web/games/blei/logic.js';
 import { makeShape, shapeSvg } from '../web/games/blei/shape.js';
 import { ORACLE_TEXTS } from '../web/games/blei/oracle.js';
 import { makeRng } from '../web/shared/util.js';
@@ -199,4 +199,259 @@ test('Auflösung: „anders gewählt – kein Volltreffer“ nur, wenn ein Treff
   const flat = (n) => (Array.isArray(n) ? n.map((x) => (typeof x === 'string' ? x : x.name)).join('') : n);
   for (const id of others) assert.ok(game.result.lines[id].notes.map(flat).some((t) => t.includes('anders gewählt – kein Volltreffer')));
   assert.equal(g.error, null);
+});
+
+// ---- Zu zweit: „Welche ist echt?“ ----
+
+test('Stimmzettel zu zweit: zwei Orakel-Deutungen, doppelte nur einmal', () => {
+  const b = buildBallot({ a: 'Ein Hund', b: 'Ein Drache' }, ['Ein Schiff', 'Ein Kleeblatt'], makeRng(2));
+  assert.equal(b.length, 4);
+  assert.equal(b.filter((o) => !o.authors.length).length, DUO_ORACLES);
+  assert.equal(choicesFor(b, 'a').length, 3, 'drei zur Wahl: Mitspieler + zwei Orakel');
+  assert.ok(duoHasTarget(b, 'a'));
+  // Orakel gleich einer Deutung oder gleich untereinander → nur einmal
+  assert.equal(buildBallot({ a: 'Ein Hund', b: 'Ein Drache' }, ['ein hund', 'Ein Schiff']).length, 3);
+  assert.equal(buildBallot({ a: 'Ein Hund' }, ['Ein Schiff', 'ein Schiff!']).length, 2);
+  // Mitspieler hat nichts gedeutet → für a nichts zu finden
+  assert.equal(duoHasTarget(buildBallot({ a: 'Ein Hund' }, ['Ein Schiff', 'Ein Kleeblatt']), 'a'), false);
+});
+
+const DUO = [
+  { key: 'A', text: 'x', authors: ['a'] },
+  { key: 'B', text: 'y', authors: ['b'] },
+  { key: 'C', text: 'o1', authors: [] },
+  { key: 'D', text: 'o2', authors: [] },
+];
+
+test('Wertung zu zweit: gefunden → Punkte für den Suchenden, reingefallen → Punkte für den Getarnten', () => {
+  // Figur von a. Beide finden: a (Besitzer) +3, b +2 – keiner schenkt dem anderen etwas
+  let r = scoreBallot(DUO, { a: 'B', b: 'A' }, 'a', { duo: true });
+  assert.deepEqual(r.gains, { a: OWNER_POINTS, b: VOTE_POINTS });
+  assert.deepEqual(r.found.sort(), ['a', 'b']);
+  assert.deepEqual(r.match, [], 'kein Volltreffer zu zweit');
+  // Besitzer findet, b fällt aufs Orakel rein: a +3 (gefunden) +2 (getarnt)
+  r = scoreBallot(DUO, { a: 'B', b: 'C' }, 'a', { duo: true });
+  assert.deepEqual(r.gains, { a: OWNER_POINTS + VOTE_POINTS });
+  assert.deepEqual(r.fooled, ['b']);
+  assert.equal(r.optionPts.A, VOTE_POINTS, 'Tarn-Punkte an der versteckten Deutung');
+  // Besitzer fällt rein, b findet: b +3 (getarnt, Königsstimme) +2 (gefunden)
+  r = scoreBallot(DUO, { a: 'D', b: 'A' }, 'a', { duo: true });
+  assert.deepEqual(r.gains, { b: OWNER_POINTS + VOTE_POINTS });
+  // Beide reingefallen: jeder bekommt die Stimme des anderen
+  r = scoreBallot(DUO, { a: 'C', b: 'D' }, 'a', { duo: true });
+  assert.deepEqual(r.gains, { b: OWNER_POINTS, a: VOTE_POINTS });
+  // Eigene Deutung bleibt ungültig
+  assert.deepEqual(scoreBallot(DUO, { a: 'A' }, 'a', { duo: true }).gains, {});
+});
+
+test('Wertung ab drei bleibt wie bisher (ohne duo)', () => {
+  const r = scoreBallot(BAL, { d: 'A', b: 'A', c: 'A', a: 'B' }, 'd');
+  assert.deepEqual(r.found, []);
+  assert.deepEqual(r.gains, { a: OWNER_POINTS + 2 * VOTE_POINTS, b: VOTE_POINTS + MATCH_POINTS, c: MATCH_POINTS });
+});
+
+/** Partie zu zweit bis zur ersten Abstimmung (beide deuten). */
+async function duoVote(texts = { p1: 'Deutung von Anna', p2: 'Deutung von Ben' }) {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/blei/tv.js')).default;
+  const g = run(def, players(2), { per: 1 });
+  g.advance(3000);
+  for (const [id, t] of Object.entries(texts)) g.msg(id, { action: 'answer', round: g.game.index, value: t });
+  g.advance(texts.p1 && texts.p2 ? 6000 : 84000);
+  assert.equal(g.game.round.kind, 'vote');
+  return g;
+}
+
+test('Zu zweit am TV: drei zur Wahl, „Welche ist von …?“, Punkte und Handy-Zeilen', async () => {
+  const g = await duoVote();
+  const game = g.game;
+  assert.equal(game.phase, 'answer');
+  const ballot = game.round.fig.ballot;
+  assert.equal(ballot.length, 4);
+  const owner = game.round.fig.owner;
+  const mate = owner === 'p1' ? 'p2' : 'p1';
+  const view = g.sent.filter(([to, d]) => to === mate && d.view === 'kit.choice').at(-1)[1];
+  assert.equal(view.choices.length, 3);
+  assert.match(view.prompt, /Welche Deutung ist von (Anna|Ben)\? Zwei sind vom Orakel/);
+  const of = (id) => ballot.find((b) => b.authors.includes(id)).key;
+  const oracle = ballot.find((b) => !b.authors.length).key;
+  g.msg(owner, { action: 'answer', round: game.index, value: of(mate) }); // Besitzer findet
+  g.msg(mate, { action: 'answer', round: game.index, value: oracle }); // Mitspieler fällt rein
+  g.advance(2000);
+  assert.equal(game.phase, 'reveal');
+  assert.deepEqual(game.result.gains, { [owner]: OWNER_POINTS + VOTE_POINTS });
+  const flat = (n) => (Array.isArray(n) ? n.map((x) => (typeof x === 'string' ? x : x.name)).join('') : n);
+  const own = game.result.lines[owner].notes.map(flat);
+  assert.ok(own.some((t) => t.startsWith(`Richtig erkannt – +${OWNER_POINTS}`)));
+  assert.ok(own.some((t) => t.includes(`gut getarnt (+${VOTE_POINTS})`)));
+  assert.ok(game.result.lines[mate].notes.map(flat).some((t) => t.startsWith('Das war das Orakel – reingefallen!')));
+  assert.ok(!/Volltreffer/.test(game.result.html));
+  assert.match(game.result.html, /hat’s durchschaut!/);
+  assert.match(game.result.html, new RegExp(`data-gain-for="${owner}" data-gain-pts="${OWNER_POINTS}"`), '+3 am Pin des Finders');
+  assert.equal(g.error, null);
+});
+
+test('Zu zweit: wer nichts zu finden hat (Mitspieler hat nicht gedeutet), ist automatisch fertig und bekommt die Fundpunkte', async () => {
+  const g = await duoVote({ p1: 'Nur Anna deutet' });
+  const game = g.game;
+  assert.equal(game.round.fig.ballot.length, 3, 'eine Deutung + zwei Orakel');
+  assert.ok(game.answers.p1?.auto, 'Anna: nichts zu finden');
+  assert.ok(!game.answers.p2, 'Ben sucht Annas Deutung');
+  g.msg('p2', { action: 'answer', round: game.index, value: game.round.fig.ballot.find((b) => b.authors.includes('p1')).key });
+  g.advance(2000);
+  assert.equal(game.phase, 'reveal');
+  const pts = (id) => (game.round.fig.owner === id ? OWNER_POINTS : VOTE_POINTS);
+  assert.deepEqual(game.result.gains, { p2: pts('p2'), p1: pts('p1') }, 'Ben findet, Anna bekommt ihre Fundpunkte geschenkt');
+  assert.match(game.result.html, /Ben<\/b> hat nichts gedeutet – Punkte für <b data-gain-for="p1"/);
+  const flat = (n) => (Array.isArray(n) ? n.map((x) => (typeof x === 'string' ? x : x.name)).join('') : n);
+  assert.ok(game.result.lines.p1.notes.map(flat).some((t) => t.startsWith(`Ben hat nichts gedeutet – die Punkte gehen an dich (+${pts('p1')})`)));
+  assert.ok(game.result.lines.p2.notes.map(flat).some((t) => t.includes('Du hast nichts gedeutet – Anna bekommt die Punkte geschenkt')));
+  assert.equal(g.error, null);
+});
+
+test('Zu zweit: wer nicht abstimmt, zählt wie reingefallen – die Punkte gehen ans Gegenüber', async () => {
+  const g = await duoVote();
+  const game = g.game;
+  const owner = game.round.fig.owner;
+  const mate = owner === 'p1' ? 'p2' : 'p1';
+  const of = (id) => game.round.fig.ballot.find((b) => b.authors.includes(id)).key;
+  g.msg(owner, { action: 'answer', round: game.index, value: of(mate) }); // Besitzer findet
+  g.advance(40_000); // Mitspieler lässt die Zeit ablaufen
+  assert.equal(game.phase, 'reveal');
+  assert.deepEqual(game.result.gains, { [owner]: OWNER_POINTS + VOTE_POINTS }, 'vorher nur +3: Nicht-Abstimmen schenkte nichts');
+  assert.match(game.result.html, /hat nicht abgestimmt – zählt wie reingefallen/);
+  const flat = (n) => (Array.isArray(n) ? n.map((x) => (typeof x === 'string' ? x : x.name)).join('') : n);
+  assert.ok(game.result.lines[mate].notes.map(flat).some((t) => t.startsWith('Du hast nicht abgestimmt – das zählt wie reingefallen')));
+  assert.ok(game.result.lines[owner].notes.map(flat).some((t) => t.includes(`hat nicht abgestimmt – die Punkte gehen an dich (+${VOTE_POINTS})`)));
+  assert.deepEqual(game.fooled, {}, '„Orakelgläubig“ nur für echtes Reinfallen');
+  assert.equal(g.error, null);
+});
+
+test('Wertung zu zweit: fehlende Stimmen – nicht abgestimmt, nichts zu finden, gleiche Texte, nicht da', () => {
+  const pair = ['a', 'b'];
+  // b stimmt nicht ab → zählt wie reingefallen: a bekommt bs Stimme (2)
+  let r = scoreBallot(DUO, { a: 'B' }, 'a', { duo: true, pair });
+  assert.deepEqual(r.gains, { a: OWNER_POINTS + VOTE_POINTS });
+  assert.deepEqual(r.missed, ['b']);
+  assert.deepEqual(r.fooled, []);
+  assert.equal(r.optionPts.A, VOTE_POINTS);
+  // Besitzer stimmt nicht ab → b bekommt 3
+  r = scoreBallot(DUO, { b: 'A' }, 'a', { duo: true, pair });
+  assert.deepEqual(r.gains, { b: VOTE_POINTS + OWNER_POINTS });
+  // b ist nicht da (getrennt, setzt aus) → bekommt und verschenkt nichts
+  r = scoreBallot(DUO, { a: 'B' }, 'a', { duo: true, pair, absent: ['b'] });
+  assert.deepEqual(r.gains, { a: OWNER_POINTS });
+  assert.deepEqual(r.missed, []);
+  // b hat nichts geschrieben → a hat nichts zu finden und bekommt die Fundpunkte; b sucht weiter
+  const onlyA = DUO.filter((o) => o.key !== 'B');
+  r = scoreBallot(onlyA, { b: 'C' }, 'a', { duo: true, pair });
+  assert.deepEqual(r.gifted, ['a']);
+  assert.deepEqual(r.gains, { a: OWNER_POINTS + VOTE_POINTS }, 'a: 3 geschenkt + 2 getarnt');
+  // gleiche Texte → beide nichts zu finden, keine Punkte
+  const same = [{ key: 'A', text: 'x', authors: ['a', 'b'] }, { key: 'C', text: 'o1', authors: [] }, { key: 'D', text: 'o2', authors: [] }];
+  r = scoreBallot(same, {}, 'a', { duo: true, pair });
+  assert.deepEqual(r.gains, {});
+  assert.deepEqual([...r.missed, ...r.gifted], []);
+  // ohne pair (alte Aufrufer) wie bisher: fehlende Stimmen zählen nicht
+  assert.deepEqual(scoreBallot(DUO, { a: 'B' }, 'a', { duo: true }).gains, { a: OWNER_POINTS });
+});
+
+test('Zu zweit rechnet sich nur Ehrlichkeit: Schreiben und Tippen schlagen Nicht-Schreiben und Nicht-Abstimmen', () => {
+  // Erwarteter Abstand (eigene minus fremde Punkte) für Spieler a bei Figur von a (P = 3) bzw. b (P = 2):
+  // Tipp mit Trefferchance p bringt p × P für mich, (1 − p) × P fürs Gegenüber.
+  const pair = ['a', 'b'];
+  const expected = (ballot, myVote, mateVote, owner) => {
+    // myVote/mateVote: Liste [{key, w}] (Wahrscheinlichkeiten) oder null (nicht abgestimmt)
+    let diff = 0;
+    for (const m of myVote ?? [{ key: null, w: 1 }]) {
+      for (const o of mateVote ?? [{ key: null, w: 1 }]) {
+        const votes = {};
+        if (m.key) votes.a = m.key;
+        if (o.key) votes.b = o.key;
+        const g = scoreBallot(ballot, votes, owner, { duo: true, pair }).gains;
+        diff += m.w * o.w * ((g.a ?? 0) - (g.b ?? 0));
+      }
+    }
+    return diff;
+  };
+  const noA = DUO.filter((o) => o.key !== 'A'); // a schreibt nichts
+  for (const p of [1 / 3, 0.5, 0.8]) {
+    const guessFor = (target, oracle) => [{ key: target, w: p }, { key: oracle, w: 1 - p }];
+    for (const owner of ['a', 'b']) {
+      const honest = expected(DUO, guessFor('B', 'C'), guessFor('A', 'C'), owner);
+      const noVote = expected(DUO, null, guessFor('A', 'C'), owner);
+      const noWrite = expected(noA, guessFor('B', 'C'), null, owner); // b hat dann nichts zu finden
+      const both = expected(noA, null, null, owner);
+      const tag = `p=${p.toFixed(2)} Besitzer ${owner}`;
+      assert.ok(honest >= noVote + 1e-9, `${tag}: abstimmen ${honest} < nicht abstimmen ${noVote}`);
+      assert.ok(honest >= noWrite - 1e-9, `${tag}: schreiben ${honest} < nicht schreiben ${noWrite}`);
+      assert.ok(honest > both, `${tag}: ehrlich ${honest} ≤ gar nichts ${both}`);
+    }
+  }
+});
+
+test('Ab drei: weiter ein Orakel und „trifft’s?“-Abstimmung', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/blei/tv.js')).default;
+  const g = run(def, players(3), { per: 1 });
+  g.advance(3000);
+  for (const p of g.game.players) g.msg(p.id, { action: 'answer', round: g.game.index, value: `Deutung von ${p.name}` });
+  g.advance(6000);
+  assert.equal(g.game.round.fig.ballot.filter((b) => !b.authors.length).length, 1);
+  const view = g.sent.filter(([, d]) => d.view === 'kit.choice').at(-1)[1];
+  assert.match(view.prompt, /passt am besten/);
+  assert.equal(g.error, null);
+});
+
+test('Aus drei Aktiven werden zwei: diese Figur wird zu zweit gewertet („Welche ist echt?“), danach wieder ab drei', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/blei/tv.js')).default;
+  const online = new Set(['p1', 'p2', 'p3']);
+  const g = run(def, players(3), { per: 1 }, { connected: (id) => online.has(id) });
+  const game = g.game;
+  g.advance(3000);
+  assert.equal(game.round.kind, 'write');
+  for (const p of game.players) g.msg(p.id, { action: 'answer', round: game.index, value: `Deutung von ${p.name}` });
+  g.advance(6000);
+  assert.equal(game.round.fig.duo, false, 'erste Figur zu dritt');
+  assert.equal(game.round.fig.ballot.filter((b) => !b.authors.length).length, 1);
+  g.advance(40_000); // Abstimmung läuft ab
+  g.advance(15_000); // Auflösung → nächste Figur
+  assert.equal(game.round.kind, 'write');
+  // Cem setzt aus, Anna und Ben deuten
+  online.delete('p3');
+  game.onPlayerLeft('p3');
+  g.msg('p1', { action: 'answer', round: game.index, value: 'Anna sieht einen Hund' });
+  g.msg('p2', { action: 'answer', round: game.index, value: 'Ben sieht einen Drachen' });
+  g.advance(6000);
+  const fig = game.round.fig;
+  assert.equal(game.round.kind, 'vote');
+  assert.equal(fig.duo, true);
+  assert.deepEqual([...fig.pair].sort(), ['p1', 'p2']);
+  assert.equal(fig.ballot.length, 4, 'zwei Deutungen + zwei Orakel');
+  assert.ok(game.answers.p3?.auto, 'Cem stimmt bei dieser Figur nicht mit');
+  const view = g.sent.filter(([to, d]) => to === 'p1' && d.view === 'kit.choice').at(-1)[1];
+  assert.match(view.prompt, /Welche Deutung ist von Ben\?/);
+  const of = (id) => fig.ballot.find((b) => b.authors.includes(id)).key;
+  g.msg('p1', { action: 'answer', round: game.index, value: of('p2') });
+  g.msg('p2', { action: 'answer', round: game.index, value: fig.ballot.find((b) => !b.authors.length).key });
+  g.advance(2000);
+  assert.equal(game.phase, 'reveal');
+  const p1pts = fig.owner === 'p1' ? OWNER_POINTS : VOTE_POINTS;
+  const p2pts = fig.owner === 'p2' ? OWNER_POINTS : VOTE_POINTS;
+  assert.deepEqual(game.result.gains, { p1: p1pts + p2pts }, 'Anna findet und ist gut getarnt');
+  assert.match(game.result.html, /hat’s durchschaut!/);
+  assert.equal(g.error, null);
+});
+
+test('Regelkarte: zu zweit eigene Regeln (Tarnen, nicht abgestimmt = reingefallen), ab drei die allgemeinen', async () => {
+  const def = (await import('../web/games/blei/tv.js')).default;
+  assert.equal(def.rulesFor(3), null);
+  assert.equal(def.rulesFor(4), null);
+  const duo = def.rulesFor(2);
+  assert.equal(duo.length, 4);
+  assert.ok(duo.some((r) => /fürs Orakel hält/.test(r)));
+  assert.ok(duo.some((r) => /Nicht abgestimmt zählt wie reingefallen/.test(r)));
+  assert.ok(!duo.some((r) => /\+1/.test(r)), 'kein Volltreffer zu zweit');
+  assert.ok(!def.rules.some((r) => /Zu zweit mischt/.test(r)), 'ab drei kein Duo-Ballast');
 });

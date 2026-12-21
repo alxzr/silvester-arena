@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   emptyFame, parseFame, serializeFame, recordGame, recordMixWin, recordReaction, leaderboard, masters, titles,
   normName, entryFor, FAME_VERSION, MAX_NAMES, EVENING_GAP_MS, optionsKey,
+  recordSolo, soloLines, soloBetter, soloRecord, soloBoard, MAX_SOLO, importSolo,
 } from '../web/tv/fame.js';
+import { FameHall, soloCondition } from '../web/tv/fame-page.js';
 
 const H = 3600_000;
 const players = [{ id: 's1', name: 'Anna' }, { id: 's2', name: 'Ben' }, { id: 's3', name: 'Cem' }];
@@ -191,4 +193,190 @@ test('Ruhmeshalle zeigt den Rekord der Standard-Optionen, nicht den jüngsten', 
   const [m] = masters(d, ['kork'], { kork: 'kork|secs=120' });
   assert.equal(m.record.value, 142);
   assert.equal(masters(d, ['kork'])[0].record.value, 38, 'ohne Standard-Schlüssel: jüngster');
+});
+
+// ---- Solo-Rekorde ----------------------------------------------------------------------------
+const solo = (data, gameId, score, now, { name = 'Anna', optionsKey: ok = 'rounds=8', label } = {}) => recordSolo(data, {
+  game: gameId,
+  optionsKey: ok,
+  players: [{ id: 's1', name }],
+  ranking: [{ id: 's1', place: 1, score, scoreLabel: label ?? `${score} Punkte` }],
+}, now);
+
+test('Solo-Rekord: erste Partie legt an, besser übertrifft, schlechter und gleich nicht', () => {
+  const d = emptyFame(0);
+  const first = solo(d, 'estimate', 12, 1000);
+  assert.equal(first.status, 'first');
+  assert.equal(first.prev, null);
+  assert.deepEqual(d.solo, [{ key: 'estimate|rounds=8|solo', game: 'estimate', value: 12, better: 'high', name: 'Anna', label: '12 Punkte', at: 1000 }]);
+  assert.deepEqual(soloLines(first), { status: 'first', title: 'Erster Solo-Rekord!', line: '12 Punkte – ab jetzt die Marke, die du knacken musst.' });
+
+  const worse = solo(d, 'estimate', 9, 2000);
+  assert.equal(worse.status, 'kept');
+  assert.equal(d.solo[0].value, 12, 'schlechter: Rekord bleibt');
+  assert.deepEqual(soloLines(worse), { status: 'kept', title: 'Dein Rekord: 12 Punkte', line: 'Heute: 9 Punkte' });
+
+  const tie = solo(d, 'estimate', 12, 3000, { name: 'Ben' });
+  assert.equal(tie.status, 'tie');
+  assert.equal(d.solo[0].name, 'Anna', 'gleich: der alte Halter bleibt');
+  assert.match(soloLines(tie).line, /genau wie der Rekord \(Anna, /);
+
+  const better = solo(d, 'estimate', 15, 4000, { name: 'Ben' });
+  assert.equal(better.status, 'new');
+  assert.equal(better.prev.value, 12);
+  assert.equal(d.solo.length, 1);
+  assert.deepEqual([d.solo[0].value, d.solo[0].name, d.solo[0].at], [15, 'Ben', 4000]);
+  const lines = soloLines(better);
+  assert.equal(lines.title, 'Neuer Solo-Rekord!');
+  assert.match(lines.line, /^Heute: 15 Punkte – alter Rekord: 12 Punkte \(Anna, \d+\. .+ 1970\)$/, 'fremder Halter mit Name und Datum');
+  // jemand anderes schafft ihn nicht: Halter mit Name und Datum, „Dein“ nur für den Halter selbst
+  const other = soloLines(solo(d, 'estimate', 3, 5000, { name: 'Cem' }));
+  assert.equal(other.title, 'Rekord: 15 Punkte');
+  assert.match(other.line, /^Heute: 3 Punkte · Rekord hält Ben, /);
+  assert.equal(soloLines(solo(d, 'estimate', 3, 5000, { name: ' BEN ' })).title, 'Dein Rekord: 15 Punkte', 'Name unabhängig von Schreibweise');
+});
+
+test('Solo-Rekord: übernommener Bestwert ohne Namen heißt „von früher“ (kein „Rekord hält früherer Rekord“)', () => {
+  const take = () => {
+    const d = emptyFame(0);
+    assert.equal(importSolo(d, { game: 'kork', optsKey: 'time=30', value: 85, label: '85 Punkte' }), true);
+    return d;
+  };
+  const kork = (d, score) => solo(d, 'kork', score, 1000, { optionsKey: 'time=30' });
+  const kept = soloLines(kork(take(), 40));
+  assert.deepEqual(kept, { status: 'kept', title: 'Rekord: 85 Punkte (von früher)', line: 'Heute: 40 Punkte' });
+  const tie = soloLines(kork(take(), 85));
+  assert.equal(tie.line, 'Heute: 85 Punkte – genau wie der Rekord von früher');
+  const better = soloLines(kork(take(), 90));
+  assert.equal(better.line, 'Heute: 90 Punkte – alter Rekord: 85 Punkte (von früher)');
+  for (const l of [kept, tie, better]) assert.doesNotMatch(`${l.title} ${l.line}`, /früherer Rekord|hält/);
+});
+
+test('Solo-Rekord: Minigolf umgekehrt – weniger Schläge sind besser', () => {
+  const d = emptyFame(0);
+  assert.equal(soloBetter('golf'), 'low');
+  assert.equal(soloBetter('kork'), 'high');
+  assert.equal(solo(d, 'golf', 24, 1, { optionsKey: 'holes=6&level=mixed', label: '24 Schläge' }).status, 'first');
+  assert.equal(solo(d, 'golf', 27, 2, { optionsKey: 'holes=6&level=mixed' }).status, 'kept');
+  const r = solo(d, 'golf', 21, 3, { optionsKey: 'holes=6&level=mixed', label: '21 Schläge' });
+  assert.equal(r.status, 'new');
+  assert.equal(soloRecord(d, 'golf', 'holes=6&level=mixed').value, 21);
+  assert.equal(soloRecord(d, 'golf', 'holes=6&level=mixed').better, 'low');
+});
+
+test('Solo-Rekord: eigener Schlüssel je Einstellung, getrennt von Mehrspieler-Rekorden, Solo bleibt ohne Sieg', () => {
+  const d = emptyFame(0);
+  solo(d, 'golf', 20, 1, { optionsKey: 'holes=6&level=mixed' });
+  assert.equal(solo(d, 'golf', 40, 2, { optionsKey: 'holes=12&level=mixed' }).status, 'first', 'andere Bahnenzahl: eigener Rekord');
+  assert.equal(solo(d, 'golf', 25, 3, { optionsKey: 'holes=6&level=hard' }).status, 'first', 'andere Schwierigkeit: eigener Rekord');
+  assert.equal(d.solo.length, 3);
+  assert.deepEqual(d.records, [], 'keine Mehrspieler-Rekorde');
+  // Mehrspieler-Partie: kein Solo-Eintrag, Solo-Partie über recordGame: kein Sieg, kein Mehrspieler-Rekord
+  assert.equal(recordSolo(d, { game: 'golf', players, ranking: [{ id: 's1', place: 1, score: 3 }, { id: 's2', place: 2, score: 9 }] }, 4), null);
+  const res = { game: 'golf', optionsKey: 'holes=6&level=mixed', players: [{ id: 's1', name: 'Anna' }], ranking: [{ id: 's1', place: 1, score: 18 }] };
+  assert.deepEqual(recordGame(d, res, 5), []);
+  assert.equal(d.players[0].wins, 0);
+  assert.equal(d.players[0].games, 1);
+  assert.deepEqual(d.records, []);
+  assert.equal(soloRecord(d, 'golf', 'holes=6&level=mixed').value, 20, 'recordGame selbst fasst Solo-Rekorde nicht an (FameHall ruft recordSolo)');
+  // ohne Zahl kein Solo-Rekord; „mehr ist besser“ mit 0: nichts angelegt
+  assert.equal(recordSolo(d, { ...res, ranking: [{ id: 's1', place: 1 }] }), null);
+  const zero = solo(d, 'fib', 0, 6);
+  assert.equal(zero.status, 'none');
+  assert.equal(soloLines(zero).title, 'Noch kein Solo-Rekord');
+  assert.equal(soloRecord(d, 'fib', 'rounds=8'), null);
+  // Ruhmeshalle: Standard-Einstellung bevorzugt, sonst der jüngste
+  const board = soloBoard(d, ['golf', 'kork', 'fib'], { golf: 'golf|holes=6&level=mixed' });
+  assert.deepEqual(board.map((r) => [r.game, r.value]), [['golf', 20]]);
+  assert.equal(soloBoard(d, ['golf'])[0].key, 'golf|holes=6&level=hard|solo', 'ohne Standard: jüngster');
+});
+
+test('Solo-Rekord: alte Daten ohne Feld laden, kaputte Einträge fliegen, Rundreise', () => {
+  const old = parseFame(JSON.stringify({ v: 1, since: 5, games: 3, players: [{ name: 'Anna', games: 3 }], records: [] }), 9);
+  assert.deepEqual(old.solo, [], 'Stand bis 3.1: leere Liste');
+  assert.equal(solo(old, 'emoji', 30, 10, { optionsKey: 'rounds=10&cat=all' }).status, 'first');
+  const d = parseFame(JSON.stringify({
+    v: 1,
+    players: [],
+    solo: [
+      { key: 'golf|holes=6&level=mixed|solo', game: 'golf', value: 22, better: 'low', name: 'Anna', label: '22 Schläge', at: 4 },
+      { key: 'golf|holes=6&level=mixed|solo', game: 'golf', value: 10, better: 'low', name: 'Doppelt', at: 5 },
+      { key: 'golf|holes=6', game: 'golf', value: 3, better: 'low', name: 'Ohne Endung' },
+      { key: 'kork|time=60|solo', game: 'kork', value: 9, better: 'low', name: 'Falsche Richtung' },
+      { key: 'golf|x|solo', game: 'kork', value: 9, better: 'high', name: 'Fremder Schlüssel' },
+      { key: 'kork|time=60|solo', game: 'kork', value: 'viel', better: 'high', name: 'X' },
+      { key: 'kork|time=90|solo', game: 'kork', value: 51, better: 'high', name: '', at: 0 },
+      null, 'quatsch',
+    ],
+  }));
+  assert.deepEqual(d.solo.map((r) => [r.key, r.value, r.name]), [['golf|holes=6&level=mixed|solo', 22, 'Anna'], ['kork|time=90|solo', 51, '']]);
+  const back = parseFame(serializeFame(d));
+  assert.deepEqual(back.solo, d.solo);
+  assert.match(soloLines(recordSolo(d, { game: 'kork', optionsKey: 'time=90', players: [{ id: 'a', name: 'Ben' }], ranking: [{ id: 'a', place: 1, score: 40, scoreLabel: '40 Punkte' }] }, 1)).line,
+    /^Heute: 40 Punkte$/, 'übernommener Wert ohne Namen: kein Halter');
+  // neuere App-Version: nichts schreiben
+  const future = parseFame({ v: FAME_VERSION + 1 });
+  assert.equal(solo(future, 'emoji', 30, 1), null);
+});
+
+test('Solo-Rekord: Obergrenzen – höchstens MAX_SOLO, die ältesten fliegen; Größenlimit kürzt auch Solo', () => {
+  const d = emptyFame(0);
+  for (let i = 0; i < MAX_SOLO + 10; i++) solo(d, 'estimate', 5, 100 + i, { optionsKey: `rounds=${i}` });
+  assert.equal(d.solo.length, MAX_SOLO);
+  assert.ok(!d.solo.some((r) => r.key === 'estimate|rounds=0|solo'), 'älteste fliegen');
+  assert.ok(d.solo.some((r) => r.key === `estimate|rounds=${MAX_SOLO + 9}|solo`), 'neueste bleiben');
+  const many = { ...emptyFame(0), solo: Array.from({ length: MAX_SOLO + 40 }, (_, i) => ({ key: `kork|time=${i}|solo`, game: 'kork', value: 1, better: 'high', name: 'A', at: i })) };
+  assert.equal(parseFame(JSON.stringify(many)).solo.length, MAX_SOLO, 'beim Laden gekappt');
+  const small = serializeFame(d, 2000);
+  assert.ok(small.length <= 2000, `${small.length}`);
+  const s = parseFame(small);
+  assert.ok(s.solo.length >= 1 && s.solo.length < MAX_SOLO);
+  assert.ok(s.solo.some((r) => r.key === `estimate|rounds=${MAX_SOLO + 9}|solo`), 'jüngster bleibt');
+  // Namen und Solo zusammen zu groß: bleibt gültig, endet
+  assert.ok(serializeFame(d, 10).length > 0);
+});
+
+test('Korkenknall: alter eigener Bestwert wandert in die Solo-Rekorde', () => {
+  const store = new Map([['silvester-arena.kork.best.60', '37'], ['silvester-arena.kork.best.90', 'kaputt'], ['silvester-arena.other', 'x']]);
+  const storage = {
+    get length() { return store.size; },
+    key: (i) => [...store.keys()][i] ?? null,
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const hall = new FameHall(storage);
+  assert.equal(soloRecord(hall.data, 'kork', 'time=60').value, 37);
+  assert.equal(soloRecord(hall.data, 'kork', 'time=60').name, '');
+  assert.equal(soloRecord(hall.data, 'kork', 'time=90'), null);
+  assert.ok(!store.has('silvester-arena.kork.best.60'), 'nach dem Speichern gelöscht – nicht doppelt geführt');
+  assert.ok(store.has('silvester-arena.other'));
+  assert.equal(JSON.parse(store.get('silvester-arena.fame')).solo[0].value, 37);
+  // besserer neuer Wert schlägt ihn; schlechterer alter Wert (z. B. aus einer zurückgespielten Sicherung) überschreibt nichts
+  hall.recordGame({ game: 'kork', optionsKey: 'time=60', players: [{ id: 'a', name: 'Anna' }], ranking: [{ id: 'a', place: 1, score: 40, scoreLabel: '40 Punkte' }] });
+  assert.equal(hall.soloResult.status, 'new');
+  assert.match(hall.soloResult.line, /alter Rekord: 37 Punkte \(von früher\)/);
+  // Solo-Zettel nur fürs Handy dessen, der allein gespielt hat – nicht für Nachzügler oder Zuschauer
+  const res = [{ id: 'a', place: 1 }];
+  assert.equal(hall.soloFor('a', res), hall.soloResult);
+  assert.equal(hall.soloFor('b', res), null, 'währenddessen beigetreten: kein „Dein Rekord“ eines anderen');
+  assert.equal(hall.soloFor('a', [...res, { id: 'b', place: 2 }]), null, 'Mehrspieler-Ergebnis: kein Zettel');
+  store.set('silvester-arena.kork.best.60', '20');
+  const again = new FameHall(storage);
+  assert.equal(soloRecord(again.data, 'kork', 'time=60').value, 40);
+  assert.ok(!store.has('silvester-arena.kork.best.60'));
+  // Mehrspieler-Partie danach: kein Solo-Text mehr
+  again.recordGame({ game: 'kork', optionsKey: 'time=60', players, ranking: [{ id: 's1', place: 1, score: 5 }, { id: 's2', place: 2, score: 3 }] });
+  assert.equal(again.soloResult, null);
+});
+
+test('Solo-Rubrik: abweichende Einstellung als Kurztext', () => {
+  const golf = { options: [
+    { key: 'holes', label: 'Bahnen', choices: [{ value: 3, label: '3 (kurz)' }, { value: 6, label: '6' }, { value: 12, label: '12' }], default: 6 },
+    { key: 'level', label: 'Schwierigkeit', choices: [{ value: 'mixed', label: 'Gemischt' }, { value: 'hard', label: 'Knifflig' }], default: 'mixed' },
+  ] };
+  assert.equal(soloCondition(golf, 'golf|holes=6&level=mixed|solo'), '');
+  assert.equal(soloCondition(golf, 'golf|holes=12&level=hard|solo'), '12 Bahnen · Knifflig');
+  assert.equal(soloCondition(golf, 'golf|holes=3&level=mixed|solo'), '3 Bahnen');
+  assert.equal(soloCondition(golf, 'golf|holes=4&level=mixed|solo'), '4 Bahnen', 'Party-Mix-Wert ohne Auswahlknopf');
 });

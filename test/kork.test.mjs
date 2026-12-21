@@ -243,3 +243,22 @@ test('Determinismus: gleicher Zufall + gleiche Schüsse = gleiches Ergebnis', ()
   assert.deepEqual(a, b);
   assert.ok(a.log.some((l) => l.startsWith('hit')), 'es wurde getroffen');
 });
+
+test('Abbruch nach „Zeit um“ mit angesagtem Solo-Rekord: Spiel wird regulär beendet (Rekord bleibt), sonst nicht', async () => {
+  const def = (await import('../web/games/kork/tv.js')).default;
+  const finished = [];
+  const ctx = { players: players(1), options: { time: 60 }, season: null, finish: (r) => finished.push(r) };
+  const had = 'document' in globalThis;
+  const prev = globalThis.document;
+  globalThis.document = {}; // TagCache fragt nur document.fonts
+  let game;
+  try { game = def.create(ctx); } finally { if (had) globalThis.document = prev; else delete globalThis.document; }
+  assert.equal(game.finishNow(), false, 'läuft noch: normal abbrechen');
+  game.stage = 'over';
+  assert.equal(game.finishNow(), false, 'kein Rekord angesagt: normal abbrechen');
+  game.newBest = 12;
+  assert.equal(game.finishNow(), true);
+  assert.equal(game.stage, 'done');
+  assert.equal(finished.length, 1, 'Ergebnis geht in die Ruhmeshalle');
+  assert.equal(game.finishNow(), false, 'nur einmal');
+});

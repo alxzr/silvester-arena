@@ -116,9 +116,14 @@ test('Korkenknall solo: Highscore-Jagd mit Rekord', async () => {
     await solo.waitForSelector('.kork-wait', { timeout: 8000 });
     assert.match(await solo.locator('.kork-wait').textContent(), /4 Korken/);
     await tv.waitForSelector('.results', { timeout: 15000 });
-    // Der Rekord steht beim nächsten Solo-Spiel oben
-    const best = await tv.evaluate(() => localStorage.getItem('silvester-arena.kork.best.60'));
-    assert.ok(best === null || Number(best) >= 0);
+    // Der Rekord steht als Solo-Rekord in der Ruhmeshalle (nach 3.1 kein eigener Speicher mehr) und auf dem Ergebnisbild
+    const store = await tv.evaluate(() => ({ fame: JSON.parse(localStorage.getItem('silvester-arena.fame')), legacy: localStorage.getItem('silvester-arena.kork.best.60') }));
+    assert.equal(store.legacy, null, 'kein doppelter Bestwert');
+    const rec = store.fame.solo.find((r) => r.key === 'kork|time=60|solo');
+    if (rec) {
+      assert.equal(rec.name, 'Solo');
+      assert.match(await tv.locator('.solo-note').innerText(), /Erster Solo-Rekord!/);
+    } else assert.match(await tv.locator('.solo-note').innerText(), /Noch kein Solo-Rekord/); // kein Treffer: 0 Punkte
     assert.deepEqual(errors, []);
     for (const p of [tv, solo]) await p.context().close();
   } finally {

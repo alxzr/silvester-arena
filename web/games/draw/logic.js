@@ -85,18 +85,32 @@ const round5 = (x) => Math.round(x / 5) * 5;
 /**
  * Punkte fürs Erraten: 50 + bis zu 250 nach Restzeit, +50 für den Ersten (+20 für den Zweiten),
  * mal Schwierigkeit (leicht ×1, mittel ×1,25, schwer ×1,5).
+ * Mit nur einem Ratenden (zu zweit) gibt es kein Rennen und keinen Erster-Bonus – sonst läge der
+ * Maler bei jedem erkannten Bild hinter dem Rater (bei 70 % Restzeit 235 zu 275, ohne Bonus 235 zu 225).
  * @param {number} rest  Anteil der verbleibenden Zeit (0..1)
  * @param {number} order 0 = erster Treffer
+ * @param {number} [raters]  wie viele mitraten (ohne Zeichner); unter zwei kein Reihenfolge-Bonus
  */
-export function guessPoints(rest, order, level = 2) {
+export function guessPoints(rest, order, level = 2, raters = DRAWER_BASE_RATERS) {
   const r = Math.max(0, Math.min(1, rest));
-  return round5((50 + 250 * r + (ORDER_BONUS[order] ?? 0)) * LEVELS[level].mult);
+  const bonus = raters >= 2 ? ORDER_BONUS[order] ?? 0 : 0;
+  return round5((50 + 250 * r + bonus) * LEVELS[level].mult);
 }
 
-/** Punkte für den Zeichner je Treffer: 25 + bis zu 75 nach Restzeit, mal Schwierigkeit. */
-export function drawerPoints(rest, level = 2) {
+/** Auf so viele Ratende ist die Maler-Wertung geeicht (zu viert: drei Ratende, Gewicht 1). */
+export const DRAWER_BASE_RATERS = 3;
+
+/**
+ * Punkte für den Zeichner je Treffer: 25 + bis zu 75 nach Restzeit, mal Schwierigkeit,
+ * mal 3 / Anzahl Ratende (zu viert ×1, zu dritt ×1,5, zu zweit ×3). So bringt ein Bild, das alle
+ * erkennen, bei jeder Spielerzahl gleich viel – zu zweit verschenkte gutes Malen sonst Punkte
+ * (Rater 275, Maler 78 bei 70 % Restzeit).
+ * @param {number} raters  wie viele zu Zugbeginn mitraten (ohne Zeichner)
+ */
+export function drawerPoints(rest, level = 2, raters = DRAWER_BASE_RATERS) {
   const r = Math.max(0, Math.min(1, rest));
-  return round5((25 + 75 * r) * LEVELS[level].mult);
+  const weight = DRAWER_BASE_RATERS / Math.max(1, Math.min(DRAWER_BASE_RATERS, raters || DRAWER_BASE_RATERS));
+  return round5((25 + 75 * r) * LEVELS[level].mult * weight);
 }
 
 // ---- Hinweise ----
@@ -236,6 +250,7 @@ export class DrawGame {
     this.word = this.options[i].word;
     this.level = this.options[i].level;
     this.phase = 'draw';
+    this.raters = this.guessers.length; // Gewicht der Maler-Punkte (drawerPoints) – sinkt im Zug nicht, steigt nur mit Rückkehrern (guess)
     this.drawStart = now;
     this.deadline = now + this.drawTimeMs;
     this.awayLeft = null;
@@ -265,13 +280,18 @@ export class DrawGame {
     this.guesses[playerId] = (this.guesses[playerId] ?? 0) + 1;
     if (res !== 'correct') return res;
     const rest = this.rest(now);
-    const points = guessPoints(rest, this.correct.length, this.level);
+    // Wer bei der Wortwahl fehlte und im Zug zurückkam, rät wieder mit: Das Gewicht richtet sich dann nach
+    // max(Ratende zu Zugbeginn, Ratende jetzt), und die Maler-Punkte des Zugs werden damit neu gerechnet –
+    // sonst bekäme der Maler für den Rückkehrer das doppelte Gewicht (zu dritt 470 statt 230).
+    // Wer im Zug geht, senkt das Gewicht nicht (max hält das vom Zugbeginn).
+    this.raters = Math.max(this.raters ?? 0, this.guessers.length);
+    const points = guessPoints(rest, this.correct.length, this.level, this.raters);
     const ms = this.drawTimeMs - this.remaining(now);
-    this.correct.push({ id: playerId, points, ms });
+    this.correct.push({ id: playerId, points, ms, rest });
     this.scores[playerId] += points;
-    const dp = drawerPoints(rest, this.level);
-    this.scores[this.drawer] += dp;
-    this.drawerGain = (this.drawerGain ?? 0) + dp;
+    const gain = this.correct.reduce((sum, c) => sum + drawerPoints(c.rest, this.level, this.raters), 0);
+    this.scores[this.drawer] += gain - (this.drawerGain ?? 0);
+    this.drawerGain = gain;
     if (this.allGuessed()) this.reveal();
     return 'correct';
   }

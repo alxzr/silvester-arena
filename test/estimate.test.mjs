@@ -103,11 +103,23 @@ test('Schätzen statt Wissensquiz: nur wenige Fragen geben volle Punkte allein f
   assert.ok(QUESTIONS.filter((q) => q.s).length >= 30);
 });
 
-test('Tipp 0 bringt bei positiven Größen keine Punkte (z. B. London: 0 Uhr statt 1 Uhr)', async () => {
+test('Tipp 0 bringt bei positiven Größen keine Punkte (z. B. New York: 0 Uhr statt 6 Uhr)', async () => {
   const { accuracyPoints } = await import('../web/games/estimate/logic.js');
   const bad = QUESTIONS.filter((q) => !q.year && q.a > 0 && accuracyPoints(q, 0) > 0).map((q) => q.q);
   assert.deepEqual(bad, []);
-  const london = QUESTIONS.find((q) => q.q.includes('London'));
-  assert.equal(accuracyPoints(london, 1), 3);
-  assert.equal(accuracyPoints(london, 2), 0);
+  const ny = QUESTIONS.find((q) => q.q.includes('beginnt in New York'));
+  assert.equal(accuracyPoints(ny, 6), 3);
+  assert.equal(accuracyPoints(ny, 0), 0);
+  assert.equal(accuracyPoints(ny, 10), 0);
+});
+
+test('Silvester-Fragen: keine Uhrzeit-Schablone, meist echtes Schätzen', () => {
+  const sil = QUESTIONS.filter((q) => q.s);
+  assert.ok(sil.length >= 30, `nur ${sil.length} Silvester-Fragen`);
+  const clock = sil.filter((q) => /^Um wie viel Uhr/.test(q.q));
+  assert.ok(clock.length <= 3, `${clock.length} Uhrzeit-Fragen`);
+  // volle Punkte nur für den exakten Wert: höchstens ein Drittel
+  const step = (q) => (q.year || Number.isInteger(q.a) ? 1 : 0.1);
+  const exact = sil.filter((q) => (q.tol ? q.tol[0] : 0.05 * q.a) < step(q));
+  assert.ok(exact.length <= sil.length / 3, `${exact.length} von ${sil.length} nur exakt: ${exact.map((q) => q.q).join(' | ')}`);
 });

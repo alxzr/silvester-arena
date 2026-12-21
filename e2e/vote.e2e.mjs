@@ -1,0 +1,216 @@
+// Abstimmung über das nächste Spiel: Leitung tippt „Abstimmen lassen“, alle wählen am Handy, die Mehrheit startet;
+// Abbruch durch die Leitung und per Fernbedienung; jemand setzt mitten in der Abstimmung aus; Gleichstand → Los.
+// Bildschirmfotos: e2e/shots/ (oder VOTE_SHOTS=/pfad) – TV 1280×720, Handy 390 px breit.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { startServer, launch, openTv, openPhone, SHOTS } from './harness.mjs';
+
+let server;
+let browser;
+before(async () => {
+  server = await startServer();
+  browser = await launch();
+});
+after(async () => {
+  await browser?.close();
+  server?.stop();
+});
+
+const SHOT_DIR = process.env.VOTE_SHOTS || SHOTS;
+async function snap(page, name) {
+  fs.mkdirSync(SHOT_DIR, { recursive: true });
+  // Einflug- und Stempel-Animationen abwarten (endlose wie der Puls zählen nicht)
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 5000, polling: 100 }).catch(() => {});
+  await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) });
+}
+
+/** TV in 1280×720 (so groß melden sich viele TV-WebViews) und Handys der Reihe nach. */
+async function room(names, errors) {
+  const tv = await openTv(browser, server.base, '?debug=1&season=off', errors);
+  await tv.setViewportSize({ width: 1280, height: 720 });
+  await tv.addStyleTag({ content: '#debug, #perf-badge { display: none !important; }' }); // Fotos ohne Debug-Anzeige
+  const phones = [];
+  for (const n of names) phones.push(await openPhone(browser, server.base, n, errors));
+  await tv.waitForSelector(`.slot.filled >> nth=${names.length - 1}`);
+  await phones[0].waitForSelector('#vote-start');
+  return { tv, phones };
+}
+
+/** Spiel-IDs der Zettel in der Reihenfolge am Handy. */
+const choiceIds = (p) => p.locator('.vote-choice').evaluateAll((els) => els.map((e) => e.dataset.id));
+const pick = (p, id) => p.click(`.vote-choice[data-id="${id}"]`);
+
+test('Normale Abstimmung: die Mehrheit gewinnt und startet wie von der Leitung gewählt; Neuladen zeigt die eigene Wahl', async (t) => {
+  const errors = [];
+  const { tv, phones } = await room(['Anna', 'Ben', 'Maximilianus'], errors);
+  t.after(() => Promise.all([tv, ...phones].map((p) => p.context().close().catch(() => {}))));
+  const [anna, ben, max] = phones;
+  // Gäste sehen den Knopf nicht
+  assert.equal(await ben.locator('#vote-start').count(), 0);
+  await anna.locator('#vote-start').scrollIntoViewIfNeeded();
+  await snap(anna, 'vote-1-phone-leader-button');
+
+  await anna.click('#vote-start');
+  await tv.waitForSelector('.vote-screen.open .vt-card >> nth=2');
+  await ben.waitForSelector('.vote-page .vote-choice >> nth=2');
+  const ids = await choiceIds(ben);
+  assert.equal(ids.length, 3);
+  assert.deepEqual(await tv.locator('.vt-card').evaluateAll((els) => els.map((e) => e.dataset.id)), ids, 'TV und Handy zeigen dieselben drei');
+  // Nur Spiele, die zu drei Leuten passen; Art und Dauer stehen dabei
+  for (const f of await tv.locator('.vt-facts').allInnerTexts()) assert.match(f, /ca\. \d+ Min/);
+  assert.match(await tv.locator('.vt-clock').innerText(), /1[0-5]/);
+
+  await pick(ben, ids[0]);
+  await tv.waitForSelector('.vt-voter.done');
+  await pick(ben, ids[1]); // umentschieden
+  await ben.waitForSelector(`.vote-choice.mine[data-id="${ids[1]}"]`);
+  await snap(ben, 'vote-2-phone-choice');
+  await anna.waitForSelector('#vote-cancel');
+  await snap(tv, 'vote-3-tv-open');
+
+  // Ben lädt neu: sieht die Abstimmung wieder, mit seiner Wahl
+  await ben.reload();
+  await ben.waitForSelector(`.vote-choice.mine[data-id="${ids[1]}"]`);
+  assert.equal(await tv.evaluate(() => window.__arenaVote.vote.votes.size), 1);
+
+  await pick(max, ids[0]);
+  await pick(anna, ids[1]);
+  // Alle haben gewählt → sofort Ende, Sieger mit Stimmenzahl
+  await tv.waitForSelector(`.vote-screen.reveal .vt-card.win[data-id="${ids[1]}"]`, { timeout: 3000 });
+  assert.match(await tv.locator('.vt-card.win .vt-count').innerText(), /2 Stimmen/);
+  assert.match(await tv.locator('.vt-head h1').innerText(), /Mehrheit/);
+  await snap(tv, 'vote-4-tv-result');
+  await max.waitForSelector('.vote-page.reveal');
+
+  await tv.waitForFunction((id) => window.__arena.game === id, ids[1], { timeout: 6000 });
+  assert.deepEqual((await tv.evaluate(() => window.__arena.shellPlayers)).length, 3);
+  assert.equal(await tv.evaluate(() => !!window.__arenaVote.vote), false);
+  assert.deepEqual(errors, []);
+});
+
+test('Abbruch durch die Leitung und per Zurück auf der Fernbedienung → Lobby, kein Spiel', async (t) => {
+  const errors = [];
+  const { tv, phones } = await room(['Anna', 'Ben'], errors);
+  t.after(() => Promise.all([tv, ...phones].map((p) => p.context().close().catch(() => {}))));
+  const [anna, ben] = phones;
+  await anna.click('#vote-start');
+  await ben.waitForSelector('.vote-choice');
+  const ids = await choiceIds(ben);
+  await pick(ben, ids[0]);
+  await anna.click('#vote-cancel');
+  await tv.waitForSelector('.vote-screen', { state: 'detached' });
+  await tv.waitForSelector('#toast.show >> text=/Abstimmung abgebrochen/');
+  await ben.waitForSelector('.wait-card');
+  await anna.waitForSelector('#vote-start');
+  // Die abgebrochene Uhr startet später nichts
+  await tv.waitForTimeout(500);
+  assert.equal(await tv.evaluate(() => window.__arena.mode), 'lobby');
+
+  // Fernbedienung: Zurück bricht ab, OK erklärt es nur
+  await anna.click('#vote-start');
+  await tv.waitForSelector('.vote-screen.open');
+  await tv.keyboard.press('Enter');
+  await tv.waitForSelector('#toast.show >> text=/Zurück auf der Fernbedienung/');
+  assert.equal(await tv.evaluate(() => !!window.__arenaVote.vote), true);
+  await tv.keyboard.press('Escape');
+  await tv.waitForSelector('.vote-screen', { state: 'detached' });
+  await anna.waitForSelector('#vote-start');
+  await ben.waitForSelector('.wait-card');
+  assert.equal(await tv.evaluate(() => window.__arena.mode), 'lobby');
+  assert.equal(await tv.evaluate(() => window.__arena.game), null);
+  assert.deepEqual(errors, []);
+});
+
+test('Ein Spieler setzt während der Abstimmung aus: seine Stimme zählt nicht mehr, es geht ohne ihn weiter', async (t) => {
+  const errors = [];
+  const { tv, phones } = await room(['Anna', 'Ben', 'Cem'], errors);
+  t.after(() => Promise.all([tv, ...phones].map((p) => p.context().close().catch(() => {}))));
+  const [anna, ben, cem] = phones;
+  // Spiele für drei, aber nicht nur für drei: nach dem Aussetzen sind es zwei
+  await anna.click('#vote-start');
+  await cem.waitForSelector('.vote-choice');
+  const ids = await choiceIds(cem);
+  const fits2 = await tv.evaluate((list) => list.filter((id) => window.__arenaVote.games.find((g) => g.id === id).minPlayers <= 2), ids);
+  assert.ok(fits2.length >= 1);
+  const other = ids.find((id) => id !== fits2[0]);
+  // Cem wählt zuerst, Anna auch – Ben fehlt noch
+  await pick(cem, other);
+  await pick(anna, fits2[0]);
+  await tv.waitForFunction(() => window.__arenaVote.vote?.votes.size === 2);
+  // Cem setzt aus: seine Stimme fällt weg, die Abstimmung wartet nur noch auf Ben
+  await cem.click('#self-btn');
+  await cem.click('.sheet >> text=Ich setze aus');
+  await cem.waitForSelector('.away-page');
+  await tv.waitForFunction(() => window.__arenaVote.vote?.votes.size === 1);
+  await tv.waitForFunction(() => document.querySelectorAll('.vt-voter').length === 2);
+  assert.equal(await tv.evaluate(() => window.__arenaVote.vote.phase), 'open');
+  await pick(ben, fits2[0]);
+  await tv.waitForSelector(`.vote-screen.reveal .vt-card.win[data-id="${fits2[0]}"]`, { timeout: 3000 });
+  assert.match(await tv.locator(`.vt-card[data-id="${other}"] .vt-count`).innerText(), /^0 Stimmen/, 'Cems Stimme zählt nicht mehr');
+  await tv.waitForFunction((id) => window.__arena.game === id, fits2[0], { timeout: 6000 });
+  assert.deepEqual((await tv.evaluate(() => window.__arena.shellPlayers)).sort(), (await tv.evaluate(() => window.__arena.players.filter((p) => p.name !== 'Cem').map((p) => p.id))).sort(), 'nur Anna und Ben spielen');
+  assert.deepEqual(errors, []);
+});
+
+test('Gleichstand: das Los entscheidet (am TV sichtbar); vom Ergebnis aus geht es ebenso', async (t) => {
+  const errors = [];
+  const { tv, phones } = await room(['Anna', 'Ben'], errors);
+  t.after(() => Promise.all([tv, ...phones].map((p) => p.context().close().catch(() => {}))));
+  const [anna, ben] = phones;
+  await anna.click('#vote-start');
+  await ben.waitForSelector('.vote-choice');
+  const ids = await choiceIds(ben);
+  await pick(anna, ids[0]);
+  await pick(ben, ids[2]);
+  await tv.waitForSelector('.vote-screen.reveal .vt-lot >> text=/Gleichstand – das Los entscheidet/');
+  const win = await tv.locator('.vt-card.win').getAttribute('data-id');
+  assert.ok([ids[0], ids[2]].includes(win));
+  assert.match(await tv.locator('.vt-card.win .vt-stamp').innerText(), /Gezogen/i);
+  await snap(tv, 'vote-5-tv-tie');
+  await tv.waitForFunction((id) => window.__arena.game === id, win, { timeout: 6000 });
+
+  // Ergebnis: Knopf in der Fußleiste der Leitung, Abstimmung führt über die Lobby
+  await tv.evaluate(() => window.__arena.finishGame());
+  await anna.waitForSelector('.result-phone #vote-start');
+  assert.equal(await ben.locator('#vote-start').count(), 0);
+  await anna.click('#vote-start');
+  await tv.waitForSelector('.vote-screen.open');
+  assert.equal(await tv.evaluate(() => window.__arena.mode), 'lobby');
+  // Musik folgt der Lobby (nicht mehr der Ergebnis-Tusch)
+  await tv.waitForFunction(() => window.__arena.music.want === 'lobby', null, { timeout: 3000 });
+  await anna.click('#vote-cancel');
+  await anna.waitForSelector('.lobby-page #vote-start');
+  assert.deepEqual(errors, []);
+});
+
+test('Party-Mix: abgewählte Spiele kommen nicht auf die Zettel, der Schalter Harmlos gilt für die Schärfe', async (t) => {
+  const errors = [];
+  const { tv, phones } = await room(['Anna', 'Ben', 'Cem'], errors);
+  t.after(() => Promise.all([tv, ...phones].map((p) => p.context().close().catch(() => {}))));
+  const [anna, ben] = phones;
+  const keep = ['confess', 'whowould', 'estimate'];
+  // Leitung wählt im Party-Mix alles bis auf drei Spiele ab und stellt den Ton auf „Harmlos“
+  for (let i = 0; i < 30; i++) {
+    const off = await anna.locator('.mix-chip.on').evaluateAll((els, k) => els.map((e) => e.dataset.id).filter((id) => !k.includes(id)), keep);
+    if (!off.length) break;
+    await anna.click(`.mix-chip[data-id="${off[0]}"]`);
+    await anna.waitForSelector(`.mix-chip[data-id="${off[0]}"]:not(.on)`);
+  }
+  await anna.waitForFunction(() => /Im Mix · 3 von/.test(document.querySelector('.mix-label')?.textContent ?? ''));
+  await anna.locator('.mix-card button', { hasText: 'Harmlos' }).click();
+  await anna.click('#vote-start');
+  await ben.waitForSelector('.vote-page .vote-choice >> nth=2');
+  assert.deepEqual((await choiceIds(ben)).sort(), [...keep].sort(), 'nur, was im Mix angewählt ist');
+  const opts = await tv.evaluate(() => window.__arenaVote.vote.options);
+  assert.equal(opts.confess.spice, 'mild');
+  assert.equal(opts.whowould.spice, 'mild');
+  for (const id of ['confess', 'whowould']) {
+    assert.match(await tv.locator(`.vt-card[data-id="${id}"] .vt-facts`).innerText(), /Harmlos/, `${id}: Schärfe am TV sichtbar`);
+    assert.match(await ben.locator(`.vote-choice[data-id="${id}"]`).innerText(), /Harmlos/, `${id}: Schärfe am Handy sichtbar`);
+  }
+  await anna.click('#vote-cancel');
+  await anna.waitForSelector('.lobby-page #vote-start');
+  assert.deepEqual(errors, []);
+});

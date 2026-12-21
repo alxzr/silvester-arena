@@ -1,0 +1,102 @@
+# Changelog
+
+Neueste Version oben. Die APKs gibt es auf der [Releases-Seite](https://github.com/alxzr/silvester-arena/releases).
+
+## Unveröffentlicht
+
+- **Andenken:** Die Bilder aus Malen & Raten und die „Sprüche des Abends“ (beste Deutungen beim Bleigießen, Antworten mit Lacher bei Stadt, Land, Knall) holt sich jeder aufs Handy – speichern, teilen, kopieren. Am Fernseher zeigt die Galerie die Sprüche als eigene Seite. Siehe [Andenken](docs/spiele.md#andenken-bilder-und-sprüche-des-abends).
+- **Abstimmen lassen (freiwillig):** Statt selbst auszusuchen, tippt die Spielleitung in Lobby oder Ergebnis auf „Abstimmen lassen“. Der Fernseher zeigt drei passende Spiele, alle wählen 15 s lang am Handy (umentscheiden erlaubt), die Mehrheit gewinnt – bei Gleichstand das Los. Im Party-Mix abgewählte Spiele kommen nicht auf die Zettel, und der Schalter Harmlos/Frech gilt auch hier. Wer den Knopf nicht antippt, merkt davon nichts. Siehe [Abstimmen lassen](docs/spiele.md#abstimmen-lassen).
+- **Allein spielen mit Rekord:** Wer allein spielt, spielt gegen den Bestwert dieses Fernsehers; Ergebnisbild und Ruhmeshalle (Rubrik „Allein-Rekorde“) zeigen ihn. Siehe [Solo-Rekorde](docs/spiele.md#solo-rekorde).
+- **Wertung zu zweit:** Malen & Raten und Bleigießen werten zu zweit eigens, damit sich beide Spiele auch zu zweit lohnen. Siehe [Die Spiele im Detail](docs/spiele.md#die-spiele-im-detail).
+- **Nachzügler-Bremse:** Fehlt in einem Rundenspiel ab drei Aktiven nur noch einer, bleiben ihm höchstens 20 s. Siehe [Aussetzen, Gehen, Nachzügler](docs/spiele.md#aussetzen-gehen-nachzügler).
+
+## 3.1.0 – 2026-12-21
+
+- **Spielleitung übergeben und übernehmen:** Die Leitung gibt im Menü mit „Spielleitung abgeben“ an jemanden ab. Gäste tippen in Lobby und Ergebnis auf „Spielleitung übernehmen?“ – die Leitung hat 15 s zum Widersprechen, ist sie weg, geht es sofort. Setzt die Leitung aus oder ist ihr Handy weg, leitet der Nächste vertretungsweise; „Leitung behalten“ macht das fest.
+- **Aussetzen und „Abend verlassen“:** Im eigenen Menü (oben rechts) setzt du mit „Ich setze aus“ eine Weile aus, ohne die Runde aufzuhalten; „Bin wieder da“ holt dich zurück. „Abend verlassen“ gibt deinen Platz frei – deine Abendpunkte bleiben unter deinem Namen stehen.
+- **Fernbedienung als Notfall-Leitung:** Spinnt das Handy der Leitung, macht ihr mit der Fernbedienung weiter: OK öffnet in der Lobby ein Menü (Party-Mix starten, Spiel wählen), im Spiel trägt das Pausenschild Weiter, Überspringen und Spiel beenden.
+- **Regeln nachlesen:** Das „?“ oben am Handy zeigt jedem die Regeln des laufenden Spiels, ohne es anzuhalten; die Spielleitung kann sie über das Menü auch groß am Fernseher zeigen.
+- **Party-Mix-Schalter:** Beim Party-Mix stellt die Leitung **Harmlos / Frech** (Schärfe von „Hand aufs Herz“ und „Wer von uns …?“) und **Kurz / Normal** (Rundenzahl) ein und wählt einzelne Spiele per Chip ab oder an. Der Fernseher zeigt vorab den Spielplan; die Spielkarten zeigen Art, Dauer und „heute gespielt“.
+- **Mitternacht proben:** Unter *Einstellungen → Modus* läuft eine Probe mit 20 s Countdown und Feuerwerk – ändert nichts am Abend und zeigt nebenbei, ob die Uhr des Fernsehers stimmt.
+- **Abend beenden:** „Abend beenden → Siegerehrung“ im Menü der Leitung (Lobby, Ergebnis) führt jederzeit zur großen Ehrung; danach weiterspielen oder neu werten.
+- **Spiele:** Stadt, Land, Knall mit fairerer Wertung; Bleigießen mit „Volltreffer“ für alle, die wie der Besitzer der Figur wählen; Zeitgefühl mit Störuhr und blinder Schlussrunde; Minigolf mit Vorzielen und Strafschlag, wer am Zug aussetzt. Mehr Stoff: 278 Schätzfragen, 297 Flunkerfakten, 406 Emoji-Rätsel und deutlich mehr Malbegriffe.
+- **Sicherung auf dem Fernseher:** Die App sichert Abend, Ruhmeshalle, eigene Begriffe und Einstellungen in einer eigenen Datei. Muss sie auf einen anderen Port ausweichen (8080 belegt), kommt alles von dort zurück; der Fernseher sagt in der Lobby, dass ihr die Handys neu per QR-Code verbinden müsst.
+- **Start-Check mit Mindestversionen:** Fernseher (WebView 88) und Handys (iOS 15, Chrome 88) prüfen beim Start, ob der Browser reicht, und sagen sonst, was zu tun ist – statt einer leeren Seite.
+- **Dauerlauf `npm run soak`:** 24 Spiele mit vier Bot-Handys am Stück; misst je Spiel Speicher, Knoten und Timer (~15 min, nicht in der normalen Testsuite).
+
+## 3.0.1 – 2026-12-20
+
+- **Bleigießen:** Im Schild „Beste Deutung“ bleiben lange Namen ganz lesbar, auch bei zwei Siegern und bei Gleichstand mit dem Orakel.
+- **Lange Namen am Fernseher** werden in Malen & Raten, Zeitgefühl, Flunkerfakten und im Haubenalarm-Finale nicht mehr unnötig gekürzt.
+- **Handy:** Der Hinweis „weiter unten“ verdeckt keinen Text und keine Knöpfe mehr; die Rangliste zeigt längere Namen vollständiger.
+
+## 3.0.0 – 2026-12-20
+
+- **Neue Optik „Bastelparty“** für Fernseher, Handy und alle zwölf Spiele: Papierkarten mit Tintenrand, Klebeband, Stempel, Sticker und Polaroids. Regeln, Punkte und Abläufe bleiben gleich.
+- **Eine gemeinsame Kopfleiste für alle Spiele** mit Spiel, Runde, Zeit, Uhr, Ton-aus-Zeichen und allen Punkteständen.
+- **Jedes Spiel mit eigener Papier-Kulisse**; Minigolf füllt die ganze Bildbreite und läuft im Mittel zwei- bis dreimal flüssiger.
+- **Handy:** Kopfzeile mit eigenem Avatar, Papierkarten für Fragen, Antworten und Ergebnis; die Warte-Ansicht zeigt, wer noch tippt.
+- Neue Spielerfarben, mitgelieferte Schriften (weiter ohne Internet), Silvester-Deko nur in der Saison.
+
+## 2.0.1 – 2026-12-20
+
+- **Minigolf-Steuerung umgedreht:** Der Ball fliegt in die Richtung, in die du am Handy ziehst.
+- **Tonfall:** kein Gendern mehr, überall „du“, lockerer formuliert.
+- **Silvester-Modus „Aus“ ist wirklich neutral:** keine Silvester-Fragen, -Kategorien und -Begriffe mehr.
+- **Behoben:** Siegerehrung wird nicht mehr durch doppeltes „Weiter“ übersprungen, Party-Mix lässt sich sauber beenden, Lobby-Plätze verschwinden nicht mehr bei gesperrtem Handy, „Ton aus“ bleibt nicht unbemerkt hängen.
+
+## 2.0.0 – 2026-12-19
+
+- **Drei neue Spiele** – jetzt zwölf: Korkenknall, Flunkerfakten und Stadt, Land, Knall.
+- **Silvester-Modus schaltbar** (Automatisch / An / Aus): die App taugt das ganze Jahr als Partyspiel-Sammlung.
+- **Musik und Ton** mit eigenen Stücken je Lage; Musik und Effekte getrennt einstellbar; Einstellungen am Handy an einem Ort.
+- **Reaktionen** vom Handy auf den Fernseher und die **Ruhmeshalle** mit Rekorden über den Abend hinaus; Party-Mix mit an- und abwählbaren Spielen.
+- **Spiele erweitert:** Minigolf mit 24 Bahnen, Haubenalarm mit vier Arenen, Power-ups und Computer-Sittichen, Malen & Raten mit Füllen und drei Wörtern zur Wahl; deutlich mehr Inhalte.
+- **Technik:** automatische Grafikstufen je nach Leistung und Bildwiederholrate, robustere Verbindungen, Zurück-Taste fragt vor dem Beenden.
+
+## 1.2.0 – 2026-12-19
+
+- **Lobby:** illustrierte Spielkacheln, der Fernseher hebt die Auswahl hervor; Anzeige dimmen bei Inaktivität und „Effekte reduzieren“.
+- **Siegerehrung** auf beleuchtetem Podest, Abendwertung mit Positionswechseln.
+- **Neue Kulissen** für Haubenalarm, Minigolf und Bleigießen; die Bleifigur lässt sich am Handy drehen.
+- **Galerie** für bis zu 24 Zeichnungen, einheitliche Offline-Symbole im Emoji-Orakel.
+- **Mitternacht:** Feuerwerk über der Stadt, jeder startet am Handy eine Rakete in seiner Farbe.
+
+## 1.1.5 – 2026-12-19
+
+- Eigene Kulissen für alle Rätselspiele (Schätzeisen, Emoji-Orakel, Hand aufs Herz, Wer von uns …?, Zeitgefühl, Bleigießen).
+- Die Handys übernehmen Farben und Motive des jeweiligen Spiels.
+
+## 1.1.4 – 2026-12-19
+
+- **Zeitgefühl:** gezeichnete Stoppuhr als Fragekarte, auch rückwärts im Countdown.
+- Anzeige „läuft“ in der Spielerleiste, sobald jemand seine Stoppuhr gestartet hat.
+
+## 1.1.3 – 2026-12-19
+
+- **Neues Spiel Haubenalarm:** Nymphensittiche fangen Körner und Hirse, Böller betäuben, wer auf einem Kopf landet, klaut ein Korn.
+- **Pfeif-Finale:** Melodien auf vier Tasten nachtippen, jede Runde länger.
+- Auch im Party-Mix enthalten.
+
+## 1.1.2 – 2026-12-19
+
+- **Emoji-Orakel:** Keine Lösung hat mehr als vier Wörter; lange Rätsel entfernt, kurze Redensarten neu.
+
+## 1.1.1 – 2026-12-19
+
+- **Bild passt auf jeden Fernseher:** Auf manchen TVs war nur ein Ausschnitt zu sehen; jetzt wird immer komplett eingepasst.
+- Avatare in der Handy-Lobby, kein doppelter Partyhut beim Hut-Sticker.
+
+## 1.1 – 2026-12-19
+
+- **Optik-Politur:** Minigolf als verschneite Nachtlandschaft mit neuem Ziel-Pad und Sounds, Malen & Raten im Papier-Look.
+- **Avatare:** gezeichnete Standard-Figuren und Editor mit Pinseln, Radierer, Stickern und Hintergrundfarbe.
+- **Quiz-Runden** mit Punktetafel und gestaffelter Auflösung; neues Feuerwerk und Podest.
+
+## 1.0 – 2026-12-18
+
+- Erste Version: Party-Spielesammlung für Android TV, gesteuert per Handy-Browser im selben WLAN (1–4 Spieler).
+- **Acht Spiele:** Neujahrs-Minigolf, Malen & Raten, Schätzeisen, Emoji-Orakel, Hand aufs Herz, Wer von uns …?, Zeitgefühl, Bleigießen.
+- **Party-Mix** mit großer Siegerehrung, **Mitternachts-Countdown** mit Vorwarnungen, Regelkarte vor dem ersten Spiel jeder Sorte, Auszeichnungen.
+- Wiederholungsschutz über den Abend, WLAN-Code für Gäste, Platz-Übernahme beim Handywechsel.
+- **Android-App** mit eingebautem Server, Ausweich-Ports und Vordergrund-Dienst.

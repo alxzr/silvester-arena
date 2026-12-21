@@ -137,6 +137,17 @@ export const FUNNY = [
   'Fiese Botschaft im Glückskeks',
   'Erfundenes Sternzeichen',
   'Was man am Strand vergräbt',
+  // Silvester & Neujahr (in der Saison kommt genau eine davon in jede Partie)
+  'Guter Vorsatz, der bis zum 3. Januar hält',
+  'Name für eine neue Silvesterrakete',
+  'Ausrede, wenn man Mitternacht verpennt',
+  'Was beim Bleigießen wirklich herauskam',
+  'Steht am 1. Januar noch auf dem Balkon',
+  'Was die Nachbarn um Mitternacht rufen',
+  'Liegt am Neujahrsmorgen auf der Straße',
+  'Fehlt beim Silvester-Raclette garantiert',
+  'Peinliche Neujahrs-Nachricht an den Ex',
+  'Prophezeiung fürs neue Jahr',
   'Falsche Musik für einen Heiratsantrag',
   'Name für einen neuen Cocktail',
   'Die schlechteste Reality-Show',
@@ -157,5 +168,27 @@ export const SILVESTER_CATS = new Set([
   'Bringt man nie zur Silvesterparty mit',
   'Silvesterbrauch, den es nicht gibt',
   'Murmelt man am Neujahrsmorgen',
+  'Guter Vorsatz, der bis zum 3. Januar hält',
+  'Name für eine neue Silvesterrakete',
+  'Ausrede, wenn man Mitternacht verpennt',
+  'Was beim Bleigießen wirklich herauskam',
+  'Steht am 1. Januar noch auf dem Balkon',
+  'Was die Nachbarn um Mitternacht rufen',
+  'Liegt am Neujahrsmorgen auf der Straße',
+  'Fehlt beim Silvester-Raclette garantiert',
+  'Peinliche Neujahrs-Nachricht an den Ex',
+  'Prophezeiung fürs neue Jahr',
 ]);
 export const XMAS_CATS = new Set(['Grund, warum der Weihnachtsmann kündigt']);
+
+/**
+ * Außerhalb der Saison (Modus „Auto“): Wahrscheinlichkeit für eine Silvester-Kategorie in einer Partie.
+ * Früher lagen 5 Silvester- unter 104 Party-Kategorien im Topf, jedes Party-Feld traf also mit 5/104.
+ * Dieselbe Quote je Feld, aber höchstens eine je Partie: nie häufiger als früher, zwei oder mehr gar nicht.
+ * (1 Runde ≈ 9 %, 3 Runden ≈ 26 %, 5 Runden ≈ 39 %; früher 9 / 26 / 41 % für mindestens eine.)
+ * @param {number} rounds  Runden der Partie (je zwei Party-Felder)
+ */
+export const AUTO_SIL_PER_SLOT = 5 / 104;
+export function autoSilvesterChance(rounds) {
+  return 1 - (1 - AUTO_SIL_PER_SLOT) ** (2 * Math.max(0, rounds));
+}

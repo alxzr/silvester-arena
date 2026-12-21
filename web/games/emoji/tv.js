@@ -63,7 +63,8 @@ export function pickPuzzles(count, cat = 'all', season = false, rng = Math.rando
 
 class EmojiTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Emoji-Orakel', answerMs: 60_000, revealMs: 8000, className: 'emoji', used: 'emoji', usedKey: (p) => p.e });
+    // Eigene Verkürzung (FINISH_MS nach der ersten Lösung) statt der Nachzügler-Bremse des Gerüsts
+    super(ctx, { title: 'Emoji-Orakel', answerMs: 60_000, revealMs: 8000, className: 'emoji', used: 'emoji', usedKey: (p) => p.e, finishMs: 0 });
     this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.emoji.rounds ? ctx.options.rounds : 10; // Party-Mix „Kurz“: weniger
     this.cat = ctx.options.cat in FILTERS ? ctx.options.cat : 'all';
     this.stage = 0;

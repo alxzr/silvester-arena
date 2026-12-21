@@ -1,0 +1,56 @@
+/* Abstimmung über das nächste Spiel (web/phone/vote.js): Knopf der Spielleitung und Wahl-Ansicht. */
+
+/* Knopf „Abstimmen lassen“ (Lobby: unter den Werkzeugen, Ergebnis: in der Fußleiste) */
+button.vote-offer {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; text-align: left;
+  border-style: dashed; border-color: var(--accent);
+}
+.vote-offer .vo-ic { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: var(--ink); border: 2px solid var(--ink); }
+.vote-offer .vo-ic .ico { width: 26px; height: 26px; }
+.vote-offer .vo-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vote-offer .vo-t b { font-family: var(--font-display); font-size: var(--ph-answer); font-weight: 800; }
+.vote-offer .vo-t small { font-size: var(--ph-small); font-weight: 600; color: var(--muted); line-height: 1.25; }
+.vote-offer > .ico { flex: none; width: 22px; height: 22px; color: var(--muted); }
+
+/* Wahl-Ansicht */
+.vote-top { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 4px 0 2px; }
+.vote-top h1 { font-size: var(--ph-title); }
+.vote-left { display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font-weight: 800; font-size: var(--ph-text); }
+.vote-left .vl-ic .ico { width: 20px; height: 20px; display: block; }
+.vote-go { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--ph-text); }
+.vote-go .ico { width: 22px; height: 22px; flex: none; }
+
+.vote-list { display: flex; flex-direction: column; gap: 14px; }
+.vote-choice {
+  position: relative; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 96px; padding: 12px 14px; text-align: left;
+  background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-left: 12px solid var(--ga);
+  border-radius: var(--r-paper); box-shadow: var(--hard);
+}
+.vote-choice:active:not(:disabled) { transform: translateY(3px); box-shadow: var(--hard-sm); }
+.vote-choice .vc-art .emblem { --emblem: 64px; }
+.vote-choice .vc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+/* Lange Titel ganz zeigen (umbrechen statt „…“) */
+.vote-choice .vc-t b { font-family: var(--font-display); font-size: var(--ph-q); font-weight: 800; line-height: 1.08; overflow-wrap: break-word; }
+.vote-choice .vc-t small { display: flex; align-items: center; gap: 4px; font-size: var(--ph-small); font-weight: 700; color: var(--muted-paper); }
+.vote-choice .vc-t small .ico { width: 16px; height: 16px; }
+.vote-choice .vc-tick { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; border: 3px dashed var(--paper-shade); color: transparent; }
+.vote-choice .vc-tick .ico { width: 24px; height: 24px; visibility: hidden; }
+.vote-choice.mine .vc-tick .ico { visibility: visible; }
+.vote-choice.mine { background: var(--paper-2); box-shadow: 0 0 0 4px var(--accent), var(--hard); }
+.vote-choice.mine .vc-tick { border: 3px solid var(--ink); background: var(--good); color: var(--ink); }
+.vote-choice.unfit { opacity: 0.5; }
+.vote-choice:disabled { opacity: 1; }
+.vote-choice.unfit:disabled { opacity: 0.5; }
+.vote-choice .vc-count { display: flex; flex-direction: column; align-items: center; flex: none; font-family: var(--font-display); font-size: var(--ph-title); font-weight: 800; line-height: 1; }
+.vote-choice .vc-count small { font-family: var(--font-text); font-size: var(--ph-label); font-weight: 700; color: var(--muted-paper); }
+.vote-choice.win { background: var(--paper-2); box-shadow: 0 0 0 4px var(--accent), var(--hard); }
+.vote-choice.lose { opacity: 0.55; }
+
+.vote-who-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.vote-voter { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: var(--r-pill); background: var(--card-dark-2); opacity: 0.7; }
+.vote-voter.done { opacity: 1; }
+.vote-voter .vv-n { font-weight: 800; font-size: var(--ph-small); overflow-wrap: anywhere; }
+.vote-voter .vv-m .ico { width: 18px; height: 18px; display: block; color: var(--muted); }
+.vote-voter.done .vv-m .ico { color: var(--good); }
+.vote-page .foot button.secondary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; }
+.vote-page .foot button.secondary .ico { width: 20px; height: 20px; }
