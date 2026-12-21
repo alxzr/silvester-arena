@@ -1,6 +1,7 @@
 // Kleine Helfer für die Handy-Seite.
 import { avatarThumb } from '../tv/avatar.js';
 import { icon } from '../shared/icons.js';
+import { backCloses } from './backnav.js';
 
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -72,6 +73,7 @@ export function modal({ title, text = '', input = null, buttons = [{ label: 'OK'
     }
     back.addEventListener('click', (e) => { if (e.target === back) done(null); });
     document.body.append(back);
+    backCloses(back, () => done(null));
     if (field) {
       field.focus();
       field.onkeydown = (e) => { if (e.key === 'Enter') done(field.value.trim()); };

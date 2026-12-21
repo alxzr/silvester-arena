@@ -6,6 +6,7 @@
 // Text → Zwischenablage per execCommand('copy'), notfalls ein markiertes Textfeld zum Selbstkopieren.
 // Protokoll (PROTOCOL.md): `keepsakes` → Übersicht ohne Bilddaten, `keepsakePic {id, epoch}` → ein Bild (nacheinander).
 import { esc, h } from './ui.js';
+import { backCloses } from './backnav.js';
 import { icon } from '../shared/icons.js';
 import { quoteText, quoteContext, GAME_TITLES } from '../core/keepsakes.js';
 
@@ -200,6 +201,7 @@ export function keepsakes(send, { now = () => Date.now() } = {}) {
     });
     for (const b of back.querySelectorAll('[data-tab]')) b.onclick = () => { if (tab !== b.dataset.tab) closeDetail(); tab = b.dataset.tab; render(); };
     document.body.append(back);
+    backCloses(back, close);
     sheet = back;
     syncTabs();
     listAsk = null;
@@ -428,6 +430,7 @@ export function keepsakes(send, { now = () => Date.now() } = {}) {
     list_.setAttribute('aria-hidden', 'true');
     list_.inert = true;
     sheet.querySelector('.ks-sheet').append(el);
+    backCloses(el, () => closeDetail());
     detail = { ...what, el, opener };
     el.querySelector('.ks-detail-close').focus({ preventScroll: true });
   }
