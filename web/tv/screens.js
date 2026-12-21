@@ -8,6 +8,7 @@ import { GAMES } from '../games/tv-registry.js';
 import { esc } from './dom.js';
 import { avatarHtml } from './avatar.js';
 import { portNoteText, portNoteShort } from './backup.js';
+import { restoreHtml } from './restore-note.js';
 import { Confetti } from './fireworks.js';
 import { KINDS, gameMinutes } from '../core/game-meta.js';
 
@@ -151,7 +152,7 @@ function seatRow(players) {
 const NET_HELP = 'Klappt’s nicht? Gäste-WLAN und VPN am Handy ausschalten.';
 const NO_NET_HELP = 'In den Einstellungen des Fernsehers das WLAN verbinden – die Adresse erscheint dann hier.';
 
-export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season, newYear = false, wifi = null, played = 0, pick = false, gameOpts = {}, playedGames = {}, portNote = null }) {
+export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season, newYear = false, wifi = null, played = 0, pick = false, gameOpts = {}, playedGames = {}, portNote = null, restored = null }) {
   resetFx();
   confetti?.stop();
   lastCeremony = null;
@@ -183,8 +184,10 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
   }).join('');
 
   const sel = pick && GAMES.find((g) => g.id === selection);
+  // Spielwahl per Fernbedienung: Position in der Liste der spielbaren Zettel („3 von 10“) und was OK/Zurück tun
+  const pickable = sel ? GAMES.filter((g) => !count || (count >= g.minPlayers && count <= g.maxPlayers)) : [];
   const status = sel
-    ? `Fernbedienung: Steuerkreuz wählt, <b>OK</b> startet ${esc(sel.title)} · Zurück bricht ab`
+    ? `<span class="pick-pos">${pickable.indexOf(sel) + 1} von ${pickable.length}</span> Steuerkreuz wählt · <span class="key">OK</span> startet ${esc(sel.title)} · <span class="key">Zurück</span> zum Menü`
     : choose
       ? leader
         ? selection
@@ -253,10 +256,10 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
       ${call}
       ${note && !choose ? `<div id="port-note" role="status">${noteHtml(portNoteText(note.preferred, note.actual, note.saved))}</div>` : ''}
       ${choose ? `<div class="slots">${slots}</div>` : ''}
-      ${choose ? `${poster(selection, leader, count, gameOpts[selection], playedGames[selection] ?? 0)}
+      ${choose ? `${poster(selection, leader, count, gameOpts[selection], playedGames[selection] ?? 0, restored)}
         <div class="game-pills">${GAMES.map((g, i) => {
           const off = count > 0 && (count < g.minPlayers || count > g.maxPlayers);
-          return `<div class="gp ${selection === g.id ? 'chosen' : ''} ${pick && selection === g.id ? 'focus' : ''} ${off ? 'off' : ''}" data-id="${esc(g.id)}" style="animation-delay:${0.04 * i}s;--tilt:${((i * 7) % 5) - 2}deg">${badge(g.id)}<span class="gt">${esc(g.title).replace(/ (…|&amp;)/g, '&nbsp;$1')}</span>${off ? `<span class="gn">ab ${g.minPlayers}</span>` : ''}</div>`;
+          return `<div class="gp ${selection === g.id ? 'chosen' : ''} ${pick && selection === g.id ? 'focus' : ''} ${off ? 'off' : ''}" data-id="${esc(g.id)}" style="animation-delay:${0.04 * i}s;--tilt:${((i * 7) % 5) - 2}deg">${pick && selection === g.id ? `<span class="gp-check">${icon('check')}</span>` : ''}${badge(g.id)}<span class="gt">${esc(g.title).replace(/ (…|&amp;)/g, '&nbsp;$1')}</span>${off ? `<span class="gn">ab ${g.minPlayers}</span>` : ''}</div>`;
         }).join('')}</div>
         ${tally(standings, hasPoints, played, count || room.players.length)}` : ''}
     </div>`;
@@ -315,8 +318,12 @@ function fitPoster(el) {
  * Plakat des gerade angesehenen Spiels (oder Platzhalter, solange niemand blättert).
  * chosen: am Handy gewählte Optionen (sonst Standard), played: so oft heute schon gespielt.
  */
-function poster(selection, leader, count, chosen = null, played = 0) {
+function poster(selection, leader, count, chosen = null, played = 0, restored = null) {
   const g = GAMES.find((x) => x.id === selection);
+  if (!g && restored) {
+    return `<section class="poster paper idle restored"><span class="tape tl"></span><span class="tape tr"></span>
+      <div class="poster-emblem idle-ic">${icon('refresh')}</div>${restoreHtml(restored, leader?.name)}</section>`;
+  }
   if (!g) {
     return `<section class="poster paper idle"><span class="tape tl"></span><span class="tape tr"></span>
       <div class="poster-emblem idle-ic">${icon('party')}</div>
@@ -553,7 +560,7 @@ function mixTrack(mix) {
   if (!mix.plan?.length) return '';
   const done = mix.done ?? mix.index;
   return `<div class="mix-track paper" role="img" aria-label="Party-Mix: Spiel ${mix.index} von ${mix.total}">
-    <div class="mt-label"><b>Party-Mix</b><span class="hand">${mix.index} von ${mix.total} gespielt</span></div><div class="mt-row">${mix.plan.map((id, i) => {
+    <div class="mt-label"><b>Party-Mix</b><span class="mt-pos">${done < mix.total ? `Spiel ${done + 1} von ${mix.total} als Nächstes` : `alle ${mix.total} gespielt`}</span></div><div class="mt-row">${mix.plan.map((id, i) => {
     const cls = i < done - 1 ? 'past' : i === done - 1 ? 'now' : i === done ? 'next' : 'later';
     return `${i ? '<i class="mt-gap"></i>' : ''}<span class="mt-step ${cls}" style="--g:var(--g-${esc(id)}, var(--accent))">${badge(id)}${i < done ? `<span class="mt-done">${icon('check')}</span>` : ''}</span>`;
   }).join('')}<i class="mt-gap"></i><span class="mt-step end ${done >= mix.plan.length ? 'next' : 'later'}">${icon('trophy')}</span></div></div>`;

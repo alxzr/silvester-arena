@@ -70,7 +70,7 @@ test('Einstellungsblatt: jede Einstellung wirkt am TV und bleibt nach TV-Neustar
   // Nach Abgabe der Spielleitung schließt das Blatt
   await openSettings(anna);
   await anna.locator('.settings-sheet button', { hasText: 'Spielleitung abgeben' }).click();
-  await anna.click('.modal button:text-is("Ben")');
+  await anna.click('.modal .hand-to[data-name="Ben"]');
   await anna.waitForSelector('.settings-sheet', { state: 'detached' });
   await ben.waitForSelector('#settings-open');
   assert.deepEqual(errors, []);
@@ -220,7 +220,7 @@ test('Abendwertung zurücksetzen: Regelkarten gibt es wieder (Review F, 5)', asy
   await tv.waitForFunction(() => !window.__arena.intro);
   await tv.waitForTimeout(700);
   assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
-  await anna.click('text=Weiter');
+  await anna.click('#next'); // „Weiter“ – nicht der Scroll-Hinweis „Weiter unten“
   await tv.waitForFunction(() => window.__arena.mode === 'lobby');
   const sheet = await openSettings(anna);
   await sheet.locator('button', { hasText: 'Abendwertung zurücksetzen' }).click();

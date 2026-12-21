@@ -10,6 +10,9 @@ import { GameShell } from '../core/shell.js';
 import { GAMES, gameById } from '../games/tv-registry.js';
 import { WordStore } from './words-store.js';
 import { MIN_CUSTOM } from '../games/draw/tv.js';
+import { remoteBtn, remoteKeys } from './remote-ui.js';
+import { restoreInfo } from './restore-note.js';
+import { MIDNIGHT_CALM, countdownHtml, celebrateHtml } from './midnight-view.js';
 import { MidnightClock, formatLeft, clockCorrection, isSilvesterSeason, setSeasonMode, addOffsetSample, deviceOffset } from './midnight.js';
 import { Fireworks } from './fireworks.js';
 import { sound, setMusicHook } from './sound.js';
@@ -70,6 +73,7 @@ fit();
 const screen = document.getElementById('screen');
 const pauseEl = document.getElementById('pause');
 let freshEvening = false;
+let restored = null; // wiederhergestellter Abend (restore-note.js) – weg, sobald ein Spiel startet oder ein neuer Abend beginnt
 const room = loadRoom();
 room.canEvict = () => state.mode === 'lobby';
 room.isBusy = (id) => state.mode === 'game' && !!state.shell?.hasPlayer(id);
@@ -259,6 +263,7 @@ function loadRoom() {
     const loaded = Room.fromJSON(data);
     // Gespeicherter Stand war zu alt (z. B. Testlauf vom Vortag) → neuer Abend
     if (data?.players?.length && !loaded.players.length) freshEvening = true;
+    restored = restoreInfo(data, loaded); // Plakat „Abend fortgesetzt“, bis das erste Spiel startet
     return loaded;
   } catch {
     return new Room();
@@ -368,6 +373,7 @@ function closePages() {
 
 /** Neuer Abend: Plätze, Punkte, Galerie, Auszeichnungen und „Regeln schon gesehen“ zurücksetzen, Ton wieder an. */
 function newEvening() {
+  restored = null;
   room.clear();
   clearKeepsakes();
   state.page = null;
@@ -1093,6 +1099,7 @@ function startGame(gameId, options) {
   if (!def) return false;
   const players = room.active().map((p) => ({ id: p.id, name: p.name, color: p.color, avatar: p.avatar }));
   if (players.length < def.minPlayers || players.length > def.maxPlayers) return false;
+  restored = null; // „Abend fortgesetzt“ hat sich erledigt
   clearMixTimer();
   dropLeaderAsk();
   hideRulesCard();
@@ -1323,7 +1330,8 @@ function showMixPlan() {
       <span class="mp-sub hand">${mix.total} Spiele${notes.length ? ` · ${notes.join(' · ')}` : ''} – am Ende die Siegerehrung</span></div>
     <ol class="mp-list n${mix.total}">${mix.plan.map((e, i) => {
       const def = gameById(e.game);
-      return `<li style="--g:var(--g-${esc(e.game)}, var(--accent));--tilt:${((i * 5) % 5) - 2}deg;animation-delay:${0.15 + i * 0.12}s"><span class="mp-n">${i + 1}</span>${badge(e.game)}<span class="mp-t">${esc(def?.title ?? e.game)}</span></li>`;
+      // Das erste Spiel als großes Plakat mit „Spiel 1 von 5“, die kommenden kleiner (ui-plan 6B)
+      return `<li class="${i ? 'later' : 'now'}" style="--g:var(--g-${esc(e.game)}, var(--accent));--tilt:${((i * 5) % 5) - 2}deg;animation-delay:${0.15 + i * 0.12}s"><span class="mp-n">${i + 1}</span>${i ? '' : `<span class="mp-pos">Spiel 1 von ${mix.total}</span>`}${badge(e.game)}<span class="mp-t">${esc(def?.title ?? e.game)}</span></li>`;
     }).join('')}<li class="mp-end" style="animation-delay:${0.15 + mix.total * 0.12}s">${icon('trophy')}<span class="mp-t">Sieger&shy;ehrung</span></li></ol>
     <div class="mp-foot">${icon('play')} Gleich geht’s los mit <b>${esc(gameById(mix.plan[0]?.game)?.title ?? '')}</b></div>
   </div>`;
@@ -1567,7 +1575,7 @@ function render() {
     else if (lobby && state.page != null && galleryPages()) showGallery(screen, state.page);
     else if (lobby && state.fame) fame.render(screen, { room, games: GAMES });
     else {
-      if (lobby) renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi, played: state.booked ?? 0, pick: !!state.pick, gameOpts: state.gameOpts, playedGames: state.playedGames, portNote });
+      if (lobby) renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi, played: state.booked ?? 0, pick: !!state.pick, gameOpts: state.gameOpts, playedGames: state.playedGames, portNote, restored: state.mode === 'lobby' ? restored : null });
       else if (state.mode === 'results') renderResults(screen, { room, gameDef: state.gameDef, results: state.results, mix: mixInfo(), highlights: state.highlights, phoneUrl: state.phoneUrl, played: state.booked ?? 0, solo: fame.soloResult });
       else if (state.mode === 'finale') renderFinale(screen, { room, awards: state.awards, phoneUrl: state.phoneUrl, season: state.season, played: state.booked ?? 0 });
       renderRemote();
@@ -1768,6 +1776,7 @@ function toast(html) {
 const midnightEl = document.getElementById('midnight');
 const midnightText = document.getElementById('midnight-text');
 const midnightFw = new Fireworks(document.getElementById('midnight-fireworks'), { intensity: 0, withSound: true, maxSparks: 1100 });
+midnightFw.calm = MIDNIGHT_CALM; // Schrift in der Mitte bleibt frei, Hauptblüten seitlich und oben
 const lastRocket = new Map();
 const city = skyline();
 midnightEl.insertBefore(city, midnightText);
@@ -1775,7 +1784,7 @@ midnightEl.insertBefore(city, midnightText);
 const probeEl = document.createElement('div');
 probeEl.className = 'mn-probe';
 probeEl.hidden = true;
-probeEl.innerHTML = `<span class="stamp">Probe</span><span class="mn-probe-txt">Nur zum Testen – die echte Mitternacht kommt noch</span>`;
+probeEl.innerHTML = `<span class="stamp">Probe</span><span class="mn-probe-txt">Nur zum Testen – die echte Mitternacht kommt noch<small><span class="key">Zurück</span> beendet die Probe</small></span>`;
 midnightEl.append(probeEl);
 midnightFw.onBurst = (x,y,color) => {
   // Höchstens sechs Lichtscheine gleichzeitig – jeder ist eine eigene große Ebene
@@ -1832,11 +1841,8 @@ const clock = new MidnightClock({
       midnightEl.hidden = false;
       midnightFw.start();
       if (phase === 'celebrate') {
-        const names = room.connected().map((p) => esc(p.name));
-        const digits = [...String(year)].map((c, i) => `<span style="animation-delay:${0.35 + i * 0.12}s">${c}</span>`).join('');
         midnightEl.classList.add('celebrate');
-        midnightText.innerHTML = `<div class="flash"></div><div class="happy">Frohes neues Jahr!</div><div class="year">${digits}</div>
-          ${names.length ? `<div class="names">${names.join(' · ')}</div>` : ''}`;
+        midnightText.innerHTML = celebrateHtml(year, room.connected().map((p) => p.name));
         midnightFw.intensity = perf.eco ? 1.5 : 4.5;
         const remaining = celebrateMs + left;
         if (remaining > 6500) setTimeout(() => {
@@ -1920,10 +1926,7 @@ const clock = new MidnightClock({
       const s = Math.ceil(show.left / 1000);
       if (s !== lastSecond) {
         lastSecond = s;
-        midnightText.innerHTML = s > 10
-          ? `<div class="label">${show.rehearsal ? 'Probe-Countdown' : `Countdown bis ${year}`}</div><div class="count small">${formatLeft(show.left)}</div>`
-          : `<div class="final-count ${s <= 3 ? 'hot' : ''}"><svg class="ring" viewBox="0 0 200 200"><circle class="track" cx="100" cy="100" r="92"/><circle cx="100" cy="100" r="92"/></svg><div class="wave"></div><div class="count beat">${s}</div></div>
-            <div class="label">${show.rehearsal ? 'Probe' : `bis ${year}`}</div>`;
+        midnightText.innerHTML = countdownHtml(s, show.left, { year, rehearsal: show.rehearsal });
         // Funkenregen zur Einstimmung in den letzten Sekunden
         if (s <= 5 && s > 0) midnightFw.launch(1920 * (s % 2 ? 0.2 : 0.8), '#ffc46b', s <= 2 ? 'willow' : 'crackle');
         if (s <= 10) {
@@ -2103,14 +2106,8 @@ function renderRemote() {
   remoteEl.innerHTML = `<div class="rm-box paper"><span class="tape top"></span>
     <div class="rm-head">${icon('tv', { cls: 'rm-ic' })}<div><div class="rm-title">Fernbedienung</div><div class="rm-sub">Was soll losgehen?</div></div></div>
     <div class="rm-items col">${items.map((it, i) => remoteBtn(it, i === state.remote.focus)).join('')}</div>
-    <div class="rm-hint">Steuerkreuz wählt · OK startet · Zurück schließt</div>
+    ${remoteKeys(items[state.remote.focus]?.off ? '' : items[state.remote.focus]?.label, 'Menü schließen')}
   </div>`;
-}
-
-/** Knopf im Fernbedienungs-Menü (Lobby-Menü und Pausenschild). */
-function remoteBtn(it, focus) {
-  return `<div class="rm-btn ${focus ? 'focus' : ''} ${it.off ? 'off' : ''} ${it.danger ? 'danger' : ''}" data-id="${it.id}">
-    ${it.icon ? icon(it.icon, { cls: 'rb-ic' }) : ''}<span class="rb-txt"><b>${esc(it.label)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></div>`;
 }
 
 /** Spielwahl per Steuerkreuz: nächster spielbarer Zettel in Richtung dir (links/rechts der Reihe nach). */
@@ -2206,7 +2203,8 @@ function renderPauseMenu() {
   const items = pauseItems();
   state.pauseFocus = Math.min(state.pauseFocus ?? 0, items.length - 1);
   const html = `${state.pauseConfirm ? `<div class="rm-ask">${state.mix ? 'Party-Mix wirklich beenden?' : 'Spiel wirklich beenden?'}</div>` : `<div class="rm-ask small">${icon('tv', { cls: 'rb-ic' })} Fernbedienung</div>`}
-    <div class="rm-items row">${items.map((it, i) => remoteBtn(it, i === state.pauseFocus)).join('')}</div>`;
+    <div class="rm-items row">${items.map((it, i) => remoteBtn(it, i === state.pauseFocus)).join('')}</div>
+    ${remoteKeys(items[state.pauseFocus]?.off ? '' : items[state.pauseFocus]?.label, state.pauseConfirm ? 'zurück zur Pause' : '')}`;
   if (box.dataset.v !== html) {
     box.dataset.v = html;
     box.innerHTML = html;
@@ -2351,6 +2349,16 @@ function remoteBack() {
       syncAll();
       return true;
     }
+  }
+  // Spielwahl: Zurück führt ins Menü, Fokus wieder auf „Spiel wählen“ (Position bleibt erhalten)
+  if (state.mode === 'lobby' && state.pick) {
+    closeRemote();
+    state.remote = { focus: 1 };
+    touchRemote();
+    renderRemote();
+    render();
+    syncAll();
+    return true;
   }
   if (state.mode === 'lobby' && closeRemote()) {
     render();

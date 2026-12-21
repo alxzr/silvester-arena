@@ -105,7 +105,7 @@ function render() {
   if (!box) return;
   const i = info();
   const chrome = navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1] ?? '?';
-  box.innerHTML = `<b>Debug</b> · Version ${esc(version)} · ${fps} FPS · WebView/Chrome ${esc(chrome)} · ${innerWidth}×${innerHeight} @${devicePixelRatio}
+  box.innerHTML = `<b>Diagnose</b> 5× Hoch blendet aus · Version ${esc(version)} · ${fps} FPS · WebView/Chrome ${esc(chrome)} · ${innerWidth}×${innerHeight} @${devicePixelRatio}
     <br>${Object.entries(i).map(([k, v]) => `${esc(k)}: ${esc(typeof v === 'string' ? v : JSON.stringify(v))}`).join('<br>')}
     ${errors.length ? `<pre>${errors.map(esc).join('\n')}</pre>` : '<br>keine Fehler'}
     ${phoneErrors.length ? `<br>Handys:<pre>${phoneErrors.map(esc).join('\n')}</pre>` : ''}`;

@@ -6,6 +6,12 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.DialogInterface
 import android.graphics.Color
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -202,7 +208,7 @@ class MainActivity : Activity() {
                 crashes = if (now - lastCrash < 60_000) crashes + 1 else 1
                 lastCrash = now
                 val delay = minOf(10_000L, 300L shl minOf(crashes - 1, 5))
-                showStatus("Die Anzeige wird neu geladen …\nDie Handys bleiben verbunden.")
+                showStatus("Die Anzeige wird neu geladen …", "Die Handys bleiben verbunden – du musst nichts tun.")
                 handler.postDelayed({ if (!isFinishing && !isDestroyed) createWebView() }, delay)
             } else {
                 runCatching { view.destroy() }
@@ -216,8 +222,12 @@ class MainActivity : Activity() {
         loadFailed = true
         retries++
         if (retries >= 3) {
-            val err = serverError?.let { "\nServer: $it" } ?: ""
-            showStatus("Die Arena-Oberfläche lädt gerade nicht (${reason ?: "unbekannter Fehler"}).$err\n\nNeuer Versuch läuft automatisch …")
+            val err = serverError?.let { " · Server: $it" } ?: ""
+            showStatus(
+                "Die Anzeige lädt gerade nicht",
+                "Neuer Versuch läuft automatisch – bitte kurz warten.\nHilft das nicht: Arena mit „Zurück“ schließen und neu öffnen.",
+                "Technische Ursache: ${reason ?: "unbekannter Fehler"}$err",
+            )
         } else {
             showStatus("Silvester-Arena startet …")
         }
@@ -230,7 +240,21 @@ class MainActivity : Activity() {
         }, minOf(5000L, 600L * retries))
     }
 
-    private fun showStatus(text: String) {
+    /**
+     * Native Meldung, solange keine Seite steht (ui-plan 6B): große Überschrift, ein nächster Schritt, technische
+     * Ursache klein darunter. Systemschrift – lesbar, auch wenn keine Webfonts geladen sind.
+     */
+    private fun showStatus(title: String, next: String? = null, detail: String? = null) {
+        val text = SpannableStringBuilder()
+        text.append(title, RelativeSizeSpan(1.7f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(StyleSpan(Typeface.BOLD), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (!next.isNullOrBlank()) text.append("\n\n").append(next)
+        if (!detail.isNullOrBlank()) {
+            val start = text.length + 2
+            text.append("\n\n").append(detail)
+            text.setSpan(RelativeSizeSpan(0.72f), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(ForegroundColorSpan(Color.rgb(176, 172, 204)), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         status.text = text
         status.visibility = View.VISIBLE
     }
@@ -263,7 +287,7 @@ class MainActivity : Activity() {
         loadFailed = true
         view.stopLoading()
         view.loadUrl("about:blank")
-        showStatus(PagePolicy.serverFailedText(serverError))
+        showStatus("Die Arena startet gerade nicht", PagePolicy.serverFailedText(null), serverError?.takeIf { it.isNotBlank() }?.let { "Technische Ursache: ${it.take(120)}" })
         handler.removeCallbacks(serverRetry)
         if (retryGate.failed()) handler.postDelayed(serverRetry, PagePolicy.SERVER_RETRY_MS)
     }
@@ -454,10 +478,11 @@ class MainActivity : Activity() {
     private fun askQuit() {
         if (quitDialog?.isShowing == true) return
         val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Arena beenden?")
-            .setMessage("Alle Handys werden getrennt, ein laufendes Spiel endet.\nPlätze und Punkte bleiben gespeichert.\n\nMit „Home“ bleibt die Arena im Hintergrund weiter offen.")
+            // Bewusst „schließen“, nicht „beenden“: Der Abend (Plätze, Punkte) bleibt – anders als „Abend beenden“ am Handy
+            .setTitle("Arena schließen?")
+            .setMessage("Der Abend bleibt gespeichert: Plätze und Punkte sind beim nächsten Öffnen wieder da.\nDie Handys werden getrennt, ein laufendes Spiel endet ohne Wertung.\n\nMit „Home“ bleibt die Arena im Hintergrund weiter offen.")
             .setNegativeButton("Weiterspielen", null)
-            .setPositiveButton("Beenden") { _, _ -> quit() }
+            .setPositiveButton("Schließen") { _, _ -> quit() }
             .create()
         dialog.setOnShowListener {
             dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.requestFocus()

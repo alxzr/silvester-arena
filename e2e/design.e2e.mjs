@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, startGame, openSettings, setting, handOver, singleGames } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, startGame, openSettings, openPick, setting, handOver, singleGames } from './harness.mjs';
 
 let server, browser;
 before(async () => {
@@ -98,7 +98,9 @@ test('Silvester-Modus: Automatisch, An, Aus', async () => {
   const tv = await openTv(browser,server.base,'',errors);
   const phone = await openPhone(browser,server.base,'Anna',errors);
   const brand = (name) => tv.waitForFunction((n) => document.getElementById('brand-name').textContent === n, name);
-  const seg = (await openSettings(phone)).locator('.seg[aria-label="Silvester-Modus"]');
+  const setSheet = await openSettings(phone);
+  await openPick(setSheet, 'Silvester-Modus');
+  const seg = setSheet.locator('.seg[aria-label="Silvester-Modus"]');
   assert.equal(await seg.locator('[aria-pressed="true"]').innerText(), 'Automatisch');
   await setting(phone, 'Silvester-Modus', 'An');
   await brand('Silvester-Arena');

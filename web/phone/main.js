@@ -507,13 +507,17 @@ async function openLeaderMenu() {
   }
   buttons.push({ label: ctl.muted ? 'Ton am TV an' : 'Ton am TV aus', icon: ctl.muted ? 'soundLine' : 'muteLine', value: 'mute', tile: true });
   if (current?.name === 'lobby' && lobbyData) buttons.push({ label: 'Einstellungen', icon: 'gear', value: 'settings', tile: true });
+  // Zeilen in getrennten Gruppen (ui-plan 6B): Leitung · Spiel bzw. Abend · Ich selbst
+  const lead = [];
   // Vertretung (Handy der festen Leitung ist weg): sich selbst festsetzen, damit die Leitung nicht zurückspringt
-  if (ctl.standIn) buttons.push({ label: 'Leitung behalten', icon: 'star', value: 'keep', kind: 'secondary' });
+  if (ctl.standIn) lead.push({ label: 'Leitung behalten', icon: 'star', value: 'keep', kind: 'secondary' });
+  if (ctl.others?.length) lead.push({ label: 'Spielleitung abgeben', icon: 'people', value: 'handoff', kind: 'secondary' });
+  if (lead.length) buttons.push({ group: 'Leitung' }, ...lead);
+  // „Spiel beenden“ (nur diese Partie) und „Abend beenden“ (Siegerehrung) stehen nie zusammen
+  if (inGame) buttons.push({ group: 'Dieses Spiel' }, { label: 'Spiel beenden', icon: 'close', value: 'abort', kind: 'danger' });
   // Abend beenden: gut auffindbar in Lobby und Ergebnis (nur, wenn es schon Abendpunkte gibt)
-  if (ctl.points && (current?.name === 'lobby' || current?.name === 'results')) buttons.push({ label: 'Abend beenden → Siegerehrung', icon: 'trophy', value: 'endEvening', kind: 'secondary' });
-  if (ctl.others?.length) buttons.push({ label: 'Spielleitung abgeben', icon: 'people', value: 'handoff', kind: 'secondary' });
-  if (inGame) buttons.push({ label: 'Spiel beenden', icon: 'close', value: 'abort', kind: 'danger' });
-  buttons.push(...selfButtons()); // Aussetzen / Abend verlassen – auch die Leitung (die Vertretung übernimmt)
+  else if (ctl.points && (current?.name === 'lobby' || current?.name === 'results')) buttons.push({ group: 'Abend' }, { label: 'Abend beenden → Siegerehrung', icon: 'trophy', value: 'endEvening', kind: 'secondary' });
+  buttons.push({ group: 'Ich' }, ...selfButtons()); // Aussetzen / Abend verlassen – auch die Leitung (die Vertretung übernimmt)
   // Im Spiel: Musik und Effekte direkt im Menü (dieselben Stufen wie im Einstellungsblatt der Lobby)
   const extra = inGame && ctl.audio ? soundControls(ctl.audio) : null;
   // Geht die Leitung weg, während das Menü offen ist (feste Leitung zurück), schließt renderBar() es
@@ -607,7 +611,9 @@ function menuModal(title, buttons, extra = null, onOpen = null) {
     const done = (v) => { back.remove(); resolve(v); };
     const tiles = back.querySelector('.tiles');
     for (const b of buttons) {
-      const el = h(`<button class="${b.tile ? 'tile' : `row-btn ${b.kind ?? 'secondary'}`}">${b.icon ? icon(b.icon) : ''}${esc(b.label)}</button>`);
+      if (b.group) { back.querySelector('.sheet').append(h(`<p class="sheet-group">${esc(b.group)}</p>`)); continue; }
+      const el = h(`<button class="${b.tile ? 'tile' : `row-btn ${b.kind ?? 'secondary'}`} ${b.cls ?? ''}">${b.html ?? `${b.icon ? icon(b.icon) : ''}${esc(b.label)}`}</button>`);
+      for (const [k, v] of Object.entries(b.data ?? {})) el.dataset[k] = v;
       el.onclick = () => done(b.value);
       (b.tile ? tiles : back.querySelector('.sheet')).append(el);
     }
@@ -1038,14 +1044,15 @@ const CORE_VIEWS = {
         el.append(h(`<div class="center midnight-phone happy"><div class="confetti-bits always" aria-hidden="true"></div>
           ${probe}<div class="hero-ic pulse">${icon('party', { size: 72 })}</div><h1>Frohes neues Jahr!</h1>
           <p class="ny-year tnum">${x.happy}</p>
-          <button id="rocket" aria-label="Meine Rakete starten">${icon('rocket')}<span>Meine Rakete starten</span></button>
-          <p class="muted">So oft du willst – deine Rakete fliegt am Fernseher in deiner Farbe.</p>${stop}</div>`));
+          <button id="rocket" aria-label="Meine Rakete starten">${icon('rocket')}<span class="rk-l">Meine Rakete starten</span><span class="rk-sent">Unterwegs …</span></button>
+          <p class="muted">So oft du willst – deine Rakete fliegt am Fernseher in deiner Farbe. Schau einfach hin.</p>${stop}</div>`));
         const launch = el.querySelector('#rocket');
         launch.onclick = () => {
           net.send({ type:'rocket' });
           launch.disabled = true;
           vibrate(60);
-          setTimeout(() => { launch.disabled = false; }, 1250);
+          rocketSent(launch);
+          setTimeout(() => { launch.disabled = false; launch.classList.remove('sent'); }, 1250);
         };
         if (celebrateOnce(`${x.rehearsal ? 'probe' : 'happy'}-${x.happy}`)) { // Probe verbraucht die echte Feier nicht
           vibrate([200, 100, 200, 100, 600]);
@@ -1077,6 +1084,18 @@ const CORE_VIEWS = {
   },
 };
 
+/**
+ * Rakete abgeschickt (ui-plan 6A): Eine kleine Rakete in der eigenen Farbe, mit dem eigenen Gesicht, steigt aus der
+ * Taste – nur „unterwegs“, kein bestätigter Treffer am Fernseher. Bei reduzierter Bewegung sagt es die Taste selbst.
+ */
+function rocketSent(btn) {
+  btn.classList.add('sent');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const fly = h(`<span class="rk-fly" aria-hidden="true">${icon('rocket')}${meFace(26)}</span>`);
+  fly.addEventListener('animationend', () => fly.remove());
+  btn.append(fly);
+}
+
 /** Knopf nach dem ersten Tipp sperren (Doppeltipp, Nachschicken nach Funkloch); die nächste Ansicht baut ihn neu. */
 function once(btn, fn) {
   btn?.addEventListener('click', () => {
@@ -1096,6 +1115,7 @@ function celebrateOnce(key) {
 
 // ---- Lobby ----------------------------------------------------------------------------
 let sub = null; // 'words' | 'avatar' | null
+let subBack = 0; // Scrollstelle der Lobby beim Öffnen von „Eigene Begriffe“ (Rückkehr an dieselbe Stelle)
 let lobbyData = null; // letzte Lobby-Ansicht (für das Einstellungsblatt)
 let tvSkew = 0; // TV-Uhr − Handy-Uhr (ms), aus der letzten Lobby-Ansicht – für „Seine Uhr zeigt gerade …“
 const noteTvClock = (d) => { if (typeof d?.tvNow === 'number') tvSkew = d.tvNow - Date.now(); };
@@ -1142,12 +1162,16 @@ async function askWifi(d) {
   net.send({ type: 'setWifi', ssid, pass });
 }
 
-const otherPlayers = (d) => d.players.filter((p) => p.connected && p.id !== d.myId);
+// Wer die Leitung bekommen kann: verbunden und nicht gerade am Aussetzen (Abwesende nie als verfügbar zeigen)
+const otherPlayers = (d) => d.players.filter((p) => p.connected && !p.away && p.id !== d.myId);
 
 /** Spielleitung an einen der verbundenen anderen Plätze abgeben (Liste aus Lobby oder `ctl.others`). */
 async function handOff(others) {
   if (!others.length) return;
-  const to = await menuModal('Spielleitung abgeben an …', others.map((p) => ({ label: p.name, value: p.id, kind: 'secondary' })));
+  const to = await menuModal('Spielleitung abgeben', others.map((p) => ({
+    value: p.id, kind: 'secondary', cls: 'hand-to', data: { name: p.name },
+    html: `${face(p, 40)}<span class="ht-t">An <b class="pname" style="--pc:${esc(p.color ?? 'var(--text)')}">${esc(p.name)}</b> übergeben</span>`,
+  })), h('<p class="muted hand-note">Geht sofort über. Du spielst normal weiter.</p>'));
   if (to) net.send({ type: 'setLeader', seat: to });
 }
 
@@ -1169,8 +1193,11 @@ function askLeaderRow(leaderLabel) {
   return row;
 }
 
+/** Geschlossene Einstellungszeile: Name links, aktueller Wert rechts (ui-plan 6B), klappt die Auswahl auf. */
+const pickRow = (k, label) => `<button class="set-item set-pick" data-k="${k}" aria-expanded="false"><span class="set-txt"><b>${esc(label)}</b></span><span class="set-val"></span>${icon('chevronDown')}</button>`;
+
 /**
- * Einstellungsblatt der Spielleitung (Ton, Anzeige, Modus, Abend). Der Zustand kommt live vom TV
+ * Einstellungsblatt der Spielleitung, gruppiert: Spielen · Ton und Anzeige · Verbindung · Abend (Löschen ganz unten). Der Zustand kommt live vom TV
  * (Lobby-Ansicht: audio, display, seasonMode) und wird im offenen Blatt nachgeführt, ohne es neu aufzubauen.
  */
 function openSettings() {
@@ -1179,41 +1206,56 @@ function openSettings() {
   const back = h(`<div class="modal-back sheet-back"><div class="modal card settings-sheet" role="dialog" aria-modal="true" aria-labelledby="set-title">
     <i class="grip" aria-hidden="true"></i><div class="set-head"><h2 id="set-title">Einstellungen</h2><button class="icon-btn set-close" aria-label="Einstellungen schließen">${icon('close')}</button></div>
     <div class="settings-body">
-      <section class="set-sec"><h3 class="opt-label">Ton am Fernseher</h3>
-        <button class="set-item set-muted" hidden><span class="set-txt"><b>${icon('muteLine')} Ton am Fernseher ist aus</b><small>Antippen, um den Ton wieder einzuschalten</small></span></button>
-        <div class="set-item"><div class="set-txt"><b>Musik</b></div><div data-slot="music"></div></div>
-        <button class="set-item set-switch" data-k="fx"><span class="set-txt"><b>Soundeffekte</b><small>Klicks, Jubel und Signale im Spiel</small></span><span class="switch"><span class="sw-state"></span></span></button>
-      </section>
-      <section class="set-sec"><h3 class="opt-label">Anzeige</h3>
-        <button class="set-item set-switch" data-k="eco"><span class="set-txt"><b>Effekte reduzieren</b><small>Weniger Feuerwerk und Glitzer – für langsame Fernseher</small></span><span class="switch"><span class="sw-state"></span></span></button>
-        <button class="set-item set-switch" data-k="oled"><span class="set-txt"><b>Fernseher dimmen, wenn nichts passiert</b><small>Dunkelt nach einer Weile ohne Eingabe ab – schont OLED-Bildschirme</small></span><span class="switch"><span class="sw-state"></span></span></button>
+      <section class="set-sec" data-g="play"><h3 class="opt-label">Spielen</h3>
+        ${pickRow('season', 'Silvester-Modus')}
+        <div class="set-open" data-for="season" hidden><div data-slot="season"></div><p class="set-note"></p></div>
         <button class="set-item set-switch" data-k="react"><span class="set-txt"><b>Reaktionen am Fernseher</b><small>Lacher, Applaus und Co. vom Handy steigen am Fernseher auf</small></span><span class="switch"><span class="sw-state"></span></span></button>
-      </section>
-      <section class="set-sec"><h3 class="opt-label">Modus</h3>
-        <div class="set-item set-col"><div class="set-txt"><b>Silvester-Modus</b></div><div data-slot="season"></div><p class="set-note"></p></div>
         <button class="secondary set-act" data-a="rehearse">${icon('clock')}<span>Mitternacht proben</span><small>20 Sekunden Countdown, dann Feuerwerk – als Probe, sonst ändert sich nichts</small></button>
         <p class="set-tvclock"></p>
       </section>
-      <section class="set-sec"><h3 class="opt-label">Abend</h3>
-        <button class="secondary set-act" data-a="wifi">${icon('wifi')}<span>WLAN für Gäste</span><small></small></button>
-        <button class="secondary set-act" data-a="leader">${icon('people')}<span>Spielleitung abgeben</span><small></small></button>
+      <section class="set-sec" data-g="sound"><h3 class="opt-label">Ton und Anzeige</h3>
+        <button class="set-item set-muted" hidden><span class="set-txt"><b>${icon('muteLine')} Ton am Fernseher ist aus</b><small>Antippen, um den Ton wieder einzuschalten</small></span></button>
+        ${pickRow('music', 'Musik')}
+        <div class="set-open" data-for="music" hidden><div data-slot="music"></div></div>
+        <button class="set-item set-switch" data-k="fx"><span class="set-txt"><b>Soundeffekte</b><small>Klicks, Jubel und Signale im Spiel</small></span><span class="switch"><span class="sw-state"></span></span></button>
+        <button class="set-item set-switch" data-k="eco"><span class="set-txt"><b>Effekte reduzieren</b><small>Weniger Feuerwerk und Glitzer – für langsame Fernseher</small></span><span class="switch"><span class="sw-state"></span></span></button>
+        <button class="set-item set-switch" data-k="oled"><span class="set-txt"><b>Fernseher dimmen, wenn nichts passiert</b><small>Dunkelt nach einer Weile ohne Eingabe ab – schont OLED-Bildschirme</small></span><span class="switch"><span class="sw-state"></span></span></button>
       </section>
-      <section class="set-sec"><h3 class="opt-label">Zurücksetzen</h3>
+      <section class="set-sec" data-g="net"><h3 class="opt-label">Verbindung</h3>
+        <button class="secondary set-act" data-a="wifi">${icon('wifi')}<span>WLAN für Gäste</span><small></small></button>
+        <p class="set-conn">${icon('tv')}<span>Verbunden mit dem Fernseher · Silvester-Arena ${esc(net.version ?? '')}</span></p>
+      </section>
+      <section class="set-sec" data-g="evening"><h3 class="opt-label">Abend</h3>
+        <button class="secondary set-act set-lead" data-a="leader">${icon('people')}<span>Spielleitung abgeben</span><small></small></button>
+        <p class="set-danger-h">Löschen – fragt vorher nach</p>
         <button class="danger set-act" data-a="reset">${icon('trash')}<span>Abendwertung zurücksetzen</span><small>Punkte auf 0, Auszeichnungen, Bilder und Sprüche weg, Regelkarten kommen wieder</small></button>
         <button class="danger set-act" data-a="evening">${icon('refresh')}<span>Neuer Abend</span><small>Alle Plätze frei, Punkte weg – alle melden sich neu an</small></button>
         <button class="danger set-act" data-a="fame">${icon('trash')}<span>Ruhmeshalle zurücksetzen</span><small>Siege, Orden und Rekorde aller Abende löschen</small></button>
       </section>
-      <p class="set-version">Silvester-Arena ${esc(net.version ?? '')} · <a href="/licenses.html" target="_blank" rel="noopener">Lizenzen</a></p>
+      <p class="set-version">Silvester-Arena ${esc(net.version ?? '')} · <a href="/licenses.html" target="_blank" rel="noopener">Lizenzen</a> · MIT</p>
     </div>
   </div></div>`);
   const d0 = lobbyData;
-  const music = segment('Musik', MUSIC_LEVELS, d0.audio?.music ?? 'quiet', (v) => net.send({ type: 'audio', kind: 'music', value: v }));
+  const music = segment('Musik', MUSIC_LEVELS, d0.audio?.music ?? 'quiet', (v) => {
+    pickValue('music', MUSIC_LEVELS, v);
+    net.send({ type: 'audio', kind: 'music', value: v });
+  });
   back.querySelector('[data-slot="music"]').replaceWith(music);
   const season = segment('Silvester-Modus', SEASON_MODES, d0.seasonMode ?? 'auto', (v) => {
     back.querySelector('.set-note').textContent = SEASON_NOTE[v];
+    pickValue('season', SEASON_MODES, v);
     net.send({ type: 'season', mode: v });
   });
   back.querySelector('[data-slot="season"]').replaceWith(season);
+  // Geschlossene Zeile mit aktuellem Wert; Antippen klappt die Auswahl darunter auf bzw. zu
+  const pickValue = (k, list, v) => { back.querySelector(`.set-pick[data-k="${k}"] .set-val`).textContent = (list.find(([x]) => x === v) ?? list[0])[1]; };
+  for (const row of back.querySelectorAll('.set-pick')) {
+    row.onclick = () => {
+      const open = row.getAttribute('aria-expanded') !== 'true';
+      row.setAttribute('aria-expanded', String(open));
+      back.querySelector(`.set-open[data-for="${row.dataset.k}"]`).hidden = !open;
+    };
+  }
   const sw = (k) => back.querySelector(`.set-switch[data-k="${k}"]`);
   const mutedRow = back.querySelector('.set-muted');
   mutedRow.onclick = () => net.send({ type: 'mute', on: false });
@@ -1254,12 +1296,14 @@ function openSettings() {
   const update = (d) => {
     mutedRow.hidden = !d.muted;
     setSegment(music, d.audio?.music ?? 'quiet');
+    pickValue('music', MUSIC_LEVELS, d.audio?.music ?? 'quiet');
     setSwitch(sw('fx'), (d.audio?.fx ?? 'normal') !== 'off');
     setSwitch(sw('eco'), !!d.display?.eco);
     setSwitch(sw('oled'), !!d.display?.oled);
     setSwitch(sw('react'), d.display?.react !== false);
     const mode = SEASON_NOTE[d.seasonMode] ? d.seasonMode : 'auto';
     setSegment(season, mode);
+    pickValue('season', SEASON_MODES, mode);
     back.querySelector('.set-note').textContent = SEASON_NOTE[mode];
     act('wifi').querySelector('small').textContent = d.wifiSsid ? `Am Fernseher: „${d.wifiSsid}“ – ändern oder ausblenden` : 'QR-Code am Fernseher, damit Gäste ins WLAN kommen';
     const others = otherPlayers(d);
@@ -1716,7 +1760,7 @@ function lobbyView(el, data) {
     }
     mine.append(keeps.row(d.keepsakes) ?? '');
     const wordsBtn = rowBtn('words-btn', 'image', 'Eigene Begriffe', `${d.myWords.length} für Malen &amp; Raten`);
-    wordsBtn.onclick = () => { sub = 'words'; render(); };
+    wordsBtn.onclick = () => { subBack = el.querySelector('.lobby-phone')?.scrollTop ?? 0; sub = 'words'; render(); };
     mine.append(wordsBtn);
     if (!lead && d.players.length > 1) mine.append(askLeaderRow(d.leaderName));
     const rename = rowBtn('rename-btn', 'pencil', 'Namen ändern');
@@ -1743,9 +1787,9 @@ function lobbyView(el, data) {
       <div class="card"><div class="opt-label">Deine Begriffe (${d.myWords.length})</div><div class="wordlist" id="list"></div></div>
       <p class="muted small-text words-min">Insgesamt ${d.customCount} ${d.customCount === 1 ? 'eigener Begriff' : 'eigene Begriffe'} von allen.
         ${d.minCustom ? (d.customCount >= d.minCustom ? `Genug für „Nur eigene“ bei Malen &amp; Raten.` : `Für „Nur eigene“ braucht ihr mindestens ${d.minCustom} – sonst kommen Standardbegriffe dazu.`) : ''}</p>`,
-    '<button class="pbtn" id="back">Fertig</button>');
+    '<button class="pbtn" id="back">Fertig – zurück zur Lobby</button>');
     const list = wrap.querySelector('#list');
-    if (!d.myWords.length) list.innerHTML = '<span class="muted">Noch keine.</span>';
+    if (!d.myWords.length) list.innerHTML = '<span class="muted words-empty">Noch keine eigenen Begriffe. Tipp oben einen ein und dann auf „+“.</span>';
     for (const w of d.myWords) {
       const item = h(`<span class="w">${esc(w)}<button aria-label="löschen">${icon('close')}</button></span>`);
       item.querySelector('button').onclick = () => net.send({ type: 'removeWord', word: w });
@@ -1761,7 +1805,14 @@ function lobbyView(el, data) {
     };
     wrap.querySelector('#add').onclick = add;
     input.onkeydown = (e) => { if (e.key === 'Enter') add(); };
-    wrap.querySelector('#back').onclick = () => { sub = null; render(); };
+    // Zurück an dieselbe Stelle der Lobby, Fokus wieder auf „Eigene Begriffe“
+    wrap.querySelector('#back').onclick = () => {
+      sub = null;
+      render();
+      const sc = el.querySelector('.lobby-phone');
+      if (sc) sc.scrollTop = subBack;
+      el.querySelector('.words-btn')?.focus({ preventScroll: true });
+    };
     if (me?.leader && d.allWords) wrap.querySelector('.page-body').append(allWordsCard(d.allWords));
     el.append(wrap);
   }

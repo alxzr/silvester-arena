@@ -107,7 +107,7 @@ test('Spielleitung abgeben über das Menü – auch mitten im Spiel und auf dem 
   await tv.waitForFunction(() => window.__arena.pause.includes('leader'));
   await anna.click('#menu-btn');
   await anna.click('.sheet >> text=Spielleitung abgeben');
-  await anna.click('.modal button:text-is("Ben")');
+  await anna.click('.modal .hand-to[data-name="Ben"]');
   await ben.waitForSelector('#me .badge');
   await anna.waitForSelector('#menu-btn', { state: 'detached' });
   // Ben hat jetzt „Weiter“ in der Pause
@@ -118,7 +118,7 @@ test('Spielleitung abgeben über das Menü – auch mitten im Spiel und auf dem 
   await anna.waitForSelector('.result-phone .ask-lead');
   await ben.click('#menu-btn');
   await ben.click('.sheet >> text=Spielleitung abgeben');
-  await ben.click('.modal button:text-is("Anna")');
+  await ben.click('.modal .hand-to[data-name="Anna"]');
   await anna.waitForSelector('#me .badge');
   assert.deepEqual(await leaders(tv), ['Anna']);
   assert.deepEqual(errors, []);

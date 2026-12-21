@@ -83,6 +83,9 @@ export class Fireworks {
     this.last = 0;
     this.quality = 1; // 0.4 … 1, sinkt bei langsamen Bildern
     this.slow = 0;
+    // Ruhige Mitte (Anteile der Breite, Mitternacht): Zufallsraketen steigen seitlich auf; wer doch in der Mitte
+    // startet (gezielte Salven, Handy-Raketen), blüht klein und hoch oben – die Schrift darunter bleibt frei.
+    this.calm = null; // { x0, x1, top }
   }
 
   start() {
@@ -126,17 +129,23 @@ export class Fireworks {
   launch(x = null, color = null, type = null) {
     if (!this.running) return;
     const { w: W, h: H } = this;
-    const x0 = x ?? W * rnd(0.12, 0.88);
-    // Zielhöhe 12–45 % von oben; Steiggeschwindigkeit passend zur Rakete mit Schwerkraft 380
-    const peak = H * rnd(0.12, 0.45);
+    const calm = this.calm;
+    const side = () => (Math.random() < 0.5 ? rnd(0.04, calm.x0 - 0.08) : rnd(calm.x1 + 0.08, 0.96)); // Blüten ragen weit
+    const x0 = x ?? W * (calm ? side() : rnd(0.12, 0.88));
+    const high = !!calm && x0 > W * calm.x0 && x0 < W * calm.x1;
+    // Zielhöhe 12–45 % von oben (ruhige Mitte: ganz oben); Steiggeschwindigkeit passend zur Rakete mit Schwerkraft 380
+    const peak = H * (high ? rnd(0.05, calm.top) : rnd(0.12, 0.45));
     const vy = -Math.sqrt(2 * 380 * (H + 10 - peak));
+    // Ohne ruhige Mitte leicht zur Bildmitte hin; mit ruhiger Mitte nie hinein
+    const vx = !calm ? (W / 2 - x0) * rnd(0.02, 0.09) + rnd(-30, 30) : high ? rnd(-15, 15) : Math.sign(x0 - W / 2) * rnd(0, 25);
     this.rockets.push({
       x: x0,
       y: H + 10,
-      vx: (W / 2 - x0) * rnd(0.02, 0.09) + rnd(-30, 30),
+      vx,
       vy,
       color: color ?? pick(PALETTE),
       type: type ?? randomShell(),
+      scale: high ? 0.55 : 1,
       emit: 0,
     });
     if (this.withSound) sound.whistle();
@@ -150,12 +159,12 @@ export class Fireworks {
     this.sparks.push({ x, y, vx, vy, age: 0, life: 1.5, size: 3, drag: 1.3, grav: 1, color: '#fff', ...o });
   }
 
-  burst(x, y, color = pick(PALETTE), type = randomShell()) {
+  burst(x, y, color = pick(PALETTE), type = randomShell(), scale = 1) {
     this.onBurst?.(x,y,color);
     const second = pick(PALETTE.filter((c) => c !== color));
     // kurzer Lichtblitz im Zentrum
     this.add(x, y, 0, 0, { life: 0.22, size: 70, flash: true, grav: 0, color });
-    const s = rnd(330, 440) * (this.w / 1920); // Ausbreitung
+    const s = rnd(330, 440) * (this.w / 1920) * scale; // Ausbreitung
     if (type === 'ring') {
       const n = this.room(60);
       const tilt = rnd(0.25, 1);
@@ -267,7 +276,7 @@ export class Fireworks {
       if (r.vy > -30) {
         this.rockets[i] = this.rockets[this.rockets.length - 1];
         this.rockets.pop();
-        this.burst(r.x, r.y, r.color, r.type);
+        this.burst(r.x, r.y, r.color, r.type, r.scale);
       }
     }
 
