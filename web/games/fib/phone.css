@@ -8,7 +8,7 @@ body[data-theme="fib"] {
 }
 
 /* Behauptung auf einem Notizzettel: Linien, roter Rand */
-.fib-note { position: relative; flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 12px 4px 2px; padding: 16px 16px 14px 40px; background-color: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); transform: rotate(-1deg);
+.fib-note { position: relative; flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 12px 4px 2px; padding: 16px 16px 14px 40px; background-color: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard);
   background-image: linear-gradient(90deg, transparent 26px, rgba(232, 71, 63, .55) 26px 28px, transparent 28px), repeating-linear-gradient(180deg, transparent 0 29px, rgba(90, 82, 120, .16) 29px 31px); }
 .fib-pcat { padding: 1px 10px 2px; border: 2px solid var(--stamp-red); border-radius: var(--r-paper); color: var(--stamp-red); font-family: var(--font-display); font-size: var(--ph-label); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; transform: rotate(-2deg); }
 .fib-stmt { font-family: var(--font-text); font-size: 22px; font-weight: 800; line-height: 1.3; text-wrap: pretty; overflow-wrap: anywhere; }
@@ -22,7 +22,7 @@ body[data-theme="fib"] {
 .fib-btn .stamp .ico { width: 20px; height: 20px; }
 .fib-btn:active:not(:disabled) { transform: translateY(var(--press)); box-shadow: 0 0 0 var(--shadow-ink); }
 .fib-btn.on, .fib-btn.on:disabled, .fib-bet-opt.on, .fib-bet-opt.on:disabled { background: var(--accent); color: var(--ink); }
-.fib-btn.on .stamp { color: var(--stamp-red); background: var(--paper); animation: fib-restamp .3s var(--ease-pop); }
+.fib-btn.on .stamp { color: var(--stamp-red); background: var(--paper); animation: fib-restamp .16s var(--ease-pop); }
 .fib-btn.w.on .stamp { color: #1F8A55; }
 /* gewählt: Stempel bleibt immer sichtbar (kein Einblenden aus opacity 0), er „drückt“ nur kurz nach */
 @keyframes fib-restamp { from { transform: rotate(var(--stamp-rot, -4deg)) scale(1.25); } }
@@ -43,25 +43,39 @@ body[data-theme="fib"] {
 .kit.fib.sent .fib-btn:not(.on), .kit.fib.sent .fib-bet-opt:not(.on) { background: var(--paper-locked); color: #6E6680; border-color: #8A8298; box-shadow: none; }
 .kit.fib.sent .fib-btn:not(.on) .stamp { color: #8A8298; }
 
-/* Auflösung: Zettel mit Stempel der Wahrheit, Urteil, Punkte */
-.fib-slip { display: grid; place-items: center; width: 220px; height: 112px; background: var(--paper); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); transform: rotate(-2deg);
-  background-image: repeating-linear-gradient(180deg, transparent 0 21px, rgba(90, 82, 120, .16) 21px 23px); }
-.fib-rstamp { font-size: 38px; border-width: 5px; --stamp-rot: -9deg; background: var(--paper); }
+.fib-risk { font-size: 15px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.fib-res .kr-body { justify-content: flex-start; padding-top: 24px; }
+.fib-summary { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr .75fr; gap: 4px; background: var(--paper); color: var(--ink); padding: 12px 4px; border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-size: 15px; font-weight: 800; }
+.fib-summary b { display: block; margin-top: 4px; font: 800 clamp(16px, 5vw, 22px)/1.3 var(--font-display); font-variant-numeric: tabular-nums; }
+.fib-rstamp { color: #17653E; }
+.fib-res .kr-card { transform: none; }
 .fib-res .fib-rhead { font-size: 32px; }
 .fib-res.ok .fib-rhead { color: var(--good); }
 .fib-res.bad .fib-rhead { color: #FF7B72; }
 .fib-res.none .fib-rhead { color: var(--muted); }
-.fib-rpts { font-family: var(--font-display); font-size: var(--ph-num); font-weight: 800; line-height: 1; animation: pop-in .5s .3s var(--ease-pop) both; }
-.fib-rpts small { font-family: var(--font-text); font-size: 18px; color: var(--muted); }
-.fib-rpts.plus { color: var(--accent); }
-.fib-rpts.minus { color: #FF7B72; }
-.fib-rpts.zero { color: var(--muted); }
 .fib-rfast { display: flex; align-items: center; gap: 6px; font-weight: 800; color: #B4560B; }
 .fib-rfast .ico { width: 22px; height: 22px; }
 
 @media (max-height: 720px) {
   .fib-note { padding-top: 12px; padding-bottom: 10px; }
   .fib-stmt { font-size: 19px; }
-  .fib-btn { min-height: 64px; }
-  .fib-slip { height: 92px; }
+  .kit.fib { gap: 8px; }
+  .fib-btn { min-height: 52px; }
+  .fib-bet-opt { padding-block: 6px; }
+}
+
+@media (max-width: 370px) {
+  .fib-btn .stamp { font-size: 16px; gap: 2px; padding-inline: 3px; }
+  .fib-bet-opt { grid-template-columns: 1fr; text-align: center; }
+  .fib-bet-opt > .ico { display: none; }
+  .fib-bet-opt.on::after, .fib-btn.on::after { width: 24px; height: 24px; background-size: 16px; }
+  .fib-note { padding-left: 34px; padding-right: 8px; }
+  .fib-note .fib-stmt { font-size: 17px; }
+}
+.kit.fib { overflow-x: hidden; }
+@media (max-height: 720px) {
+  .kit.fib > .fib-send { position: static; font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fib-btn.on .stamp { animation: none; }
 }

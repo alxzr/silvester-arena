@@ -37,6 +37,18 @@ test('Emoji-Orakel: falsch raten, richtig raten, Auflösung', async () => {
   await guess(anna, 'Quatsch mit Soße');
   await anna.waitForSelector('#fb .wrong:has-text("Leider nicht")');
   await shot(anna, 'emoji-phone-wrong');
+  const field = anna.locator('#t');
+  const border = () => field.evaluate((el) => getComputedStyle(el).outlineStyle);
+  const error = await border();
+  await anna.fill('#t', 'Neuer Versuch');
+  assert.notEqual(await border(), error);
+  assert.equal(await anna.getAttribute('.wrong', 'data-v'), 'Quatsch mit Soße');
+  await anna.setViewportSize({ width: 320, height: 320 });
+  for (const selector of ['#t', '#s']) {
+    const box = await anna.locator(selector).boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= 320 && box.x >= 0 && box.x + box.width <= 320);
+  }
+  await anna.setViewportSize({ width: 390, height: 780 });
 
   // Erste Tippstufe (Wortmuster) nach 40 % der Zeit
   await tv.waitForSelector('.emo-hint .l', { timeout: 30000 });

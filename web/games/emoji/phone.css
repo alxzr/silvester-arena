@@ -13,4 +13,24 @@ body[data-theme="emoji"]::before {
 
 /* Rätselkarte: Emoji groß, zweiter Stern links oben */
 body[data-theme="emoji"] .kit-puzzle::before { content: ''; position: absolute; left: -12px; top: -14px; width: 34px; height: 34px; background: var(--motif) center / contain no-repeat; transform: rotate(-14deg); }
-body[data-theme="emoji"] .kit-pz { font-size: 48px; letter-spacing: .04em; }
+body[data-theme="emoji"] .kit-pz { font-size: min(48px, 10vw); letter-spacing: .04em; }
+body[data-theme="emoji"] .kit-pz > span { font-size: min(48px, 12vw); }
+
+/* Nur der jüngste Versuch bleibt unter dem Feld, auch bei schnellen Folgeeingaben. */
+body[data-theme="emoji"] .kit-t .wrong { transform: none; align-self: stretch; }
+body[data-theme="emoji"] .kit-t .wrong ~ .wrong { display: none; }
+body[data-theme="emoji"] .kit-t .wrong:not(.pending)::before { display: block; content: '× Daneben · Versuch es noch mal'; margin-bottom: 4px; }
+body[data-theme="emoji"] .kit-t .wrong.near::before { content: 'Knapp! Versuch es noch mal'; color: var(--ink); }
+body[data-theme="emoji"] .kit-t .kit-input { flex: none; }
+body[data-theme="emoji"] .kit-t .kit-input.field.shake { border-color: var(--ink); }
+body[data-theme="emoji"] .kit-input.shake input:placeholder-shown { outline: 3px solid var(--stamp-red); outline-offset: -3px; }
+@media (max-height: 520px) {
+  body[data-theme="emoji"] .kit-t { gap: 8px; }
+  body[data-theme="emoji"] .kit-puzzle { margin-block: 0; padding-block: 6px; gap: 4px; }
+  body[data-theme="emoji"] .kit-pz, body[data-theme="emoji"] .kit-pz > span { font-size: 32px; }
+  body[data-theme="emoji"] .kit-puzzle .kq-tape { display: none; }
+}
+@media (max-height: 340px) {
+  body[data-theme="emoji"] .kit-puzzle { display: none; }
+}
+body[data-theme="emoji"] .kit-t { overflow-x: hidden; }
