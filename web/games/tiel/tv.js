@@ -484,8 +484,9 @@ class TielTv {
     g.clearRect(0, -SCENE_TOP, W, CH);
     const eco = document.body.classList.contains('eco');
     this.fx.eco = eco;
-    this.windowFw?.draw(g, dt);
-    this.arenaFx.back(g, this.logic, t, dt, eco);
+    const calm = eco || !!reducedMotion?.matches; // Sparmodus/reduzierte Bewegung: kein Nachfedern, kein Kulissen-Feuerwerk
+    if (!calm) this.windowFw?.draw(g, dt);
+    this.arenaFx.back(g, this.logic, t, dt, eco, calm);
     this.arenaFx.vacuum(g, this.logic, t);
     for (const it of this.logic.items) drawItem(g, it, t);
     const all = this.logic.ranking();
@@ -494,7 +495,6 @@ class TielTv {
     const placed = [];
     // Im Pfeif-Finale liegt die Szene gedimmt hinter den Kacheln: keine Namen, keine Sprechblasen
     const labels = !FINALE_STAGES.has(this.stage);
-    const calm = eco || !!reducedMotion?.matches; // Sparmodus/reduzierte Bewegung: kein Nachfedern
     // Schatten zuerst (hinter allen Vögeln), nur auf der Fläche, die wirklich darunter liegt. Gebündelt:
     // stehende Vögel kräftig, fliegende blasser, abwesende ganz blass – höchstens drei fill-Aufrufe.
     for (const pass of SHADOW_PASSES) {

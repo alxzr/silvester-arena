@@ -115,3 +115,51 @@ for (const arena of Object.keys(GOLDEN)) {
     }
   });
 }
+
+/** Läuft im Browser: Silvester-Kulisse ein paar Sekunden zeichnen; zählt Raketen/Funken des Fenster-/Balkonfeuerwerks. */
+function seasonFireworks([arena, mode]) {
+  return (async () => {
+    const { setSeasonMode } = await import('/tv/midnight.js');
+    setSeasonMode('on');
+    const def = (await import('/games/tiel/tv.js')).default;
+    const noop = () => {};
+    const screen = document.getElementById('screen');
+    screen.innerHTML = '';
+    document.body.classList.toggle('eco', mode === 'eco');
+    const players = [{ id: 'p1', name: 'Anna', color: '#ff5f8a', avatar: { emoji: '🦊' } }];
+    const ctx = {
+      players, stage: screen, options: { time: 60, arena, bots: 1 }, send: noop, sound: new Proxy({}, { get: () => noop }),
+      toast: noop, customWords: () => [], isConnected: () => true, now: () => 0, after: () => noop, every: () => noop,
+      loop: () => noop, paused: false, finish: noop,
+    };
+    const game = def.create(ctx);
+    game.start();
+    game.beginPlay();
+    const fw = arena === 'room' ? game.windowFw : game.arenaFx.sky;
+    let seen = 0;
+    for (let i = 0; i < 360; i++) {
+      game.draw(1 / 60, i / 60);
+      seen = Math.max(seen, (fw.parts?.length ?? 0) + (fw.rockets?.length ?? 0));
+    }
+    document.body.classList.remove('eco');
+    return { exists: !!fw, seen };
+  })();
+}
+
+test('Silvester-Feuerwerk in der Kulisse (Fenster, Balkon) ruht im Sparmodus und bei reduzierter Bewegung', async () => {
+  const bench = await benchPage(browser, server.base, {});
+  try {
+    for (const arena of ['room', 'balcony']) {
+      const full = await bench.page.evaluate(seasonFireworks, [arena, 'full']);
+      assert.ok(full.exists && full.seen > 0, `${arena}: Feuerwerk läuft bei voller Bewegung`);
+      const eco = await bench.page.evaluate(seasonFireworks, [arena, 'eco']);
+      assert.equal(eco.seen, 0, `${arena}: nichts im Sparmodus`);
+      await bench.page.emulateMedia({ reducedMotion: 'reduce' });
+      const calm = await bench.page.evaluate(seasonFireworks, [arena, 'full']);
+      await bench.page.emulateMedia({ reducedMotion: 'no-preference' });
+      assert.equal(calm.seen, 0, `${arena}: nichts bei reduzierter Bewegung`);
+    }
+  } finally {
+    await bench.close();
+  }
+});

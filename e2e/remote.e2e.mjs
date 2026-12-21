@@ -55,6 +55,12 @@ test('Fernbedienung: Spiel wählen, starten, pausieren, überspringen, beenden �
   await tv.waitForSelector('.lobby.remote-pick .gp.focus');
   await pickGame(tv, 'estimate');
   await tv.waitForSelector('.poster h2:text-is("Schätzeisen")');
+  // Zurück ins Menü und wieder „Spiel wählen“: die Spielwahl steht wieder auf Schätzeisen, nicht auf dem ersten Spiel
+  await tv.keyboard.press('Escape');
+  await tv.waitForSelector('#remote-menu:not([hidden]) .rm-btn.focus >> text=Spiel wählen');
+  assert.equal(await tv.locator('.lobby.remote-pick').count(), 0, 'Spielwahl ist zu');
+  await ok(tv);
+  await tv.waitForSelector('.lobby.remote-pick .gp.focus[data-id="estimate"]');
   await ben.waitForSelector('.wait-card.picking h2:text-is("Schätzeisen")');
   await shot(tv, 'remote-1-pick');
   await ok(tv);

@@ -751,7 +751,9 @@ const CORE_VIEWS = {
     let claim = null;
     let back = null;
     let list = d.claimable ?? [];
-    let known = !d.local; // freie Plätze vom TV schon da? Sonst erst fragen, bevor ein Name einen Platz übernimmt
+    // Liste der freien Plätze ist nur eine Momentaufnahme (wer beim Öffnen noch verbunden war, fehlt). Vor jedem
+    // Beitritt frisch beim TV fragen; erst mit seiner Antwort prüfen, ob der Name einen freien Platz trifft
+    let fresh = false;
     let waiting = 0;
     const wrap = page('join-page', `
       <div class="center join-hero">
@@ -810,11 +812,15 @@ const CORE_VIEWS = {
         say('Tipp erst deinen Namen ein.');
         return input.focus();
       }
-      if (!known) {
-        // Liste der freien Plätze steht noch aus (gerade erst verbunden): kurz abwarten, dann prüfen
-        if (!waiting) waiting = setTimeout(() => { known = true; go(); }, 1500);
-        return void net.sendRaw({ type: 'hello' });
+      if (!fresh) {
+        // Ohne Antwort kein Beitritt: Der TV gäbe einen inzwischen getrennten Platz gleichen Namens ungefragt her
+        if (!waiting) {
+          waiting = setTimeout(() => { waiting = 0; say('Der Fernseher antwortet gerade nicht. Versuch’s gleich nochmal.'); }, 2500);
+          net.sendRaw({ type: 'hello' });
+        }
+        return;
       }
+      fresh = false; // nächster Versuch fragt wieder
       // Gleicher Name wie ein freier Platz: Der TV würde ihn sofort zurückgeben – ungefragt nur, wenn es der eigene ist
       const seat = list.find((c) => sameName(c.name, name));
       if (seat && seat !== ownSeat(list)) {
@@ -840,8 +846,7 @@ const CORE_VIEWS = {
     return {
       update(nd) {
         const next = nd.claimable ?? [];
-        if (!nd.local) known = true;
-        if (waiting) { clearTimeout(waiting); waiting = 0; list = next; seats(); fitter.fit(); go(); return true; }
+        if (waiting && !nd.local) { clearTimeout(waiting); waiting = 0; fresh = true; list = next; seats(); fitter.fit(); go(); return true; }
         if (JSON.stringify(next) === JSON.stringify(list)) return true;
         list = next;
         seats();

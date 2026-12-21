@@ -2,7 +2,7 @@
 // (Einstellungen gruppiert, Übergabe mit Gesicht, Fernbedienungs-Menü, „Abend fortgesetzt“).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, openSettings, openPick, startGame } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, openSettings, openPick, startGame, shot } from './harness.mjs';
 
 let server;
 let browser;
@@ -176,6 +176,15 @@ test('Abend fortgesetzt: nach Neustart steht der Stand auf dem Plakat, bis ein S
   t.after(closeAll([tv, anna, ben]));
   await tv.waitForSelector('.slot.filled >> nth=1');
   assert.equal(await tv.locator('.poster.restored').count(), 0, 'frischer Abend: kein Hinweis');
+  // Neustart mit Plätzen, aber noch ohne Abendpunkte: Hinweis trotzdem, nur ohne Punktezeile
+  await tv.waitForTimeout(800);
+  await tv.reload();
+  await tv.waitForSelector('.poster.restored');
+  const bare = await tv.locator('.poster.restored').innerText();
+  assert.match(bare, /Stand vom \d{1,2}\.\d{1,2}\., \d{1,2}:\d\d Uhr · 2 Personen/);
+  assert.doesNotMatch(bare, /Abendpunkt|Punkte und/);
+  await shot(tv, 'restore-no-points');
+  await tv.waitForSelector('.slot.filled >> nth=1');
   await startGame(anna, 'Schätzeisen');
   await tv.waitForFunction(() => window.__arena.game === 'estimate');
   await tv.evaluate(() => window.__arena.finishGame());

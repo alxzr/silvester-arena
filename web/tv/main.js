@@ -106,6 +106,7 @@ setSeasonMode(seasonMode); // auch die Spiele (Silvester-Inhalte) richten sich d
 const seasonNow = (now) => isSilvesterSeason(now, undefined, seasonMode);
 let dimTimer;
 let remoteTimer = null; // Fernbedienungs-Menü der Lobby schließt sich von selbst (siehe touchRemote)
+let lastPick = null; // zuletzt in der Spielwahl angesehenes Spiel – öffnet die Spielwahl wieder dort
 /** Ablage fürs Fernbedienungs-Menü der Lobby (über dem Bildschirm, unter dem Toast). */
 function remoteBox() {
   let el = document.getElementById('remote-menu');
@@ -196,7 +197,8 @@ function syncStageClock() {
 audio.onLevels(showMute);
 showMute();
 // Reaktionen (😂 👏 …) vom Handy – laufen neben der Spiel-Shell, auch während Pause/Regelkarte
-const reactions = new ReactionHub(app, { sound, eco: () => perf.eco });
+// In der Lobby steigt nichts über den QR-Zettel (der soll scannbar bleiben)
+const reactions = new ReactionHub(app, { sound, eco: () => perf.eco, avoid: () => (state.mode === 'lobby' ? screen.querySelectorAll('.join-card') : []) });
 const fame = new FameHall(); // Ruhmeshalle über alle Abende
 // Abstimmung über das nächste Spiel (web/tv/vote.js) – liegt über der Lobby
 const votes = new VoteHost({
@@ -2031,7 +2033,7 @@ function setBackground(on) {
     audioBackground?.(on);
     setBackground(on);
   };
-  // Android: Zurück-Nachfrage („Arena beenden?“) offen → laufendes Spiel anhalten
+  // Android: Zurück-Nachfrage („Arena schließen?“) offen → laufendes Spiel anhalten
   globalThis.__arenaPause = () => {
     if (state.mode !== 'game' || !state.shell || state.midnight || leaderHeld()) return;
     state.shell.pause('leader');
@@ -2075,7 +2077,10 @@ function closeRemote({ keepSelection = false } = {}) {
   const was = !!(state.remote || state.pick);
   clearTimeout(remoteTimer);
   state.remote = null;
-  if (state.pick && !keepSelection) state.selection = null;
+  if (state.pick && !keepSelection) {
+    lastPick = state.selection;
+    state.selection = null;
+  }
   state.pick = false;
   renderRemote();
   return was;
@@ -2150,13 +2155,13 @@ function activateLobbyMenu() {
     if (state.mode === 'lobby') { render(); syncAll(); }
     return;
   }
-  // Spiel wählen: Auswahl-Ansicht mit dem ersten spielbaren (bzw. dem gerade angesehenen) Spiel
+  // Spiel wählen: Auswahl-Ansicht mit dem gerade bzw. zuletzt angesehenen Spiel, sofern es noch passt, sonst dem ersten
   const ids = playableGames().map((g) => g.id);
   state.remote = null;
   state.pick = true;
   state.page = null;
   state.fame = false;
-  if (!ids.includes(state.selection)) state.selection = ids[0];
+  if (!ids.includes(state.selection)) state.selection = ids.includes(lastPick) ? lastPick : ids[0];
   touchRemote();
   renderRemote();
   render();
@@ -2343,7 +2348,7 @@ function remoteBack() {
       endMixPlan();
       return true;
     }
-    // Regeln am TV (auf Wunsch der Leitung): Karte zu, weiter geht’s – sonst bliebe nur „Arena beenden?“
+    // Regeln am TV (auf Wunsch der Leitung): Karte zu, weiter geht’s – sonst bliebe nur „Arena schließen?“
     if (reasons.has('rules') && pauseEl.hidden) {
       resumeLeader();
       syncAll();
@@ -2369,7 +2374,7 @@ function remoteBack() {
 }
 
 // Ein Druck auf Zurück kann zweimal ankommen (keydown in der Seite und __arenaBack der App) – nur einmal schließen,
-// und beide Wege bekommen dieselbe Antwort (sonst fragt die App nach dem Schließen noch „Arena beenden?“).
+// und beide Wege bekommen dieselbe Antwort (sonst fragt die App nach dem Schließen noch „Arena schließen?“).
 const BACK_ECHO_MS = 400;
 let lastBack = { at: -Infinity, done: false };
 /** Zurück-Taste für die Seite. @returns {boolean} ob sie hier verbraucht wurde */
@@ -2385,8 +2390,8 @@ function pageBack() {
   lastBack = { at: now, done };
   return done;
 }
-// Android-App: Zurück-Taste fragt erst die Seite (true = hier verbraucht, keine „Arena beenden?“-Nachfrage).
-// deadline (Uhrzeit in ms): Kommt der Aufruf später an (Seite hing), hat die App schon selbst „Arena beenden?“ gezeigt –
+// Android-App: Zurück-Taste fragt erst die Seite (true = hier verbraucht, keine „Arena schließen?“-Nachfrage).
+// deadline (Uhrzeit in ms): Kommt der Aufruf später an (Seite hing), hat die App schon selbst „Arena schließen?“ gezeigt –
 // dann nichts mehr schließen (sonst schließt zusätzlich ein Menü bzw. endet die Probe).
 globalThis.__arenaBack = (deadline) => {
   if (Number(deadline) > 0 && Date.now() > Number(deadline)) return performance.now() - lastBack.at < BACK_ECHO_MS ? lastBack.done : false;

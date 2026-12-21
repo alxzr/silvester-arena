@@ -65,3 +65,16 @@ test('Reaktionsleiste: alle Antwort-Ansichten der Spiele blenden sie aus, bis ab
   for (const view of ['draw.canvas', 'golf.aim', 'kork.pad', 'tiel.pad', 'tiel.whistle', 'timing.play']) assert.equal(reactBarBusy(view, {}, root(true)), true, `${view}: Gesten`);
   for (const view of ['kit.wait', 'kit.result', 'fib.result', 'kork.wait', 'golf.wait', 'tiel.wait', 'draw.wait', 'draw.reveal', 'lobby', 'results', 'rules', 'spectate']) assert.equal(reactBarBusy(view, {}, root(false)), false, `${view}: an`);
 });
+
+test('Reaktionsbahnen: freizuhaltende Fläche (Lobby-QR-Zettel) sperrt die Bahnen darüber, nie alle', async () => {
+  const { clearLanes, laneSpan } = await import('../web/tv/reactions.js');
+  assert.deepEqual(clearLanes([]), [0, 1, 2, 9, 10, 11]);
+  // QR-Zettel beim Ankommen (x≈72, 640 breit) und beim Auswählen (x=56, 450 breit): links keine Bahn mehr
+  for (const card of [{ left: 72, right: 712 }, { left: 56, right: 506 }]) {
+    const lanes = clearLanes([card]);
+    assert.deepEqual(lanes, [9, 10, 11]);
+    for (const l of lanes) assert.ok(laneSpan(l).left >= card.right, `Bahn ${l} frei`);
+  }
+  // Alles gesperrt → lieber Randbahnen als gar keine Reaktion
+  assert.deepEqual(clearLanes([{ left: 0, right: 1920 }]), [0, 1, 2, 9, 10, 11]);
+});

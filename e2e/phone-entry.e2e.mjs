@@ -249,6 +249,64 @@ test('Echter Raum: neues Handy mit dem Namen eines getrennten Platzes übernimmt
   server.stop();
 });
 
+test('Echter Raum: Beitrittsseite offen, Ben trennt erst danach → „Ben“ fragt trotz alter Platzliste nach', async (t) => {
+  const server = await startServer();
+  const pages = [];
+  t.after(async () => {
+    await Promise.all(pages.map((pg) => pg.context().close().catch(() => {})));
+    server.stop();
+  });
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?debug=1', errors);
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  const ben = await openPhone(browser, server.base, 'Ben', errors);
+  pages.push(tv, anna, ben);
+  await tv.waitForFunction(() => window.__arena?.players?.filter((x) => x.connected).length === 2);
+  // Gast öffnet die Beitrittsseite, solange Ben noch verbunden ist: keine freien Plätze
+  const guest = await openPhone(browser, server.base, '', errors);
+  pages.push(guest);
+  await guest.waitForSelector('.join-page #name');
+  await sleep(800); // Antwort des TV mit den freien Plätzen ist da
+  assert.equal(await guest.locator('.claim-list button').count(), 0, 'Ben war beim Öffnen noch da');
+  await ben.context().close();
+  await tv.waitForFunction(() => window.__arena.players.find((x) => x.name === 'Ben')?.connected === false, null, { timeout: 20_000 });
+  // Liste des Gasts ist jetzt veraltet – „Ben“ darf den Platz trotzdem nicht ungefragt übernehmen
+  await guest.fill('#name', 'Ben');
+  await guest.click('#go');
+  await guest.waitForSelector('.join-ask');
+  await sleep(500);
+  assert.equal(await tv.evaluate(() => window.__arena.players.find((x) => x.name === 'Ben').connected), false, 'Platz bleibt frei');
+  await guest.click('#ask-no');
+  await guest.fill('#name', 'Cleo');
+  await guest.click('#go');
+  await tv.waitForFunction(() => window.__arena.players.some((x) => x.name === 'Cleo' && x.connected));
+  assert.deepEqual(errors.filter((e) => !NET_NOISE.test(e)), []);
+});
+
+test('Beitritt ohne Antwort des TV: kein Beitritt aufs Geratewohl, sondern Hinweis', async () => {
+  const errors = [];
+  let answer = true;
+  const tv = await fakeTv((m, t) => { if (m.type === 'hello' && answer) t.send({ type: 'view', view: 'join', claimable: [], me: null }); });
+  const p = await phone(errors);
+  await sleep(300);
+  answer = false; // TV hängt
+  tv.inbox.length = 0;
+  await p.fill('#name', 'Ben');
+  await p.click('#go');
+  await p.waitForSelector('#join-err:not([hidden])', { timeout: 5000 });
+  assert.match(await p.locator('#join-err').innerText(), /antwortet gerade nicht/);
+  assert.deepEqual(tv.inbox.filter((m) => m.type === 'join' || m.type === 'claim'), [], 'nichts geschickt');
+  // TV wieder da: nächster Versuch geht durch
+  answer = true;
+  await p.click('#go');
+  await p.waitForFunction(() => document.querySelector('#join-err')?.hidden);
+  await sleep(300);
+  assert.deepEqual(tv.inbox.filter((m) => m.type === 'join'), [{ type: 'join', name: 'Ben' }]);
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
+
 const AVATAR = JSON.stringify({ strokes: [{ c: '#1B1630', w: 0.022, p: [0.3, 0.3, 0.7, 0.3, 0.7, 0.7] }, { c: '#FF5FA2', w: 0.01, p: [0.35, 0.6, 0.65, 0.6] }], bg: null });
 
 async function openEditor(p, tv) {

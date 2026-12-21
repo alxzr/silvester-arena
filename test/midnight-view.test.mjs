@@ -28,7 +28,13 @@ test('Feier: Namen escapt, je Name ein Block ohne Umbruch; Countdown „10“ un
 test('Abend fortgesetzt: nur mit gespeicherten Plätzen; Datum, Personen, Punkte; keine Zusage für Bilder', () => {
   assert.equal(restoreInfo(null, { players: [] }), null);
   assert.equal(restoreInfo({ players: [{}] }, { players: [] }), null);
-  assert.equal(restoreInfo({ players: [{}] }, { players: [{ total: 0 }] }), null, 'ohne Punkte nichts zu melden');
+  // Plätze ohne Punkte: Hinweis trotzdem, nur ohne Punktezeile
+  const bare = restoreInfo({ players: [{}], savedAt: 1 }, { players: [{ total: 0 }, { total: 0 }] });
+  assert.deepEqual(bare, { savedAt: 1, people: 2, points: 0 });
+  const bareHtml = restoreHtml(bare, 'Anna');
+  assert.match(bareHtml, /Abend fortgesetzt/);
+  assert.match(bareHtml, /2 Personen<\/p>/);
+  assert.doesNotMatch(bareHtml, /Abendpunkt|Punkte und/);
   const at = new Date(2026, 11, 31, 20, 5).getTime();
   const info = restoreInfo({ players: [{}, {}], savedAt: at }, { players: [{ total: 4 }, { total: 3 }] });
   assert.deepEqual(info, { savedAt: at, people: 2, points: 7 });
