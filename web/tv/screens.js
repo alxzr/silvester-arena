@@ -100,9 +100,49 @@ const muteMark = () => `<span class="stage-mute sl-mute" role="img" aria-label="
 /**
  * Zwei Zustände: „Ankommen“ (noch keine Punkte, niemand blättert) – der QR-Zettel ist das größte Element;
  * „Auswählen“ (Spielleitung blättert oder der Abend läuft) – das angesehene Spiel als Plakat.
+ *
+ * Ankommen in drei Stufen (ui-plan 2A), Plätze und QR-Zettel bleiben dabei an Ort und Stelle:
+ *   leer  – rechts „Handy ins gleiche WLAN“, darunter genau eine große Adresse, Netzwerkhilfe in eigener Zeile
+ *   erste – „★ Anna ist Spielleitung“ wird zur Hauptzeile, Adresse kleiner
+ *   voll  – „Anna wählt das erste Spiel“, darunter nur noch der Weg zurück (gleicher Name, gleiche Adresse)
+ * Die Adresse steht in jedem Zustand genau einmal (Ankommen: rechts, Auswählen: im QR-Zettel), ebenso die
+ * Scan-Aufforderung (Überschrift des QR-Zettels). Ohne WLAN wird keine Adresse hervorgehoben.
  */
 /** Hinweistext mit „QR-Code“ am Stück (nicht am Bindestrich umbrechen). */
 const noteHtml = (text) => esc(text).replace('QR-Code', '<span class="nowrap">QR-Code</span>');
+
+// Feste Plätze in der Lobby: Wer geht, hinterlässt eine Lücke – die anderen rücken nicht nach (4 → 3 → 4).
+// Nur die Anzeige merkt sich das (Reihenfolge im Raum, Kopfleiste und Rampe im Spiel bleiben unverändert).
+const seatOf = new Map(); // Spieler-ID → Platz 0…MAX_PLAYERS-1
+function seatRow(players) {
+  const ids = new Set(players.map((p) => p.id));
+  for (const id of [...seatOf.keys()]) if (!ids.has(id)) seatOf.delete(id);
+  const used = new Set(seatOf.values());
+  for (const p of players) {
+    if (seatOf.has(p.id)) continue;
+    let i = 0;
+    while (used.has(i)) i++;
+    seatOf.set(p.id, i);
+    used.add(i);
+  }
+  const row = Array.from({ length: MAX_PLAYERS }, () => null);
+  const extra = [];
+  for (const p of players) {
+    const i = seatOf.get(p.id);
+    if (i < MAX_PLAYERS && !row[i]) row[i] = p;
+    else extra.push(p);
+  }
+  // Sicherheitsnetz (mehr Spieler als Plätze sollte es nicht geben): in freie Lücken, sonst weglassen
+  for (const p of extra) {
+    const i = row.indexOf(null);
+    if (i >= 0) row[i] = p;
+  }
+  return row;
+}
+
+/** Netzwerkhilfe – immer in einer eigenen Zeile. */
+const NET_HELP = 'Klappt’s nicht? Gäste-WLAN und VPN am Handy ausschalten.';
+const NO_NET_HELP = 'In den Einstellungen des Fernsehers das WLAN verbinden – die Adresse erscheint dann hier.';
 
 export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season, newYear = false, wifi = null, played = 0, pick = false, gameOpts = {}, playedGames = {}, portNote = null }) {
   resetFx();
@@ -111,71 +151,90 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
   const calm = lobbyShown;
   lobbyShown = true;
   const leader = room.leader;
+  const lead = leader?.connected && !leader.away ? leader : null; // Hauptzeile nur für eine Leitung, die da ist
   const standings = room.standings();
   const hasPoints = standings.some((s) => s.total > 0);
   const count = room.active().length; // wer aussetzt, zählt für die Spielerzahl nicht mit
   const choose = !!selection || hasPoints;
+  const offline = offlineTv(phoneUrl);
+  const full = room.players.length >= MAX_PLAYERS;
+  const stage = !lead ? 'empty' : full ? 'full' : 'first';
 
-  const slots = Array.from({ length: MAX_PLAYERS }, (_, i) => {
-    const p = room.players[i];
+  const slots = seatRow(room.players).map((p, i) => {
     const tilt = `--tilt:${TILTS[i]}deg`;
-    if (!p) return `<div class="slot polaroid empty" style="${tilt}"><div class="photo">?</div><div class="name">Platz frei</div></div>`;
+    if (!p) return `<div class="slot polaroid empty" data-seat="${i + 1}" style="${tilt}"><div class="photo"><span class="slot-no">${i + 1}</span></div><div class="slot-txt"><div class="name">Platz frei</div></div></div>`;
     const isLeader = leader?.id === p.id;
     const sitout = p.connected && !!p.away; // setzt aus: blass wie getrennt, eigenes Zeichen
-    return `<div class="slot polaroid filled ${p.connected && !sitout ? '' : 'offline'} ${sitout ? 'sitout' : ''} ${isLeader && p.connected && !sitout ? 'leader' : ''} ${popSeat === p.id ? 'pop' : ''}" style="${cvars(p.color)};${tilt}">
+    const showLead = isLeader && p.connected && !sitout;
+    const off = sitout ? `<span class="slot-off slot-sitout">${icon('pause2')} setzt aus</span>` : p.connected ? '' : `<span class="slot-off">${icon('offline')} ${choose ? 'getrennt' : 'Verbindung weg'}</span>`;
+    return `<div class="slot polaroid filled ${p.connected && !sitout ? '' : 'offline'} ${sitout ? 'sitout' : ''} ${showLead ? 'leader' : ''} ${popSeat === p.id ? 'pop' : ''}" data-seat="${i + 1}" style="${cvars(p.color)};${tilt}">
       <span class="pin"></span>
       <div class="photo">${avatarHtml(p, choose ? 92 : 128)}</div>
-      <div class="name ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</div>
-      ${isLeader && p.connected && !sitout ? `<span class="slot-lead" title="Spielleitung">${icon('megaphone', { title: 'Spielleitung' })}</span>` : ''}
-      ${sitout ? `<span class="slot-off slot-sitout">${icon('pause2')} setzt aus</span>` : p.connected ? '' : `<span class="slot-off">${icon('offline')} Verbindung weg</span>`}
+      <div class="slot-txt"><div class="name ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</div>${off}</div>
+      ${showLead ? `<span class="slot-lead" title="Spielleitung">${icon('star')}<span>Leitung</span></span>` : ''}
     </div>`;
   }).join('');
 
   const sel = pick && GAMES.find((g) => g.id === selection);
   const status = sel
     ? `Fernbedienung: Steuerkreuz wählt, <b>OK</b> startet ${esc(sel.title)} · Zurück bricht ab`
-    : leader
-    ? selection
-      ? `<b>${esc(leader.name)}</b> schaut sich am Handy ein Spiel an …`
-      : hasPoints ? `<b>${esc(leader.name)}</b> sucht am Handy das nächste Spiel aus …`
-        : `<b>${esc(leader.name)}</b> ist Spielleitung und sucht gleich das erste Spiel aus.`
-    : 'Warte auf Mitspieler …';
-  const away = room.players.some((p) => !p.connected) ? '<div class="sub-hint">Verbindung weg? Einfach mit gleichem Namen wieder beitreten.</div>' : '';
+    : choose
+      ? leader
+        ? selection
+          ? `<b>${esc(leader.name)}</b> schaut sich am Handy ein Spiel an …`
+          : `<b>${esc(leader.name)}</b> sucht am Handy das nächste Spiel aus …`
+        : 'Warte auf Mitspieler …'
+      // Ankommen: die Hauptzeile rechts nennt die Leitung schon – hier nur, was als Nächstes passiert
+      : stage === 'full' ? 'Alle Plätze sind besetzt – gleich geht’s los.'
+        : stage === 'first' ? `<b>${esc(lead.name)}</b> wählt gleich am Handy das erste Spiel.`
+          : leader ? 'Warte auf Mitspieler …' : 'Wer zuerst beitritt, leitet das Spiel.';
+  // Auswählen: Hinweis zum Wiederkommen in der Statuszeile (beim Ankommen steht er rechts über der Adresse)
+  const away = choose && room.players.some((p) => !p.connected) ? '<div class="sub-hint">Verbindung weg? Einfach mit gleichem Namen wieder beitreten.</div>' : '';
   // Notfall-Spielleitung: unauffälliger Hinweis aufs Fernbedienungs-Menü (nur wenn jemand da ist, der spielen kann) –
   // rechtsbündig in der Zeile der Spielleitung, damit er nichts überdeckt
   const remote = count && !pick ? `<span class="remote-tip"><span class="key">OK</span> Fernbedienung: Menü</span>` : '';
-  const url = addrHtml(shortUrl(phoneUrl) || '…');
 
-  const join = offlineTv(phoneUrl)
-    ? `<div class="qr no-net">${icon('offline', { cls: 'nn-ic' })}<div>Der Fernseher ist nicht im WLAN.</div><div class="small">Fernseher in seinen Einstellungen mit dem WLAN verbinden – die Adresse erscheint dann hier.</div></div>`
+  // QR-Zettel: Überschrift = die eine Scan-Aufforderung. Codes nie automatisch wechseln, beide beschriftet.
+  const url = addrHtml(shortUrl(phoneUrl) || '…');
+  const join = offline
+    ? `<div class="qr no-net">${icon('offline', { cls: 'nn-ic' })}<div>${choose ? 'Der Fernseher ist nicht im WLAN.' : 'Kein WLAN'}</div></div>`
     : wifi
       ? `<div class="qr-pair">
           <div><div class="step">1 · WLAN</div><div class="qr" id="qr-wifi"></div><div class="cap ssid">${esc(wifi.ssid)}</div></div>
-          <div><div class="step">2 · Mitspielen</div><div class="qr" id="qr"></div><div class="cap addr">${url}</div></div>
+          <div><div class="step">2 · Spiel</div><div class="qr" id="qr"></div>${choose ? `<div class="cap addr">${url}</div>` : ''}</div>
         </div>`
-      : `<div class="qr-frame"><div class="qr" id="qr"></div></div><div class="url">${url}</div>`;
+      : `<div class="qr-frame"><div class="qr" id="qr"></div></div>${choose ? `<div class="url">${url}</div>` : ''}`;
 
   // Hinweis „anderer Port“ (web/tv/backup.js): beim Ankommen als Zettel unten links, in der Auswahl im QR-Zettel
   const note = portNote;
-  const title = season && newYear ? 'Frohes neues Jahr!' : 'Handy raus,<br>Code scannen.';
-  const call = choose ? '' : `<section class="lobby-call">
-      <div class="stamp call-stamp">Mitspielen</div>
+  const name = lead ? esc(lead.name) : '';
+  const title = stage === 'first' ? `<span class="call-star">${icon('star')}</span> ${name} ist Spielleitung`
+    : stage === 'full' ? `${name} wählt das erste Spiel`
+      : offline ? 'Fernseher ins WLAN bringen'
+        : season && newYear ? 'Frohes neues Jahr!' : 'Handy ins gleiche WLAN';
+  const step = offline
+    ? (stage === 'empty' ? '' : 'Der Fernseher ist nicht im WLAN – neue Handys kommen erst danach dazu.')
+    : stage === 'full' ? 'Verbindung weg? Mit gleichem Namen wieder beitreten.'
+      : stage === 'first' ? 'Wer noch mitspielt: Handy ins gleiche WLAN.'
+        : season && newYear ? 'Handy ins gleiche WLAN.' : '';
+  const call = choose ? '' : `<section class="lobby-call call-${stage}${offline ? ' call-offline' : ''}">
       <h1 class="call-title">${title}</h1>
-      ${offlineTv(phoneUrl) ? '' : `<div class="call-sub">Oder im Browser eintippen:</div><div class="url-big">${addrHtml(phoneUrl ? String(phoneUrl).replace(/\/$/, '') : '…')}</div>`}
-      <p class="call-hint">${wifi ? 'Erst Code 1 scannen (WLAN), dann Code 2 – fertig.' : 'Handy ins selbe WLAN wie der Fernseher.'}<br>Klappt’s nicht? Gäste-WLAN und VPN am Handy aus.</p>
+      ${step ? `<p class="call-step">${step}</p>` : ''}
+      ${offline ? '' : `<div class="call-sub">Oder im Browser öffnen:</div><div class="url-big">${addrHtml(phoneUrl ? String(phoneUrl).replace(/\/$/, '') : '…')}</div>`}
+      <p class="call-help">${offline ? NO_NET_HELP : NET_HELP}</p>
     </section>`;
 
+  const kicker = offline ? 'Mitspielen' : 'Mit dem Handy scannen';
   screen.innerHTML = `
-    <div class="lobby ${choose ? 'choose' : 'arrive'} ${calm ? 'calm' : ''} ${pick ? 'remote-pick' : ''} ${note ? 'port-note' : ''}">
+    <div class="lobby ${choose ? 'choose' : 'arrive'} ${calm ? 'calm' : ''} ${pick ? 'remote-pick' : ''} ${note ? 'port-note' : ''} ${offline ? 'no-net' : ''}">
       ${season ? lights(true) : ''}<div class="confetti-bits" aria-hidden="true"></div>
       ${leadLine(status + away, '', false, remote)}
       <section class="join-card paper">
         <span class="tape top"></span>
-        <h2 class="join-kicker">Mitspielen!</h2>
+        <h2 class="join-kicker">${kicker}</h2>
         ${join}
-        ${note && choose ? `<div id="port-note" class="pn-card" role="status">${noteHtml(portNoteShort(note.preferred, note.actual))}</div>`
-          : `<div class="hint hand">${wifi ? 'Erst 1 scannen, dann 2 – fertig!' : 'Handy ins selbe WLAN, <span class="nowrap">Code scannen – fertig!</span>'}</div>`}
-        <div class="hint-2">Klappt nicht? Gäste-WLAN und VPN am Handy ausschalten.</div>
+        ${choose ? (note ? `<div id="port-note" class="pn-card" role="status">${noteHtml(portNoteShort(note.preferred, note.actual))}</div>`
+          : offline ? '' : `<div class="hint hand">${wifi ? 'Erst Code 1, dann Code 2.' : 'Handy ins gleiche WLAN'}</div>`) : ''}
       </section>
       ${call}
       ${note && !choose ? `<div id="port-note" role="status">${noteHtml(portNoteText(note.preferred, note.actual, note.saved))}</div>` : ''}
@@ -188,7 +247,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
         ${tally(standings, hasPoints, played, count || room.players.length)}` : ''}
     </div>`;
   drawQr(phoneUrl);
-  if (wifi && !offlineTv(phoneUrl)) drawQr(wifiQrText(wifi.ssid, wifi.pass), 'qr-wifi');
+  if (wifi && !offline) drawQr(wifiQrText(wifi.ssid, wifi.pass), 'qr-wifi');
   fitPoster(screen.querySelector('.poster:not(.idle)'));
   fitJoin(screen);
 }

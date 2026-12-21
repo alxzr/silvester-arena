@@ -26,8 +26,9 @@ test('Vorschau, Anzeigeoptionen, Galerie und Lobby auf kleinem TV', async () => 
   await tv.waitForSelector('.gp.chosen',{state:'detached'});
   assert.ok(await tv.evaluate(() => {
     // Ganzjahr: keine Nacht-Skyline (nur in der Silvester-Saison), Hinweis bleibt im Bild
+    // (ui-plan 2A: die Netzwerkhilfe steht beim Ankommen als eigene Zeile .call-help, der Zettel-Hinweis nur in der Auswahl)
     const rect = s => document.querySelector(s).getBoundingClientRect();
-    return !document.querySelector('.party-window') && rect('.hint').bottom <= innerHeight;
+    return !document.querySelector('.party-window') && rect('.call-help').bottom <= innerHeight;
   }));
   await tv.evaluate(async () => {
     const {rememberDrawing} = await import('/tv/gallery.js');

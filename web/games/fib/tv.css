@@ -47,7 +47,9 @@
 .rounds.fib .rounds-reveal { gap: 30px; }
 .rounds.fib[data-phase="reveal"] .fib-props { opacity: 0; transition: opacity var(--t-slow); }
 .fib-verdict { animation: rp-in 0.45s both; }
-.fib-card.small { width: 1560px; min-height: 230px; padding: 30px 600px 34px 52px; gap: 14px; box-shadow: 0 0 0 12px var(--manila), 0 0 0 16px var(--ink), 12px 14px 0 16px var(--shadow-ink); --fib-tilt: -0.6deg; transform: rotate(var(--fib-tilt)); }
+/* Gleiche linke Kante wie die Akte der Frage (Mappe 1200 + Abstand 44 + Detektor 430 = 1674 px, Innenabstand 64):
+   Beim Rundenende springt die Behauptung nicht zur Seite, nur nach oben. */
+.fib-card.small { width: 1674px; min-height: 230px; padding: 30px 600px 34px 64px; gap: 14px; box-shadow: 0 0 0 12px var(--manila), 0 0 0 16px var(--ink), 12px 14px 0 16px var(--shadow-ink); --fib-tilt: -0.6deg; transform: rotate(var(--fib-tilt)); }
 .fib-card.small::after { display: none; }
 .fib-card.small .fib-q { font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1.12; text-wrap: balance; }
 .fib-card.small.long .fib-q { font-size: 42px; }
@@ -70,7 +72,7 @@
   grid-template-columns: 64px minmax(0, 1fr) auto;
   grid-template-areas: 'av nm gain' 'val val val';
   align-items: center;
-  column-gap: 14px;
+  column-gap: 12px;
   row-gap: 10px;
   min-height: 184px;
   padding: 26px 16px 14px;
@@ -84,7 +86,7 @@
 .fib-rows .rr:nth-child(even) { transform: rotate(0.8deg); }
 .fib-rows .rr > .avatar { grid-area: av; }
 .fib-rows .rr .nm { grid-area: nm; width: auto; font-size: 34px; }
-.fib-rows .rr .nm.long { font-size: 28px; } /* 12 Zeichen passen ganz neben Gesicht und Punkten */
+.fib-rows .rr .nm.long { font-size: 28px; letter-spacing: -0.02em; } /* 12 breite Zeichen („Chrysanthemu“) passen ganz neben Gesicht und Punkten */
 .fib-rows .rr .val { grid-area: val; display: flex; flex-direction: column; gap: 8px; }
 .fib-rows .rr .gain { grid-area: gain; min-width: 84px; }
 .fib-rows .rr .gain.zero { background: var(--paper-locked); color: var(--muted-paper); }
@@ -100,3 +102,6 @@
 .fib-bet.sure { color: #B4431A; }
 .fib-fast { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 0 10px 2px 4px; background: var(--tape); border: 3px solid var(--ink); border-radius: var(--r-pill); font-size: 28px; font-weight: 800; transform: rotate(3deg); }
 body.eco .fib-needle, body.eco .fib-strip svg, body.eco .fib-lamp { animation: none !important; }
+/* Auflösung mit freier Rampe (kit/rounds.js revealLayout 'cards'): der gewonnene Platz geht an Karten und Abstände */
+.rounds.fib[data-layout="reveal-cards"] .rounds-reveal { gap: 40px; }
+.rounds.fib[data-layout="reveal-cards"] .fib-rows .rr { min-height: 214px; row-gap: 14px; padding-top: 30px; }

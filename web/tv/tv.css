@@ -47,7 +47,7 @@ html, body {
   left: 0;
   right: 0;
   height: 96px;
-  padding: 0 56px;
+  padding: 30px 56px 0; /* Marke und Uhr innerhalb des 3-%-Rands (32 px oben) */
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -131,11 +131,13 @@ h2 { font-size: 44px; font-weight: 800; }
   text-align: center;
   padding: 34px 40px 30px;
   border: var(--ink-w) solid var(--ink);
-  transform: rotate(-1.2deg);
+  /* gerade: der Code liegt nie schräg (Kamera-Erkennung), das Klebeband hält den Zettel */
 }
-.join-card .join-kicker { font-size: 60px; line-height: 1; margin-bottom: 22px; }
+/* Die eine Scan-Aufforderung der Lobby */
+.join-card .join-kicker { font-size: var(--tv-sub); line-height: 1.05; margin-bottom: 22px; text-wrap: balance; }
+/* Ruhezone: helle Fläche um den Code nie schmaler als 14 px (Ankommen), Code quadratisch – e2e/tv-lobby.e2e.mjs misst */
 .join-card .qr-frame { padding: 14px; background: #fff; border: var(--ink-w) solid var(--ink); }
-.join-card .qr { width: 440px; height: 440px; background: #fff; }
+.join-card .qr { width: 480px; height: 480px; background: #fff; }
 .join-card .qr svg, .corner-join .qr svg, .qr-pair .qr svg, .pb-qr .qr svg { display: block; width: 100%; height: 100%; }
 .join-card .url { max-width: 100%; margin-top: 18px; font-family: var(--font-display); font-weight: 800; font-size: 40px; }
 .join-card .hint { margin-top: 14px; font-size: 40px; line-height: 1.05; color: var(--ink-soft); }
@@ -151,14 +153,23 @@ h2 { font-size: 44px; font-weight: 800; }
 
 /* Ankommen: großer Zettel links, Ansage rechts, Polaroids darunter */
 .lobby.arrive .join-card { left: 72px; top: 36px; width: 640px; }
+/* Rechte Spalte beim Ankommen (screens.js renderLobby): leer → erste Person → voll besetzt.
+   Plätze und Statuszeile stehen in allen drei Stufen an derselben Stelle (feste Reihe, 4 → 3 → 4 ohne Rutschen). */
 .lobby-call { position: absolute; left: 820px; right: 72px; top: 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
-.lobby-call .call-stamp { font-size: 34px; color: var(--accent); --stamp-rot: -5deg; }
-.lobby-call .call-title { font-size: 112px; font-weight: 800; line-height: 0.95; letter-spacing: -0.03em; }
-.lobby-call .call-sub { font-size: 30px; color: var(--muted); margin-top: 4px; }
-.lobby-call .url-big { font-family: var(--font-display); font-weight: 800; font-size: 50px; max-width: 100%; padding: 4px 22px 8px; background: var(--paper-2); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--hard-sm); transform: rotate(-1deg); }
-.lobby-call .call-hint { font-size: 28px; line-height: 1.35; color: var(--muted); }
+.lobby-call .call-title { display: flex; align-items: center; gap: 0 18px; font-size: var(--tv-q); font-weight: 800; line-height: 1; letter-spacing: -0.02em; text-wrap: balance; }
+.lobby-call.call-empty .call-title { display: block; font-size: var(--tv-answer); line-height: 0.95; letter-spacing: -0.03em; }
+.lobby-call .call-star { flex: none; display: inline-grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: var(--accent); border: 3px solid var(--ink); box-shadow: var(--hard-sm); }
+.lobby-call .call-star .ico { width: 56px; height: 56px; }
+.lobby-call .call-step { font-size: var(--tv-line); font-weight: 800; line-height: 1.2; }
+.lobby-call .call-sub { font-size: var(--tv-hint); color: var(--muted); margin-top: 4px; }
+.lobby-call.call-empty .call-sub { font-size: var(--tv-line); }
+/* Die eine Adresse: nie umbrechen, zu lang → fitJoin verkleinert */
+.lobby-call .url-big { font-family: var(--font-display); font-weight: 800; font-size: var(--tv-sub); max-width: 100%; padding: 4px 22px 8px; background: var(--paper-2); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--hard-sm); white-space: nowrap; }
+.lobby-call.call-empty .url-big { font-size: var(--tv-q); }
+/* Netzwerkhilfe: eigene Zeile */
+.lobby-call .call-help { font-size: var(--tv-hint); line-height: 1.3; color: var(--muted); }
 .lobby.arrive .join-card .hint-2 { display: none; }
-.lobby.arrive .slots { position: absolute; left: 820px; right: 72px; top: 590px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; }
+.lobby.arrive .slots { position: absolute; left: 820px; right: 72px; top: 510px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; }
 .lobby.arrive .status-line { position: absolute; left: 820px; bottom: 34px; max-width: 1028px; }
 /* Hinweis „anderer Port“ (web/tv/backup.js): Zettel unter dem QR-Zettel bzw. in der Auswahl im QR-Zettel */
 #port-note { position: absolute; left: 56px; bottom: 14px; z-index: 15; width: 740px; padding: 10px 24px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--hard-sm); font-family: var(--font-text); font-size: 26px; line-height: 1.25; transform: rotate(-0.6deg); }
@@ -172,23 +183,28 @@ h2 { font-size: 44px; font-weight: 800; }
 
 /* Polaroids */
 .slot.polaroid { min-width: 0; transform: rotate(var(--tilt, 0deg)); }
-.slot.polaroid .photo { aspect-ratio: auto; height: 150px; }
+.slot.polaroid .photo { aspect-ratio: auto; height: 170px; }
+.slot.polaroid .slot-txt { min-width: 0; }
 .slot.polaroid .name { font-size: 46px; padding: 0 4px; }
 .slot.polaroid .name.long { font-size: 36px; }
-.slot.polaroid.empty .photo { font-size: 90px; }
+/* Freier Platz: Kontur + kleine Platznummer */
+.slot.polaroid.empty .photo { font-size: var(--tv-line); }
+.slot-no { display: grid; place-items: center; width: 1.6em; height: 1.6em; border: 3px solid currentColor; border-radius: 50%; line-height: 1; }
 .slot.polaroid.empty .name { font-size: 36px; }
 .slot.polaroid > .pin { z-index: 3; }
 .slot.leader { background: var(--paper-2); }
-.slot-lead { position: absolute; right: -18px; top: -18px; z-index: 3; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); border: 3px solid var(--ink); box-shadow: var(--hard-sm); transform: rotate(12deg); }
-.slot-lead .ico { width: 42px; height: 42px; }
+.slot.leader > .pin { left: 30%; } /* Platz fürs Leitungs-Schild rechts oben */
+/* Leitung: Stern und Wort */
+.slot-lead { position: absolute; right: -16px; top: -22px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 2px 14px 4px 8px; background: var(--accent); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-pill); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1.1; white-space: nowrap; transform: rotate(4deg); }
+.slot-lead .ico { width: 30px; height: 30px; }
 .slot.offline .photo { opacity: 0.4; }
-.slot-off { position: absolute; left: 50%; top: 82px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; padding: 2px 14px 4px; background: var(--paper); color: var(--stamp-red); border: 3px solid var(--stamp-red); border-radius: 6px; font-family: var(--font-display); font-size: 26px; font-weight: 800; text-transform: uppercase; transform: translateX(-50%) rotate(-6deg); white-space: nowrap; }
-.slot.pop { animation: seat-in 0.7s var(--ease-pop) both; }
+.slot-off { position: absolute; left: 50%; top: 92px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; padding: 2px 14px 4px; background: var(--paper); color: var(--stamp-red); border: 3px solid var(--stamp-red); border-radius: 6px; font-family: var(--font-display); font-size: 26px; font-weight: 800; text-transform: uppercase; transform: translateX(-50%) rotate(-6deg); white-space: nowrap; }
+.slot.pop { animation: seat-in 0.32s var(--ease-pop) both; } /* nur das neue Foto wird kurz angeheftet */
 @keyframes seat-in { 0% { transform: translateY(-80px) rotate(-12deg) scale(0.8); opacity: 0; } 100% { transform: rotate(var(--tilt, 0deg)); opacity: 1; } }
 
 /* Auswählen: links kleiner Zettel + Abendwertung, rechts Polaroids, Plakat, Spiele-Sticker */
 .lobby.choose .join-card { left: 56px; top: 16px; width: 450px; padding: 22px 28px 20px; }
-.lobby.choose .join-card .join-kicker { font-size: 44px; margin-bottom: 14px; }
+.lobby.choose .join-card .join-kicker { font-size: var(--tv-line); margin-bottom: 14px; }
 .lobby.choose .join-card .qr-frame { padding: 8px; }
 .lobby.choose .join-card .qr { width: 210px; height: 210px; }
 /* Ohne WLAN: kein QR-Feld, sondern ein kurzer Hinweis über die volle Zettelbreite */
@@ -203,11 +219,13 @@ h2 { font-size: 44px; font-weight: 800; }
 .lobby.choose .slots { position: absolute; left: 580px; right: 56px; top: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; }
 .lobby.choose .slot.polaroid { flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; }
 .lobby.choose .slot.polaroid .photo { flex: none; width: 104px; height: 104px; }
-.lobby.choose .slot.polaroid .name { flex: 1; min-width: 0; text-align: left; font-size: 34px; }
+.lobby.choose .slot.polaroid .slot-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.lobby.choose .slot.polaroid .name { max-width: 100%; text-align: left; font-size: 34px; }
 .lobby.choose .slot.polaroid .name.long { font-size: 28px; }
-.lobby.choose .slot.polaroid.empty .photo { font-size: 64px; }
+.lobby.choose .slot.polaroid.empty .photo { font-size: 28px; }
 .lobby.choose .slot.polaroid.empty .name { font-size: 30px; }
-.lobby.choose .slot-off { top: auto; bottom: 6px; left: 76px; }
+.lobby.choose .slot-off { position: static; padding: 0 8px 2px; font-size: 20px; transform: rotate(-2deg); } /* unter dem Namen, nie darüber */
+.lobby.choose .slot-off .ico { width: 24px; height: 24px; }
 .lobby.choose .status-line { position: absolute; left: 580px; right: 56px; bottom: 26px; }
 
 /* Plakat des angesehenen Spiels */
@@ -328,6 +346,8 @@ h2 { font-size: 44px; font-weight: 800; }
 .stage-head.sh-got .stage-left { display: none; } /* sh-got: stage.js, solange ein Platz „+3“ zeigt (statt :has – ältere WebViews) */
 /* Steht eine Ansage in der Mitte („Ben ist dran“), braucht der Untertitel („Bahn 1/3 · Par 3“) den Platz des Countdowns */
 .stage-head.sh-calling .stage-left { display: none; } /* sh-calling: stage.js setCall */
+/* Titelbereich eng (stage.js fitHead): zuerst weicht der Countdown, dann die Uhr – Titel und Runden-Punkte bleiben */
+.stage-head.sh-tight-1 .stage-left, .stage-head.sh-tight-2 .stage-clock { display: none; }
 .sh-mid { display: flex; align-items: center; justify-content: center; gap: 18px; min-width: 0; }
 .sh-mid > .sh-time { flex: none; }
 .sh-time { font-size: 50px; }
@@ -394,6 +414,11 @@ body.eco .chip.got, body.eco .chip.got-num .cs { animation: none; }
 @keyframes chip-gain { 0% { opacity: 0; transform: translateX(-12px) scale(0.5); } 14% { opacity: 1; transform: none; } 82% { opacity: 1; } 100% { opacity: 0; transform: scale(0.8); } }
 
 /* ---------- Rundenspiele (web/games/kit/rounds.js): Bühne + Spielerrampe ---------- */
+/* Bühnenaufteilung (web/tv/stage.js stageLayout, Phasentabelle dort): Standard = Spielfläche über der 128-px-Rampe.
+   'reveal-cards' (Auflösung mit vollständigen Personenkarten, z. B. Flunkerfakten): Rampe weg, die Spielfläche
+   reicht bis unten – keine unsichtbare Leerleiste. Neuer Bildschirm = Standard. */
+.rounds[data-layout="reveal-cards"] .rounds-main { bottom: 0; }
+.rounds[data-layout="reveal-cards"] .rounds-foot { display: none; }
 /* Nur transform/opacity animieren – schwache TV-Boxen danken es. */
 .rounds { position: absolute; left: 0; right: 0; top: 88px; bottom: 0; }
 .rounds-main {
@@ -421,6 +446,19 @@ html:not(.season) .scene-season { display: none; }
 /* Rampe: vier feste Plätze */
 .rounds-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; background: var(--card-dark); border-top: var(--ink-w) solid var(--ink); }
 .rounds-status { height: 100%; display: flex; justify-content: center; align-items: center; gap: 28px; padding: 0 40px; }
+/* Nachzügler-Hinweis (kit/rounds.js renderHurry): feste Zeile direkt über der Rampe, höchstens zwei Zeilen.
+   Bleibt im Layout (kein Toast, nichts rutscht), sichtbar nur in der Antwortphase. */
+.rounds-hurry {
+  position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 2;
+  width: max-content; max-width: 1200px; padding: 8px 28px 10px;
+  background: var(--paper-2); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm);
+  font-size: var(--tv-line); font-weight: 700; line-height: 1.15; text-align: center; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  opacity: 0; visibility: hidden; transform: translateX(-50%); transition: opacity var(--t-med), visibility 0s var(--t-med);
+}
+.rounds-hurry b { font-family: var(--font-display); font-weight: 800; }
+.rounds[data-phase="answer"] .rounds-hurry.on { opacity: 1; visibility: visible; transition: opacity var(--t-med); }
+body.eco .rounds-hurry { transition: none; }
 .rs-player {
   position: relative;
   flex: 0 1 420px;
@@ -685,14 +723,14 @@ body[data-mode="finale"] #toast { right: 48px; bottom: 400px; max-width: 480px; 
 /* Im Spiel: rechts oben unter den Spielerplätzen statt mittig über Frage oder Titel */
 body.has-stage #toast { left: auto; right: 40px; top: 108px; max-width: 640px; font-size: 32px; transform: translateY(-30px) rotate(1.5deg); }
 /* Lobby: im Streifen neben Marke und Uhr – nicht auf Plätzen, Plakat oder „Mitspielen!“ (dort sieht man die Änderung) */
-body[data-mode="lobby"] #toast { left: 880px; top: 12px; max-width: 980px; padding: 10px 32px 14px; font-size: 32px; }
+body[data-mode="lobby"] #toast { left: 880px; top: 32px; max-width: 980px; padding: 10px 32px 14px; font-size: 32px; }
 body[data-mode="lobby"] #toast .ico { width: 40px; height: 40px; }
 body.has-stage #toast.show { transform: rotate(1.5deg); }
 #toast .ico { flex: none; width: 46px; height: 46px; }
 #offline { position: absolute; top: 110px; left: 50%; z-index: 30; padding: 10px 34px 12px; background: var(--stamp-red); color: var(--paper); border: 3px solid var(--ink); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 30px; font-weight: 800; transform: translateX(-50%) rotate(-1deg); }
 
 /* ---------- Spät dazukommen: Eck-QR ---------- */
-.corner-join { display: flex; align-items: center; gap: 18px; padding: 12px 22px 12px 12px; border: 3px solid var(--ink); transform: rotate(1deg); }
+.corner-join { display: flex; align-items: center; gap: 18px; padding: 12px 22px 12px 12px; border: 3px solid var(--ink); } /* gerade wie der große QR-Zettel */
 .corner-join .qr { flex: none; width: 140px; height: 140px; padding: 6px; background: #fff; border: 3px solid var(--ink); }
 .corner-join .t { font-family: var(--font-display); font-size: 32px; font-weight: 800; }
 .corner-join .u { font-size: 28px; font-weight: 800; color: var(--ink-soft); }

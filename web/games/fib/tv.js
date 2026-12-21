@@ -41,7 +41,9 @@ export const verdict = (t) => (t ? 'WAHR' : 'GELOGEN');
 class FibTv extends RoundGame {
   constructor(ctx) {
     const seconds = TIMES.includes(ctx.options.time) ? ctx.options.time : 15;
-    super(ctx, { title: 'Flunkerfakten', answerMs: seconds * 1000, revealMs: 7000, className: 'fib', used: 'fib', usedKey: KEY });
+    // revealLayout 'cards': Die Auflösung zeigt je Person eine vollständige Karte (Tipp, Einsatz, Tempo-Bonus,
+    // Rundengewinn) – die Rampe unten wäre doppelt und gibt ihren Platz der Bühne (web/tv/stage.js, Phasentabelle).
+    super(ctx, { title: 'Flunkerfakten', answerMs: seconds * 1000, revealMs: 7000, className: 'fib', used: 'fib', usedKey: KEY, revealLayout: 'cards' });
     this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.fib.rounds ? ctx.options.rounds : 12; // Party-Mix „Kurz“: weniger
     this.stats = { right: {}, sure: {}, fooled: {} };
   }

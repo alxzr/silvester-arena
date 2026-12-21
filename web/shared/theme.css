@@ -11,6 +11,9 @@
    Regeln: keine Verläufe als Stilmittel, kein Leuchten, keine weichen Schatten, kein blur.
    Animiert wird nur transform/opacity; body.eco schaltet alle Effekte hier ab.
    Referenz mit allen Bausteinen: web/dev/styleguide.html
+   TV-Varianten außerhalb dieser Datei (web/tv/tv.css, beschrieben im Styleguide, Abschnitt 06):
+     Bühnenaufteilung .rounds[data-layout="reveal-cards"] (stageLayout in web/tv/stage.js), Hinweiszeile
+     .rounds-hurry, Kopfleisten-Rücknahme .sh-tight-1/-2, Lobby-Plätze .slot-no .slot-lead .slot-off
    ============================================================================================= */
 
 /* ---------- 1. Schriften ---------- */

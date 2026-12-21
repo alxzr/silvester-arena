@@ -173,3 +173,30 @@ export async function settledOverlaps(tv, { text, marks, pins = '' }) {
     return out;
   }, { text, marks, pins });
 }
+
+/** Wichtige Schrift innerhalb der 3-%-Randschablone (57,6 px / 32,4 px der 1920er-Bühne)? */
+export const outsideSafe = (tv, root = 'body') => tv.evaluate((root) => {
+  const app = document.getElementById('app').getBoundingClientRect();
+  const s = app.width / 1920;
+  const box = { left: app.left + 57.6 * s, right: app.right - 57.6 * s, top: app.top + 32.4 * s, bottom: app.bottom - 32.4 * s };
+  const out = [];
+  const walk = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.data.trim()) continue;
+    const el = n.parentElement;
+    if (el.closest('#debug, #perf-badge, [hidden], .sh-p .cn') || getComputedStyle(el).visibility === 'hidden' || Number(getComputedStyle(el).opacity) === 0) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const r of range.getClientRects()) {
+      if (r.width < 2) continue;
+      if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) out.push(`„${n.data.trim().slice(0, 30)}“ ${Math.round(r.left / s)},${Math.round(r.top / s)}–${Math.round(r.right / s)},${Math.round(r.bottom / s)}`);
+    }
+  }
+  return out;
+}, root);
+
+/** Scrollbalken? (Dokument größer als das Fenster) */
+export const scrollbars = (page) => page.evaluate(() => {
+  const d = document.documentElement;
+  return d.scrollWidth > innerWidth + 0.5 || d.scrollHeight > innerHeight + 0.5 || document.body.scrollWidth > innerWidth + 0.5;
+});
