@@ -51,7 +51,7 @@ function padView(el, d, api) {
     <div class="tp-status">${d.ready ? 'Gleich geht’s los …' : 'Laufen mit den Pfeilen · HÜPF springt'}</div>
     <div class="tp-ctrl">
       <div class="tp-dirs"><div class="tp-btn tp-l">${ARROW('l')}</div><div class="tp-btn tp-r">${ARROW('r')}</div></div>
-      <div class="tp-btn tp-j">HÜPF<small>in der Luft: flattern</small></div>
+      <div class="tp-btn tp-j"><small class="tp-hint">in der Luft: flattern</small><span class="tp-jl">HÜPF</span></div>
     </div>
   </div>`);
   el.append(wrap);

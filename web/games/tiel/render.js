@@ -1,7 +1,7 @@
 // Haubenalarm – Grafik. Statischer Hintergrund (Wohnzimmer bei Nacht, Holzstangen) wird einmal gemalt,
 // Futter-Sprites einmal vorgerendert; pro Frame nur Vögel, Futter und ein paar Partikel.
 import { W, H, GROUND, PERCHES } from './logic.js';
-import { Bits, makePopText, INK, PAPER } from '../kit/bits.js';
+import { Bits, makeBits, makePopText, INK, PAPER } from '../kit/bits.js';
 import { flat } from './flat.js';
 
 export function seeded(seed) {
@@ -283,8 +283,13 @@ export function perch(g, x1, x2, y, r, th = 22) {
     g.ellipse(kx, y + th * 0.45, 7, 4, 0, 0, Math.PI * 2);
     g.fill();
   }
-  g.fillStyle = 'rgba(255,230,190,0.35)';
-  roundRect(g, x1 + 8, y, x2 - x1 - 16, 4, 2);
+  // Landekante: dunkle Unterseite, helle Oberkante (Licht von links oben) – spielbare Stangen heben sich
+  // so klar von Hintergrundästen ab
+  g.fillStyle = 'rgba(40,20,8,0.45)';
+  roundRect(g, x1 + 6, y + th - 8, x2 - x1 - 12, 6, 3);
+  g.fill();
+  g.fillStyle = '#f3d3a0';
+  roundRect(g, x1 + 6, y - 2, x2 - x1 - 12, 4, 2);
   g.fill();
 }
 
@@ -433,8 +438,27 @@ export function birdSpriteStats() {
   return { count: birdParts.size, bytes: birdBytes, budget: BIRD_BUDGET };
 }
 
-function tailPart(variant, air, res) {
+/** Schwanz: air = in der Luft, fan = im Sinkflug aufgefächert (drei Federlagen um den Ansatz gedreht). */
+function tailPart(variant, air, res, fan = false) {
   const [, dark, wing] = PLUMAGE[variant % 4];
+  if (fan) {
+    return part(`tail${variant % 4}f`, [-92, -62, -2, 34], res, (g) => {
+      for (const [a, c] of [[-0.34, dark], [0.24, dark], [-0.05, wing]]) {
+        g.save();
+        g.translate(-14, -34);
+        g.rotate(a);
+        g.translate(14, 34);
+        g.fillStyle = c;
+        g.beginPath();
+        g.moveTo(-18, -38);
+        g.quadraticCurveTo(-50, -18, -78, -8);
+        g.lineTo(-66, 0);
+        g.quadraticCurveTo(-34, -12, -8, -28);
+        g.fill();
+        g.restore();
+      }
+    });
+  }
   return part(`tail${variant % 4}${air ? 'a' : 'g'}`, [-82, -46, -4, 18], res, (g) => {
     g.fillStyle = dark;
     g.beginPath();
@@ -575,15 +599,23 @@ function hatPart(color, res) {
  * @param {object} b Vogelzustand (x, y, facing, vx, vy, ground, stun, happy, eat, walk, flap)
  * @param {string} color Spielerfarbe (Halstuch)
  */
-export function drawBird(g, b, color, t, { scale = 1, hat = false, variant = 0, glow = false } = {}) {
+export function drawBird(g, b, color, t, { scale = 1, hat = false, variant = 0, glow = false, shadow = true, land = null } = {}) {
   const white = variant === 2;
   const stunned = b.stun > 0;
   const air = !b.ground;
+  const rising = air && b.vy < -40; // Absprung: Beine anziehen, Flügel am Ansatz öffnen
+  const sinking = air && b.vy > 60; // Sinkflug: Schwanz auffächern
+  // Landung (land = Sekunden seit dem Aufsetzen, null = keine): Körper federt ~90 ms um höchstens 5 % ein,
+  // danach schwingt die Haube einmal nach (sie hinkt dem Körper hinterher). Füße bleiben dabei auf der
+  // Stange (Stauchung um den Fußpunkt).
+  const squash = land != null && land < 0.09 ? 0.05 * Math.sin((Math.PI * land) / 0.09) : 0;
+  const cl = land == null ? -1 : land - 0.06;
+  const crestKick = cl >= 0 && cl < 0.34 ? 0.22 * Math.sin((2 * Math.PI * cl) / 0.34) * (1 - cl / 0.34) : 0;
   const mood = b.mood?.kind;
   const mk = b.mood ? Math.sin(Math.PI * Math.min(1, 1 - b.mood.t / b.mood.dur)) : 0; // 0 → 1 → 0
   let bob = !air && Math.abs(b.vx) > 20 ? Math.abs(Math.sin(b.walk * 3.2)) * 5 : Math.sin(t * 2.4 + b.x * 0.01) * 1.2;
   if (mood === 'dance' && !air) bob += Math.abs(Math.sin(t * 14)) * 14 * mk;
-  const crest = stunned ? 0 : mood === 'huff' || mood === 'dance' ? 1 : Math.min(1, 0.35 + b.happy * 0.9 + (air ? 0.35 : 0));
+  const crest = stunned ? 0 : mood === 'huff' || mood === 'dance' ? 1 : Math.max(0, Math.min(1, 0.35 + b.happy * 0.9 + (air ? 0.35 : 0) - crestKick));
   // Sprite-Auflösung: Pixel je Vogel-Einheit (großer Sänger im Finale schärfer)
   const res = scale > 1.6 ? 3 : 2;
   g.save();
@@ -595,13 +627,14 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, variant = 0, 
     g.arc(0, -60, 92, 0, Math.PI * 2);
     g.fill();
   }
-  // Schatten nur am Boden
-  if (!air) {
+  // Schatten nur am Boden (im Spiel zeichnet tv.js ihn selbst auf die Fläche darunter: shadow = false)
+  if (!air && shadow) {
     g.fillStyle = 'rgba(0,0,0,0.25)';
     g.beginPath();
     g.ellipse(-6, 4, 34, 6, 0, 0, Math.PI * 2);
     g.fill();
   }
+  if (squash) g.scale(1 + squash * 0.6, 1 - squash);
   g.translate(0, -bob);
   const lean = air ? -0.12 : Math.max(-0.2, Math.min(0.2, (b.vx * b.facing) / 3000));
   g.rotate(lean + (mood === 'dance' ? Math.sin(t * 16) * 0.18 * mk : mood === 'shake' ? Math.sin(t * 46) * 0.16 * mk : 0));
@@ -618,7 +651,11 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, variant = 0, 
   g.lineWidth = 4;
   g.lineCap = 'round';
   g.beginPath();
-  if (air) {
+  if (rising) {
+    // angezogen, Zehen nach hinten
+    g.moveTo(-6, -14); g.lineTo(-15, -9);
+    g.moveTo(6, -14); g.lineTo(-3, -9);
+  } else if (air) {
     g.moveTo(-6, -14); g.lineTo(-10, -2);
     g.moveTo(6, -14); g.lineTo(4, -2);
   } else {
@@ -630,15 +667,15 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, variant = 0, 
   // Schwanz (wippt um seinen Ansatz)
   const base = g.getTransform();
   g.translate(-16, -35);
-  g.rotate(Math.sin(t * 5 - 0.7) * 0.07 + (air ? Math.sin(t * 12) * 0.15 : 0));
+  g.rotate(Math.sin(t * 5 - 0.7) * 0.07 + (air ? Math.sin(t * 12) * (sinking ? 0.05 : 0.15) : 0));
   g.translate(16, 35);
-  stamp(g, tailPart(variant, air, res));
+  stamp(g, tailPart(variant, air, res, sinking));
   g.setTransform(base);
   // Körper
   stamp(g, bodyPart(variant, res));
 
   // Flügel (flattert in der Luft)
-  const flapA = air ? (b.flap > 0 || b.vy > 0 ? Math.sin(t * 38) * 0.8 - 0.6 : -0.25) : stunned ? 0.25 : 0;
+  const flapA = air ? (b.flap > 0 || b.vy > 0 ? Math.sin(t * 38) * 0.8 - 0.6 : rising ? -0.85 : -0.25) : stunned ? 0.25 : 0;
   g.translate(-6, -72);
   g.rotate(flapA);
   stamp(g, wingPart(variant, res));
@@ -692,7 +729,8 @@ export function drawBird(g, b, color, t, { scale = 1, hat = false, variant = 0, 
     g.fill();
   }
   // Schnabel
-  const open = b.eat > 0 ? 4 + Math.sin(t*48)*3 : b.whistle ? 4 + Math.sin(t * 30) * 2 : 0;
+  // b.beak: feste Schnabelöffnung (Pfeif-Finale, im Takt des gerade gespielten Tons)
+  const open = b.beak != null ? b.beak : b.eat > 0 ? 4 + Math.sin(t*48)*3 : b.whistle ? 4 + Math.sin(t * 30) * 2 : 0;
   g.fillStyle = '#c9b2a6';
   g.beginPath();
   g.moveTo(25, -98);
@@ -763,6 +801,27 @@ export function star(g, x, y, r, color) {
   }
   g.closePath();
   g.fill();
+}
+
+/**
+ * Schatten eines Vogels auf der Fläche, auf der er steht bzw. über der er fliegt (x1…x2 = Ausdehnung der
+ * Stange, null = Boden). h = Höhe der Füße über der Fläche: schmaler, je höher; ragt nie über das
+ * Stangenende hinaus. Hängt nur eine Ellipse an den aktuellen Pfad – der Aufrufer füllt alle Schatten
+ * gleicher Deckkraft auf einmal (ein fill statt einem je Vogel). Gibt false zurück, wenn zu hoch.
+ */
+export function shadowPath(g, x, y, scale, facing, h = 0, x1 = null, x2 = null) {
+  const k = 1 - Math.min(1, Math.max(0, h) / 380);
+  if (k <= 0.05) return false;
+  let rx = 34 * scale * (0.55 + 0.45 * k);
+  let cx = x - 6 * facing * scale;
+  if (x1 != null) {
+    rx = Math.min(rx, (x2 - x1) / 2);
+    cx = Math.max(x1 + rx, Math.min(x2 - rx, cx));
+  }
+  const cy = y + 4 * scale;
+  g.moveTo(cx + rx, cy);
+  g.ellipse(cx, cy, rx, 6 * scale * (0.6 + 0.4 * k), 0, 0, Math.PI * 2);
+  return true;
 }
 
 // ---- Futter -------------------------------------------------------------------------------------
@@ -1029,6 +1088,8 @@ export class Fx {
     this.texts = new Map();
     this.t = 0;
     this.eco = false;
+    // eigene Zufallsquelle: Effekte ziehen nie aus Math.random (daraus würfelt die Spiellogik)
+    this.rnd = seeded(31337);
   }
 
   textSprite(text, color, size = 46) {
@@ -1050,17 +1111,24 @@ export class Fx {
 
   feathers(x, y, n = 6) {
     for (let i = 0; i < n; i++) {
-      this.list.push({ k: 'feather', x, y, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 200, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 6, life: 1.6, max: 1.6, c: Math.random() < 0.3 ? '#f6d64a' : '#b7bdc6' });
+      const r = this.rnd;
+      this.list.push({ k: 'feather', x, y, vx: (r() - 0.5) * 260, vy: -120 - r() * 200, rot: r() * 6, vr: (r() - 0.5) * 6, life: 1.6, max: 1.6, c: r() < 0.3 ? '#f6d64a' : '#b7bdc6' });
     }
   }
 
   boom(x, y) {
     this.list.push({ k: 'ring', x, y, life: 0.5, max: 0.5 });
-    if (!this.eco) this.bits.burst(x, y, ['#FFD23F', '#FF7A3D', '#E8473F', PAPER], this.t, 26, { spread: 5.2, speed: 1.2 });
+    if (!this.eco) this.burst(x, y, ['#FFD23F', '#FF7A3D', '#E8473F', PAPER], 26, { spread: 5.2, speed: 1.2 });
   }
 
   sparkle(x, y, color = '#ffd34d') {
-    if (!this.eco) this.bits.burst(x, y, [color, PAPER], this.t, 10, { spread: 3.4, speed: 0.8 });
+    if (!this.eco) this.burst(x, y, [color, PAPER], 10, { spread: 3.4, speed: 0.8 });
+  }
+
+  /** wie Bits.burst, aber mit der eigenen Zufallsquelle */
+  burst(x, y, colors, n, opts) {
+    const b = this.bits;
+    b.list = [...b.list, ...makeBits(x, y, colors, this.t, n, this.rnd, opts)].slice(-b.max);
   }
 
   draw(g, dt) {
@@ -1135,15 +1203,17 @@ export class WindowFireworks {
   constructor() {
     this.parts = [];
     this.next = 1;
+    this.rnd = seeded(2027); // nicht Math.random (Zufallsquelle der Spiellogik)
   }
 
   draw(g, dt) {
     this.next -= dt;
     if (this.next <= 0) {
-      this.next = 1.2 + Math.random() * 2.2;
-      const x = 800 + Math.random() * 320;
-      const y = 100 + Math.random() * 90;
-      const c = ['#ff5f8a', '#ffd34d', '#5fd0ff', '#7be35a', '#c58bff'][Math.floor(Math.random() * 5)];
+      const r = this.rnd;
+      this.next = 1.2 + r() * 2.2;
+      const x = 800 + r() * 320;
+      const y = 100 + r() * 90;
+      const c = ['#ff5f8a', '#ffd34d', '#5fd0ff', '#7be35a', '#c58bff'][Math.floor(r() * 5)];
       for (let i = 0; i < 22; i++) {
         const a = (i / 22) * Math.PI * 2;
         this.parts.push({ x, y, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70, life: 1.3, c });

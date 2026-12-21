@@ -1,10 +1,10 @@
 // Haubenalarm – TV-Seite: Nymphensittiche fangen Futter (Echtzeit), danach das Pfeif-Finale.
 import { icon } from '../../shared/icons.js';
 import { plural } from '../kit/plural.js';
-import { TielGame, BIRD_SCALE, W, H, DURATIONS, MELODY_LENGTHS, WHISTLE_POINTS, ARENAS, ARENA_IDS, BOTS, makeMelody, growMelody, matchMelody, melodyMs, resolveArena, botCount } from './logic.js';
-import { drawBird, drawItem, drawSay, Fx, WindowFireworks, NOTE_COLORS, POWER_COLORS } from './render.js';
+import { TielGame, BIRD_SCALE, W, H, GROUND, DURATIONS, MELODY_LENGTHS, WHISTLE_POINTS, ARENAS, ARENA_IDS, BOTS, makeMelody, growMelody, matchMelody, melodyMs, resolveArena, botCount } from './logic.js';
+import { drawBird, drawItem, drawSay, shadowPath, Fx, WindowFireworks, NOTE_COLORS, POWER_COLORS } from './render.js';
 import { noteSvg, drawNote } from './notes.js';
-import { TagCache, drawNameTag, SCENE_TOP } from '../kit/bits.js';
+import { TagCache, drawNameTag, SCENE_TOP, INK } from '../kit/bits.js';
 import { stageHeadHtml, StageHead } from '../../tv/stage.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
 import { paintArena, ArenaFx } from './scenes.js';
@@ -27,6 +27,15 @@ const COUNT_STEP = 630;
 const CH = H + SCENE_TOP;
 /** Stufen mit Pfeif-Finale darüber: Szene ohne Namensschilder und Sprechblasen. */
 const FINALE_STAGES = new Set(['finaleIntro', 'listen', 'repeat', 'judge', 'done']);
+/** Dauer, die eine Landung nachfedert (Körper ~90 ms, danach Haube ~340 ms) – nur Darstellung */
+const LAND_FX = 0.4;
+/** Schnabel beim Vorpfeifen: so lange klingt ein Ton (wie die gehobene Taste, NOTE_STEP − Pause) */
+const NOTE_ON = 0.38;
+/** Ausweichstellen für Namensschilder (Vielfache von Schildbreite/-höhe): erst seitlich, dann gestaffelt */
+const TAG_SPOTS = [[0, 0], [0.55, 0], [-0.55, 0], [0, -1], [0.55, -1], [-0.55, -1], [1.05, 0], [-1.05, 0], [0, -2]];
+/** Schatten-Durchgänge: 0 = steht, 1 = in der Luft, 2 = abwesend */
+const SHADOW_PASSES = [{ i: 0, c: 'rgba(0,0,0,0.25)' }, { i: 1, c: 'rgba(0,0,0,0.17)' }, { i: 2, c: 'rgba(0,0,0,0.1)' }];
+const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 let lastArena = null; // „Zufall“ nimmt möglichst nicht zweimal hintereinander dieselbe Arena
 
 export default {
@@ -78,6 +87,10 @@ class TielTv {
     this.melody = [];
     this.round = -1;
     this.lastSecond = null;
+    // Nur Darstellung (beeinflusst die Logik nie): Landezeitpunkt und Schildposition je Vogel
+    this.pose = new Map();
+    this.noteAt = -1e9;
+    this.singNote = 0;
   }
 
   hasPlayer(id) {
@@ -288,8 +301,10 @@ class TielTv {
         if (!live()) return;
         this.ctx.sound.note?.(n);
         this.renderPads(n);
-        this.singing = 0.4;
-        this.ctx.after(380, () => live() && this.renderPads(-1));
+        // Schnabel öffnet sich genau mit diesem Ton (auch bei stummem TV und bei gleichem Ton hintereinander)
+        this.noteAt = this.ctx.now();
+        this.singNote = n;
+        this.ctx.after(NOTE_ON * 1000, () => live() && this.renderPads(-1));
       });
     });
     this.later(600 + melodyMs(len, NOTE_STEP) + 300, () => this.openRepeat());
@@ -479,12 +494,35 @@ class TielTv {
     const placed = [];
     // Im Pfeif-Finale liegt die Szene gedimmt hinter den Kacheln: keine Namen, keine Sprechblasen
     const labels = !FINALE_STAGES.has(this.stage);
+    const calm = eco || !!reducedMotion?.matches; // Sparmodus/reduzierte Bewegung: kein Nachfedern
+    // Schatten zuerst (hinter allen Vögeln), nur auf der Fläche, die wirklich darunter liegt. Gebündelt:
+    // stehende Vögel kräftig, fliegende blasser, abwesende ganz blass – höchstens drei fill-Aufrufe.
+    for (const pass of SHADOW_PASSES) {
+      let any = false;
+      for (const b of this.logic.birds) {
+        if ((b.away ? 2 : b.ground ? 0 : 1) !== pass.i) continue;
+        const sf = this.surfaceUnder(b);
+        if (!any) g.beginPath();
+        any = shadowPath(g, b.x, sf.y, BIRD_SCALE, b.facing, sf.y - b.y, sf.p ? sf.p.x1 : null, sf.p ? sf.p.x2 : null) || any;
+      }
+      if (any) {
+        g.fillStyle = pass.c;
+        g.fill();
+      }
+    }
     for (const b of this.logic.birds) {
       const p = this.look[b.id];
       const away = b.away;
       const pow = b.pow.bell > 0 ? 'bell' : b.pow.feather > 0 ? 'feather' : null;
+      // Landung erkennen (Übergang Luft → Stange); reine Anzeige, die Logik bleibt unberührt
+      let ps = this.pose.get(b.id);
+      if (!ps) this.pose.set(b.id, (ps = { ground: b.ground, landT: -1e9, ox: null, oy: null, spot: 0 }));
+      if (b.ground && !ps.ground) ps.landT = t;
+      ps.ground = b.ground;
+      const since = t - ps.landT;
+      const land = !calm && b.ground && since >= 0 && since < LAND_FX ? since : null;
       g.globalAlpha = away ? 0.4 : 1;
-      drawBird(g, b, p.color, t, { variant: p.variant, hat: this.season, scale: BIRD_SCALE, glow: pow ? POWER_GLOW[pow] : false });
+      drawBird(g, b, p.color, t, { variant: p.variant, hat: this.season, scale: BIRD_SCALE, glow: pow ? POWER_GLOW[pow] : false, shadow: false, land });
       g.globalAlpha = 1;
       if (!labels) continue;
       // Papier-Namensschild wie in allen Action-Spielen: Krone für die Führung, Zahnrad für Computer-Sittiche,
@@ -495,33 +533,111 @@ class TielTv {
       if (away) marks.push('off');
       for (const kk of ['bell', 'feather']) if (b.pow[kk] > 0 && (b.pow[kk] > 2 || Math.floor(t * 6) % 2)) marks.push(kk);
       const tag = this.tags.get(p.name, p.color, k, { marks, size: 28 });
-      const ly = b.y - (this.season ? 166 : 144) * BIRD_SCALE;
-      const half = tag.w / 2 + 6;
-      const lx = Math.max(half, Math.min(W - half, b.x)); // Namen am Rand nicht abschneiden
-      placed.push({ tag, x: lx, y: ly, a: away ? 0.6 : 1, b });
+      placed.push({ tag, x: b.x, y: b.y - (this.season ? 166 : 144) * BIRD_SCALE, a: away ? 0.6 : 1, b, ps });
     }
-    // Schilder über allen Vögeln; stehen zwei Vögel dicht beisammen, stapeln sich die Schilder
-    placed.sort((a, b) => b.y - a.y);
-    for (let i = 0; i < placed.length; i++) {
-      const s = placed[i];
-      for (let j = 0; j < i; j++) {
-        const o = placed[j];
-        // sichtbare Schildhöhe = Anker minus Sprite-Rand (6 px); 4 px Luft dazwischen
-        const box = s.tag.ay - 6 + 4;
-        if (Math.abs(s.x - o.x) < (s.tag.w + o.tag.w) / 2 - 16 && Math.abs(s.y - o.y) < box) s.y = o.y - box;
+    this.placeTags(placed, dt, calm);
+    // Kurze Verbindung vom verschobenen Schild zur Figur (ein Pfad für alle), dann die Schilder
+    let link = false;
+    for (const s of placed) {
+      const head = s.b.y - (this.season ? 150 : 128) * BIRD_SCALE;
+      if (head - s.y < 30 && Math.abs(s.x - s.b.x) < s.tag.w / 2) continue;
+      if (!link) {
+        g.beginPath();
+        link = true;
       }
-      drawNameTag(g, s.tag, s.x, s.y, s.a);
+      const half = s.tag.w / 2 - 14;
+      g.moveTo(Math.max(s.x - half, Math.min(s.x + half, s.b.x)), s.y - 4);
+      g.lineTo(s.b.x, head);
     }
-    // Sprechblasen über dem (ggf. hochgestapelten) Schild, nie darauf
+    if (link) {
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      g.lineCap = 'round';
+      g.stroke();
+      g.lineCap = 'butt';
+    }
+    for (const s of placed) drawNameTag(g, s.tag, s.x, s.y, s.a);
+    // Sprechblasen über dem (ggf. verschobenen) Schild, nie darauf
     for (const s of placed) drawSay(g, s.b, BIRD_SCALE, { above: s.y - (s.tag.ay - 6), minY: 8 - SCENE_TOP });
     this.fx.draw(g, dt);
+  }
+
+  /** Fläche direkt unter dem Vogel (Stange, Schaukel, Brett … oder Boden); Wäscheleinen tragen keinen Schatten. */
+  surfaceUnder(b) {
+    if (b.ground) return { y: b.y, p: b.on && b.on.kind !== 'line' ? b.on : null };
+    let best = null;
+    for (const p of this.logic.perches) {
+      if (p.kind === 'line' || b.x < p.x1 || b.x > p.x2 || p.y < b.y - 0.5) continue;
+      if (!best || p.y < best.y) best = p;
+    }
+    return best ? { y: best.y, p: best } : { y: GROUND, p: null };
+  }
+
+  /**
+   * Namensschilder ohne Überlappung: Stehen Vögel dicht beisammen, weicht ein Schild erst seitlich aus, dann
+   * gestaffelt nach oben – und möglichst nicht über ein Korn. Die zuletzt gewählte Stelle hat Vorrang (kein
+   * Springen von Bild zu Bild); der Weg dorthin wird kurz geglättet (im Sparmodus sofort).
+   */
+  placeTags(placed, dt, calm) {
+    const items = this.logic.items;
+    const done = [];
+    const boxOf = (tag, x, y) => [x - tag.w / 2 + 6, y - tag.ay + 6, x + tag.w / 2 - 6, y];
+    const overlaps = (a, c) => a[0] < c[2] + 4 && c[0] < a[2] + 4 && a[1] < c[3] + 4 && c[1] < a[3] + 4;
+    const hitsItem = (bx) => items.some((it) => it.x > bx[0] - 26 && it.x < bx[2] + 26 && it.y > bx[1] - 40 && it.y < bx[3] + 34);
+    // untere Vögel zuerst (wie bisher): obere Schilder weichen aus
+    placed.sort((a, b) => b.y - a.y);
+    for (const s of placed) {
+      const h = s.tag.ay - 6 + 4;
+      const half = s.tag.w / 2 + 6;
+      const near = done.reduce((m, o) => (Math.abs(o.b.x - s.b.x) < Math.abs(m - s.b.x) ? o.b.x : m), Infinity);
+      const away = near === Infinity ? 1 : s.b.x >= near ? 1 : -1; // seitlich weg vom Nachbarn
+      const spotAt = (i) => {
+        const [fx, fy] = TAG_SPOTS[i];
+        const x = Math.max(half, Math.min(W - half, s.x + fx * away * s.tag.w));
+        const y = Math.max(-SCENE_TOP + s.tag.ay + 8, s.y + fy * h);
+        return { x, y, box: boxOf(s.tag, x, y) };
+      };
+      const free = (c) => !done.some((o) => overlaps(c.box, o.box));
+      let pick = null;
+      let fallback = null;
+      const order = [0, s.ps.spot, ...TAG_SPOTS.keys()]; // eigener Platz, sonst die zuletzt gewählte Stelle
+      for (const i of order) {
+        const c = { ...spotAt(i), i };
+        if (!free(c)) continue;
+        if (!fallback) fallback = c;
+        if (!hitsItem(c.box)) {
+          pick = c;
+          break;
+        }
+      }
+      if (!pick) pick = fallback;
+      if (!pick) {
+        // alles belegt: wie früher über den höchsten Nachbarn stapeln
+        let y = s.y;
+        for (const o of done) if (Math.abs(s.x - o.x) < (s.tag.w + o.tag.w) / 2 - 16 && Math.abs(y - o.y) < h) y = o.y - h;
+        pick = { ...spotAt(0), y, box: boxOf(s.tag, spotAt(0).x, y), i: 0 };
+      }
+      s.ps.spot = pick.i;
+      // Nur die Ausweich-Verschiebung gleitet (das Schild selbst folgt dem Vogel ohne Verzögerung)
+      const ox = pick.x - s.x;
+      const oy = pick.y - s.y;
+      const ease = calm || s.ps.ox == null ? 1 : Math.min(1, dt * 14);
+      s.ps.ox = s.ps.ox == null ? ox : s.ps.ox + (ox - s.ps.ox) * ease;
+      s.ps.oy = s.ps.oy == null ? oy : s.ps.oy + (oy - s.ps.oy) * ease;
+      s.x = Math.max(half, Math.min(W - half, s.x + s.ps.ox));
+      s.y += s.ps.oy;
+      done.push({ ...s, x: pick.x, y: pick.y, box: pick.box });
+    }
   }
 
   drawSinger(t) {
     const g = this.singerG;
     g.clearRect(0, 0, 420, 420);
-    this.singing = Math.max(0, (this.singing ?? 0) - 1 / 60);
-    const b = { x: 236, y: 404, facing: 1, vx: 0, vy: 0, ground: true, stun: 0, happy: this.singing > 0 ? 1 : 0.4, eat: 0, walk: 0, flap: 0, whistle: this.singing > 0 };
+    // Schnabel im Takt des gerade gespielten Tons: öffnet in 60 ms, bleibt offen, schließt mit dem Ton
+    const since = (this.ctx.now() - this.noteAt) / 1000;
+    const on = this.stage === 'listen' && since >= 0 && since < NOTE_ON;
+    const env = !on ? 0 : since < 0.06 ? since / 0.06 : since > NOTE_ON - 0.08 ? (NOTE_ON - since) / 0.08 : 1;
+    const b = { x: 236, y: 404, facing: 1, vx: 0, vy: 0, ground: true, stun: 0, happy: on ? 1 : 0.4, eat: 0, walk: 0, flap: 0, whistle: on, beak: 7 * env };
     drawBird(g, b, this.byId[this.singer].color, t, { variant: this.look[this.singer]?.variant ?? 0, scale: 2.35, hat: this.season });
     g.fillStyle='#9894ac';
     g.fillRect(351,215,8,189);
@@ -529,14 +645,16 @@ class TielTv {
     g.beginPath(); g.ellipse(355,202,18,26,-.45,0,Math.PI*2); g.fill();
     g.fillStyle='#302847';
     for (let i=0;i<5;i++) g.fillRect(341,192+i*5,27,2);
-    if (b.whistle) {
-      const i = Math.floor(t * 4) % 4;
-      drawNote(g, i, 352, 92 + Math.sin(t * 12) * 12, 64, NOTE_COLORS[i]);
-    }
+    // Note des klingenden Tons in seiner Form und Farbe (wie die Taste)
+    if (on) drawNote(g, this.singNote, 352, 92 - 18 * Math.min(1, since / NOTE_ON), 64, NOTE_COLORS[this.singNote]);
   }
 
+  /** Vier Ton-Tasten (einmal angelegt, 2 × 2 wie am Handy); active = gerade vorgespielter Ton, −1 = keiner. */
   renderPads(active) {
-    this.refs.pads.innerHTML = NOTE_COLORS.map((c, i) => `<div class="tf-pad ${i === active ? 'on' : ''}" style="--c:${c}">${noteSvg(i)}</div>`).join('');
+    if (!this.refs.pads.children.length) {
+      this.refs.pads.innerHTML = NOTE_COLORS.map((c, i) => `<div class="tf-pad" data-n="${i}" style="--c:${c}">${noteSvg(i)}</div>`).join('');
+    }
+    [...this.refs.pads.children].forEach((el, i) => el.classList.toggle('on', i === active));
   }
 
   nameHtml(id) {

@@ -89,8 +89,11 @@ function shelfBoard(g, x1, x2, y, { color = '#a8733f', dark = '#6e4524', bracket
   g.fillStyle = flat(color, dark);
   roundRect(g, x1, y - 4, x2 - x1, 18, 4);
   g.fill();
-  g.fillStyle = 'rgba(255,240,210,0.35)';
-  g.fillRect(x1 + 6, y - 3, x2 - x1 - 12, 3);
+  // Landekante wie bei den Stangen: dunkle Unterseite, helle Oberkante
+  g.fillStyle = 'rgba(40,20,8,0.4)';
+  g.fillRect(x1 + 4, y + 9, x2 - x1 - 8, 5);
+  g.fillStyle = 'rgba(255,232,196,0.8)';
+  g.fillRect(x1 + 6, y - 4, x2 - x1 - 12, 3);
 }
 
 function jar(g, x, y, w, h, fill, lid = '#c94a4a') {
@@ -645,8 +648,8 @@ function paintAviary(g, season, top = 0) {
   };
   trunk(445, 250);
   trunk(1475, 250);
-  // Äste: vom Stamm zur Stange
-  g.strokeStyle = '#5e3e28';
+  // Äste: vom Stamm zur Stange – dunkler und matter als die Stangen (Hintergrund, kein Landeplatz)
+  g.strokeStyle = '#3f2a1d';
   g.lineCap = 'round';
   for (const p of perches) {
     const tx = p.x2 < 960 ? 445 : 1475;
@@ -660,21 +663,21 @@ function paintAviary(g, season, top = 0) {
     g.stroke();
   }
   g.lineCap = 'butt';
-  // Baumkronen-Blätter (hinter den Ästen, oben)
+  // Baumkronen-Blätter (hinter den Ästen, oben): nur zwei zurückhaltende Grüntöne
   for (const cx of [445, 1475]) {
     for (let i = 0; i < 18; i++) {
-      g.fillStyle = ['#2f6a3a', '#3a7a44', '#285a32'][i % 3];
+      g.fillStyle = i % 2 ? '#2a5636' : '#31603d';
       g.beginPath();
       g.ellipse(cx + (r() - 0.5) * 360, 150 + r() * 90, 50 + r() * 30, 34 + r() * 16, r(), 0, Math.PI * 2);
       g.fill();
     }
   }
-  // Stangen als Äste mit Blattbüscheln an den Enden
+  // Stangen als Äste mit Blattbüscheln an den Enden (gedämpft, damit Vögel und Körner vorne bleiben)
   for (const p of perches) {
     perch(g, p.x1, p.x2, p.y, r, 20);
     for (const ex of [p.x1, p.x2]) {
       for (let k = 0; k < 4; k++) {
-        g.fillStyle = k % 2 ? '#4a9a4e' : '#3a8040';
+        g.fillStyle = k % 2 ? '#3b7a44' : '#336b3c';
         g.beginPath();
         g.ellipse(ex + (ex === p.x1 ? -8 : 8) + (r() - 0.5) * 20, p.y + 14 + (r() - 0.5) * 16, 16, 8, (ex === p.x1 ? -0.6 : 0.6) + (r() - 0.5), 0, Math.PI * 2);
         g.fill();
@@ -1043,15 +1046,17 @@ class SkyFireworks {
     this.parts = [];
     this.rockets = [];
     this.next = 0.8;
+    this.rnd = seeded(1231); // nicht Math.random (Zufallsquelle der Spiellogik)
   }
 
   draw(g, dt) {
     const a = this.area;
     this.next -= dt;
     if (this.next <= 0 && this.rockets.length < 2) {
-      this.next = 1.4 + Math.random() * 2;
-      const x = a.x + 120 + Math.random() * (a.w - 240);
-      this.rockets.push({ x, y: a.y + a.h + 40, vy: -520 - Math.random() * 120, top: a.y + 30 + Math.random() * a.h * 0.45, c: ['#ff5f8a', '#ffd34d', '#5fd0ff', '#7be35a', '#c58bff'][Math.floor(Math.random() * 5)] });
+      const rr = this.rnd;
+      this.next = 1.4 + rr() * 2;
+      const x = a.x + 120 + rr() * (a.w - 240);
+      this.rockets.push({ x, y: a.y + a.h + 40, vy: -520 - rr() * 120, top: a.y + 30 + rr() * a.h * 0.45, c: ['#ff5f8a', '#ffd34d', '#5fd0ff', '#7be35a', '#c58bff'][Math.floor(rr() * 5)] });
     }
     const rk = [];
     for (const r of this.rockets) {
