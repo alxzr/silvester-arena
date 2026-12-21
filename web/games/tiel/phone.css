@@ -51,7 +51,8 @@
 @keyframes tp-flash { from { transform: rotate(-1deg) scale(.75); } }
 @keyframes tp-warn { to { transform: rotate(1deg) scale(1.03); } }
 
-/* Steuerung: ◀ ▶ | HÜPF (1fr 1fr 1.2fr) als dicke Papptasten */
+/* Steuerung: ◀ ▶ | HÜPF (1fr 1fr 1.2fr) als dicke Papptasten. Die großen Trefferflächen bleiben; Symbole und
+   „HÜPF“ sitzen unten, wo die Daumen liegen. Gehaltene Taste: 2 px Richtung Schatten, versenkte Oberkante. */
 .tiel-ph .tp-ctrl { flex: 1; display: grid; grid-template-columns: 2fr 1.2fr; gap: 12px; min-height: 240px; }
 .tiel-ph .tp-dirs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; touch-action: none; }
 .tiel-ph .tp-btn {
@@ -59,6 +60,7 @@
   place-items: center;
   align-content: center;
   min-height: 96px;
+  padding-bottom: clamp(18px, 7vh, 72px);
   color: var(--paper);
   background: var(--card-dark-2);
   border: var(--ink-w) solid var(--ink);
@@ -67,11 +69,14 @@
   touch-action: none;
   transition: transform 0.05s, box-shadow 0.05s, background-color 0.05s;
 }
+.tiel-ph .tp-dirs .tp-btn { align-content: end; }
 .tiel-ph .tp-arrow { width: 56px; height: 56px; fill: currentColor; stroke: var(--ink); stroke-width: 4; stroke-linejoin: round; }
-.tiel-ph .tp-btn.on { transform: translate(4px, 6px); box-shadow: 0 0 0 var(--shadow-ink); background: var(--card-dark-line); color: var(--me); }
-.tiel-ph .tp-j { font-family: var(--font-display); font-weight: 800; font-size: 34px; color: var(--ink); background: var(--g-tiel); }
-.tiel-ph .tp-j small { display: block; margin-top: 4px; font-family: var(--font-text); font-size: var(--ph-label); font-weight: 800; opacity: 0.8; }
-.tiel-ph .tp-j.on { background: #FFE27A; color: var(--ink); }
+.tiel-ph .tp-btn.on { transform: translate(2px, 3px); box-shadow: var(--hard-sm), inset 4px 6px 0 rgba(14, 12, 34, 0.45); background: var(--card-dark-line); color: var(--me); }
+/* HÜPF: Hauptwort groß unten am Daumen, Flatter-Hinweis klein und ruhig oben – getrennt gewichtet */
+.tiel-ph .tp-j { display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding-top: 12px; color: var(--ink); background: var(--g-tiel); }
+.tiel-ph .tp-jl { font-family: var(--font-display); font-weight: 800; font-size: clamp(28px, 9vw, 34px); line-height: 1; }
+.tiel-ph .tp-hint { max-width: 100%; padding: 0 6px; text-align: center; font-family: var(--font-text); font-size: var(--ph-label); font-weight: 700; line-height: 1.2; opacity: 0.75; }
+.tiel-ph .tp-j.on { background: #FFE27A; color: var(--ink); box-shadow: var(--hard-sm), inset 4px 6px 0 rgba(14, 12, 34, 0.3); }
 
 /* Pfeif-Finale: vier Ton-Tasten als Pappe mit gezeichneten Noten */
 .tiel-wh { gap: 12px; }
@@ -123,6 +128,10 @@
 .tiel-wait .tw-score b { font-family: var(--font-display); font-size: 56px; line-height: 1; color: var(--me); -webkit-text-stroke: 2px var(--ink); }
 .tiel-wait .tw-score .plus { display: block; font-size: var(--ph-text); color: var(--good); }
 
+@media (prefers-reduced-motion: reduce) {
+  .tiel-ph .tp-btn, .tiel-wh .tw-pad { transition: none; }
+  .tiel-ph .tp-status.flash, .tiel-ph .tp-status.flash.warn { animation: none; }
+}
 body.eco .tiel-ph .tp-status.flash,
 body.eco .tiel-ph .tp-status.flash.warn { animation: none; }
 

@@ -104,14 +104,16 @@
 .tiel-finale .tf-name { color: var(--c); -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; }
 .tiel-finale .plus { color: var(--good); }
 
-/* Vier Ton-Pads: satte Farben, Tintenrand, harter Schatten; der klingende Ton springt hoch */
-.tf-pads { display: flex; gap: 34px; justify-content: center; }
+/* Vier Ton-Pads: satte Farben, Tintenrand, harter Schatten; der klingende Ton hebt sich kurz.
+   2 × 2 in derselben Anordnung wie am Handy (1 2 / 3 4), jede Taste mit eigener Form und Farbe. */
+.tiel-finale .tf-main { gap: 32px; }
+.tf-pads { display: grid; grid-template-columns: repeat(2, 150px); gap: 26px 40px; justify-content: center; }
 /* deckend: ruhende Pads dunkelt eine Tinten-Lage im Pad ab, statt sie durchsichtig zu machen */
 .tf-pad {
   position: relative;
   overflow: hidden;
-  width: 168px;
-  height: 168px;
+  width: 150px;
+  height: 150px;
   display: grid;
   place-items: center;
   color: var(--ink);
@@ -124,11 +126,11 @@
 }
 .tf-pad::after { content: ''; position: absolute; inset: 0; background: rgba(27, 22, 48, 0.55); transition: opacity 0.12s; }
 .tf-pad.on::after { opacity: 0; }
-.tf-pad:nth-child(odd) { --tilt: -3deg; }
-.tf-pad:nth-child(even) { --tilt: 2deg; }
+.tf-pad:nth-child(1), .tf-pad:nth-child(4) { --tilt: -2deg; }
+.tf-pad:nth-child(2), .tf-pad:nth-child(3) { --tilt: 2deg; }
 .tf-pad { transform: rotate(var(--tilt)) scale(0.92); }
-.tf-pad .note-ic { width: 96px; height: 96px; }
-.tf-pad.on { transform: rotate(var(--tilt)) translateY(-18px) scale(1.12); box-shadow: 0 0 0 8px var(--paper), var(--hard-lg); }
+.tf-pad .note-ic { width: 88px; height: 88px; }
+.tf-pad.on { transform: rotate(var(--tilt)) translateY(-14px) scale(1.08); box-shadow: 0 0 0 8px var(--paper), var(--hard-lg); }
 
 .tf-bar { width: 70%; height: 22px; border-radius: var(--r-pill); background: var(--card-dark); border: 3px solid var(--ink); overflow: hidden; }
 .tf-bar > div { height: 100%; width: 100%; background: var(--g-tiel); transform-origin: left; transform: scaleX(0); }
@@ -165,3 +167,9 @@ body.eco .tiel .tiel-call,
 body.eco .tiel-finale,
 body.eco .tiel-head .tiel-timer.rush,
 body.eco .tf-row .busy { animation: none; }
+/* Sparmodus/reduzierte Bewegung: Tasten springen ohne Übergang in den Endzustand */
+body.eco .tf-pad, body.eco .tf-pad::after { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tf-pad, .tf-pad::after { transition: none; }
+  .tiel .tiel-call, .tiel-finale, .tiel-head .tiel-timer.rush, .tf-row .busy { animation: none; }
+}

@@ -90,9 +90,14 @@ test('Haubenalarm solo: Arena wählbar, Computer-Sittiche spielen mit, zählen a
   assert.equal(await tv.locator('.tiel-chip.tiel-bot').count(), 2, 'zwei Computer-Sittiche in der Punkteleiste');
   await solo.waitForSelector('.tp-j', { timeout: 10000 });
   assert.match(await solo.locator('.tp-arena').textContent(), /Küche/);
-  await tv.waitForTimeout(3500 + 9000);
+  // Nicht nach fester Uhrzeit prüfen: Futter und Kurs der Computer-Sittiche sind zufällig (ohne festen
+  // Startwert), und unter Last vergeht im TV weniger Spielzeit als Uhrzeit (die Logik kappt lange Bilder
+  // auf 0,1 s). Nach ~9 s Spielzeit stehen beide in ~2 % der Partien noch bei 0, nach 6 s in ~15 % –
+  // im vollen E2E-Lauf scheiterte der Test daran. Darum warten, bis einer frisst (spätestens Spielende).
+  const botFed = () => [...document.querySelectorAll('.tiel-chip.tiel-bot b')].some((b) => Number(b.textContent) > 0);
+  const fed = await tv.waitForFunction(botFed, null, { timeout: 60000, polling: 250 }).then(() => true, () => false);
   const botScores = await tv.locator('.tiel-chip.tiel-bot b').allTextContents();
-  assert.ok(botScores.some((s) => Number(s) > 0), `Computer-Sittiche fressen mit: ${botScores}`);
+  assert.ok(fed, `Computer-Sittiche fressen mit: ${botScores}`);
   await shot(tv, 'tiel-5-solo-kitchen');
   await leaderMenu(solo, 'Zug überspringen');
   await tv.waitForSelector('.tiel-finale:not([hidden])', { timeout: 8000 });
