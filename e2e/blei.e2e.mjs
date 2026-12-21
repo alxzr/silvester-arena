@@ -14,6 +14,15 @@ after(async () => {
   server?.stop();
 });
 
+async function checkClearance(tv) {
+  const gap = await tv.evaluate(() => {
+    const status = document.querySelector('.rounds-status').getBoundingClientRect();
+    const bottom = Math.max(...[...document.querySelectorAll('.blei-res, .blei-fig > *')].map((e) => e.getBoundingClientRect().bottom));
+    return (status.top - bottom) * 1920 / document.querySelector('.rounds').getBoundingClientRect().width;
+  });
+  assert.ok(gap >= 32, `Abstand zur Rampe inklusive Schatten: ${gap}px`);
+}
+
 test('Bleigießen: deuten, abstimmen (nicht für sich selbst), Auflösung', async () => {
   const errors = [];
   const tv = await openTv(browser, server.base, '?season=off', errors);
@@ -113,6 +122,7 @@ test('Bleigießen: Auflösung mit 4 Leuten und langen Deutungen – Endzustand o
   for (const [i, p] of phones.entries()) await p.click(`.kit-choice:has-text("${keyword(i === target ? (target + 1) % 4 : target)}")`);
   await tv.waitForSelector('.blei-res.top', { timeout: 10000 });
   const bad = await settledOverlaps(tv, { text: '.blei-res .t, .blei-head, .blei-fooled span', marks: '.blei-res .gain, .blei-best, .blei-plus', pins: '.blei-res .vdot' });
+  await checkClearance(tv);
   await shot(tv, 'blei-5-reveal-4-long');
   assert.deepEqual(bad, []);
   assert.equal(await tv.locator('.blei-plus').count(), 2, 'Volltreffer-„+1“ an zwei Stimm-Pins');
@@ -136,6 +146,7 @@ test('Bleigießen zu zweit: drei Zettel, „Welche ist echt?“, Wertung (TV 128
   assert.match(await tv.locator('.blei-paper').innerText(), /fürs Orakel hält/);
   await anna.fill('.blei-phone textarea', texts.anna);
   await ben.fill('.blei-phone textarea', texts.ben);
+  assert.equal(await anna.locator('.blei-phone-fig').evaluate((el) => getComputedStyle(el).touchAction), 'pan-y');
   await shot(anna, 'blei-duo-phone-write');
   await anna.click('.blei-phone #s');
   await ben.click('.blei-phone #s');
@@ -162,6 +173,9 @@ test('Bleigießen zu zweit: drei Zettel, „Welche ist echt?“, Wertung (TV 128
   await tv.waitForFunction(() => /durchschaut/.test(document.querySelector('.blei-head')?.textContent ?? ''), null, { timeout: 8000 });
   await anna.waitForSelector('text=Richtig erkannt', { timeout: 10000 });
   await tv.waitForTimeout(1500);
+  await checkClearance(tv);
+  assert.equal(await tv.locator('.blei-au.oracle').count(), 2);
+  assert.equal(await tv.locator('.blei-res .who').count(), 4);
   await shot(tv, 'blei-duo-tv-reveal');
   await shot(anna, 'blei-duo-phone-result');
   const annaText = await anna.locator('body').innerText();

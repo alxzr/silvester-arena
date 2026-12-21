@@ -266,7 +266,13 @@ class SlkTv extends RoundGame {
     if (this.round?.kind !== 'write' || !this.refs) return;
     for (const el of this.refs.main.querySelectorAll('.slk-dots')) {
       const k = Number(el.dataset.k);
-      el.innerHTML = this.players.map((p) => `<i class="${this.drafts[p.id]?.[k] ? 'on' : ''}" style="--pc:${p.color}"></i>`).join('');
+      if (!el.childElementCount) el.innerHTML = this.players.map((p) => `<i style="--pc:${p.color}"></i>`).join('');
+      this.players.forEach((p, i) => {
+        const dot = el.children[i];
+        const filled = !!this.drafts[p.id]?.[k];
+        dot.classList.toggle('on', filled);
+        dot.textContent = filled && this.answers[p.id]?.final ? '✓' : '';
+      });
     }
   }
 
@@ -439,14 +445,16 @@ class SlkTv extends RoundGame {
     const b = r.ballot;
     const text = r.g.texts[id]?.[r.k] ?? '';
     const bad = b.invalid[id];
-    const shown = text ? `<span class="slk-ans">${esc(text)}</span>` : '<span class="slk-ans none">– nichts –</span>';
+    const item = b.items[b.itemOf[id]];
+    const group = item?.authors.length > 1 ? `<b class="slk-group">=${Number(item.key) + 1}</b>` : '';
+    const shown = text ? `<span class="slk-ans${text.length > 18 ? ' long' : ''}">${group}${esc(text)}</span>` : '<span class="slk-ans none">– nichts –</span>';
     let stamp = '';
     let foot = '';
     let gain = '';
     if (bad) {
       stamp = `<span class="slk-stamp no ${reveal ? 'hit' : 'pre'}" style="--at:${at}s"><b>GILT NICHT</b><small>${REASON[bad]}</small></span>`;
     } else if (res) {
-      const kind = res.kind === 'solo' ? 'als Einziger!' : res.kind === 'unique' ? 'einzigartig' : res.kind === 'double' ? 'doppelt' : '';
+      const kind = !res.valid ? 'abgelehnt' : res.kind === 'solo' ? 'als Einziger!' : res.kind === 'unique' ? 'einzigartig' : res.kind === 'double' ? 'doppelt' : '';
       stamp = `<span class="slk-stamp ${res.valid ? 'ok' : 'no'} hit" style="--at:${at}s"><b>${res.valid ? 'GILT' : 'GILT NICHT'}</b>${kind ? `<small>${kind}</small>` : ''}</span>`;
       const ups = upCount(res); // Mitautoren zählen als Ja-Stimme (sonst stünde unter GILT nur eine Gegenstimme)
       const tally = [ups ? `<span class="up">${icon('handYes')}<b>${ups}</b></span>` : '', res.downs.length ? `<span class="down">${icon('handNo')}<b>${res.downs.length}</b></span>` : ''].join('');

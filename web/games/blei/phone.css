@@ -18,7 +18,7 @@ body[data-theme="blei"] {
 .kit-q .kit-prompt .blei-owner { background: none; padding: 0; border-bottom: 5px solid var(--pc); }
 
 /* Deutung: Notizzettel mit Linien, Zähler im Zettel */
-.blei-note { position: relative; flex: none; display: block; margin: 0 4px; padding: 10px 14px 26px; background-color: var(--paper); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); transform: rotate(.6deg);
+.blei-note { position: relative; flex: none; display: block; margin: 0 4px; padding: 10px 14px 26px; background-color: var(--paper); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard);
   background-image: repeating-linear-gradient(180deg, transparent 0 28px, rgba(90, 82, 120, .18) 28px 30px); background-position: 0 8px; }
 .blei-note:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px var(--accent), var(--hard); }
 .blei-phone textarea { display: block; width: 100%; padding: 0; font: inherit; font-family: var(--font-text); font-size: 19px; font-weight: 700; line-height: 30px; background: transparent; color: var(--ink); border: 0; outline: none; resize: none; -webkit-user-select: text; user-select: text; }
@@ -35,3 +35,11 @@ body[data-theme="blei"] {
 @media (max-height: 720px) {
   .blei-phone-fig { width: min(170px, 46vw); }
 }
+
+.blei-phone .kit-q { transform: none; }
+.blei-count { font-variant-numeric: tabular-nums; }
+.blei-phone:focus-within .blei-phone-fig { width: clamp(80px, 17vh, 132px); }
+.blei-phone:focus-within .blei-turn { left: 100%; top: 35%; }
+.blei-phone:focus-within .blei-tip { display: none; }
+.blei-phone:focus-within .kit-prompt { font-size: 17px; }
+.blei-phone:focus-within { gap: 10px; }

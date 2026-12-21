@@ -150,7 +150,7 @@ function canvasView(el, d, api) {
           <button class="md" data-tool="rubber" aria-label="Radierer">${ICON_ERASER}</button>
         </div>
         <div class="draw-sizes">
-          ${SIZES.map((s, i) => `<button class="sz" data-size="${i}" aria-label="Strich ${['fein', 'mittel', 'dick'][i]}"><span class="size" style="--d:${4 + i * 6}px"></span></button>`).join('')}
+          ${SIZES.map((s, i) => `<button class="sz" data-size="${i}" aria-label="Strich ${['fein', 'mittel', 'dick'][i]}"><span class="size" style="--stroke:${s}"></span></button>`).join('')}
         </div>
         <button class="tool" id="undo" aria-label="Rückgängig">${ICON_UNDO}</button>
         <button class="tool" id="clear" aria-label="Alles löschen">${ICON_TRASH}</button>
@@ -177,6 +177,7 @@ function canvasView(el, d, api) {
     const maxW = box.clientWidth;
     const maxH = box.clientHeight;
     const w = Math.max(100, Math.floor(Math.min(maxW, maxH * ASPECT)));
+    dock.style.setProperty('--board-width', w + 'px');
     board.style.width = `${w}px`;
     board.style.height = `${Math.round(w / ASPECT)}px`;
     const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -225,6 +226,8 @@ function canvasView(el, d, api) {
     sizeBtns.forEach((b) => b.classList.toggle('on', SIZES[b.dataset.size] === size));
     dock.style.setProperty('--pen', tool === 'rubber' ? 'transparent' : color);
     dock.dataset.tool = tool;
+    dock.style.setProperty('--scale', tool === 'rubber' ? RUBBER_SCALE : 1);
+    for (const button of dock.querySelectorAll('.c, .md, .sz')) button.setAttribute('aria-pressed', String(button.classList.contains('on')));
     canvas.dataset.tool = tool;
   }
   pal.querySelectorAll('.c').forEach((b) => {
@@ -529,7 +532,7 @@ function guessView(el, d, api) {
       </div>
       <div class="card draw-hintcard paper ink"><div id="hint"></div><div class="draw-count" id="count"></div></div>
       <div class="row draw-input"><input type="text" id="g" maxlength="40" placeholder="Dein Tipp …" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send"><button id="send">Raten</button></div>
-      <div class="draw-fb" id="fb"></div>
+      <div class="draw-fb" id="fb" aria-live="polite"></div>
     </div>`);
     el.append(wrap);
     const input = wrap.querySelector('#g');
@@ -541,7 +544,7 @@ function guessView(el, d, api) {
       input.focus();
     };
     wrap.querySelector('#send').onclick = send;
-    input.onkeydown = (e) => { if (e.key === 'Enter') send(); };
+    input.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) send(); };
     renderHint();
     renderFeedback();
     startTimer();

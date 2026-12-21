@@ -80,12 +80,19 @@ test('Stadt, Land, Knall: drei Handys, Knall, Reconnect, Abstimmung, Spieler geh
 
   // Anna füllt alles und zündet
   await fill(anna, A);
+  const fields = anna.locator('.slk-write input');
+  await fields.first().press('Enter');
+  assert.equal(await anna.locator('.slk-entry:focus-within > span').innerText(), L);
+  assert.equal(await fields.nth(1).evaluate((el) => el === document.activeElement), true);
+  await fields.last().press('Enter');
   await anna.waitForSelector('.slk-go.armed');
   await shot(anna, 'slk-phone-armed');
   await shot(tv, 'slk-1-write');
   await anna.click('.slk-go');
   await tv.waitForSelector('.slk-boom');
   await tv.waitForSelector('.rounds.knalled');
+  assert.deepEqual(await tv.locator('.slk-dots i:first-child').allTextContents(), ['✓', '✓', '✓']);
+  assert.ok(!(await tv.locator('.slk-board').textContent()).includes(A[0]));
   await tv.waitForTimeout(500);
   await shot(tv, 'slk-2-knall');
   await ben.waitForSelector('.slk-pknall:not([hidden])');
@@ -119,9 +126,15 @@ test('Stadt, Land, Knall: drei Handys, Knall, Reconnect, Abstimmung, Spieler geh
   assert.match(await cleo.locator('.slk-itext').textContent(), /2× genannt/);
   await shot(cleo, 'slk-phone-judge-1');
   await shot(tv, 'slk-5-judge');
+  await cleo.click('.slk-down');
+  await cleo.click('.slk-up');
+  assert.equal(await cleo.locator('.slk-down').getAttribute('aria-pressed'), 'false');
   await rate(cleo, { [A[0]]: true }, A[0]);
   await tv.waitForSelector('.rounds-reveal .slk-stamp.hit', { timeout: 10000 });
   await tv.waitForTimeout(2600);
+  const groups = await tv.locator('.slk-group').allTextContents();
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0], groups[1]);
   await shot(tv, 'slk-6-reveal-1');
   // Mitautorin zählt als Ja-Stimme (sonst stand unter GILT nur eine Ja- bzw. bei Gegenstimme nur eine Nein-Stimme) – Review E S3
   // (Annas und Bens Karte – beide haben dieselbe Antwort)

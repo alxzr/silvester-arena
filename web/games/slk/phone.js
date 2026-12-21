@@ -16,8 +16,9 @@ export const views = {
     const fields = cats.map((c, i) => `
       <label class="slk-field ${c.funny ? 'funny' : ''}">
         <span class="slk-flabel"><b>${esc(c.label)}</b><em>${c.funny ? 'Party' : 'Klassiker'}</em></span>
+        <span class="slk-entry"><span aria-hidden="true">${esc(d.letter)}</span>
         <input type="text" data-i="${i}" maxlength="${max}" autocomplete="off" autocapitalize="sentences" autocorrect="on" spellcheck="true"
-          enterkeyhint="${i < cats.length - 1 ? 'next' : 'done'}" placeholder="${esc(d.letter)} …">
+          enterkeyhint="${i < cats.length - 1 ? 'next' : 'done'}" placeholder="${esc(d.letter)} …"></span>
         <small class="slk-warn"></small>
       </label>`).join('');
     const wrap = h(`<div class="kit slk-phone slk-write">${header(d)}<div class="timerbar"><div></div></div>
@@ -43,7 +44,7 @@ export const views = {
         const bad = why === 'letter' || why === 'article';
         inp.classList.toggle('bad', bad);
         inp.classList.toggle('ok', !!t[i] && !bad);
-        inp.parentElement.querySelector('.slk-warn').textContent = why === 'article' ? 'Nur ein Artikel – zählt so nicht' : bad ? `Beginnt nicht mit ${d.letter} – zählt so nicht` : '';
+        inp.closest('.slk-field').querySelector('.slk-warn').textContent = why === 'article' ? 'Nur ein Artikel – zählt so nicht' : bad ? `Beginnt nicht mit ${d.letter} – zählt so nicht` : '';
       });
       const missing = t.filter((x) => !x).length;
       banner.hidden = !knaller;
@@ -83,7 +84,7 @@ export const views = {
         if (!draftTimer) draftTimer = setTimeout(sendDraft, Math.max(0, 400 - (Date.now() - lastDraft)));
       });
       inp.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
+        if (e.key !== 'Enter' || e.isComposing) return;
         e.preventDefault();
         if (inputs[i + 1]) inputs[i + 1].focus();
         else inp.blur();
@@ -166,6 +167,7 @@ export const views = {
         down.classList.toggle('locked', locked);
         if (!wrap.dataset.sent) down.disabled = locked;
         row.querySelector('.slk-lolb')?.classList.toggle('on', lol === k);
+        for (const button of row.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.classList.contains('on')));
         row.classList.toggle('yes', votes[k] === true);
         row.classList.toggle('no', votes[k] === false);
       }
