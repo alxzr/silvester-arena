@@ -2305,6 +2305,12 @@ addEventListener('keydown', (e) => {
 
 /** Steuerkreuz: Fokus im Lobby-Menü, in der Spielwahl bzw. auf dem Pausenschild bewegen (ohne Doppeldruck-Sperre). */
 function remoteMove(dir, e) {
+  // Ruhmeshalle offen: ◀ ▶ blättert zwischen „Gemeinsam“ und „Allein-Rekorde“ (hält die Seite offen)
+  if (state.mode === 'lobby' && state.fame && (dir === 'left' || dir === 'right')) {
+    if (fame.flip(dir === 'left' ? -1 : 1)) state.pageAt = Date.now();
+    e?.preventDefault?.();
+    return;
+  }
   if (state.mode === 'lobby' && state.remote) {
     const n = lobbyMenuItems().length;
     if (dir === 'up' || dir === 'left') state.remote.focus = (state.remote.focus + n - 1) % n;

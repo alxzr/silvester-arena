@@ -913,23 +913,25 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 body.eco .react-bubble { animation-duration: 2.6s; }
 @media (prefers-reduced-motion: reduce) { .react-bubble { animation-duration: 2s; } }
 
-/* ---------- Ruhmeshalle (web/tv/fame-page.js) – aus 3 m lesbar, nichts unter 28 px ---------- */
+/* ---------- Ruhmeshalle (web/tv/fame-page.js) – aus 3 m lesbar, nichts unter 28 px ----------
+   Zwei Seiten: „Gemeinsam“ (Abendsiege, Rekorde je Spiel) und „Allein-Rekorde“; Reiter und Seitenzahl in der Fußzeile. */
 .fame { position: absolute; inset: 0; padding: 0 64px; display: flex; flex-direction: column; }
 .fame-head { display: flex; align-items: center; gap: 26px; }
 .fame-head .fh-ic { width: 92px; height: 92px; }
 .fame-head h1 { font-size: 80px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
-.fame-head p { font-size: 30px; color: var(--muted); margin-left: auto; text-align: right; }
+.fame-head p { font-size: 30px; line-height: 1.2; color: var(--muted); margin-left: auto; text-align: right; }
+.fame-keep { display: block; font-size: 28px; }
 .fame-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 980px 1fr; grid-template-rows: minmax(0, 1fr); gap: 44px; margin-top: 22px; }
 .fame h2 { font-size: 40px; font-weight: 800; margin-bottom: 16px; }
-/* Linke Spalte: Abendsiege oben, darunter die Allein-Rekorde (fame-page.js → fitSolo/fitBoard) */
-.fame-left { min-height: 0; display: flex; flex-direction: column; gap: 30px; }
+/* Linke Spalte: die Abendsiege allein (fame-page.js → fitBoard) */
+.fame-left { min-height: 0; display: flex; flex-direction: column; }
 .fame-left .fame-board { flex: 0 1 auto; min-height: 0; align-self: stretch; }
 .fame-board { align-self: start; max-height: 100%; padding: 26px 44px 20px 30px; border: var(--ink-w) solid var(--ink); transform: rotate(-0.5deg); overflow: hidden; }
 .fame-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .fame-list li { display: flex; align-items: center; gap: 18px; padding: 4px 12px 8px 0; border-bottom: 3px dashed var(--paper-shade); min-height: 78px; }
 .fame-list li:last-child { border-bottom: 0; }
 .fame-list li.here { background: var(--paper-2); box-shadow: inset 10px 0 0 var(--pc); padding-left: 16px; }
-.fame-rank { flex: none; width: 44px; font-family: var(--font-display); font-size: 36px; font-weight: 800; color: var(--muted-paper); text-align: center; }
+.fame-rank { flex: none; width: 44px; font-family: var(--font-display); font-size: 36px; font-weight: 800; color: var(--muted-paper); text-align: center; font-variant-numeric: tabular-nums; }
 .fame-list li:first-child .fame-rank { color: var(--stamp-red); }
 .fame-ini { flex: none; display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: var(--card-dark-2); color: var(--text); border: 3px solid var(--ink); font-family: var(--font-display); font-size: 36px; font-weight: 800; }
 .fame-who { flex: 1; min-width: 0; }
@@ -953,59 +955,88 @@ body.eco .react-bubble { animation-duration: 2.6s; }
 .fame-master .fm-name { flex: none; }
 .fame-master .ico { width: 34px; height: 34px; }
 .fame-master small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 28px; font-weight: 700; color: var(--muted); }
-.fame-rec { display: inline-flex; margin-top: 4px; padding: 0 10px 2px; background: var(--paper-2); color: var(--ink); border: 2px solid var(--ink); font-size: 28px; font-weight: 800; white-space: nowrap; max-width: 100%; transform: rotate(-1deg); }
-.fame-rec .fr-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.fame-rec .fr-name { flex: none; }
-/* Viele Spiele (zwei Spalten): kompakter, ohne Emblem (Spielname und Farbkante bleiben) – Namen stehen ganz da */
+/* Rekord je Spiel: große Zahl mit Einheit auf einem Papierstreifen, der Name gleich daneben */
+.fame-rec { display: inline-flex; align-items: baseline; gap: 14px; max-width: 100%; margin-top: 4px; padding: 0 12px 2px; background: var(--paper-2); color: var(--ink); border: 2px solid var(--ink); white-space: nowrap; }
+.fame-rec .fr-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 28px; font-weight: 800; }
+.fame-rec .fr-num { font-family: var(--font-display); font-size: 42px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.fame-rec .fr-name { flex: none; padding-left: 14px; border-left: 2px solid var(--ink); font-size: 30px; font-weight: 800; }
+.fame-masters { min-height: 0; }
+/* Viele Spiele mit Rekord: Kacheln zweispaltig und knapper (Emblem weg), damit alle über die Fußzeile passen */
 .fame-tiles.many .fame-tile { padding: 4px 12px 6px 12px; }
 .fame-tiles.many .fame-tile .emblem { display: none; }
 .fame-tiles.many .fame-game { font-size: 24px; line-height: 1.1; }
 .fame-tiles.many .fame-master { gap: 6px; font-size: 28px; line-height: 1.1; }
 .fame-tiles.many .fame-master .ico { width: 28px; height: 28px; }
 .fame-tiles.many .fame-master small { font-size: 22px; }
-.fame-tiles.many .fame-rec { margin-top: 1px; font-size: 22px; line-height: 1.2; }
-.fame-tiles.many .fame-rec .fr-word { display: none; }
-.fame-solo { position: relative; flex: none; padding: 12px 26px 10px; border: var(--ink-w) solid var(--ink); transform: rotate(0.4deg); }
-.fame-solo h2 { display: flex; align-items: center; gap: 12px; font-size: 32px; margin-bottom: 2px; }
-.fame-solo h2 .ico { width: 38px; height: 38px; }
+.fame-tiles.many .fame-rec { margin-top: 1px; gap: 10px; padding: 0 8px 1px; }
+.fame-tiles.many .fame-rec .fr-val { font-size: 22px; }
+.fame-tiles.many .fame-rec .fr-num { font-size: 28px; line-height: 1.1; }
+.fame-tiles.many .fame-rec .fr-name { padding-left: 10px; font-size: 22px; }
+/* Einheit: voll, in den engen Kacheln als Kurzform – Zahl und Name bleiben immer ganz */
+.fame-rec .fu-short { display: none; }
+.fame-tiles.many .fame-rec .fu-full { display: none; }
+.fame-tiles.many .fame-rec .fu-short { display: inline; }
+/* Seite „Allein-Rekorde“: eine große Tabelle über die ganze Breite (fitSolo zählt, was nicht passt) */
+.fame-solo-page { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 22px; }
+.fame-solo { position: relative; flex: 0 1 auto; min-height: 0; padding: 22px 40px 18px; border: var(--ink-w) solid var(--ink); transform: rotate(0.3deg); overflow: hidden; }
+.fame-solo h2 { display: flex; align-items: center; gap: 14px; font-size: 40px; margin-bottom: 8px; }
+.fame-solo h2 .ico { width: 44px; height: 44px; }
 .fame-solo-list { width: 100%; border-collapse: collapse; line-height: 1.1; }
-.fame-solo-list td { padding: 2px 16px 2px 0; vertical-align: baseline; border-bottom: 3px dashed var(--paper-shade); }
+.fame-solo-list td { padding: 10px 28px 10px 0; vertical-align: baseline; border-bottom: 3px dashed var(--paper-shade); }
 .fame-solo-list tr:last-child td { border-bottom: 0; }
 .fame-solo-list td:last-child { padding-right: 0; }
-.fs-game { padding-left: 14px !important; box-shadow: inset 8px 0 0 var(--g, var(--accent)); font-family: var(--font-display); font-size: 28px; font-weight: 800; color: var(--muted-paper); white-space: nowrap; }
-.fs-game .fs-cond { display: block; font-family: var(--font-hand); font-size: 26px; font-weight: 400; }
-.fs-val { font-family: var(--font-display); font-size: 30px; font-weight: 800; color: var(--ink); white-space: nowrap; }
-.fs-who { width: 100%; font-size: 28px; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
-.fs-who.long { font-size: 26px; letter-spacing: -0.01em; }
+.fs-game { padding-left: 16px !important; box-shadow: inset 8px 0 0 var(--g, var(--accent)); font-family: var(--font-display); font-size: 34px; font-weight: 800; color: var(--ink); white-space: nowrap; }
+.fs-game .fs-cond { display: block; font-family: var(--font-text); font-size: 28px; font-weight: 700; color: var(--muted-paper); }
+.fs-val { font-size: 30px; font-weight: 800; color: var(--muted-paper); white-space: nowrap; text-align: right; }
+.fs-val b { font-family: var(--font-display); font-size: 52px; font-weight: 800; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.fs-who { width: 100%; font-size: 36px; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
+.fs-who.long { font-size: 32px; letter-spacing: -0.01em; }
 .fs-who i { font-family: var(--font-hand); font-weight: 400; color: var(--muted-paper); }
-.fs-when { font-size: 26px; font-weight: 700; color: var(--muted-paper); white-space: nowrap; text-align: right; }
-.fame-solo-list tr.fame-more td { padding: 2px 0 0 14px; border: 0; font-family: var(--font-hand); font-size: 30px; color: var(--muted-paper); }
-.fame-none { font-size: 30px; color: var(--muted); }
+.fs-when { font-size: 28px; font-weight: 700; color: var(--muted-paper); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.fame-solo-list tr.fame-more td { padding: 6px 0 0 16px; border: 0; font-family: var(--font-hand); font-size: 32px; color: var(--muted-paper); }
+/* Leere Rubrik: kurze Erklärung statt Nullwerten */
+.fame-none { font-size: 30px; line-height: 1.3; color: var(--muted); }
+.fame-none-box { align-self: start; max-width: 1100px; padding: 26px 34px; background: var(--card-dark); border: 3px dashed var(--card-dark-line); border-radius: var(--r-card); }
+.fame-none-box h2 { display: flex; align-items: center; gap: 14px; }
+.fame-none-box h2 .ico { width: 44px; height: 44px; }
+.fame-none-box .fame-none { color: var(--text); }
 .fame-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
 .fame-empty .fe-ic { width: 200px; height: 200px; }
 .fame-empty h2 { font-size: 64px; margin: 0; }
 .fame-empty p { font-size: 34px; color: var(--muted); }
-.fame-foot { padding: 14px 0 22px; text-align: center; font-size: 28px; color: var(--muted); }
+/* Fußzeile: Reiter (aktuelle Seite als Papier), Seitenzahl, Bedienung */
+.fame-foot { display: flex; align-items: center; justify-content: center; gap: 28px; padding: 14px 0 22px; font-size: 28px; color: var(--muted); }
+.fame-nav { display: flex; gap: 12px; }
+.fn-tab { padding: 4px 18px 6px; font-family: var(--font-display); font-weight: 800; color: var(--muted); border: 3px solid var(--card-dark-line); border-radius: var(--r-card); }
+.fn-tab.on { background: var(--paper); color: var(--ink); border-color: var(--ink); box-shadow: var(--hard-sm); }
+.fn-page { font-family: var(--font-display); font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.fame-foot .fn-hint { margin-left: auto; }
+.fame-foot .fn-hint:only-child { margin-left: 0; }
 
 /* ---------- Galerie des Abends: Bilder und Sprüche (web/tv/keepsakes.js) ---------- */
 .exhibition { position: absolute; inset: 0; padding: 0 90px; display: flex; flex-direction: column; text-align: center; }
 .exhibition h1 { font-size: 64px; font-weight: 800; }
+.ex-page { margin-left: 18px; padding: 0 16px 4px; font-size: 48px; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--paper); border: var(--ink-w) solid var(--ink); border-radius: var(--r-card); vertical-align: 8px; }
 .exhibition > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px 48px; margin: 30px 0 24px; }
 .exhibition figure { display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 12px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); box-shadow: var(--hard); }
 .exhibition figure:nth-child(odd) { transform: rotate(-1.2deg); }
 .exhibition figure:nth-child(even) { transform: rotate(1deg); }
-.exhibition img { width: 100%; height: 250px; object-fit: contain; background: #fff9ee; border: 3px solid var(--ink); }
-.exhibition figcaption { font-family: var(--font-hand); font-size: 38px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.exhibition > p { font-size: 28px; color: var(--muted); }
+.exhibition .ex-img { display: block; height: 250px; padding: 8px; background: #fff9ee; border: 3px solid var(--ink); }
+.exhibition img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.exhibition figcaption { display: flex; align-items: baseline; justify-content: center; gap: 12px; min-width: 0; line-height: 1.1; white-space: nowrap; }
+.exhibition figcaption b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-display); font-size: 36px; font-weight: 800; }
+.exhibition figcaption span { flex: none; font-size: 30px; font-weight: 700; color: var(--muted-paper); }
+.exhibition > p { font-size: 28px; line-height: 1.35; color: var(--muted); }
+.exhibition > p b { color: var(--text); }
 .exhibition > .ex-quotes { grid-template-columns: repeat(2, 1fr); grid-auto-rows: 236px; gap: 34px 56px; margin: 26px 0 20px; text-align: left; }
 .ex-quote { margin: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 22px 28px 18px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); box-shadow: var(--hard); overflow: hidden; }
 .ex-quote:nth-child(4n+1), .ex-quote:nth-child(4n+4) { transform: rotate(-0.8deg); }
 .ex-quote:nth-child(4n+2), .ex-quote:nth-child(4n+3) { transform: rotate(0.9deg); }
-.ex-quote p { margin: 0; font-family: var(--font-hand); font-size: 44px; line-height: 1.08; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.ex-quote footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 24px; line-height: 1.2; }
+.ex-quote p { margin: 0; font-family: var(--font-text); font-size: 36px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ex-quote footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 28px; line-height: 1.2; }
 .ex-quote footer b { font-family: var(--font-display); font-size: 28px; }
 .ex-quote footer span { color: var(--ink-soft); flex: 1 1 auto; min-width: 0; }
-.ex-quote footer small { display: inline-flex; align-items: center; gap: 6px; padding: 2px 12px; font-size: 20px; font-weight: 800; border: 3px solid var(--ink); background: var(--g-blei); }
+.ex-quote footer small { display: inline-flex; align-items: center; gap: 6px; padding: 2px 12px; font-size: 24px; font-weight: 800; border: 3px solid var(--ink); background: var(--g-blei); }
 .ex-quote.g-slk footer small { background: var(--g-slk); }
 .ex-quote footer small svg { width: 22px; height: 22px; }
 

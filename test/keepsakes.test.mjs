@@ -181,3 +181,12 @@ test('Drossel je Gerät', () => {
   t = 1001;
   assert.equal(ok('a'), true);
 });
+
+test('Handy: Einstieg nennt Inhalt und Frist – nur, was es gibt', async () => {
+  const { countLabel, NOTE_SHORT } = await import('../web/phone/keepsakes.js');
+  assert.equal(countLabel({ pics: 3, quotes: 5 }), '3 Bilder, 5 Sprüche');
+  assert.equal(countLabel({ pics: 1, quotes: 0 }), '1 Bild');
+  assert.equal(countLabel({ pics: 0, quotes: 1 }), '1 Spruch');
+  assert.equal(countLabel(null), '');
+  assert.match(NOTE_SHORT, /^Nur für diesen Abend – Lieblingsstücke jetzt sichern$/);
+});

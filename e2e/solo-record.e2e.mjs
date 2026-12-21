@@ -122,7 +122,11 @@ test('Solo-Rekord: erste Partie legt an, zweite vergleicht – TV, Handy, Ruhmes
   await tv.waitForSelector('.slot.filled');
   await anna.waitForSelector('#fame-open');
   await anna.click('#fame-open');
+  await tv.waitForSelector('.fame .fame-nav');
+  assert.match(await tv.locator('.fame-foot').innerText(), /Gemeinsam[\s\S]*Allein-Rekorde[\s\S]*Seite 1 \/ 2/);
+  await tv.keyboard.press('ArrowRight'); // Fernbedienung blättert zur Seite „Allein-Rekorde“
   await tv.waitForSelector('.fame-solo');
+  assert.match(await tv.locator('.fame-foot').innerText(), /Seite 2 \/ 2/);
   const hall = await tv.evaluate(() => {
     const cells = [...document.querySelectorAll('.fame-solo-list tr:not(.fame-more)')];
     const card = document.querySelector('.fame-solo').getBoundingClientRect();

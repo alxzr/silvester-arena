@@ -143,7 +143,9 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
       byGame: Object.fromEntries(games.map((g, k) => [g, { played: 99, wins: (k + i) % 8 === 0 ? 88 : 3 }])),
       awards: Array.from({ length: 30 }, (_, k) => ({ title: `Orden ${k}`, icon: 'star', n: 3 })),
     }));
-    const records = games.map((g, k) => ({ key: `${g}|`, game: g, value: 1234, better: 'high', name: names[k % names.length], label: '1234 Punkte', at: now - 1000 }));
+    // Einheiten verschieden lang: Punkte, Schläge (Minigolf), Körner (Haubenalarm)
+    const unitOf = { golf: 'Schläge', tiel: 'Körner' };
+    const records = games.map((g, k) => ({ key: `${g}|`, game: g, value: 1234, better: g === 'golf' ? 'low' : 'high', name: names[k % names.length], label: `1234 ${unitOf[g] ?? 'Punkte'}`, at: now - 1000 }));
     // Solo-Rekorde aller sieben Solo-Spiele, teils mit 24 Zeichen langem Namen und abweichender Einstellung
     const soloGames = [['golf', 'holes=6&level=mixed', 'low'], ['tiel', 'time=90&arena=random&bots=auto', 'high'], ['kork', 'time=90', 'high'], ['estimate', 'rounds=8&time=40', 'high'],
       ['emoji', 'rounds=15&cat=film', 'high'], ['fib', 'rounds=12&time=15', 'high'], ['timing', 'rounds=8', 'high']];
@@ -243,6 +245,17 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
   });
   assert.equal(fameFit.tiles, 12);
   assert.deepEqual(fameFit.low, [], 'Rekord-Kacheln ragen in die Fußzeile');
+  // Enge Kacheln: Zahl, Einheit (Kurzform) und Name ganz lesbar – kein „1234 Punk…“
+  const recs = await tv.evaluate(() => [...document.querySelectorAll('.fame-tile .fame-rec')].map((r) => {
+    const val = r.querySelector('.fr-val');
+    const name = r.querySelector('.fr-name');
+    const box = r.closest('.fame-tile').getBoundingClientRect();
+    return { text: r.innerText.replace(/\s+/g, ' ').trim(), cut: val.scrollWidth > val.clientWidth + 1 || name.scrollWidth > name.clientWidth + 1, out: r.getBoundingClientRect().right > box.right + 1 };
+  }));
+  assert.equal(recs.length, 12);
+  assert.deepEqual(recs.filter((r) => r.cut || r.out).map((r) => r.text), [], 'Rekord abgeschnitten');
+  assert.ok(recs.every((r) => /^1234 (Pkt\.|Schl\.|Körner) \S/.test(r.text)), recs.map((r) => r.text).join(' | '));
+  assert.ok(recs.some((r) => r.text.startsWith('1234 Schl.')) && recs.some((r) => r.text.startsWith('1234 Körner')), 'Kurzform und volle Einheit');
   // Abendsiege: kein Spaßtitel abgeschnitten, keine Zeile unter dem Blattrand; wer nicht mehr passt, wird gezählt
   const board = await tv.evaluate(() => {
     const b = document.querySelector('.fame-board').getBoundingClientRect();
@@ -269,7 +282,9 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
   assert.deepEqual(board.below, [], 'Abendsiege: Zeile ragt unter den Blattrand');
   const missing = 8 - board.shown;
   assert.equal(board.more, missing === 0 ? null : missing === 1 ? '… und 1 weiterer Name' : `… und ${missing} weitere Namen`);
-  // Allein-Rekorde: Namen nie gekürzt, nichts unter der Fußzeile; was nicht passt, wird gezählt
+  // Allein-Rekorde (zweite Seite, ◀ ▶ auf der Fernbedienung): Namen nie gekürzt, nichts unter der Fußzeile; was nicht passt, wird gezählt
+  await tv.keyboard.press('ArrowRight');
+  await tv.waitForSelector('.fame-solo');
   const soloFit = await tv.evaluate(() => {
     const foot = document.querySelector('.fame-foot').getBoundingClientRect().top;
     const cells = [...document.querySelectorAll('.fame-solo-list tr:not(.fame-more)')];
@@ -278,7 +293,6 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
       more: document.querySelector('.fame-solo .fame-more')?.textContent ?? null,
       cut: cells.flatMap((c) => [...c.querySelectorAll('.fs-who, .fs-val, .fs-game, .fs-when')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > document.querySelector('.fame-solo').getBoundingClientRect().right + 1).map((e) => e.textContent)),
       low: document.querySelector('.fame-solo').getBoundingClientRect().bottom > foot + 1,
-      boardLow: document.querySelector('.fame-board').getBoundingClientRect().bottom > document.querySelector('.fame-solo').getBoundingClientRect().top + 1,
     };
   });
   assert.ok(soloFit.shown >= 2, `zu wenige Solo-Rekorde sichtbar (${soloFit.shown})`);
@@ -286,7 +300,7 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
   assert.equal(soloFit.more, soloMissing === 0 ? null : soloMissing === 1 ? '… und 1 weiterer Solo-Rekord' : `… und ${soloMissing} weitere Solo-Rekorde`);
   assert.deepEqual(soloFit.cut, [], 'Solo-Rekord: Name oder Wert abgeschnitten');
   assert.equal(soloFit.low, false, 'Allein-Rekorde ragen in die Fußzeile');
-  assert.equal(soloFit.boardLow, false, 'Abendsiege überdecken die Allein-Rekorde');
+  await shot(tv, 'long-names-tv-fame-solo');
   await lead.click('#fame-open');
   await tv.waitForSelector('.fame', { state: 'detached' });
 
