@@ -2,7 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cleanAnswer, stripArticle, normKey, startsWithLetter, autoCheck, cleanTexts, allFilled, buildBallot, choicesFor,
-  cleanVote, judge, pickLetters, pickCategories, drumStrip, LETTERS, MAX_LEN, POINTS,
+  cleanVote, judge, pickLetters, pickCategories, drumStrip, limitDowns, downsOf, LETTERS, MAX_LEN, POINTS, DUO_VETOS,
 } from '../web/games/slk/logic.js';
 import { CLASSIC, FUNNY } from '../web/games/slk/categories.js';
 import { freshPool, markUsed, resetUsed } from '../web/core/used-store.js';
@@ -163,11 +163,12 @@ test('Doppelantwort: Mitautor:innen zählen als stilles 👍 – eine Gegenstimm
   assert.equal(r4.items[0].valid, false);
 });
 
-test('Zu zweit entscheidet die eine Gegenstimme – und aus einer gültigen wird Solo', () => {
+test('Zu zweit entscheidet die eine Gegenstimme – Wegstimmen macht aber niemanden zum Einzigen', () => {
   const b = buildBallot({ a: 'Bremen', b: 'Bonn' }, 'B');
   const r = judge(b, { a: vote({ 1: false }), b: vote({ 0: true }) }, false);
   assert.equal(r.items[1].valid, false);
-  assert.deepEqual(r.gains, { a: POINTS.solo });
+  assert.deepEqual(r.gains, { a: POINTS.unique });
+  assert.equal(r.solo, null);
   // eigene Stimme über die eigene Antwort zählt nie
   const self = judge(b, { a: vote({ 0: false, 1: true }), b: vote({ 1: false, 0: true }) }, false);
   assert.deepEqual(self.gains, { a: 10, b: 10 });
@@ -184,7 +185,7 @@ test('😂: +5 an die Autor:innen der witzigsten fremden Antwort, nur in Party-K
   // 😂 gibt es auch für eine abgelehnte Antwort (witzig, aber falsch)
   const no = judge(buildBallot({ a: 'Blödsinn', b: 'Bahn' }, 'B'), { b: vote({ 0: false }, '0') }, true);
   assert.equal(no.items[0].valid, false);
-  assert.deepEqual(no.gains, { a: 5, b: 20 });
+  assert.deepEqual(no.gains, { a: 5, b: 10 });
 });
 
 test('Wertung ist robust gegen Unsinn im Stimmzettel', () => {
@@ -248,4 +249,177 @@ test('Keine Wiederholung über Partien: used-store liefert erst Ungespieltes', (
 
 test('Party-Mix: kurze Fassung', () => {
   assert.deepEqual(MIX_OPTIONS.slk, { rounds: 2, time: 45 });
+});
+
+test('Solo-Bonus nur, wenn die anderen leer oder mit falschem Buchstaben abgegeben haben (2, 3, 4 Spieler)', () => {
+  // zu zweit: der andere hat nichts / falschen Buchstaben → 20
+  assert.deepEqual(judge(buildBallot({ a: 'Bonn', b: '' }, 'B'), {}, false).gains, { a: POINTS.solo });
+  assert.deepEqual(judge(buildBallot({ a: 'Bonn', b: 'Köln' }, 'B'), { b: vote({ 0: true }) }, false).gains, { a: POINTS.solo });
+  // zu dritt: zwei leer/falsch → 20; die eine Antwort weggestimmt → niemand punktet
+  const three = buildBallot({ a: 'Bonn', b: 'Der', c: '' }, 'B');
+  assert.deepEqual(judge(three, {}, false).gains, { a: POINTS.solo });
+  assert.deepEqual(judge(three, { b: vote({ 0: false }), c: vote({ 0: false }) }, false).gains, {});
+  // zu dritt: a stimmt b weg (c stimmt mit) → a ist nur „einzigartig“
+  const t2 = buildBallot({ a: 'Bonn', b: 'Bremen', c: '' }, 'B');
+  const r2 = judge(t2, { a: vote({ 1: false }), c: vote({ 0: true, 1: false }) }, false);
+  assert.equal(r2.items[1].valid, false);
+  assert.deepEqual(r2.gains, { a: POINTS.unique });
+  assert.equal(r2.items[0].kind, 'unique');
+  // zu viert: alle fremden Antworten gekippt → trotzdem kein Solo
+  const four = buildBallot({ a: 'Bonn', b: 'Bremen', c: 'Berlin', d: 'Bochum' }, 'B');
+  const r4 = judge(four, {
+    a: vote({ 1: false, 2: false, 3: false }),
+    b: vote({ 0: true, 2: false, 3: false }),
+    c: vote({ 0: true, 1: false, 3: false }),
+    d: vote({ 0: true, 1: false, 2: false }),
+  }, false);
+  assert.deepEqual(r4.items.map((it) => it.valid), [true, false, false, false]);
+  assert.deepEqual(r4.gains, { a: POINTS.unique });
+  assert.equal(r4.solo, null);
+  // zu viert: drei leer/falsch → 20, auch mit Gegenstimme in der Minderheit
+  const f2 = buildBallot({ a: 'Bonn', b: '', c: 'Köln', d: 'Die' }, 'B');
+  const r5 = judge(f2, { b: vote({ 0: false }), c: vote({ 0: true }), d: vote({ 0: true }) }, false);
+  assert.deepEqual(r5.gains, { a: POINTS.solo });
+  assert.equal(r5.solo, 'a');
+});
+
+test('Veto-Grenze: überzählige „gilt nicht“ fallen weg, Zustimmung bleibt', () => {
+  assert.equal(DUO_VETOS, 1);
+  const v = vote({ 0: false, 1: true, 2: false }, '1');
+  assert.deepEqual(limitDowns(v, 1), { votes: { 0: false, 1: true }, lol: '1' });
+  assert.deepEqual(limitDowns(v, 0), { votes: { 1: true }, lol: '1' });
+  assert.equal(limitDowns(v, null), v, 'ohne Grenze unverändert');
+  assert.equal(limitDowns(null, 1), null);
+  assert.equal(downsOf(v), 2);
+  assert.equal(downsOf(null), 0);
+});
+
+test('Zu zweit: ein „gilt nicht“ je Runde – das zweite zählt nicht, das Handy erfährt es', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/slk/tv.js')).default;
+  const g = run(def, players(2), { rounds: 1, time: 45 });
+  const game = g.game;
+  g.advance(5000);
+  assert.equal(game.round.kind, 'write');
+  const L = game.round.g.letter;
+  g.msg('p1', { action: 'answer', round: game.index, value: { texts: [`${L}a1`, `${L}a2`, `${L}a3`], knall: true } });
+  g.msg('p2', { action: 'answer', round: game.index, value: { texts: [`${L}b1`, `${L}b2`, `${L}b3`], knall: false } });
+  const judgeStep = (k, v1) => {
+    g.advance(3000, 50, () => {});
+    assert.equal(game.round.kind, 'judge');
+    assert.equal(game.round.k, k);
+    const views = g.sent.filter(([id, d]) => id === 'p1' && d.view === 'slk.judge');
+    const view = views[views.length - 1][1];
+    g.msg('p1', { action: 'answer', round: game.index, value: { votes: v1(game.round.ballot.items.find((it) => it.authors.includes('p2')).key), lol: null } });
+    g.msg('p2', { action: 'answer', round: game.index, value: { votes: Object.fromEntries([[game.round.ballot.items.find((it) => it.authors.includes('p1')).key, true]]), lol: null } });
+    g.advance(2000);
+    assert.equal(game.phase, 'reveal');
+    const res = game.round.res;
+    g.advance(12000);
+    return { view, res };
+  };
+  const first = judgeStep(0, (key) => ({ [key]: false }));
+  assert.equal(first.view.vetoLeft, 1);
+  assert.equal(first.res.p2.ok, false, 'erstes Veto kippt');
+  assert.equal(first.res.p1.pts, POINTS.unique, 'kein Solo-Bonus durchs Wegstimmen');
+  const second = judgeStep(1, (key) => ({ [key]: false }));
+  assert.equal(second.view.vetoLeft, 0);
+  assert.equal(second.res.p2.ok, true, 'zweites Veto zählt nicht');
+  assert.equal(g.error, null);
+});
+
+test('Ab drei Spielern keine Veto-Grenze', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/slk/tv.js')).default;
+  const g = run(def, players(3), { rounds: 1 });
+  assert.equal(g.game.vetoLeft({ g: { vetoes: { p1: 5 } } }, 'p1'), null);
+});
+
+test('Zu dritt gestartet, einer setzt aus: die zwei Aktiven haben die Veto-Grenze', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/slk/tv.js')).default;
+  const online = { p1: true, p2: true, p3: true };
+  const g = run(def, players(3), { rounds: 1, time: 45 }, { connected: (id) => online[id] });
+  const game = g.game;
+  g.advance(5000);
+  online.p3 = false;
+  game.onPlayerLeft('p3');
+  const L = game.round.g.letter;
+  g.msg('p1', { action: 'answer', round: game.index, value: { texts: [`${L}a1`, `${L}a2`, `${L}a3`], knall: true } });
+  g.msg('p2', { action: 'answer', round: game.index, value: { texts: [`${L}b1`, `${L}b2`, `${L}b3`], knall: false } });
+  const ok = [];
+  const left = [];
+  for (let k = 0; k < 3; k++) {
+    g.advance(3000);
+    assert.equal(game.round.kind, 'judge');
+    const views = g.sent.filter(([id, d]) => id === 'p2' && d.view === 'slk.judge');
+    left.push(views[views.length - 1][1].vetoLeft);
+    const key = game.round.ballot.items.find((it) => it.authors.includes('p1')).key;
+    g.msg('p2', { action: 'answer', round: game.index, value: { votes: { [key]: false }, lol: null } });
+    g.msg('p1', { action: 'answer', round: game.index, value: { votes: { [game.round.ballot.items.find((it) => it.authors.includes('p2')).key]: true }, lol: null } });
+    g.advance(2000);
+    assert.equal(game.phase, 'reveal');
+    ok.push(game.round.res.p1.ok);
+    g.advance(12000);
+  }
+  assert.deepEqual(left, [1, 0, 0]);
+  assert.deepEqual(ok, [false, true, true], 'nur das erste „gilt nicht“ kippt');
+  assert.equal(g.error, null);
+});
+
+test('Veto-Grenze fällt weg, sobald wieder drei abstimmen', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/slk/tv.js')).default;
+  const online = { p1: true, p2: true, p3: false };
+  const g = run(def, players(3), { rounds: 1 }, { connected: (id) => online[id] });
+  assert.equal(g.game.vetoLeft({ g: { vetoes: {} } }, 'p1'), 1);
+  online.p3 = true;
+  assert.equal(g.game.vetoLeft({ g: { vetoes: { p1: 5 } } }, 'p1'), null);
+});
+
+test('Grenze sinkt mitten in der Abstimmung: der TV nimmt die zuletzt gesetzten „gilt nicht“ sichtbar zurück', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/slk/tv.js')).default;
+  const online = { p1: true, p2: true, p3: true };
+  const g = run(def, players(3), { rounds: 1, time: 45 }, { connected: (id) => online[id] });
+  const game = g.game;
+  g.advance(5000);
+  const L = game.round.g.letter;
+  g.msg('p1', { action: 'answer', round: game.index, value: { texts: [`${L}a1`, `${L}a2`, `${L}a3`], knall: true } });
+  g.msg('p2', { action: 'answer', round: game.index, value: { texts: [`${L}b1`, `${L}b2`, `${L}b3`], knall: false } });
+  g.msg('p3', { action: 'answer', round: game.index, value: { texts: [`${L}c1`, `${L}c2`, `${L}c3`], knall: false } });
+  g.advance(3000);
+  assert.equal(game.round.kind, 'judge');
+  const keyOf = (id) => game.round.ballot.items.find((it) => it.authors.includes(id)).key;
+  const [k2, k3] = [keyOf('p2'), keyOf('p3')];
+  // Anna (p1): erst p3 „gilt nicht“, dann p2 – als Entwürfe (jeder Tipp ist einer)
+  g.msg('p1', { action: 'draft', round: game.index, value: { votes: { [k3]: false }, lol: null } });
+  g.msg('p1', { action: 'draft', round: game.index, value: { votes: { [k2]: false, [k3]: false }, lol: null } });
+  // Ben (p2) hat schon abgegeben: beide fremden „gilt nicht“, erst p1, dann p3
+  const k1 = keyOf('p1');
+  g.msg('p2', { action: 'draft', round: game.index, value: { votes: { [k1]: false }, lol: null } });
+  g.msg('p2', { action: 'answer', round: game.index, value: { votes: { [k1]: false, [k3]: false }, lol: null } });
+  assert.equal(game.answers.p2.final, true);
+  const sentBefore = g.sent.length;
+  // Cem (p3) setzt aus → zu zweit, nur ein „gilt nicht“
+  online.p3 = false;
+  game.onPlayerLeft('p3');
+  const last = (id) => g.sent.slice(sentBefore).filter(([x, d]) => x === id && d.view === 'slk.judge').pop()?.[1];
+  const a = last('p1');
+  assert.deepEqual(a.draft.votes, { [k3]: false }, 'Annas zuletzt gesetztes (p2) ist zurückgenommen');
+  assert.equal(a.withdrawn, 1);
+  assert.equal(a.vetoLeft, 1);
+  const b = last('p2');
+  assert.ok(b, 'Bens abgegebener Stimmzettel geht wieder auf');
+  assert.deepEqual(b.draft.votes, { [k1]: false });
+  assert.equal(b.withdrawn, 1);
+  assert.equal(game.answers.p2, undefined);
+  // Gewertet wird genau das: Ben gibt so ab, Anna lässt es als Entwurf stehen
+  g.msg('p2', { action: 'answer', round: game.index, value: { votes: { [k1]: false }, lol: null } });
+  for (let i = 0; i < 1200 && game.phase !== 'reveal'; i++) g.advance(50);
+  assert.equal(game.phase, 'reveal');
+  const res = game.round.res;
+  assert.equal(res.p2.ok, true, 'Annas zurückgenommenes Veto gegen Ben zählt nicht');
+  assert.equal(res.p1.ok, false, 'Bens verbliebenes Veto kippt Annas Antwort');
+  assert.equal(g.error, null);
 });

@@ -116,8 +116,8 @@
 .slk-jcat { font-family: var(--font-hand); font-size: 54px; line-height: 1.02; color: var(--chalk); overflow-wrap: anywhere; }
 .slk-jhead .slk-tag { color: var(--chalk-y); }
 .slk-cards { display: contents; }
-.slk-card { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 250px; padding: 16px 18px 14px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-top: 14px solid var(--pc); border-radius: var(--r-paper); box-shadow: var(--hard); rotate: -0.8deg; animation: rp-in 0.45s calc(var(--i) * 0.1s) var(--ease-out) both; }
-.slk-card:nth-child(even) { rotate: 0.9deg; }
+.slk-card { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 250px; padding: 16px 18px 14px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-top: 14px solid var(--pc); border-radius: var(--r-paper); box-shadow: var(--hard); transform: rotate(-0.8deg); animation: rp-in 0.45s calc(var(--i) * 0.1s) var(--ease-out) both; }
+.slk-card:nth-child(even) { transform: rotate(0.9deg); }
 .slk-ans { font-size: 42px; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
 .slk-ans.none { color: var(--muted-paper); font-weight: 600; }
 .slk-card.bad .slk-ans { color: var(--muted-paper); text-decoration: line-through 4px var(--stamp-red); }

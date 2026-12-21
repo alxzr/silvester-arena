@@ -22,3 +22,13 @@ test('Autor, der kein Text ist, bringt byAuthor nicht zum Absturz', () => {
   w.remove('Sekt', 'Annika');
   assert.deepEqual(w.byAuthor('Annika'), ['Rakete']);
 });
+
+test('Spielleitung löscht fremde Begriffe einzeln oder alle', () => {
+  data.set('silvester-arena.customWords', JSON.stringify([{ word: 'Rakete', author: 'Anna' }, { word: 'Sekt', author: 'Ben' }]));
+  const w = new WordStore();
+  assert.equal(w.removeAny('sekt'), 1);
+  assert.deepEqual(w.all().map((x) => x.word), ['Rakete']);
+  assert.equal(w.removeAny('gibt es nicht'), 0);
+  assert.equal(w.clear(), 1);
+  assert.deepEqual(new WordStore().all(), [], 'gespeichert');
+});

@@ -12,6 +12,8 @@ export const SPARE_MIN_OFFLINE_MS = 60_000;
 export const STALE_ROOM_MS = 8 * 3600_000;
 /** So lange gilt das Angebot „Platz übernehmen“ (nameTaken) für ein Gerät. */
 export const OFFER_MS = 5 * 60_000;
+/** So lange darf die Spielleitung einer Bitte „Leitung übernehmen?“ widersprechen – danach geht die Leitung über. */
+export const LEADER_ASK_MS = 15_000;
 // Spieler 1–4 (Bastelparty) – nie gleich Akzent-Gelb oder Status-Grün; siehe --p1…--p4 in web/shared/theme.css
 export const PLAYER_COLORS = ['#ff7a3d', '#2ed3e6', '#ff5fa2', '#b38cff'];
 // Farben vor dem Bastelparty-Umbau (gespeicherte Räume nach einem Update auf denselben Platz abbilden)
@@ -28,7 +30,10 @@ export const PLACEMENT_TABLE = {
 
 export class Room {
   constructor() {
-    /** @type {{id:string, device:string|null, name:string, color:string, connected:boolean, total:number, avatar:any}[]} */
+    /**
+     * away: Platz „setzt aus“ (Handy verbunden, spielt aber gerade nicht mit) – zählt wie getrennt, siehe isActive.
+     * @type {{id:string, device:string|null, name:string, color:string, connected:boolean, away:boolean, total:number, avatar:any}[]}
+     */
     this.players = [];
     this.seatCounter = 0;
     /** Feste Spielleitung (Sitzplatz-ID) – wandert nicht, nur weil ihr Handy kurz schläft. */
@@ -42,6 +47,10 @@ export class Room {
     this.offers = new Map();
     /** Letzte Änderung daran, wer verbunden ist (für „neuer Abend“, siehe isStale). */
     this.activeAt = this.now();
+    /** Offene Bitte eines Gasts um die Spielleitung: { from, to, at } oder null (siehe askLeader). */
+    this.leaderAsk = null;
+    /** Wer vertritt, solange die feste Leitung aussetzt (per Bitte bestimmt, siehe askLeader); null = erster aktiver Platz. */
+    this.standInId = null;
   }
 
   /** Sitzplatz per ID */
@@ -91,6 +100,7 @@ export class Room {
       name: this.uniqueName(name || `Spieler ${this.players.length + 1}`, id),
       color,
       connected: true,
+      away: false,
       total: 0,
       avatar: null,
       offlineSince: null,
@@ -173,34 +183,207 @@ export class Room {
   clear() {
     this.players = [];
     this.leaderId = null;
+    this.leaderAsk = null;
+    this.standInId = null;
     this.offers.clear();
     this.activeAt = this.now();
   }
 
   remove(id) {
+    // Geht die gefragte Leitung, bekommt der Bittende die Leitung (statt dass die Bitte still verfällt);
+    // geht die aussetzende Leitung, bleibt sie bei der Vertretung
+    const heir = this.successor(id);
     this.players = this.players.filter((p) => p.id !== id);
-    if (this.leaderId === id) this.leaderId = this.connected()[0]?.id ?? this.players[0]?.id ?? null;
+    if (this.standInId === id) this.standInId = null;
+    if (heir) this.setLeader(heir);
+    else if (this.leaderId === id) this.leaderId = this.active()[0]?.id ?? this.connected()[0]?.id ?? this.players[0]?.id ?? null;
+    if (this.leaderAsk && (this.leaderAsk.from === id || this.leaderAsk.to === id)) this.leaderAsk = null;
+    return heir;
   }
 
-  /** Spielleitung an einen anderen Platz übergeben. */
+  /** Offene Bitte an genau diese (gehende) Leitung → Platz des Bittenden, sonst null. */
+  askHeir(id) {
+    const a = this.pendingAsk();
+    return a && a.to === id && a.from !== id ? a.from : null;
+  }
+
+  /**
+   * Wer leitet weiter, wenn dieser Platz den Abend verlässt? Bittender einer offenen Bitte an ihn, sonst – setzt
+   * die feste Leitung gerade aus – die laufende Vertretung. null: niemand Bestimmtes (dann der erste aktive Platz).
+   */
+  successor(id) {
+    const heir = this.askHeir(id);
+    if (heir) return heir;
+    const p = this.get(id);
+    if (!p?.away || this.leaderId !== id) return null;
+    const sub = this.leader;
+    return sub && sub.id !== id ? sub.id : null;
+  }
+
+  /**
+   * Was passiert bei einer Bitte um die Leitung? 'standIn': die feste Leitung setzt aus → Vertretung;
+   * 'now': sie ist weg (getrennt) → Leitung geht sofort über; 'ask': sie wird gefragt.
+   */
+  askKind() {
+    const fixed = this.get(this.leaderId);
+    if (fixed?.away) return 'standIn';
+    if (!fixed || !this.isActive(fixed.id)) return 'now';
+    return 'ask';
+  }
+
+  /** Spielleitung an einen anderen Platz übergeben (eine offene Bitte um die Leitung ist damit erledigt). */
   setLeader(id) {
     if (!this.get(id)) return false;
     this.leaderId = id;
+    this.leaderAsk = null;
+    this.standInId = null;
     return true;
+  }
+
+  /** Leitet dieser Platz gerade nur vertretungsweise (das Handy der festen Leitung ist weg)? */
+  isStandIn(id) {
+    return this.leader?.id === id && this.leaderId !== id;
+  }
+
+  /**
+   * Gast bittet um die Spielleitung.
+   * - Setzt die feste Leitung aus (Handy verbunden oder nicht), vertritt der Bittende sofort → 'standIn': Kommt
+   *   die Leitung zurück („Bin wieder da“), hat sie das Menü wieder – außer die Vertretung wählt „Leitung behalten“
+   *   (setLeader). Verlässt sie den Abend, bleibt die Leitung bei der Vertretung (successor).
+   * - Ist die feste Leitung getrennt (ohne auszusetzen), geht sie sofort über → 'now'.
+   * - Sonst wird die Leitung gefragt → 'ask' (ohne Antwort geht sie nach LEADER_ASK_MS über, siehe settleAsk).
+   * - null: geht nicht (leitet schon, nicht verbunden, oder jemand anderes fragt gerade).
+   */
+  askLeader(id) {
+    if (!this.isActive(id) || this.leader?.id === id) return null;
+    const kind = this.askKind();
+    if (kind === 'standIn') {
+      this.standInId = id;
+      this.leaderAsk = null;
+      return 'standIn';
+    }
+    if (kind === 'now') {
+      this.setLeader(id);
+      return 'now';
+    }
+    const fixed = this.get(this.leaderId);
+    const open = this.pendingAsk();
+    if (open && open.from !== id) return null;
+    if (!open) this.leaderAsk = { from: id, to: fixed.id, at: this.now() };
+    return 'ask';
+  }
+
+  /** Offene Bitte, solange sie noch passt (Bittende verbunden, Gefragte noch Leitung) – sonst verfällt sie. */
+  pendingAsk() {
+    const a = this.leaderAsk;
+    if (!a) return null;
+    if (!this.isActive(a.from) || this.leaderId !== a.to) {
+      this.leaderAsk = null;
+      return null;
+    }
+    return a;
+  }
+
+  /** Restzeit der offenen Bitte in ms (0 ohne Bitte). */
+  askLeft(now = this.now()) {
+    const a = this.pendingAsk();
+    return a ? Math.max(0, LEADER_ASK_MS - (now - a.at)) : 0;
+  }
+
+  /**
+   * Antwort der Leitung: give = abgeben (true) oder behalten (false).
+   * @returns {{from:string, to:string, given:boolean}|null} was entschieden wurde (null: keine offene Bitte)
+   */
+  answerAsk(give) {
+    const a = this.pendingAsk();
+    if (!a) return null;
+    this.leaderAsk = null;
+    if (give) this.setLeader(a.from);
+    return { from: a.from, to: a.to, given: !!give };
+  }
+
+  /**
+   * Zeit abgelaufen oder Leitung inzwischen getrennt → Leitung geht über; setzt die Leitung inzwischen aus, wird der
+   * Bittende nur Vertretung (standIn: true, wie bei einer Bitte nach dem Aussetzen). Sonst null.
+   */
+  settleAsk(now = this.now()) {
+    const a = this.pendingAsk();
+    if (!a) return null;
+    if (this.get(a.to)?.away) {
+      this.leaderAsk = null;
+      this.standInId = a.from;
+      return { from: a.from, to: a.to, given: true, standIn: true };
+    }
+    const gone = !this.isActive(a.to);
+    if (!gone && now - a.at < LEADER_ASK_MS) return null;
+    return this.answerAsk(true);
   }
 
   connected() {
     return this.players.filter((p) => p.connected);
   }
 
+  // ---- Aussetzen und Gehen ----
+  // „Aktiv“ = verbunden und setzt nicht aus. Nur aktive Plätze spielen mit: Spielstart, Spielerzahl, Rundenspiele
+  // (warten nicht auf Inaktive), Spielleitung. „Verbunden“ bleibt die Frage, ob das Handy erreichbar ist.
+
+  /** Spielt dieser Platz gerade mit (verbunden und setzt nicht aus)? */
+  isActive(id) {
+    const p = this.get(id);
+    return !!p && p.connected && !p.away;
+  }
+
+  active() {
+    return this.players.filter((p) => p.connected && !p.away);
+  }
+
   /**
-   * Spielleitung = fester Platz `leaderId`. Ist dessen Handy gerade weg, springt vertretungsweise der
-   * erste verbundene Platz ein – kommt die Spielleitung zurück, hat sie das Menü sofort wieder.
+   * Platz setzt aus (on) bzw. ist wieder da. Liefert, ob sich dadurch „aktiv“ geändert hat
+   * (nur dann muss ein laufendes Spiel davon erfahren).
+   */
+  setAway(id, on) {
+    const p = this.get(id);
+    if (!p || !!p.away === !!on) return false;
+    const before = this.isActive(id);
+    p.away = !!on;
+    if (!on && id === this.leaderId) this.standInId = null; // Leitung ist zurück: Vertretung endet
+    return before !== this.isActive(id);
+  }
+
+  /**
+   * Gast verlässt den Abend („Abend verlassen“). Wie beim Handywechsel (claim): Ein Platz mit Abendpunkten oder im laufenden Spiel bleibt
+   * getrennt stehen (Punkte bleiben am Namen – wer mit gleichem Namen beitritt, bekommt ihn zurück; die Spielleitung kann
+   * ihn wie jeden getrennten Platz freigeben), sonst wird er sofort frei.
+   * @returns {{kept:boolean}|null} null: unbekannter Platz
+   */
+  leave(id) {
+    const p = this.get(id);
+    if (!p) return null;
+    if (p.total > 0 || this.isBusy(id)) {
+      // Gefragte Leitung geht → Bittender übernimmt sofort; aussetzende Leitung geht → Vertretung behält die Leitung
+      const heir = this.successor(id);
+      p.device = null;
+      p.away = false; // kommt jemand mit dem Namen zurück, spielt er wieder mit
+      this.setConnected(id, false);
+      if (this.standInId === id) this.standInId = null;
+      if (heir) this.setLeader(heir);
+      if (this.leaderAsk && (this.leaderAsk.from === id || this.leaderAsk.to === id)) this.leaderAsk = null;
+      return { kept: true, heir };
+    }
+    return { kept: false, heir: this.remove(id) };
+  }
+
+  /**
+   * Spielleitung = fester Platz `leaderId`. Ist dessen Handy gerade weg (oder setzt sie aus), springt vertretungsweise
+   * der erste aktive Platz ein – kommt die Spielleitung zurück, hat sie das Menü sofort wieder.
    */
   get leader() {
     const fixed = this.get(this.leaderId);
-    if (fixed?.connected) return fixed;
-    return this.connected()[0] || null;
+    if (fixed && this.isActive(fixed.id)) return fixed;
+    if (this.standInId && this.isActive(this.standInId)) return this.get(this.standInId); // per Bitte bestimmte Vertretung
+    // Setzt die Leitung aus, leitet vertretungsweise der erste aktive Platz; setzen alle aus, bleibt es bei der
+    // festen Leitung (bzw. dem ersten verbundenen Platz), damit jemand „Bin wieder da“ sieht und weitermachen kann.
+    return this.active()[0] || (fixed?.connected ? fixed : this.connected()[0]) || null;
   }
 
   /**
@@ -235,7 +418,8 @@ export class Room {
       savedAt: this.now(),
       seatCounter: this.seatCounter,
       leaderId: this.leaderId,
-      players: this.players.map(({ id, device, name, color, total, avatar }) => ({ id, device, name, color, total, avatar })),
+      standInId: this.standInId,
+      players: this.players.map(({ id, device, name, color, total, avatar, away }) => ({ id, device, name, color, total, avatar, away: !!away })),
     };
   }
 
@@ -251,11 +435,13 @@ export class Room {
       name: cleanName(p.name) || 'Spieler',
       color: playerColor(p.color),
       connected: false, // Handys melden sich nach dem Neustart wieder
+      away: p.away === true, // wer aussetzte, setzt nach dem TV-Neustart weiter aus
       total: Number(p.total) || 0,
       avatar: p.avatar ? sanitizeAvatar(p.avatar.strokes, p.avatar.bg, p.avatar.hat) : null, // gespeicherter Stand: wie neu gemalt prüfen
       offlineSince: now,
     }));
     room.leaderId = room.get(data.leaderId) ? String(data.leaderId) : room.players[0]?.id ?? null;
+    room.standInId = data.standInId != null && room.get(String(data.standInId)) && String(data.standInId) !== room.leaderId ? String(data.standInId) : null;
     room.activeAt = Number(data.savedAt);
     return room;
   }

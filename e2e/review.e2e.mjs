@@ -217,7 +217,7 @@ test('Ruhmeshalle: Party-Mix allein ist kein Mix-Sieg, zu zweit schon', async ()
     }
     await tv.waitForSelector('.finale');
     await tv.waitForFunction(() => window.__arena.finaleReady, null, { timeout: 15_000 }); // Sperrzeit gegen Doppeltipp
-    await leader.click('text=Zurück zur Lobby');
+    await leader.click('text=Weiterspielen');
     await tv.waitForSelector('.lobby');
   }
   const anna = await phone('Anna');

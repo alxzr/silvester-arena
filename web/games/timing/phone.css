@@ -53,3 +53,9 @@ body[data-theme="timing"]::before {
   .tm-stage { min-height: 200px; padding: 8px 0 18px; }
   .tm .tm-btn { width: 172px; height: 172px; font-size: 34px; }
 }
+
+/* Ansage: Schlussrunde (Gold) bzw. Störuhr (Blau) */
+.tm .tm-banner { display: flex; align-items: center; gap: 10px; padding: 8px 14px; color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard-sm); font-size: var(--ph-small); font-weight: 700; line-height: 1.25; transform: rotate(-1deg); }
+.tm .tm-banner.final { background: var(--medal-1); }
+.tm .tm-banner.fake { background: var(--warn); color: var(--ink); }
+.tm .tm-banner .ico { flex: none; width: 30px; height: 30px; }

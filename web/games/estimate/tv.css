@@ -12,7 +12,7 @@
   background-image: linear-gradient(var(--karo-line) 2px, transparent 2px), linear-gradient(90deg, var(--karo-line) 2px, transparent 2px);
   background-size: 40px 40px;
 }
-.estimate .est-tag { padding: 6px 30px 10px; background: var(--tape); color: var(--ink); font-family: var(--font-display); font-weight: 800; rotate: 2deg; box-shadow: var(--hard-sm); }
+.estimate .est-tag { padding: 6px 30px 10px; background: var(--tape); color: var(--ink); font-family: var(--font-display); font-weight: 800; transform: rotate(2deg); box-shadow: var(--hard-sm); }
 
 /* Frage: Karoblatt mit Klammern, Randlinie, Kicker auf Klebeband, Einheit als roter Stempel */
 .est-sheet {
@@ -31,20 +31,20 @@
   border: var(--ink-w) solid var(--ink);
   border-radius: var(--r-paper);
   box-shadow: var(--hard-lg);
-  rotate: -1deg;
+  transform: rotate(-1deg);
 }
 .est-sheet::before { content: ''; position: absolute; left: 108px; top: 0; bottom: 0; width: 4px; background: var(--stamp-red); opacity: 0.75; }
 .est-clip { position: absolute; top: -30px; width: 124px; height: 56px; background: #5B7193; border: var(--ink-w) solid var(--ink); border-radius: 12px; box-shadow: var(--hard-sm); }
 .est-clip.l { left: 250px; }
 .est-clip.r { right: 250px; }
-.est-kicker { padding: 4px 18px 6px; background: var(--tape); font-family: var(--font-display); font-size: 30px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; rotate: -2deg; box-shadow: 3px 4px 0 rgba(27, 22, 48, 0.25); }
+.est-kicker { padding: 4px 18px 6px; background: var(--tape); font-family: var(--font-display); font-size: 30px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; transform: rotate(-2deg); box-shadow: 3px 4px 0 rgba(27, 22, 48, 0.25); }
 .estimate .rounds-prompt .est-sheet .q {
   max-width: none;
   padding: 0;
   background: none;
   border: 0;
   box-shadow: none;
-  rotate: none;
+  transform: none;
   text-align: left;
   font-size: var(--tv-q);
   line-height: 1.08;
@@ -63,7 +63,7 @@
   border: 6px solid var(--stamp-red);
   border-radius: 12px;
   box-shadow: none;
-  rotate: -5deg;
+  transform: rotate(-5deg);
 }
 .est-unit small { font-size: 28px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
 .est-unit b { font-family: var(--font-display); font-size: 58px; font-weight: 800; line-height: 0.95; text-transform: uppercase; letter-spacing: 0.02em; }
@@ -78,7 +78,7 @@
   background-image: linear-gradient(var(--karo-line) 2px, transparent 2px), linear-gradient(90deg, var(--karo-line) 2px, transparent 2px);
   background-size: 40px 40px;
   font-size: 50px;
-  rotate: -0.6deg;
+  transform: rotate(-0.6deg);
 }
 .estimate .rounds-reveal .est-counter {
   display: inline-flex;
@@ -86,7 +86,7 @@
   gap: 20px;
   padding: 12px 26px 12px 12px;
   background: var(--brass);
-  rotate: -1deg;
+  transform: rotate(-1deg);
 }
 .est-digits {
   min-width: 2.2ch;
@@ -102,7 +102,7 @@
 }
 .estimate .rounds-reveal .est-counter .unit { margin: 0; font-size: 54px; color: var(--ink); }
 .est-best { font-family: var(--font-display); font-size: 40px; font-weight: 800; color: var(--text); animation: rp-in 0.5s both; animation-delay: 1.15s; }
-.est-fact { max-width: 1400px; padding: 6px 24px 8px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 30px; font-weight: 700; line-height: 1.2; rotate: 0.6deg; animation: rp-in 0.5s both; animation-delay: 1.8s; }
+.est-fact { max-width: 1400px; padding: 6px 24px 8px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 30px; font-weight: 700; line-height: 1.2; transform: rotate(0.6deg); animation: rp-in 0.5s both; animation-delay: 1.8s; }
 .est-fact b { color: var(--stamp-red); }
 
 .est-ruler { display: flex; align-items: flex-end; gap: 18px; --at: 0s; }
@@ -124,7 +124,7 @@
 .est-flag .v { position: relative; z-index: 1; margin-top: -6px; padding: 0 14px 2px; background: var(--c); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 32px; font-weight: 800; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .est-flag .pole { width: 6px; height: calc(18px + var(--row) * 120px); background: var(--ink); border-radius: 3px; }
 .est-flag.best .v { font-size: 36px; }
-.est-crown { position: absolute; z-index: 2; top: -30px; left: 50%; width: 50px; height: 50px; margin-left: -46px; rotate: -20deg; }
+.est-crown { position: absolute; z-index: 2; top: -30px; left: 50%; width: 50px; height: 50px; margin-left: -46px; transform: rotate(-20deg); }
 .est-crown .ico { width: 100%; height: 100%; }
 .est-flag.best .avatar { animation: est-hop 0.6s var(--ease-pop) both; animation-delay: calc(var(--at) + 1.1s + var(--k, 0) * 0.22s); }
 @keyframes est-hop { 40% { transform: translateY(-26px) rotate(-6deg); } }

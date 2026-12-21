@@ -13,6 +13,7 @@ Glocke Uhr Hufeisen Kleeblatt Marienkäfer Feuerwerk Partyhut Geschenk Brief Buc
 Hammer Gabel Löffel Tasse Teller Leiter Würfel Drache Gespenst Roboter Dinosaurier Krokodil
 Tomate Gurke Birne Kürbis Muffin Sektglas Wunderkerze Schneeflocke Fliegenpilz Trommel Anker Insel
 Vulkan Berg Eule Wal Krabbe Schildkröte Ring Zahnbürste Pflaster Koffer Rucksack
+Fackel Karpfen Eiswürfel Bierfass Maßkrug Bierdeckel Bierkasten Lautsprecher
 `;
 
 const HARD_WORDS = `
@@ -29,11 +30,14 @@ Dschungel Fahrstuhl Rolltreppe Waage Zahnrad Ausrufezeichen Thermometer Fernbedi
 Satellit Mikroskop Kompass Magnet Seilbahn Wohnwagen Straßenbahn Zebrastreifen Verkehrsschild
 Chamäleon Faultier Maulwurf Glühwürmchen Walross Specht Elch Lama Truthahn Knoblauch Avocado
 Thermoskanne Korkenzieher Schneebesen Nudelholz Wäscheklammer Kleiderbügel Taschenrechner
+Walzer Schunkeln Rülpsen Pupsen Anbaggern Rosenkrieg Schmollmund
 `;
 
 const splitWords = (block) => new Set(block.split(/\s+/).filter(Boolean));
 const EASY = splitWords(EASY_WORDS);
 const HARD = splitWords(HARD_WORDS);
+/** Handverlesene Listen (für den Test: jeder Eintrag muss in einer Wortliste stehen). */
+export const LISTED = { easy: [...EASY], hard: [...HARD] };
 
 export const LEVELS = {
   1: { label: 'leicht', mult: 1 },

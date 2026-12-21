@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.pm.PackageInfoCompat
 import java.io.IOException
 import java.net.Inet4Address
@@ -27,9 +29,16 @@ class ArenaApp : Application() {
         }.getOrDefault("0")
     }
 
+    /** Sicherung des TV-Speichers, unabhängig vom Port (web/tv/backup.js). */
+    val backup: BackupStore by lazy { BackupStore(java.io.File(filesDir, "tv-backup.json")) }
+    /** App-Version (versionName aus build.gradle.kts), für /api/info. */
+    val version: String by lazy {
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+    }
+
     val server: GameServer by lazy {
         val assets = applicationContext.assets
-        GameServer(build = build, lanAddress = { systemLanAddress(this) }) { path ->
+        GameServer(build = build, version = version, lanAddress = { systemLanAddress(this) }) { path ->
             try {
                 assets.open("web/$path").use { it.readBytes() }
             } catch (e: IOException) {
@@ -38,21 +47,33 @@ class ArenaApp : Application() {
         }
     }
 
+    private val main = Handler(Looper.getMainLooper())
+
     /**
-     * Startet den Server, falls er noch nicht läuft. Gibt eine Fehlermeldung zurück oder null.
+     * Startet den Server, falls er noch nicht läuft, ohne den UI-Thread zu blockieren (ein gerade laufendes
+     * Stoppen dauert bis zu 1,5 s). [done] bekommt auf dem UI-Thread eine Fehlermeldung oder null.
      * Läuft über denselben Thread wie [stopServer] – so kann ein gerade laufendes Stoppen (App beendet und
      * sofort wieder geöffnet) den frisch gestarteten Server nicht hinterher wieder abschalten.
      */
-    fun ensureServer(): String? = runCatching {
-        worker.submit<String?> {
-            try {
+    fun ensureServer(done: ((String?) -> Unit)? = null) {
+        val run = Runnable {
+            val error = try {
                 server.start()
                 null
             } catch (e: Exception) {
                 e.message ?: e.javaClass.simpleName
             }
-        }.get()
-    }.getOrElse { it.message ?: it.javaClass.simpleName }
+            if (done != null) main.post { done(error) }
+        }
+        runCatching { worker.execute(run) }.onFailure { e -> done?.let { main.post { it(e.message ?: e.javaClass.simpleName) } } }
+    }
+
+    /**
+     * Seit wann die App im Hintergrund ist (elapsedRealtime), 0 = sichtbar. Setzt MainActivity in onStart/onStop;
+     * der Vordergrund-Dienst beendet sich nach langer Zeit im Hintergrund ohne verbundenes Handy (siehe IdlePolicy).
+     */
+    @Volatile
+    var backgroundSince: Long = 0L
 
     fun stopServer() {
         worker.execute { runCatching { server.stop() } }

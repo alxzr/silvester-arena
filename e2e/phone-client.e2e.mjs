@@ -170,7 +170,7 @@ test('Kopfzeile, Pausenleiste und Regelkarte bleiben bei Sync-Wellen stehen; Tip
   await p.fill('#name', 'Anna');
   await p.click('#go');
   await p.waitForFunction(() => window.__phone.online);
-  const rules = { view: 'rules', gameId: 'timing', game: 'Zeitgefühl', rules: ['Stoppen'], paused: 'Pause', ctl: { ...CTL, paused: true } };
+  const rules = { view: 'rules', gameId: 'timing', game: 'Zeitgefühl', rules: ['Stoppen'], paused: 'Pause', pauseReason: 'leader', ctl: { ...CTL, paused: true } };
   tv.view(rules);
   await p.waitForSelector('.rules-phone #go');
   await p.waitForSelector('#pausebar button');
@@ -181,7 +181,7 @@ test('Kopfzeile, Pausenleiste und Regelkarte bleiben bei Sync-Wellen stehen; Tip
   });
   const renders = await p.evaluate(() => window.__phone.renders);
   tv.view(rules);
-  tv.send({ type: 'event', event: 'tick', me: ME, ctl: rules.ctl, paused: 'Pause', react: true });
+  tv.send({ type: 'event', event: 'tick', me: ME, ctl: rules.ctl, paused: 'Pause', pauseReason: 'leader', react: true });
   await sleep(300);
   assert.deepEqual(await p.evaluate(() => ['#bar-right button', '#pausebar button', '.rules-phone #go'].map((s) => document.querySelector(s)?.__mark)), [1, 1, 1], 'Knöpfe nicht ersetzt');
   assert.equal(await p.evaluate(() => window.__phone.renders), renders);
@@ -332,4 +332,156 @@ test('Ältere Handys: Rückfall für color-mix() und dvh', () => {
   // Haubenalarm-Tasten brauchen keinen Rückfall mehr: flache Farbe ohne color-mix()
   const tiel = fs.readFileSync(new URL('../web/games/tiel/phone.css', import.meta.url), 'utf8');
   assert.doesNotMatch(tiel, /color-mix/);
+});
+
+test('Lizenzen: „Zurück zur Arena“ schließt den Tab statt die Arena ein zweites Mal zu öffnen (Review 5-C K6)', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  const p = await phone(errors);
+  await p.fill('#name', 'Anna');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  tv.view(LOBBY);
+  await p.click('#settings-open');
+  const [lic] = await Promise.all([p.context().waitForEvent('page'), p.click('.set-version a')]);
+  await lic.waitForSelector('#back');
+  const opened = tv.inbox.length;
+  await Promise.all([lic.waitForEvent('close'), lic.click('#back')]);
+  await sleep(300);
+  assert.equal(await p.evaluate(() => window.__phone.online), true, 'Arena-Tab bleibt verbunden');
+  assert.equal(await p.locator('#conn.sheet').count(), 0, 'kein „in einem anderen Tab offen“');
+  assert.ok(tv.inbox.slice(opened).every((m) => m.type !== 'join' && m.type !== 'hello'), 'keine zweite Sitzung');
+  // Direkt geöffnet (kein Tab zum Schließen): Hinweis statt stiller Knopf
+  const direct = await p.context().newPage();
+  await direct.goto(`http://localhost:${srv.port}/licenses.html`);
+  await direct.evaluate(() => {
+    Object.defineProperty(history, 'length', { get: () => 1 }); // nichts zum Zurückgehen
+    window.close = () => {}; // und der Browser verweigert das Schließen
+  });
+  await direct.click('#back');
+  await direct.waitForSelector('#back-note:not([hidden])');
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
+});
+
+test('Leitung weg bei offenem Menü, Rückfrage zählt in der Pause, kaputter Avatar-Speicher (Review 5-C K2, K7, K8)', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  // K7: Speicher enthält JSON im falschen Format – das Handy darf nicht bei „Verbinde …“ hängen bleiben
+  const p = await phone(errors, { init: () => localStorage.setItem('sa.avatar', '{"strokes":[null,{"c":"#fff"}],"bg":null}') });
+  await p.fill('#name', 'Anna');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  tv.view({ ...LOBBY, me: { ...ME, hasAvatar: false } });
+  await p.waitForSelector('.lobby-card');
+  tv.view({ ...LOBBY, me: { ...ME, hasAvatar: true } });
+  await sleep(200);
+  await p.evaluate(() => localStorage.setItem('sa.avatar', '7'));
+  tv.view({ ...LOBBY, me: { ...ME, name: 'Anna', hasAvatar: false }, total: 3 });
+  await p.waitForSelector('.lobby-card');
+  await p.click('.avatar-nudge');
+  await p.waitForSelector('.av-editor canvas');
+  await p.click('#cancel');
+  // K2: Vertretung öffnet ihr Menü, dann kommt die feste Leitung zurück → Menü schließt, kein Fehler
+  tv.view({ view: 'timing.play', ctl: { ...CTL, standIn: true, id: 's1' } });
+  await p.click('#menu-btn');
+  await p.waitForSelector('.menu-sheet >> text=Leitung behalten');
+  tv.view({ view: 'timing.play', me: { ...ME, leader: false }, ctl: null });
+  await p.waitForSelector('.menu-sheet', { state: 'detached' });
+  assert.equal(tv.inbox.filter((m) => m.type === 'setLeader').length, 0);
+  // K8: Rückfrage an die Leitung zählt weiter, auch wenn das Handy „pausiert“ zeigt
+  tv.view({ ...LOBBY, view: 'results', game: 'Zeitgefühl', place: 1, award: 2, total: 5, highlights: [], paused: 'Pause', ctl: { ...CTL, paused: true }, ask: { name: 'Ben', color: '#5ab0ff', left: 15_000 } });
+  await p.waitForSelector('.ask-left');
+  const first = parseInt(await p.innerText('.ask-left'), 10);
+  await sleep(2300);
+  const later = parseInt(await p.innerText('.ask-left'), 10);
+  assert.ok(later <= first - 2, `Restzeit läuft (${first} → ${later})`);
+  assert.deepEqual(errors.filter((e) => !e.includes('clientError')), []);
+  tv.ws.close();
+  await p.context().close();
+});
+
+test('Optik (Review 5-D): Name im Kopf ganz lesbar, Platz-Sticker mit Zahl, ein Startknopf, Spielplan ohne „Pause“, „Aussetzen lassen“', async () => {
+  const errors = [];
+  const tv = await fakeTv();
+  const p = await phone(errors); // 360×640
+  await p.fill('#name', 'Maximilianus');
+  await p.click('#go');
+  await p.waitForFunction(() => window.__phone.online);
+  const MAX = { ...ME, name: 'Maximilianus' };
+  const truncated = () => p.evaluate(() => { const n = document.querySelector('#me .name'); return n.scrollWidth > n.clientWidth; });
+  const players = [{ id: 's1', name: 'Maximilianus', color: '#ff5f6d', connected: true }, { id: 's2', name: 'Ben', color: '#5ab0ff', connected: true }];
+  const games = [{ id: 'estimate', title: 'Schätzeisen', blurb: 'Schätzen.', playable: true, minPlayers: 1, maxPlayers: 4, options: [] }];
+  for (const width of [390, 360]) {
+    await p.setViewportSize({ width, height: 700 });
+    // A3: Spielleitung im Spiel mit „?“ und Abendpunkten – „Maximilianus“ bleibt ganz
+    tv.view({ ...LOBBY, me: MAX, players, games, total: 120 });
+    await p.waitForSelector('#pts');
+    assert.equal(await truncated(), false, `Lobby ${width}`);
+    tv.view({ view: 'timing.play', me: MAX });
+    await p.waitForSelector('#help-btn');
+    assert.equal(await truncated(), false, `im Spiel ${width}`);
+    assert.equal(await p.locator('#me .badge[aria-label="Spielleitung"]').count(), 1, 'Leitung als Stern am Gesicht');
+    const help = await box(p, '#help-btn');
+    assert.ok(help.width >= 44 && help.height >= 44, `? ${help.width}×${help.height}`);
+  }
+  // B2: Platz-Sticker zeigt die Zahl in Tinte, nicht in Stickerfarbe
+  tv.view({ view: 'results', me: MAX, game: 'Schätzeisen', place: 1, award: 10, total: 20, highlights: [] });
+  await p.waitForSelector('.res-place');
+  const [fg, sticker] = await p.evaluate(() => {
+    const el = document.querySelector('.res-place');
+    return [getComputedStyle(el).color, getComputedStyle(el, '::after').backgroundColor];
+  });
+  assert.notEqual(fg, sticker, 'Zahl hebt sich vom Sticker ab');
+  // B3: offene Spielkarte hat keinen eigenen Startknopf – der Fußknopf startet
+  tv.view({ ...LOBBY, me: MAX, players, games, total: 0 });
+  await p.click('.catalog .game-card .head');
+  assert.equal(await p.locator('.catalog .game-card button.pbtn').count(), 0);
+  assert.equal(await p.innerText('#party-start'), 'Schätzeisen starten');
+  // B5: Spielleitung stellt jemanden auf „setzt aus“ – Knopf und Zustand heißen verschieden
+  assert.equal(await p.locator('.sitout-card button').innerText(), 'Aussetzen lassen');
+  // B4: Spielplan nach dem Mix-Start – kein „Pause“, kein Pausenzeichen, kein „Weiter“ (auch nicht für die Leitung)
+  for (const who of [{ me: { ...MAX, leader: false }, ctl: null }, { me: MAX, ctl: { ...CTL, paused: false } }]) {
+    tv.view({ ...LOBBY, ...who, players, games, paused: 'Gleich geht’s los', pauseReason: 'plan' });
+    await p.waitForSelector('#pausebar .plan-card');
+    const t = await p.innerText('#pausebar');
+    assert.doesNotMatch(t, /pause/i);
+    assert.match(t, /Gleich geht’s los/);
+    assert.equal(await p.locator('#pausebar button').count(), 0, 'kein „Weiter“ im Spielplan');
+    tv.view({ ...LOBBY, ...who, players, games, paused: null, pauseReason: null });
+    await p.waitForSelector('#pausebar', { state: 'detached' });
+  }
+  // Jeder Grund (pauseReason) bekommt seinen Text – unabhängig vom Anzeigetext in `paused`
+  const reasons = [
+    ['players', 'Warte auf Ben …', false, /Warte auf Ben/, /sobald alle wieder da sind/],
+    ['background', 'egal', false, /zeigt gerade was anderes/, /wieder auf dem Fernseher/],
+    ['rules', 'egal', true, /Regeln am Fernseher/, /Alle lesen am Fernseher mit/],
+    ['rules', 'egal', false, /Regeln am Fernseher/, /Lies mit/],
+    ['leader', 'egal', true, /Du hast pausiert/, /Alle warten auf dich/],
+    ['leader', 'egal', false, /\S hat pausiert/, /Du musst nichts tun/],
+    ['newYear', 'egal', true, /Frohes Neues!/, /anstoßen – tipp auf „Weiter“/],
+    ['newYear', 'egal', false, /Frohes Neues!/, /anstoßen – .+ macht weiter, wenn alle wieder da sind/],
+  ];
+  for (const [reason, text, mine, title, hint] of reasons) {
+    const who = mine ? { me: MAX, ctl: { ...CTL, paused: true } } : { me: { ...MAX, leader: false }, ctl: null };
+    tv.view({ view: 'timing.play', ...who, paused: text, pauseReason: reason });
+    await p.waitForSelector(`#pausebar[data-reason="${reason}"]`);
+    await p.waitForFunction((m) => !!document.querySelector('#pausebar button') === m, mine);
+    const t = await p.innerText('#pausebar');
+    assert.match(t, title, `${reason}/${mine}: ${t}`);
+    assert.match(t, hint, `${reason}/${mine}: ${t}`);
+    assert.equal(await p.locator('#pausebar .plan-card').count(), 0);
+    tv.view({ view: 'timing.play', ...who, paused: null, pauseReason: null });
+    await p.waitForSelector('#pausebar', { state: 'detached' });
+  }
+  // Leitung hält nicht selbst an (wartet auf Mitspieler) → kein „Weiter“, auch wenn zugleich ihre Pause gilt
+  tv.view({ view: 'timing.play', me: MAX, ctl: { ...CTL, paused: true }, paused: 'Warte auf Ben …', pauseReason: 'players' });
+  await p.waitForSelector('#pausebar[data-reason="players"]');
+  assert.equal(await p.locator('#pausebar button').count(), 0);
+  tv.view({ view: 'timing.play', me: MAX, ctl: CTL, paused: null, pauseReason: null });
+  await p.waitForSelector('#pausebar', { state: 'detached' });
+  assert.deepEqual(errors, []);
+  tv.ws.close();
+  await p.context().close();
 });

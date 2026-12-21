@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBallot, choicesFor, scoreBallot, cleanText, planFigures, OWNER_POINTS, VOTE_POINTS } from '../web/games/blei/logic.js';
+import { buildBallot, choicesFor, scoreBallot, cleanText, planFigures, OWNER_POINTS, VOTE_POINTS, MATCH_POINTS } from '../web/games/blei/logic.js';
 import { makeShape, shapeSvg } from '../web/games/blei/shape.js';
 import { ORACLE_TEXTS } from '../web/games/blei/oracle.js';
 import { makeRng } from '../web/shared/util.js';
@@ -95,4 +95,108 @@ test('Spannungsmusik endet mit der Schreibrunde (auch wenn die Zeit abläuft)', 
   assert.equal(g.game.round.kind, 'vote');
   assert.deepEqual(calls, [true, false]);
   assert.equal(g.game.tense, false);
+});
+
+const BAL = [
+  { key: 'A', text: 'x', authors: ['a'] },
+  { key: 'B', text: 'y', authors: ['b'] },
+  { key: 'C', text: 'z', authors: ['c'] },
+  { key: 'D', text: 'o', authors: [] },
+];
+
+test('Volltreffer: +1 für alle, die wie der Besitzer wählen – er selbst nicht (4 Spieler)', () => {
+  // Besitzer d wählt A (Autorin a); b und c wählen auch A → je +1; a bekommt 3 + 2 + 2
+  const r = scoreBallot(BAL, { d: 'A', b: 'A', c: 'A', a: 'B' }, 'd');
+  assert.deepEqual(r.match.sort(), ['b', 'c']);
+  assert.equal(r.ownerKey, 'A');
+  assert.deepEqual(r.gains, { a: OWNER_POINTS + 2 * VOTE_POINTS, b: VOTE_POINTS + MATCH_POINTS, c: MATCH_POINTS });
+  assert.equal(r.optionPts.A, OWNER_POINTS + 2 * VOTE_POINTS, 'Stimmpunkte der Deutung ohne Volltreffer');
+  assert.equal(r.optionPts.B, VOTE_POINTS);
+  assert.ok(!('d' in r.gains), 'Besitzer bekommt keinen Volltreffer');
+});
+
+test('Volltreffer: eigene Deutung bleibt tabu, Orakel zählt, ohne Besitzer-Stimme keiner (3 Spieler)', () => {
+  const ballot = BAL.filter((o) => o.key !== 'C');
+  // Besitzer c wählt a's Deutung – a kann sie nicht wählen, bekommt aber die Königsstimme; b trifft
+  const r = scoreBallot(ballot, { c: 'A', a: 'A', b: 'A' }, 'c');
+  assert.deepEqual(r.match, ['b']);
+  assert.deepEqual(r.gains, { a: OWNER_POINTS + VOTE_POINTS, b: MATCH_POINTS });
+  // Besitzer fällt aufs Orakel rein, b auch → Volltreffer für b, Orakel-Stimmen bringen sonst nichts
+  const o = scoreBallot(ballot, { c: 'D', b: 'D', a: 'B' }, 'c');
+  assert.deepEqual(o.match, ['b']);
+  assert.deepEqual(o.gains, { b: VOTE_POINTS + MATCH_POINTS });
+  assert.deepEqual(o.fooled.sort(), ['b', 'c']);
+  // Besitzer stimmt nicht (oder ungültig) → kein Volltreffer
+  assert.deepEqual(scoreBallot(ballot, { a: 'B', b: 'A' }, 'c').match, []);
+  assert.deepEqual(scoreBallot(ballot, { c: 'Z', a: 'B', b: 'B' }, 'c').match, []);
+  assert.equal(scoreBallot(ballot, { c: 'Z' }, 'c').ownerKey, null);
+});
+
+test('Volltreffer zu zweit: wer wie der Besitzer das Orakel wählt, trifft; die eigene Deutung nie', () => {
+  const ballot = [{ key: 'A', text: 'x', authors: ['a'] }, { key: 'B', text: 'y', authors: ['b'] }, { key: 'C', text: 'o', authors: [] }];
+  // Besitzer a: kann nur B oder Orakel wählen; b kann nur A oder Orakel – gleiche Wahl geht nur übers Orakel
+  assert.deepEqual(scoreBallot(ballot, { a: 'C', b: 'C' }, 'a').match, ['b']);
+  assert.deepEqual(scoreBallot(ballot, { a: 'C', b: 'C' }, 'a').gains, { b: MATCH_POINTS });
+  assert.deepEqual(scoreBallot(ballot, { a: 'B', b: 'A' }, 'a').gains, { b: OWNER_POINTS, a: VOTE_POINTS });
+  // b stimmt für sich selbst (ungültig) → zählt nicht, auch nicht als Treffer
+  assert.deepEqual(scoreBallot(ballot, { a: 'B', b: 'B' }, 'a').gains, { b: OWNER_POINTS });
+  assert.deepEqual(scoreBallot(ballot, { a: 'B', b: 'B' }, 'a').match, []);
+  // zusammengelegte Deutung: Mitautoren können sie nicht wählen
+  const merged = [{ key: 'A', text: 'x', authors: ['a', 'b'] }, { key: 'B', text: 'o', authors: [] }];
+  assert.deepEqual(scoreBallot(merged, { c: 'A', a: 'A', b: 'A' }, 'c').match, []);
+});
+
+test('Auflösung: Volltreffer-Zeile am Handy und „+1“ am Pin des TV', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/blei/tv.js')).default;
+  const g = run(def, players(3), { per: 1 });
+  const game = g.game;
+  g.advance(3000);
+  const owner = game.round.fig.owner;
+  const others = game.players.map((p) => p.id).filter((id) => id !== owner);
+  for (const p of game.players) g.msg(p.id, { action: 'answer', round: game.index, value: `Deutung von ${p.name}` });
+  g.advance(6000);
+  assert.equal(game.round.kind, 'vote');
+  assert.equal(game.phase, 'answer');
+  const ballot = game.round.fig.ballot;
+  const target = ballot.find((b) => b.authors.includes(others[0])).key;
+  const own = ballot.find((b) => b.authors.includes(others[1])).key;
+  g.msg(owner, { action: 'answer', round: game.index, value: target });
+  g.msg(others[1], { action: 'answer', round: game.index, value: target });
+  g.msg(others[0], { action: 'answer', round: game.index, value: own });
+  g.advance(2000);
+  assert.equal(game.phase, 'reveal');
+  const res = game.result;
+  assert.equal(res.gains[others[1]], MATCH_POINTS + VOTE_POINTS, 'Treffer + Stimme für eigene Deutung');
+  assert.match(res.html, new RegExp(`data-gain-for="${others[1]}" data-gain-pts="${MATCH_POINTS}"`));
+  const flat = (n) => (Array.isArray(n) ? n.map((x) => (typeof x === 'string' ? x : x.name)).join('') : n);
+  assert.ok(res.lines[others[1]].notes.map(flat).some((t) => t.startsWith('Volltreffer')));
+  // others[0]: der Besitzer wählte ihre Deutung – die konnte sie selbst nicht wählen, also kein „kein Volltreffer“
+  assert.ok(!res.lines[others[0]].notes.map(flat).some((t) => /Volltreffer|anders gewählt/.test(t)));
+  assert.ok(res.lines[others[0]].notes.map(flat).some((t) => t.includes('– mit Königsstimme')));
+  assert.match(res.html, /Volltreffer – wie /);
+  assert.ok(!res.lines[owner].notes.map(flat).some((t) => /Volltreffer|anders gewählt/.test(t)));
+  assert.equal(g.error, null);
+});
+
+test('Auflösung: „anders gewählt – kein Volltreffer“ nur, wenn ein Treffer möglich war', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/blei/tv.js')).default;
+  const g = run(def, players(3), { per: 1 });
+  const game = g.game;
+  g.advance(3000);
+  const owner = game.round.fig.owner;
+  const others = game.players.map((p) => p.id).filter((id) => id !== owner);
+  for (const p of game.players) g.msg(p.id, { action: 'answer', round: game.index, value: `Deutung von ${p.name}` });
+  g.advance(6000);
+  const ballot = game.round.fig.ballot;
+  const of = (id) => ballot.find((b) => b.authors.includes(id)).key;
+  const oracle = ballot.find((b) => !b.authors.length).key;
+  g.msg(owner, { action: 'answer', round: game.index, value: oracle });
+  g.msg(others[0], { action: 'answer', round: game.index, value: of(others[1]) });
+  g.msg(others[1], { action: 'answer', round: game.index, value: of(others[0]) });
+  g.advance(2000);
+  const flat = (n) => (Array.isArray(n) ? n.map((x) => (typeof x === 'string' ? x : x.name)).join('') : n);
+  for (const id of others) assert.ok(game.result.lines[id].notes.map(flat).some((t) => t.includes('anders gewählt – kein Volltreffer')));
+  assert.equal(g.error, null);
 });

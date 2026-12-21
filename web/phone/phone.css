@@ -209,11 +209,14 @@ body.is-offline #bar { border-bottom-color: var(--bad); }
 body:not(.seated) #me .name { color: var(--text); }
 #me .brand-dot { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--ink); }
 #me .brand-dot .ico { width: 22px; height: 22px; }
-#me .badge { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: var(--r-pill); background: var(--card-dark); font-family: var(--font-text); font-size: var(--ph-label); font-weight: 800; color: var(--text); }
-#me .badge .ico { width: 14px; height: 14px; color: var(--accent); }
+/* Spielleitung: Stern am eigenen Gesicht statt eigener Marke – der Name hat in der Kopfzeile Vorrang */
+#me .me-face { position: relative; flex: none; display: grid; }
+#me .lead-star { position: absolute; right: -7px; bottom: -5px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--ink); border: 2px solid var(--ink); }
+#me .lead-star .ico { width: 13px; height: 13px; }
 #bar-right { flex: none; display: flex; align-items: center; gap: 4px; }
 .pts-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: var(--r-pill); background: var(--card-dark); font-family: var(--font-display); font-weight: 800; font-size: 18px; color: var(--accent); }
 .pts-pill .ico { width: 16px; height: 16px; }
+body.in-game .pts-pill { display: none; } /* im Spiel zählen die Spielpunkte; Platz für „?“ und den Namen */
 #menu-btn { color: var(--text); }
 
 /* ---------- Verbindung: erst Leiste, nach 15 s Blatt von unten mit Schritten ---------- */
@@ -248,6 +251,7 @@ body:not(.rx-on) #pausebar { bottom: 0; }
 .pause-ic .ico { width: 48px; height: 48px; }
 .pause-card h2 { font-size: 26px; }
 .pause-card .pbtn { margin-top: 8px; }
+.plan-card .kicker { color: var(--muted-paper); } /* Spielplan: Auftakt, keine Pause – kein Stempelrot */
 
 /* „Du bist dran“ ohne Vibration (iPhone): kurzer Rahmen in der eigenen Farbe um den Inhalt unter der Kopfzeile */
 body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-area-inset-top)) 0 0; border: 8px solid var(--me); opacity: 0; pointer-events: none; animation: flash 0.9s ease-out; z-index: 60; }
@@ -283,7 +287,7 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .result-phone .page-body { gap: 14px; }
 .res-top { display: flex; align-items: center; gap: 16px; padding-top: 4px; }
 .res-face { position: relative; flex: none; animation: pop-in .45s var(--ease-pop) both; }
-.res-face .res-place { position: absolute; right: -8px; bottom: -6px; width: 46px; height: 46px; font-size: 22px; }
+.res-face .res-place { position: absolute; right: -8px; bottom: -6px; width: 46px; height: 46px; font-size: 22px; color: var(--ink); /* nicht die Textfarbe von .gold (= Stickerfarbe) */ }
 .res-face.big .res-place { width: 56px; height: 56px; font-size: 26px; }
 .res-head { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .res-head h1 { font-size: 40px; line-height: 1; }
@@ -374,7 +378,14 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .all-in { padding: 2px 8px; border: 2px solid var(--ink); border-radius: var(--r-pill); background: var(--good); color: var(--ink); font-size: var(--ph-label); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .players { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .pchip { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; font-weight: 800; font-size: var(--ph-small); text-align: center; }
-.pchip .pn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pchip .pn { max-width: 100%; overflow-wrap: anywhere; }
+/* Lange Namen: zwei Spalten, Bild links – der Name steht ganz da („(du)“ darf in die nächste Zeile) */
+.players.roomy { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
+.players.roomy .pchip { flex-direction: row; gap: 8px; text-align: left; line-height: 1.15; }
+.players.roomy .pchip .face { flex: none; }
+.players.roomy .pchip .pn.long { font-size: 14px; }
+.players.roomy .pchip .lead { top: -6px; left: 20px; width: 22px; height: 22px; }
+.players.roomy .pchip .sit { top: 22px; left: 20px; width: 22px; height: 22px; }
 .pchip.me .pn { text-decoration: underline 3px var(--pc); text-underline-offset: 3px; }
 .pchip .pn small { font-size: 1em; font-weight: 700; }
 .pchip.off { opacity: .45; }
@@ -443,6 +454,9 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .game-card.locked .emblem { opacity: .5; }
 .lock-tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-text); font-size: var(--ph-label); font-weight: 700; color: var(--muted); }
 .lock-tag .ico { width: 13px; height: 13px; }
+/* offene, gesperrte Karte: „ab 2 Spielern“ in eigener Zeile unter dem Titel – sonst bricht die Kartenzeile am 360-px-Handy um */
+.catalog .open .head { flex-wrap: wrap; }
+.catalog .open .lock-tag { flex-basis: 100%; padding-left: 64px; }
 @media (min-width: 560px) { .catalog { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 /* Warteansicht der Mitspieler: fest hoch, damit Live-Updates nichts verschieben */
@@ -499,6 +513,8 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .set-txt b { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; }
 .set-txt small, .set-act small { font-size: var(--ph-label); color: var(--muted); font-weight: 600; line-height: 1.3; font-family: var(--font-text); }
 .set-note { font-size: var(--ph-label); color: var(--muted); line-height: 1.35; min-height: 3.6em; }
+.set-version { margin: 4px 0 14px; text-align: center; font-size: var(--ph-label); color: var(--muted); opacity: .8; }
+.set-version a { display: inline-block; padding: 10px 6px; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 button.set-switch { width: 100%; min-height: 56px; padding: 8px 0; background: none; border: 0; box-shadow: none; color: var(--text); font-family: var(--font-text); font-weight: 400; border-radius: 12px; }
 button.set-switch:active:not(:disabled) { transform: none; background: var(--card-dark-2); }
 .switch { flex: none; position: relative; width: 72px; height: 36px; border-radius: var(--r-pill); background: var(--sunk); border: 2px solid var(--card-dark-line); transition: background-color .15s, border-color .15s; }
@@ -597,9 +613,7 @@ button.set-muted { width: 100%; padding: 12px 14px; border-radius: var(--r-ph); 
 .kh-pts { flex: none; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
 .kh-pts small { font-size: var(--ph-label); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .kh-pts b { font-family: var(--font-display); font-size: 22px; font-weight: 800; color: var(--accent); }
-.center:has(> .kit-head) { justify-content: flex-start; }
 .center > .kit-head + * { margin-top: auto; }
-.center:has(> .kit-head) > :last-child { margin-bottom: auto; }
 
 /* ---------- Klebestreifen (Spielfarbe) für Papierkarten im Spiel ---------- */
 .kq-tape { position: absolute; z-index: 2; left: 50%; top: -11px; width: 92px; height: 22px; margin-left: -46px; background: var(--tape-c); border-left: 3px dashed rgba(27, 22, 48, .16); border-right: 3px dashed rgba(27, 22, 48, .16); transform: rotate(-3deg); pointer-events: none; }
@@ -829,8 +843,8 @@ body.rx-on #view { padding-bottom: 10px; }
   #view { padding-top: 12px; gap: 12px; }
   .kit { gap: 10px; }
   .kit-head { min-height: 44px; }
-  .kit:has(.kit-keys) .kit-prompt { font-size: 19px; }
-  .kit:has(.kit-keys) .kit-q { padding: 12px 12px 10px; margin-top: 8px; }
+  .kit.kit-n .kit-prompt { font-size: 19px; } /* kit-n = Zahlenfeld (.kit-keys); statt :has für ältere iPhones */
+  .kit.kit-n .kit-q { padding: 12px 12px 10px; margin-top: 8px; }
   .kit-choices.faces { gap: 10px; }
   .kit-choices.faces .face { --fs: 52px !important; }
   .kit-choice .kc-photo { padding: 5px 0; }
@@ -854,5 +868,70 @@ body.rx-on #view { padding-bottom: 10px; }
   .page:has(.wait-pill) .foot > .foot-note { display: none; }
 }
 @media (max-height: 600px) {
-  .kit:has(.kit-keys) .kit-prompt { font-size: 17px; }
+  .kit.kit-n .kit-prompt { font-size: 17px; }
 }
+
+/* Rückfrage an die Spielleitung: „Ben möchte die Leitung übernehmen“ (Blatt von unten mit Restzeit) */
+.ask-back { z-index: 60; }
+.ask-top { display: flex; align-items: center; gap: 14px; }
+.ask-top h2 { font-size: 21px; line-height: 1.25; }
+.ask-top .pname { color: var(--pc); }
+.ask-note { font-size: var(--ph-small); }
+.ask-bar { height: 10px; border-radius: 5px; background: var(--card-dark-2); border: 2px solid var(--card-dark-line); overflow: hidden; }
+.ask-bar i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transition: transform .2s linear; }
+
+/* „?“ in der Kopfzeile und Regeln als Blatt von oben (Spiel läuft weiter, Tipp schließt) */
+.help-btn { font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1; color: var(--ink); background: var(--accent); border: 2px solid var(--ink); border-radius: 50%; width: 44px; height: 44px; margin: 2px; box-shadow: 0 3px 0 var(--edge-accent); } /* 44 px Tippfläche */
+.rules-sheet-back { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: stretch; padding: calc(64px + env(safe-area-inset-top)) 12px 12px; background: rgba(14, 12, 34, .55); animation: rise-in .18s var(--ease-out); }
+.rules-sheet { max-height: 100%; overflow-y: auto; transform: rotate(-.4deg); }
+.rules-sheet .rules-top h2 { font-size: 24px; color: var(--ink); }
+.rules-close { font-size: var(--ph-label); color: var(--muted-paper); font-weight: 700; text-align: center; }
+
+/* Ton-Regler im Spiel-Menü der Spielleitung */
+.menu-sound { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 2px dashed var(--card-dark-line); border-bottom: 2px dashed var(--card-dark-line); }
+.menu-sound .set-item > [data-slot], .menu-sound .set-item > .seg { flex: 0 1 230px; }
+.menu-sheet { max-height: 92vh; max-height: min(92vh, 92dvh); overflow-y: auto; overscroll-behavior: contain; }
+.pbtn .btn-sub { font-family: var(--font-text); font-size: var(--ph-label); font-weight: 700; opacity: .8; }
+
+/* Eigene Begriffe: Hinweis zur Mindestzahl, Übersicht für die Spielleitung */
+.words-min { text-align: center; line-height: 1.4; }
+.all-words { gap: 12px; }
+.aw-group { display: flex; flex-direction: column; gap: 6px; }
+.aw-group + .aw-group { padding-top: 10px; border-top: 2px dashed var(--card-dark-line); }
+.aw-author { font-weight: 800; font-size: var(--ph-small); color: var(--muted); }
+.aw-clear { align-self: flex-start; }
+
+/* ---- Aussetzen ---- */
+.pchip .sit { position: absolute; top: 30px; left: calc(50% + 12px); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
+.pchip .sit .ico { width: 13px; height: 13px; }
+.sitout-tag { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; color: var(--muted); }
+.sitout-tag svg { width: 20px; height: 20px; }
+.away-page .foot .small { min-height: 44px; }
+
+/* Spielkarten: „1–4 Leute · Quiz · ca. 8 Min“ und Marke „heute gespielt“ */
+.catalog .game-card { position: relative; }
+.gc-title { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.catalog .open .gc-title { align-items: flex-start; }
+.gc-facts { font-family: var(--font-text); font-size: var(--ph-label); font-weight: 700; line-height: 1.2; color: var(--muted); }
+.gc-facts:empty, .gc-facts span:empty { display: none; }
+.catalog .game-card:not(.open) .gcf-full, .catalog .open .gcf-min { display: none; }
+.catalog .open .gc-facts { font-size: var(--ph-small); }
+.played-tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-text); font-size: var(--ph-label); font-weight: 800; color: var(--good); }
+.played-tag .ico { width: 14px; height: 14px; }
+/* geschlossene Kachel: nur ein Häkchen in der Ecke */
+.catalog .game-card:not(.open) .played-tag { position: absolute; top: 6px; right: 6px; }
+.catalog .game-card:not(.open) .played-tag span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.catalog .game-card:not(.open) .played-tag .ico { width: 18px; height: 18px; }
+.catalog .open .head { overflow-wrap: normal; }
+
+/* Party-Mix: Schalter Ton (Harmlos / Frech) und Länge (Kurz / Normal) nebeneinander */
+/* je Gruppe eine Zeile – Ton und Länge sehen bei jeder Breite gleich aus */
+.mix-sets { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.mix-sets .seg { flex-wrap: nowrap; }
+.mix-set-note { margin: -2px 0 0; font-size: var(--ph-label); color: var(--muted); line-height: 1.35; }
+
+/* Mitternacht proben: Stempel „Probe“, Knopf zum Beenden, Uhrzeit des Fernsehers im Einstellungsblatt */
+.probe-tag { margin: 0 0 6px; }
+.probe-tag .stamp { font-size: 26px; color: var(--accent); }
+.probe-stop { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; min-height: 48px; }
+.set-tvclock { margin: 2px 2px 0; font-size: var(--ph-label); color: var(--muted); line-height: 1.35; }

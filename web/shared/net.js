@@ -124,6 +124,7 @@ export class PlayerConnection extends Reconnecting {
     this.beforeFlush = beforeFlush;
     this.hb = setInterval(() => this.heartbeat(), HEARTBEAT_MS);
     this.build = null; // Version der App am TV, mit der diese Seite geladen wurde
+    this.version = null; // App-Version (versionName) laut /api/info
     // Zurück aus Hintergrund/Bildschirmsperre: Die Verbindung sieht oft noch „offen“ aus, ist aber tot
     // (iOS Safari friert Seiten ein, Android Chrome drosselt sie) → sofort prüfen statt bis zu 9 s zu warten.
     const wake = () => {
@@ -148,6 +149,7 @@ export class PlayerConnection extends Reconnecting {
       const t = setTimeout(() => ctl?.abort(), 4000);
       const info = await fetch('/api/info', { cache: 'no-store', signal: ctl?.signal }).then((r) => r.json());
       clearTimeout(t);
+      if (info?.version) this.version = info.version; // Anzeige im Einstellungen-Blatt
       if (!info?.build) return;
       if (this.build === null) this.build = info.build;
       else if (info.build !== this.build) location.reload();

@@ -1,7 +1,7 @@
 // Bleigießen: drei Handys deuten eine Figur, stimmen ab, der TV löst mit Autor:innen auf.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu, settledOverlaps } from './harness.mjs';
 
 let server;
 let browser;
@@ -79,4 +79,42 @@ test('Bleigießen: nicht abgeschickter Entwurf zählt beim Überspringen', async
   assert.ok(labels.some((l) => l.includes('Kaktus')), labels.join(' | '));
   assert.deepEqual(errors, []);
   for (const p of [tv, dora, emil]) await p.context().close();
+});
+
+test('Bleigießen: Auflösung mit 4 Leuten und langen Deutungen – Endzustand ohne Münzen oder Stempel auf Text', async (t) => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const names = ['Anna', 'Ben', 'Cleo', 'Dora'];
+  const phones = [];
+  for (const n of names) phones.push(await openPhone(browser, server.base, n, errors));
+  t.after(() => Promise.all([tv, ...phones].map((p) => p.context().close().catch(() => {}))));
+  await tv.waitForSelector('.slot.filled >> nth=3');
+  await startGame(phones[0], 'Bleigießen');
+  // 90 Zeichen (Höchstlänge), mit langen Wörtern – so viel Text wie möglich in jeder Zeile
+  const texts = [
+    'Ein Dackel auf Diät, der heimlich Chips unter dem Sofa versteckt – weniger Snacks im Jahr!!',
+    'Ein Hirsch mit Hexenschuss, der endlich mit Yoga anfängt und dabei laut Schlager mitsingt.',
+    'Eine Gans mit Sonnenbrille auf dem Weg in den Urlaub – endlich Strand, Sonne und Eiscreme!',
+    'Ein Feuerwerkskörper mit Lampenfieber: will gar nicht hoch hinaus, nur ein bisschen glühen',
+  ].map((s) => s.slice(0, 90));
+  for (const [i, p] of phones.entries()) {
+    await p.waitForSelector('.blei-phone textarea', { timeout: 10000 });
+    await p.fill('.blei-phone textarea', texts[i]);
+    await p.click('.blei-phone #s');
+  }
+  // Alle (auch die Königsstimme des Figur-Besitzers) für dieselbe fremde Deutung, deren Autor für eine andere:
+  // viele Stimm-Pins samt Krone, zwei Volltreffer-„+1“ und der Stempel auf einem Zettel
+  for (const p of phones) await p.waitForSelector('.kit-choice', { timeout: 10000 });
+  const forText = await tv.locator('.blei-for').textContent();
+  const owner = names.findIndex((n) => forText.trim().startsWith(n));
+  assert.ok(owner >= 0, forText);
+  const target = (owner + 1) % 4;
+  const keyword = (i) => texts[i].split(' ').slice(1, 3).join(' '); // „Dackel auf“, „Hirsch mit“ …
+  for (const [i, p] of phones.entries()) await p.click(`.kit-choice:has-text("${keyword(i === target ? (target + 1) % 4 : target)}")`);
+  await tv.waitForSelector('.blei-res.top', { timeout: 10000 });
+  const bad = await settledOverlaps(tv, { text: '.blei-res .t, .blei-head, .blei-fooled span', marks: '.blei-res .gain, .blei-best, .blei-plus', pins: '.blei-res .vdot' });
+  await shot(tv, 'blei-5-reveal-4-long');
+  assert.deepEqual(bad, []);
+  assert.equal(await tv.locator('.blei-plus').count(), 2, 'Volltreffer-„+1“ an zwei Stimm-Pins');
+  assert.deepEqual(errors, []);
 });

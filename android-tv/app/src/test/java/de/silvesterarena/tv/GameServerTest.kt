@@ -9,6 +9,7 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readBytes
 import io.ktor.http.HttpHeaders
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
@@ -80,6 +81,129 @@ class GameServerTest {
         assertEquals(404, client.get("$base/missing.js").status.value)
         val info = JSONObject(client.get("$base/api/info").bodyAsText())
         assertTrue(info.getString("phoneUrl").endsWith(":$port/"))
+    }
+
+    private val bigJs = "export const x = '" + "Silvester ".repeat(400) + "';\n"
+
+    private fun cachingServer(build: String, port: Int): GameServer {
+        val files = mapOf("phone/index.html" to "<html>PHONE</html>", "shared/big.js" to bigJs, "shared/small.css" to "x{}", "shared/fonts/a.woff2" to "WOFF")
+        return GameServer(listOf(port), build = build) { files[it]?.toByteArray() }.also { it.start() }
+    }
+
+    private suspend fun raw(url: String, vararg headers: Pair<String, String>) = client.get(url) {
+        for ((k, v) in headers) header(k, v)
+    }
+
+    @Test
+    fun cachingWithEtagAndNoStoreHtml() = runBlocking {
+        val p = port + 1500
+        val s = cachingServer("12-111", p)
+        try {
+            val b = "http://127.0.0.1:$p"
+            val js = raw("$b/shared/big.js")
+            assertEquals(200, js.status.value)
+            assertEquals("no-cache", js.headers[HttpHeaders.CacheControl])
+            val etag = js.headers[HttpHeaders.ETag]!!
+            assertEquals("\"12-111\"", etag)
+            val again = raw("$b/shared/big.js", HttpHeaders.IfNoneMatch to etag)
+            assertEquals(304, again.status.value)
+            assertEquals(0, again.readBytes().size)
+            assertEquals(304, raw("$b/shared/big.js", HttpHeaders.IfNoneMatch to "W/$etag, \"x\"").status.value)
+            assertEquals(200, raw("$b/shared/big.js", HttpHeaders.IfNoneMatch to "\"anders\"").status.value)
+            assertEquals("no-cache", raw("$b/shared/fonts/a.woff2").headers[HttpHeaders.CacheControl])
+            assertEquals(304, raw("$b/shared/small.css", HttpHeaders.IfNoneMatch to etag).status.value)
+            // HTML und /api/info: nie zwischenspeichern, nie 304
+            val html = raw("$b/", HttpHeaders.IfNoneMatch to etag)
+            assertEquals(200, html.status.value)
+            assertTrue(html.headers[HttpHeaders.CacheControl]!!.contains("no-store"))
+            assertNull(html.headers[HttpHeaders.ETag])
+            assertTrue(raw("$b/api/info").headers[HttpHeaders.CacheControl]!!.contains("no-store"))
+            assertEquals(404, raw("$b/fehlt.js").status.value)
+        } finally {
+            s.stop()
+        }
+    }
+
+    @Test
+    fun appUpdateChangesEtagSoPhonesGetNewCode() = runBlocking {
+        val p = port + 1600
+        val old = cachingServer("12-111", p)
+        val oldEtag = raw("http://127.0.0.1:$p/shared/big.js").headers[HttpHeaders.ETag]!!
+        old.stop()
+        val updated = cachingServer("13-222", p) // neue Installation → neue Build-Kennung
+        try {
+            val r = raw("http://127.0.0.1:$p/shared/big.js", HttpHeaders.IfNoneMatch to oldEtag)
+            assertEquals(200, r.status.value)
+            assertEquals(bigJs, r.bodyAsText())
+            assertTrue(r.headers[HttpHeaders.ETag] != oldEtag)
+            // Build-Abgleich der Handys (web/shared/net.js) sieht die neue Kennung und lädt neu
+            assertEquals("13-222", JSONObject(raw("http://127.0.0.1:$p/api/info").bodyAsText()).getString("build"))
+        } finally {
+            updated.stop()
+        }
+    }
+
+    @Test
+    fun gzipForTextWhenAccepted() = runBlocking {
+        val p = port + 1700
+        val s = cachingServer("b", p)
+        try {
+            val b = "http://127.0.0.1:$p"
+            val plain = raw("$b/shared/big.js")
+            assertNull(plain.headers[HttpHeaders.ContentEncoding])
+            val gz = raw("$b/shared/big.js", HttpHeaders.AcceptEncoding to "gzip, deflate, br")
+            assertEquals("gzip", gz.headers[HttpHeaders.ContentEncoding])
+            assertEquals("Accept-Encoding", gz.headers[HttpHeaders.Vary])
+            val bytes = gz.readBytes()
+            assertTrue(bytes.size < bigJs.length / 4)
+            assertEquals(bigJs, java.util.zip.GZIPInputStream(bytes.inputStream()).readBytes().toString(Charsets.UTF_8))
+            val gzEtag = gz.headers[HttpHeaders.ETag]!!
+            assertTrue(gzEtag != plain.headers[HttpHeaders.ETag])
+            assertEquals(304, raw("$b/shared/big.js", HttpHeaders.AcceptEncoding to "gzip", HttpHeaders.IfNoneMatch to gzEtag).status.value)
+            assertEquals(200, raw("$b/shared/big.js", HttpHeaders.IfNoneMatch to gzEtag).status.value)
+            // zweimal gleich (aus dem Speicher)
+            assertEquals(bytes.toList(), raw("$b/shared/big.js", HttpHeaders.AcceptEncoding to "gzip").readBytes().toList())
+            assertNull(raw("$b/shared/big.js", HttpHeaders.AcceptEncoding to "gzip;q=0").headers[HttpHeaders.ContentEncoding])
+            assertNull(raw("$b/shared/fonts/a.woff2", HttpHeaders.AcceptEncoding to "gzip").headers[HttpHeaders.ContentEncoding])
+            assertNull(raw("$b/shared/small.css", HttpHeaders.AcceptEncoding to "gzip").headers[HttpHeaders.ContentEncoding])
+        } finally {
+            s.stop()
+        }
+        assertTrue(GameServer.acceptsGzip("br, gzip;q=0.5"))
+        assertFalse(GameServer.acceptsGzip("identity"))
+        assertEquals("\"a_b_\"", GameServer.etagFor("a b\"", false))
+    }
+
+    /** Wie server/dev-server.mjs: 404 vor 304, Vary und -gz-ETag nur bei wirklich komprimierten Dateien, unlesbares q = nein. */
+    @Test
+    fun behavesLikeDevServerAtTheEdges() = runBlocking {
+        val p = port + 1800
+        val s = cachingServer("b", p)
+        try {
+            val b = "http://127.0.0.1:$p"
+            // passendes ETag für eine Datei, die es nicht gibt → trotzdem 404
+            assertEquals(404, raw("$b/gibtsnicht.js", HttpHeaders.IfNoneMatch to "\"b\"").status.value)
+            assertEquals(404, raw("$b/gibtsnicht.js", HttpHeaders.IfNoneMatch to "*").status.value)
+            // kleine Datei (< 1 KiB) an einen gzip-Client: unkomprimiert, ohne Vary, mit dem normalen ETag
+            val small = raw("$b/shared/small.css", HttpHeaders.AcceptEncoding to "gzip")
+            assertNull(small.headers[HttpHeaders.ContentEncoding])
+            assertNull(small.headers[HttpHeaders.Vary])
+            assertEquals("\"b\"", small.headers[HttpHeaders.ETag])
+            val small304 = raw("$b/shared/small.css", HttpHeaders.AcceptEncoding to "gzip", HttpHeaders.IfNoneMatch to "\"b\"")
+            assertEquals(304, small304.status.value)
+            assertNull(small304.headers[HttpHeaders.Vary])
+            // große Datei: Vary auch beim 304
+            val big304 = raw("$b/shared/big.js", HttpHeaders.AcceptEncoding to "gzip", HttpHeaders.IfNoneMatch to "\"b-gz\"")
+            assertEquals(304, big304.status.value)
+            assertEquals("Accept-Encoding", big304.headers[HttpHeaders.Vary])
+            // unlesbares q → kein gzip
+            assertNull(raw("$b/shared/big.js", HttpHeaders.AcceptEncoding to "gzip;q=abc").headers[HttpHeaders.ContentEncoding])
+        } finally {
+            s.stop()
+        }
+        assertFalse(GameServer.acceptsGzip("gzip;q=abc"))
+        assertFalse(GameServer.acceptsGzip("gzip;q="))
+        assertTrue(GameServer.acceptsGzip("gzip;q=1"))
     }
 
     @Test
@@ -156,10 +280,11 @@ class GameServerTest {
     // ---- Härtung ------------------------------------------------------------------------
 
     @Test
-    fun staticFilesAreNeverCachedAndTyped() = runBlocking {
+    fun staticFilesAreTypedAndOnlyCachedWithRevalidation() = runBlocking {
         val r = client.get("$base/shared/net.js")
         assertEquals(200, r.status.value)
-        assertTrue(r.headers[HttpHeaders.CacheControl]!!.contains("no-store"))
+        assertEquals("no-cache", r.headers[HttpHeaders.CacheControl]) // nur mit ETag-Nachfrage, siehe cachingWithEtagAndNoStoreHtml
+        assertTrue(client.get("$base/").headers[HttpHeaders.CacheControl]!!.contains("no-store"))
         assertEquals("nosniff", r.headers["X-Content-Type-Options"])
         assertTrue(r.headers[HttpHeaders.ContentType]!!.startsWith("text/javascript"))
         assertEquals("x{}", client.get("$base/a%20b.css").bodyAsText())
@@ -168,11 +293,12 @@ class GameServerTest {
 
     @Test
     fun infoCarriesBuild() = runBlocking {
-        val s = GameServer(listOf(port + 1), build = "42-7", lanAddress = { "192.168.1.9" }) { null }
+        val s = GameServer(listOf(port + 1), build = "42-7", version = "3.0.0", lanAddress = { "192.168.1.9" }) { null }
         s.start()
         try {
             val info = JSONObject(client.get("http://127.0.0.1:${port + 1}/api/info").bodyAsText())
             assertEquals("42-7", info.getString("build"))
+            assertEquals("3.0.0", info.getString("version"))
             assertEquals("http://192.168.1.9:${port + 1}/", info.getString("phoneUrl"))
         } finally {
             s.stop()

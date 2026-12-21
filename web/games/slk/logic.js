@@ -10,7 +10,7 @@
 //
 // Punkte: gültig und einzigartig 10, gültig aber doppelt 5, als Einziger überhaupt gültig 20.
 // In Party-Kategorien vergibt jeder ein 😂 an die witzigste fremde Antwort: +5 für deren Autoren.
-import { normalizeGuess, shuffle } from '../../shared/util.js';
+import { normalizeGuess, shuffle, hasOwn } from '../../shared/util.js';
 
 export const MAX_LEN = 40;
 export const SLOTS = 3; // Kategorien je Runde
@@ -18,6 +18,8 @@ export const POINTS = { unique: 10, double: 5, solo: 20, lol: 5 };
 /** Buchstaben der Trommel: ohne seltene (Q, X, Y, C) und ohne Umlaute. */
 export const LETTERS = 'ABDEFGHIJKLMNOPRSTUVWZ'.split('');
 export const KNALL_MS = 10_000;
+/** Zu zweit: so viele „gilt nicht“ hat jeder je Runde (über alle drei Kategorien). */
+export const DUO_VETOS = 1;
 
 const ARTICLE = /^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines)\s+/i;
 const ARTICLE_ONLY = /^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines)[.!?…]*$/i;
@@ -142,15 +144,17 @@ export function judge(ballot, votes, funny) {
   for (const [voter, v] of Object.entries(votes ?? {})) {
     if (!v) continue;
     for (const [key, ok] of Object.entries(v.votes ?? {})) {
-      const it = Object.hasOwn(byKey, key) ? byKey[key] : null;
+      const it = hasOwn(byKey, key) ? byKey[key] : null;
       if (!it || it.authors.includes(voter) || typeof ok !== 'boolean') continue;
       (ok ? it.ups : it.downs).push(voter);
     }
-    if (funny && v.lol != null && Object.hasOwn(byKey, v.lol) && !byKey[v.lol].authors.includes(voter)) byKey[v.lol].lols.push(voter);
+    if (funny && v.lol != null && hasOwn(byKey, v.lol) && !byKey[v.lol].authors.includes(voter)) byKey[v.lol].lols.push(voter);
   }
   // Mitautoren zählen als stilles 👍 (einer davon ist die Antwort selbst)
   for (const it of items) it.valid = it.downs.length <= upCount(it);
-  const valid = items.filter((it) => it.valid);
+  // Solo-Bonus nur, wenn diese Antwort als einzige überhaupt zur Abstimmung kam (die anderen waren leer
+  // oder hatten den falschen Buchstaben) – weggestimmte Antworten machen niemanden zum Einzigen
+  const alone = items.length === 1;
   const gains = {};
   const add = (id, pts) => { gains[id] = (gains[id] ?? 0) + pts; };
   let solo = null;
@@ -158,7 +162,7 @@ export function judge(ballot, votes, funny) {
     it.kind = null;
     it.pts = 0;
     if (it.valid) {
-      if (valid.length === 1 && it.authors.length === 1) {
+      if (alone && it.authors.length === 1) {
         it.kind = 'solo';
         solo = it.authors[0];
       } else it.kind = it.authors.length === 1 ? 'unique' : 'double';
@@ -171,6 +175,25 @@ export function judge(ballot, votes, funny) {
     }
   }
   return { gains, items, solo };
+}
+
+/** Anzahl „gilt nicht“ auf einem Stimmzettel. */
+export const downsOf = (vote) => Object.values(vote?.votes ?? {}).filter((v) => v === false).length;
+
+/**
+ * Veto-Grenze (zu zweit): höchstens `left` „gilt nicht“ zählen – die überzähligen fallen weg (keine Stimme,
+ * also im Zweifel gültig). left = null → keine Grenze.
+ * order: Schlüssel in der Reihenfolge, in der die „gilt nicht“ gesetzt wurden – dann fallen die zuletzt gesetzten weg
+ * (ohne order bzw. für Schlüssel, die dort fehlen: Reihenfolge im Stimmzettel).
+ */
+export function limitDowns(vote, left, order = null) {
+  if (!vote || left == null) return vote;
+  const downs = Object.keys(vote.votes ?? {}).filter((k) => vote.votes[k] === false);
+  const seq = order ? [...downs.filter((k) => !order.includes(k)), ...order.filter((k) => downs.includes(k))] : downs;
+  const keep = new Set(seq.slice(0, Math.max(0, left)));
+  const votes = {};
+  for (const [k, v] of Object.entries(vote.votes ?? {})) if (v !== false || keep.has(k)) votes[k] = v;
+  return { ...vote, votes };
 }
 
 /**

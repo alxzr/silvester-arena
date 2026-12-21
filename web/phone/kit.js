@@ -6,7 +6,6 @@
 //   kit.number  { prompt, unit, decimals?, remaining, total }
 //   kit.text    { prompt, placeholder, multi, remaining, total }   (multi: mehrere Versuche, Feedback-Events)
 //   kit.result  { gained, text: {rows, notes} oder Text, score }   (Aufbau: web/games/kit/result-lines.js)
-import { puzzleArt } from '../games/emoji/art.js';
 import { badge, EMBLEM_IDS } from '../shared/art.js';
 import { icon } from '../shared/icons.js';
 import { esc, h, countdown, face, personOf } from './ui.js';
@@ -20,9 +19,42 @@ export function setMyName(n) { myName = n ?? null; }
 
 const roundText = (d) => (d.label ? String(d.label).replace(/\s*\/\s*/, '/') : `Runde ${(d.round ?? 0) + 1}/${d.rounds ?? '?'}`);
 
+// Emoji-Orakel: die Twemoji-Grafiken (vendor/puzzle-art.js, ~740 KB) lädt das Handy erst, wenn das Spiel läuft –
+// nicht bei jedem Öffnen der Seite. Bis sie da sind (oder wenn das Laden scheitert) stehen die System-Emoji da.
+let puzzleArt = null;
+let puzzleArtLoad = null;
+export function loadPuzzleArt() {
+  if (!puzzleArtLoad) {
+    puzzleArtLoad = import('../games/emoji/art.js').then((m) => {
+      puzzleArt = m.puzzleArt;
+      return puzzleArt;
+    }, (err) => {
+      // nächstes Rätsel versucht es noch einmal (aktuelles Chromium holt ein fehlgeschlagenes Modul dabei neu –
+      // geprüft; ob sehr alte WebViews das auch tun, steht in docs/geraete-test.md)
+      puzzleArtLoad = null;
+      throw err;
+    });
+  }
+  return puzzleArtLoad;
+}
+
+/** Rätsel-Emoji: als Grafik, sobald geladen; sonst erst die System-Emoji, dann austauschen. */
+function puzzleHtml(text) {
+  return (puzzleArt && puzzleArt(text)) || esc(text);
+}
+function upgradePuzzle(box, text) {
+  if (!box || puzzleArt) return;
+  box.classList.add('loading');
+  loadPuzzleArt().then((art) => {
+    const html = art(text);
+    if (html && box.isConnected) box.innerHTML = html;
+  }).catch(() => { /* System-Emoji bleiben stehen */ }).finally(() => box.classList.remove('loading'));
+}
+
 /** Statusleiste im Spiel: Emblem · Spiel + Runde · Zeit-Kapsel · Punkte. Farbe des Spiels über --ga (phone.css). */
 function header(d, extra = '') {
   const id = EMBLEM_IDS.includes(d.theme) ? d.theme : null;
+  if (id === 'emoji') loadPuzzleArt().catch(() => {}); // schon vorab, damit das erste Rätsel gleich als Grafik kommt
   if (id && d.game) gameTitles.set(id, d.game);
   const title = d.game || (id && gameTitles.get(id)) || '';
   return `<div class="kit-head">${id ? `<span class="kh-em">${badge(id)}</span>` : ''}
@@ -187,7 +219,7 @@ function whoBlock(who = []) {
   const open = who.filter((p) => !p.done);
   const names = open.map((p) => `<b class="pname" style="--pc:${esc(personOf(p).color ?? 'var(--ink)')}">${esc(p.name)}</b>`);
   const line = !open.length ? 'Alle haben abgegeben!'
-    : `Wir warten noch auf ${names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names.at(-1)}` : names[0]}`;
+    : `Wir warten noch auf ${names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}` : names[0]}`;
   return `<div class="kw-who"><p>${line}</p><div class="kw-faces">${who.map((p) => `
     <span class="kw-p ${p.done ? 'done' : 'open'}">${face(p, 52)}${p.done ? `<span class="kw-tick">${icon('check')}</span>` : ''}
       <span class="kw-n">${esc(p.name)}</span><small>${p.done ? 'abgegeben' : 'überlegt …'}</small></span>`).join('')}</div></div>`;
@@ -323,12 +355,13 @@ export const views = {
   'kit.text'(el, d, api) {
     const max = d.maxLength ?? 40;
     const wrap = h(`<div class="kit kit-t">${header(d)}<div class="timerbar"><div></div></div>
-      ${d.puzzle ? `<div class="kit-puzzle"><i class="kq-tape" aria-hidden="true"></i>${d.prompt ? `<span class="kp-cat">${esc(plain(d.prompt))}</span>` : ''}<div class="kit-pz">${puzzleArt(d.puzzle) || esc(d.puzzle)}</div></div>` : promptHtml(d.prompt)}
+      ${d.puzzle ? `<div class="kit-puzzle"><i class="kq-tape" aria-hidden="true"></i>${d.prompt ? `<span class="kp-cat">${esc(plain(d.prompt))}</span>` : ''}<div class="kit-pz">${puzzleHtml(d.puzzle)}</div></div>` : promptHtml(d.prompt)}
       <div class="row kit-input field"><input type="text" id="t" maxlength="${max}" placeholder="${esc(d.placeholder ?? 'Deine Antwort')}" autocomplete="off" autocorrect="off" enterkeyhint="send"><button id="s" aria-label="Abschicken" disabled>${icon('send')}</button></div>
       <div class="feedback" id="fb"></div></div>`);
     const input = wrap.querySelector('#t');
     const btn = wrap.querySelector('#s');
     const fb = wrap.querySelector('#fb');
+    if (d.puzzle) upgradePuzzle(wrap.querySelector('.kit-pz'), d.puzzle);
     const pending = new Map(); // seq → Zeile, damit Rückmeldungen zum richtigen Versuch passen
     let seq = 0;
     const sync = () => { if (!wrap.dataset.sent) btn.disabled = !input.value.trim(); };

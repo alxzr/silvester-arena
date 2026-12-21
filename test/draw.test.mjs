@@ -584,3 +584,47 @@ test('Zeitraffer: Fenster lückenlos, proportional zur Strichlänge, Ende = Gesa
   assert.equal(last, 10);
   assert.deepEqual(replaySchedule([], 3500), []);
 });
+
+test('Pakete „Ab 18“ und „Silvester & Party“ reichen für mehrere Abende, Schwierigkeiten gemischt', () => {
+  assert.ok(ADULT.length >= 160, `nur ${ADULT.length}`);
+  assert.ok(PARTY_WORDS.length >= 105, `nur ${PARTY_WORDS.length}`);
+  for (const list of [ADULT, PARTY_WORDS]) {
+    const count = { 1: 0, 2: 0, 3: 0 };
+    for (const w of list) count[difficulty(w)]++;
+    assert.ok(count[2] > 0 && count[3] > 0, JSON.stringify(count));
+  }
+});
+
+test('TV: aussetzender Zeichner wird sofort übersprungen, ein getrennter abgewartet', async () => {
+  globalThis.localStorage ??= undefined;
+  const { run, players, stub } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/draw/tv.js')).default;
+  for (const sitout of [true, false]) {
+    const online = { p1: true, p2: true, p3: true };
+    const away = {};
+    const g = run(def, players(3), { rounds: 1 }, { connected: (id) => online[id], ctx: { isAway: (id) => !!away[id] }, patch: (game) => { game.head = stub; game.painter = stub; for (const k of ['renderAll', 'renderSide', 'setRowState', 'renderAway', 'buildCrowd', 'bubble']) game[k] = () => {}; } });
+    g.advance(6000);
+    const l = g.game.logic;
+    const drawer = l.drawer;
+    assert.ok(drawer);
+    assert.ok(l.phase === 'choose' || l.phase === 'draw', l.phase);
+    online[drawer] = false;
+    if (sitout) away[drawer] = true;
+    g.game.onPlayerLeft(drawer);
+    g.advance(1000);
+    const moved = l.phase === 'reveal' || l.drawer !== drawer;
+    if (sitout) assert.ok(moved, 'kein 25-s-Warten');
+    else assert.ok(!moved && g.game.awayUntil !== null, 'gesperrtes Handy: kurz warten');
+    assert.equal(g.error, null);
+  }
+});
+
+test('Schwierigkeit: jeder handverlesene Eintrag steht auch in einer Wortliste (keine verwaisten Begriffe)', async () => {
+  const { LISTED } = await import('../web/games/draw/levels.js');
+  const { DEFAULT_WORDS: all, ADULT } = await import('../web/games/draw/words.js');
+  const known = new Set([...all, ...ADULT]);
+  for (const [lvl, list] of Object.entries(LISTED)) {
+    const orphans = list.filter((w) => !known.has(w));
+    assert.deepEqual(orphans, [], `${lvl}: kommt nie dran`);
+  }
+});

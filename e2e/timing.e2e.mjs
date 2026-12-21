@@ -1,7 +1,7 @@
 // Zeitgefühl: zwei Handys starten und stoppen ihre Uhr, der TV wertet die Genauigkeit.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu } from './harness.mjs';
 
 let server;
 let browser;
@@ -67,4 +67,61 @@ test('Zeitgefühl: Doppeltipp stoppt nicht sofort, Pause setzt die laufende Uhr 
   });
   assert.deepEqual(errors, []);
   for (const p of [tv, anna]) await p.context().close();
+});
+
+test('Zeitgefühl zu viert: Störuhr läuft am TV, Schlussrunde blind mit doppelten Punkten', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const names = ['Anna', 'Maximilianus', 'Cem', 'Dana'];
+  const phones = [];
+  for (const n of names) phones.push(await openPhone(browser, server.base, n, errors));
+  const [anna] = phones;
+  await tv.waitForSelector('.slot.filled >> nth=3');
+  await startGame(anna, 'Zeitgefühl', ['5']);
+  const press = () => Promise.all(phones.map((p) => p.locator('.tm-btn').dispatchEvent('pointerdown')));
+  let sawFake = false;
+  let sawFinal = false;
+  for (let round = 0; round < 5; round++) {
+    await anna.waitForSelector('.tm-btn:not(:disabled)', { timeout: 20000 });
+    const fake = await tv.locator('.rounds[data-phase="answer"] .tm-watchbox.fake').count();
+    const final = await anna.locator('.tm-banner.final').count();
+    if (!fake && !final) {
+      // uninteressante Runde: überspringen (Antwortphase → Auflösung → nächste Runde)
+      await leaderMenu(anna, 'Zug überspringen');
+      await tv.waitForSelector('.rounds[data-phase="reveal"]', { timeout: 10000 });
+      await leaderMenu(anna, 'Zug überspringen');
+      await tv.waitForSelector('.rounds[data-phase="intro"], .results, #results', { timeout: 10000 }).catch(() => {});
+      continue;
+    }
+    if (fake) {
+      sawFake = true;
+      assert.equal(await anna.locator('.tm-banner.fake').count(), 1, 'Störuhr am Handy angesagt');
+      await press();
+      await tv.waitForTimeout(2600);
+      const read = (await tv.locator('.tm-fakeread').textContent()).trim();
+      assert.notEqual(read, '0,0', 'Störuhr läuft');
+      assert.ok(!(await tv.locator('.rounds.tm-covered').count()), 'kein Tuch über der Störuhr');
+      await shot(tv, 'timing-fake-tv');
+      await shot(phones[1], 'timing-fake-phone');
+    } else {
+      sawFinal = true;
+      assert.match(await tv.locator('.tm-final').textContent(), /Schlussrunde/);
+      await shot(tv, 'timing-final-tv');
+      await shot(phones[1], 'timing-final-phone');
+      await press();
+      await tv.waitForTimeout(2600);
+    }
+    await press();
+    await tv.waitForSelector('.rr-list .rr >> nth=3', { timeout: 10000 });
+    await tv.waitForTimeout(2500);
+    await shot(tv, fake ? 'timing-fake-reveal' : 'timing-final-reveal');
+    if (final) {
+      await shot(phones[1], 'timing-final-phone-result');
+      break;
+    }
+    await leaderMenu(anna, 'Zug überspringen');
+  }
+  assert.ok(sawFake && sawFinal, 'Störuhr und Schlussrunde gesehen');
+  assert.deepEqual(errors, []);
+  for (const p of [tv, ...phones]) await p.context().close();
 });

@@ -288,7 +288,7 @@ test('Malen & Raten: Handy-Zeichenfläche bei 360×640 und quer', async () => {
     await p.click('#go');
     phones.push(p);
   }
-  const [anna, ben] = phones;
+  const [anna] = phones;
   await tv.waitForSelector('.slot.filled >> nth=1');
   await startGame(anna, 'Malen');
   await anna.waitForSelector('.draw-opts .choice');

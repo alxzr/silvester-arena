@@ -141,10 +141,16 @@ export const views = {
           ${d.funny ? `<button class="slk-lolb" aria-label="witzigste">${ART.lol}</button>` : ''}
         </div>
       </div>`).join('');
+    // Zu zweit: je Runde nur ein „gilt nicht“ (vetoLeft = noch übrig; null = keine Grenze)
+    const vetoLeft = Number.isInteger(d.vetoLeft) ? d.vetoLeft : null;
+    const withdrawn = Number(d.withdrawn) > 0;
+    const vetoHint = vetoLeft == null ? '' : withdrawn
+      ? `<br><small class="slk-withdrawn">Ihr stimmt jetzt nur noch zu zweit ab – da zählt pro Runde nur ein ${ART.thumbDown}. ${Number(d.withdrawn) > 1 ? 'Die zuletzt gesetzten sind' : 'Dein zuletzt gesetztes ist'} zurückgenommen – bewerte neu.</small>`
+      : vetoLeft > 0 ? `<br><small>Zu zweit hast du pro Runde nur ein ${ART.thumbDown} – setz es mit Bedacht.</small>` : `<br><small>Dein ${ART.thumbDown} für diese Runde ist verbraucht.</small>`;
     const mine = d.mine ? `Deine Antwort: <b>${esc(d.mine)}</b>${d.mineBad ? ` <span class="slk-mbad">(${esc(d.mineBad)})</span>` : ''}` : 'Du hast hier nichts eingetragen.';
     const wrap = h(`<div class="kit slk-phone slk-judge">${header(d)}<div class="timerbar"><div></div></div>
       <div class="slk-jtop"><span class="slk-pl">${esc(d.letter)}</span><b>${esc(d.cat)}</b></div>
-      <p class="slk-jhint">Gilt das? Tipp bei jeder Antwort ${ART.thumbUp} oder ${ART.thumbDown}${d.funny ? `<br>${ART.lol} = witzigste Antwort (+${POINTS.lol})` : ''}</p>
+      <p class="slk-jhint">Gilt das? Tipp bei jeder Antwort ${ART.thumbUp} oder ${ART.thumbDown}${d.funny ? `<br>${ART.lol} = witzigste Antwort (+${POINTS.lol})` : ''}${vetoHint}</p>
       <div class="slk-items">${rows}</div>
       <p class="slk-mine">${mine}</p>
       <button class="kit-send slk-vsend"></button></div>`);
@@ -153,7 +159,12 @@ export const views = {
       for (const row of wrap.querySelectorAll('.slk-item')) {
         const k = row.dataset.key;
         row.querySelector('.slk-up').classList.toggle('on', votes[k] === true);
-        row.querySelector('.slk-down').classList.toggle('on', votes[k] === false);
+        const down = row.querySelector('.slk-down');
+        down.classList.toggle('on', votes[k] === false);
+        // Veto aufgebraucht: weitere „gilt nicht“ sind gesperrt (das gesetzte lässt sich zurücknehmen)
+        const locked = vetoLeft != null && votes[k] !== false && downs() >= vetoLeft;
+        down.classList.toggle('locked', locked);
+        if (!wrap.dataset.sent) down.disabled = locked;
         row.querySelector('.slk-lolb')?.classList.toggle('on', lol === k);
         row.classList.toggle('yes', votes[k] === true);
         row.classList.toggle('no', votes[k] === false);
@@ -163,11 +174,17 @@ export const views = {
       send.disabled = open > 0;
       send.innerHTML = open ? `${icon('lock')} Noch ${open} bewerten …` : `Abstimmung abgeben`;
     };
+    const downs = () => items.filter((it) => votes[it.key] === false).length;
     const draft = () => api.game({ action: 'draft', round: d.round, value: { votes, lol } });
     for (const row of wrap.querySelectorAll('.slk-item')) {
       const k = row.dataset.key;
       row.querySelector('.slk-up').onclick = () => { votes[k] = true; refresh(); draft(); };
-      row.querySelector('.slk-down').onclick = () => { votes[k] = false; refresh(); draft(); };
+      row.querySelector('.slk-down').onclick = () => {
+        if (vetoLeft != null && votes[k] !== false && downs() >= vetoLeft) return;
+        votes[k] = false;
+        refresh();
+        draft();
+      };
       const l = row.querySelector('.slk-lolb');
       if (l) l.onclick = () => { lol = lol === k ? null : k; api.attention?.([15]); refresh(); draft(); };
     }
@@ -184,6 +201,8 @@ export const views = {
     refresh();
     el.append(wrap);
     api.attention([40]);
-    return liveInput(wrap, d);
+    const live = liveInput(wrap, d);
+    // Grenze geändert oder ein „gilt nicht“ zurückgenommen → neu aufbauen, damit genau der gewertete Stand zu sehen ist
+    return { ...live, update: (next) => next.vetoLeft === d.vetoLeft && (next.withdrawn ?? 0) === (d.withdrawn ?? 0) && live.update(next) };
   },
 };

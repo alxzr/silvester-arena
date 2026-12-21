@@ -127,7 +127,7 @@ export class RoundGame {
 
   onPlayerReturned(id) {
     // Runde wurde geschlossen, weil nur noch die anderen online waren – wer zurückkommt, darf noch antworten
-    if (this.phase === 'closing' && !this.answers[id]?.final) {
+    if (this.phase === 'closing' && !this.isDone(id)) {
       this.clearTimers();
       this.phase = 'answer';
       this.render();
@@ -218,10 +218,15 @@ export class RoundGame {
     this.checkAllIn();
   }
 
+  /** Ist jemand mit dieser Runde fertig? (Standard: endgültige Antwort; Spiele können ergänzen, z. B. „zählt diese Runde nicht“) */
+  isDone(id) {
+    return !!this.answers[id]?.final;
+  }
+
   checkAllIn() {
     const online = this.players.filter((p) => this.ctx.isConnected(p.id));
     if (!online.length) return;
-    if (online.every((p) => this.answers[p.id]?.final)) {
+    if (online.every((p) => this.isDone(p.id))) {
       this.phase = 'closing';
       if (this.refs) this.refs.root.dataset.phase = 'closing';
       this.later(ALL_IN_DELAY, () => this.reveal());
@@ -291,7 +296,7 @@ export class RoundGame {
 
   /** Wer ist fertig, wer tippt noch (Handy-Warte-Karte). Getrennte Plätze zählen nicht. */
   waitingList() {
-    return this.players.filter((p) => this.ctx.isConnected(p.id)).map((p) => ({ id: p.id, name: p.name, color: p.color, done: !!this.answers[p.id]?.final }));
+    return this.players.filter((p) => this.ctx.isConnected(p.id)).map((p) => ({ id: p.id, name: p.name, color: p.color, done: this.isDone(p.id) }));
   }
 
   syncPlayer(id) {
@@ -330,7 +335,7 @@ export class RoundGame {
     const scene = this.sceneHtml?.() ?? '';
     this.ctx.stage.innerHTML = `
       ${stageHeadHtml({ gameId: this.gameId, title: this.cfg.title, players: this.players })}
-      <div class="rounds ${this.cfg.className ?? ''}" data-ref="root">
+      <div class="rounds ${this.cfg.className ?? ''}${scene ? ' has-scene' : ''}" data-ref="root">
         ${scene ? `<div class="rounds-scene" aria-hidden="true">${scene}</div>` : ''}
         <div class="rounds-main" data-ref="main"></div>
         <div class="rounds-foot">
@@ -346,7 +351,7 @@ export class RoundGame {
 
   /** Kopfleiste (web/tv/stage.js) – entsteht beim ersten Zugriff aus refs.head (auch ohne echtes DOM in Tests). */
   get head() {
-    return (this._head ??= new StageHead(this.refs.head, this.players));
+    return (this._head ?? (this._head = new StageHead(this.refs.head, this.players)));
   }
 
   render() {
@@ -388,8 +393,10 @@ export class RoundGame {
       const el = box.children[i];
       const a = this.answers[p.id];
       const online = this.ctx.isConnected(p.id);
+      const sitout = !online && !!this.ctx.isAway?.(p.id); // setzt aus: wie getrennt, aber mit eigenem Zeichen
       const done = showTicks && !!a?.final;
       el.classList.toggle('off', !online);
+      el.classList.toggle('sitout', sitout);
       this.head?.chip(p.id)?.classList.toggle('off', !online); // Kopfleiste: getrennt = blass wie auf der Rampe
       el.classList.toggle('done', done);
       el.classList.toggle('waiting', showTicks && !a?.final && online);
@@ -397,9 +404,10 @@ export class RoundGame {
       let mark;
       if (showTicks) {
         mark = a?.final ? '<span class="tick">abgegeben</span>'
-          : custom ?? (!online ? `<span class="away">${icon('offline')} Verbindung weg</span>`
+          : custom ?? (sitout ? `<span class="away sitout">${icon('pause2')} setzt aus</span>` : !online ? `<span class="away">${icon('offline')} Verbindung weg</span>`
             : a ? `<span class="tries">${a.tries}× daneben</span>` : '<span class="dots"><i></i><i></i><i></i></span><span class="think">überlegt</span>');
-      } else if (!online) mark = `<span class="away">${icon('offline')} Verbindung weg</span>`;
+      } else if (sitout) mark = `<span class="away sitout">${icon('pause2')} setzt aus</span>`;
+      else if (!online) mark = `<span class="away">${icon('offline')} Verbindung weg</span>`;
       else if (gains) {
         const g = Number(gains[p.id]) || 0;
         mark = this.revealMark?.(p.id) ?? (g > 0 ? `<span class="won">+${plural(g, 'Punkt', 'Punkte')}</span>` : g < 0 ? `<span class="lost">${String(g).replace('-', '−')} ${Math.abs(g) === 1 ? 'Punkt' : 'Punkte'}</span>` : '<span class="none">keine Punkte</span>');
@@ -412,12 +420,14 @@ export class RoundGame {
       }
       // Punktebank: Münze über dem Platz, solange die Auflösung steht
       const coin = el.querySelector('.rs-gain');
-      const g = gains ? Number(gains[p.id]) || 0 : null;
+      let g = gains ? Number(gains[p.id]) || 0 : null;
+      if (g === 0 && !online) g = null; // getrennt/aussetzend ohne Punkte: keine Null-Münze – „Verbindung weg“ bleibt lesbar
       const txt = g == null ? '' : g > 0 ? `+${g}` : String(g).replace('-', '−');
       if (coin.dataset.v !== txt) {
         coin.dataset.v = txt;
         coin.textContent = txt;
         coin.className = `rs-gain ${g == null ? '' : g > 0 ? 'show plus' : g < 0 ? 'show minus' : 'show zero'}`;
+        el.classList.toggle('has-gain', g != null); // tv.css: Text weicht der Münze aus
       }
     });
   }

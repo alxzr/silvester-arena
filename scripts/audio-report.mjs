@@ -1,7 +1,9 @@
 // Wiederholbare Klangmessung der TV-Musik und -Effekte (ohne Ohren).
 //
 //   node scripts/audio-report.mjs                 Tabelle auf der Konsole
-//   node scripts/audio-report.mjs --wav           zusätzlich WAV-Dateien in ein temporäres Verzeichnis
+//   node scripts/audio-report.mjs --wav           zusätzlich WAV-Dateien (~100 MB) unter <Temp>/silvester-arena/ –
+//                                                 der Ordner wird ausgegeben, bleibt 6 h und wird dann weggeräumt
+//   node scripts/audio-report.mjs --wav ordner    WAV-Dateien in einen eigenen Ordner (bleibt)
 //   node scripts/audio-report.mjs --json out.json Messwerte als JSON
 //   node scripts/audio-report.mjs --only lobby,plop
 //
@@ -14,7 +16,6 @@
 //
 // Die E2E-Tests (e2e/music.e2e.mjs) verwenden measureAudio() und schreiben die Zielgrößen als Grenzen fest.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -437,6 +438,7 @@ async function main() {
     return i < 0 ? null : argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true;
   };
   const { startServer, launch } = await import('../e2e/harness.mjs');
+  const { tmpDir, keepTmp } = await import('../e2e/tmp.mjs');
   const server = await startServer();
   const browser = await launch();
   try {
@@ -444,14 +446,16 @@ async function main() {
     page.on('pageerror', (e) => console.error('Seitenfehler:', e.message));
     await page.goto(`${server.base}/tv/?season=off`);
     let wav = opt('--wav');
-    if (wav === true) wav = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-audio-'));
+    const ownWav = wav === true; // eigener Temp-Ordner: bei Abbruch weg, nach Erfolg behalten
+    if (ownWav) wav = tmpDir('audio');
     if (wav) fs.mkdirSync(wav, { recursive: true });
     const only = typeof opt('--only') === 'string' ? opt('--only').split(',') : null;
     const res = await measureAudio(page, { wav, only });
     console.log(formatReport(res));
     const json = opt('--json');
     if (typeof json === 'string') fs.writeFileSync(json, JSON.stringify(res, null, 2));
-    if (wav) console.log(`\nWAV-Dateien: ${wav}`);
+    if (ownWav) keepTmp(wav);
+    if (wav) console.log(`\nWAV-Dateien: ${wav}${ownWav ? ' (wird nach 6 h beim nächsten Lauf gelöscht)' : ''}`);
   } finally {
     await browser.close();
     server.stop();

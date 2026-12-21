@@ -1,12 +1,10 @@
 // Musik: richtiges Stück je TV-Zustand, Lautstärke-Einstellungen am Handy, keine Konsolenfehler.
-// Zum „Abhören“ ohne Ohren: alle Stücke und Effekte per OfflineAudioContext rendern (scripts/audio-report.mjs,
-// WAV-Dateien im temporären Verzeichnis) und die Zielgrößen der Abmischung prüfen.
+// Zum „Abhören“ ohne Ohren: alle Stücke und Effekte per OfflineAudioContext rendern (scripts/audio-report.mjs)
+// und die Zielgrößen der Abmischung prüfen – im Speicher. WAV-Dateien nur mit ARENA_WAV=1 (Ordner wird ausgegeben).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { startServer, launch, openTv, openPhone, skipRules, leaderMenu, setting } from './harness.mjs';
+import { tmpDir } from './tmp.mjs';
 import { measureAudio, formatReport } from '../scripts/audio-report.mjs';
 import { FX_MIX } from '../web/tv/sound.js';
 import { COMPILED } from '../web/tv/music.js';
@@ -52,7 +50,7 @@ test('Je TV-Zustand das passende Stück, Pause duckt, Einstellungen am Handy', a
   const card = anna.locator('.catalog .game-card', { hasText: 'Minigolf' });
   await card.locator('.head').click();
   await card.locator('button', { hasText: '3 (kurz)' }).click();
-  await card.locator('button', { hasText: 'Los geht' }).click();
+  await anna.click('#party-start');
   await waitMusic(tv, 'intro');
   await skipRules(anna);
   await waitMusic(tv, 'groove');
@@ -83,7 +81,7 @@ test('Je TV-Zustand das passende Stück, Pause duckt, Einstellungen am Handy', a
   // Schätzeisen = Rätselspiel → ruhiger Denk-Loop
   const est = anna.locator('.game-card', { hasText: 'Schätzeisen' });
   await est.locator('.head').click();
-  await est.locator('button', { hasText: 'Los geht' }).click();
+  await anna.click('#party-start');
   await skipRules(anna);
   await waitMusic(tv, 'think');
   await tv.evaluate(() => window.__arena.finishGame());
@@ -137,10 +135,11 @@ test('Offline gerendert: Abmischung von Musik und Effekten innerhalb der Zielgr�
   // Misst wie scripts/audio-report.mjs (dort auch die Messmethoden). Grenzen bewusst mit etwas Luft.
   const errors = [];
   const tv = await openTv(browser, server.base, '?season=off', errors);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-audio-'));
+  // WAV (~100 MB) nur auf Wunsch: ARENA_WAV=1 → bleibt liegen, nach 6 h räumt der nächste Lauf ihn weg
+  const dir = process.env.ARENA_WAV ? tmpDir('audio', { keep: true }) : false;
   const res = await measureAudio(tv, { wav: dir });
   console.log(formatReport(res).replace(/^/gm, '# '));
-  console.log(`# WAV-Dateien: ${dir}`);
+  if (dir) console.log(`# WAV-Dateien: ${dir}`);
   const problems = [];
   const check = (ok, msg) => { if (!ok) problems.push(msg); };
 

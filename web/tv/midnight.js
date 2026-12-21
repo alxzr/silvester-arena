@@ -1,12 +1,16 @@
 // Mitternachts-Countdown: Uhr, Unterbrechung um 23:59:00, Feuerwerk um 0:00.
 //
-// Testmodus: tv/?silvester=75 → Mitternacht ist in 75 Sekunden.
+// Testmodus: tv/?silvester=75 → Mitternacht ist in 75 Sekunden (gilt ab dem Laden der Seite).
+// Probe zur Laufzeit (Einstellungen → „Mitternacht proben“): MidnightClock.rehearse() – läuft neben der echten
+// Uhr her, ohne Zeit, Uhrkorrektur oder den echten Jahreswechsel anzufassen.
 
 // Testmodus-Extras: &final=5&celebrate=3 verkürzen Countdown-Overlay und Feier (Sekunden).
 const testParams = new URLSearchParams(globalThis.location?.search ?? '');
 const testSecs = (key) => (testParams.has('silvester') ? Number(testParams.get(key)) || 0 : 0) * 1000;
 export const FINAL_MS = testSecs('final') || 60_000; // ab 23:59:00 Countdown-Overlay
 export const CELEBRATE_MS = testSecs('celebrate') || 90_000; // Feuerwerk-Dauer nach 0:00
+/** Probelauf: so lange Countdown und Feuerwerk (ms). */
+export const REHEARSAL = { countdown: 20_000, celebrate: 15_000 };
 
 /** Nächster Jahreswechsel (lokale Zeit) ab `now`; innerhalb der Feierzeit der gerade vergangene. */
 export function newYearTarget(now) {
@@ -90,8 +94,10 @@ export function formatLeft(ms) {
 export class MidnightClock {
   /**
    * @param {object} o
-   * @param {(phase:string, info:{year:number,left:number})=>void} o.onPhase
-   * @param {(info:{now:number,left:number,year:number,phase:string})=>void} o.onTick
+   * Beide Rückrufe bekommen die angezeigte Phase: im Probelauf die der Probe (info.rehearsal = true).
+   * @param {(phase:string, info:{year:number,left:number,rehearsal:boolean,celebrateMs:number})=>void} o.onPhase
+   * @param {(info:{now:number,left:number,year:number,phase:string,show:{phase:string,left:number,rehearsal:boolean}})=>void} o.onTick
+   *   now/left/phase: echte Uhr (Kopfleiste, Vorwarnungen); show: was das Mitternachts-Overlay zeigt
    * @param {boolean} [o.enabled] false = Silvester-Modus aus (schon beim ersten Takt, kein kurzes Aufblitzen)
    */
   constructor({ onPhase, onTick, enabled = true }) {
@@ -107,7 +113,9 @@ export class MidnightClock {
     }
     this.onPhase = onPhase;
     this.onTick = onTick;
-    this.phase = null;
+    this.phase = null; // echte Phase (ohne Probe)
+    this.shown = null; // angezeigte Phase, im Probelauf mit Präfix „probe-“
+    this.rehearsal = null;
     this.timer = setInterval(() => this.tick(), 250);
     this.tick();
   }
@@ -122,6 +130,25 @@ export class MidnightClock {
     this.correction = ms;
   }
 
+  /**
+   * Mitternacht proben: Countdown und Feuerwerk jetzt, unabhängig vom Silvester-Modus. Rechnet mit der eigenen
+   * Gerätezeit (Date.now), nicht mit now() – Testversatz, Uhrkorrektur und echter Jahreswechsel bleiben, wie sie sind.
+   * Nur außerhalb von Countdown und Feier; der echte Jahreswechsel beendet eine laufende Probe.
+   * @returns {boolean} ob die Probe begonnen hat
+   */
+  rehearse({ countdown = REHEARSAL.countdown, celebrate = REHEARSAL.celebrate } = {}) {
+    if (this.rehearsal || (this.phase && this.phase !== 'normal')) return false;
+    this.rehearsal = { target: Date.now() + countdown, celebrate };
+    this.tick();
+    return true;
+  }
+
+  stopRehearsal() {
+    if (!this.rehearsal) return;
+    this.rehearsal = null;
+    this.tick();
+  }
+
   tick() {
     const now = this.now();
     const target = this.fixedTarget ?? newYearTarget(now);
@@ -129,10 +156,19 @@ export class MidnightClock {
     const year = new Date(target).getFullYear();
     // Silvester-Modus aus: kein Countdown und kein Feuerwerk, Spiele laufen durch
     const phase = this.enabled === false ? 'normal' : phaseAt(now, target);
-    if (phase !== this.phase) {
-      this.phase = phase;
-      this.onPhase(phase, { year, left });
+    this.phase = phase;
+    let show = { phase, left, rehearsal: false };
+    const r = this.rehearsal;
+    if (r) {
+      const rLeft = r.target - Date.now();
+      if (phase !== 'normal' || -rLeft >= r.celebrate) this.rehearsal = null; // vorbei oder echte Mitternacht
+      else show = { phase: rLeft > 0 ? 'final' : 'celebrate', left: rLeft, rehearsal: true };
     }
-    this.onTick({ now, left, year, phase });
+    const key = show.rehearsal ? `probe-${show.phase}` : show.phase;
+    if (key !== this.shown) {
+      this.shown = key;
+      this.onPhase(show.phase, { year, left: show.left, rehearsal: show.rehearsal, celebrateMs: show.rehearsal ? r.celebrate : CELEBRATE_MS });
+    }
+    this.onTick({ now, left, year, phase, show });
   }
 }

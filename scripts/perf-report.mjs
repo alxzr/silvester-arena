@@ -15,11 +15,11 @@
 // der aufgezeichneten Befehle). Die Logik läuft vorher und wird nicht mitgezählt.
 // Headless-Chromium rastert in Software – absolute Werte sind nicht die des TV, Verhältnisse schon.
 import fs from 'node:fs';
-import os from 'node:os';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer, launch } from '../e2e/harness.mjs';
+import { tmpDir, removeTmp, useForBrowsers } from '../e2e/tmp.mjs';
 import { chromium } from 'playwright-core';
 import { startDevServer } from '../server/dev-server.mjs';
 
@@ -121,13 +121,14 @@ async function main() {
   // --gpu: Canvas über die GPU-Rasterung (SwiftShader) statt Skia-Software – näher an der TV-WebView,
   // dort zählen Aufrufe/Pfade/Verläufe stärker als die reine Pixelfläche.
   const browser = process.argv.includes('--gpu')
-    ? await chromium.launch({
+    ? (useForBrowsers(), await chromium.launch({
       executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
       args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--enable-accelerated-2d-canvas'],
-    })
+    }))
     : await launch();
   // --level N: neuen Stand mit fester Grafikstufe messen (der alte kennt keine Stufen)
   const level = arg('level', null);
+  let abDir = null;
   try {
     if (process.argv.includes('--baseline')) {
       fs.mkdirSync(BASELINE_DIR, { recursive: true });
@@ -151,9 +152,10 @@ async function main() {
     const variants = [{ label: ab ? 'nachher' : '', base: server.base }];
     if (ab) {
       // alten Stand der Weboberfläche auspacken und auf eigenem Port bereitstellen
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arena-ab-'));
-      execSync(`git archive ${ab} web | tar -x -C "${dir}"`, { cwd: ROOT });
-      const old = await startDevServer({ port: 0, webRoot: path.join(dir, 'web') });
+      // (Temp-Ordner unter <Temp>/silvester-arena/, wird am Ende bzw. bei Abbruch gelöscht)
+      abDir = tmpDir('ab');
+      execSync(`git archive ${ab} web | tar -x -C "${abDir}"`, { cwd: ROOT });
+      const old = await startDevServer({ port: 0, webRoot: path.join(abDir, 'web') });
       variants.unshift({ label: 'vorher', base: `http://localhost:${old.port}`, close: old.close });
     }
     const rounds = ab ? Number(arg('rounds', 3)) : 1;
@@ -192,6 +194,7 @@ async function main() {
   } finally {
     await browser.close();
     server.stop();
+    if (abDir) removeTmp(abDir);
   }
 }
 

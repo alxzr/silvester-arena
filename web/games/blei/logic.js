@@ -3,11 +3,16 @@
 // Jede Figur gehört einer Person. Alle deuten sie am Handy („Was bedeutet das für Annas Jahr?“),
 // das Orakel mischt eine eigene Deutung darunter. Dann wird anonym abgestimmt (nie für sich selbst):
 // jede Stimme bringt der Autorin 2 Punkte, die Stimme der Figur-Besitzerin zählt 3 („Königsstimme“).
-import { shuffle, normalizeGuess } from '../../shared/util.js';
+// Wer dieselbe Deutung wählt wie die Besitzerin (sie selbst ausgenommen), bekommt +1 („Volltreffer“) –
+// ehrlich abstimmen lohnt sich, taktisches Wählen der schwächsten Deutung nicht. Auch das Orakel zählt
+// als Treffer, wenn die Besitzerin darauf hereinfällt. Die eigene Deutung bleibt unwählbar: Hat die
+// Besitzerin sie gewählt, bekommt ihre Autorin schon die 3 Punkte der Königsstimme.
+import { shuffle, normalizeGuess, hasOwn } from '../../shared/util.js';
 
 export const ORACLE = 'orakel';
 export const VOTE_POINTS = 2;
 export const OWNER_POINTS = 3;
+export const MATCH_POINTS = 1;
 export const MAX_LEN = 90;
 
 /** Deutscher Genitiv für Namen: „Annas“, aber „Max’“, „Hans’“, „Fritz’“. */
@@ -55,28 +60,37 @@ export function choicesFor(ballot, id) {
  * @param {ReturnType<typeof buildBallot>} ballot
  * @param {Record<string,string>} votes  Wähler-id → Schlüssel
  * @param {string} owner  wem die Figur gehört
- * @returns {{ gains: Record<string,number>, counts: Record<string,number>, voters: Record<string,string[]>, fooled: string[], top: string[] }}
- *   top: Schlüssel mit den meisten Stimmen (≥1)
+ * @returns {{ gains: Record<string,number>, counts: Record<string,number>, voters: Record<string,string[]>, fooled: string[], top: string[],
+ *   optionPts: Record<string,number>, match: string[], ownerKey: string|null }}
+ *   top: Schlüssel mit den meisten Stimmen (≥1); optionPts: Stimmpunkte je Deutung (für jede Autorin);
+ *   match: wer wie die Besitzerin gewählt hat (+MATCH_POINTS); ownerKey: ihre gültige Wahl
  */
 export function scoreBallot(ballot, votes, owner) {
   const byKey = Object.fromEntries(ballot.map((o) => [o.key, o]));
   const counts = Object.fromEntries(ballot.map((o) => [o.key, 0]));
   const voters = Object.fromEntries(ballot.map((o) => [o.key, []]));
+  const optionPts = Object.fromEntries(ballot.map((o) => [o.key, 0]));
   const gains = {};
   const fooled = [];
+  const valid = {}; // Wähler-id → gültig gewählter Schlüssel
   for (const [voter, key] of Object.entries(votes)) {
-    const opt = Object.hasOwn(byKey, key) ? byKey[key] : null;
+    const opt = hasOwn(byKey, key) ? byKey[key] : null;
     if (!opt || opt.authors.includes(voter)) continue;
+    valid[voter] = key;
     counts[key]++;
     voters[key].push(voter);
     // „Reingefallen“ nur, wer auch etwas anderes hätte wählen können
     if (!opt.authors.length && choicesFor(ballot, voter).length >= 2) fooled.push(voter);
     const pts = voter === owner ? OWNER_POINTS : VOTE_POINTS;
+    if (opt.authors.length) optionPts[key] += pts;
     for (const a of opt.authors) gains[a] = (gains[a] ?? 0) + pts;
   }
+  const ownerKey = valid[owner] ?? null;
+  const match = ownerKey == null ? [] : Object.keys(valid).filter((v) => v !== owner && valid[v] === ownerKey);
+  for (const v of match) gains[v] = (gains[v] ?? 0) + MATCH_POINTS;
   const max = Math.max(0, ...Object.values(counts));
   const top = max > 0 ? Object.keys(counts).filter((k) => counts[k] === max) : [];
-  return { gains, counts, voters, fooled, top };
+  return { gains, counts, voters, fooled, top, optionPts, match, ownerKey };
 }
 
 /** Reihenfolge der Figuren: jede Person kommt gleich oft dran, nie zweimal direkt hintereinander. */

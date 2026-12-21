@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
+import { useForBrowsers } from './tmp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SHOTS = path.join(ROOT, 'e2e', 'shots');
@@ -20,6 +21,7 @@ export async function startServer() {
 }
 
 export async function launch() {
+  useForBrowsers(); // alte Temp-Reste weg; Chromium-Profile in den Lauf-Ordner (e2e/tmp.mjs)
   return chromium.launch({
     executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'],
@@ -63,8 +65,9 @@ export async function shot(page, name) {
 export async function startGame(leader, title, optionLabels = []) {
   const card = leader.locator('.catalog .game-card', { hasText: title });
   if (await card.locator('.head').getAttribute('aria-expanded') !== 'true') await card.locator('.head').click();
-  for (const label of optionLabels) await card.locator('button', { hasText: label }).first().click();
-  await card.locator('button', { hasText: 'Los geht' }).click();
+  // nur Optionsknöpfe: der Kartenkopf enthält auch Zahlen („ca. 5 Min“)
+  for (const label of optionLabels) await card.locator('.seg button', { hasText: label }).first().click();
+  await leader.click('#party-start'); // Fußknopf folgt der offenen Karte
   await skipRules(leader);
 }
 
@@ -116,4 +119,30 @@ export async function golfShot(phone, angle = 0, power = 0.5) {
   await phone.mouse.down();
   await phone.mouse.move(x0 + Math.cos(angle) * len, y0 + Math.sin(angle) * len, { steps: 6 });
   await phone.mouse.up();
+}
+
+/**
+ * Endzustand einer Auflösung (alle endlichen Animationen fertig, keine fliegenden Punkte mehr): Münzen, Stempel und
+ * Stimm-Pins liegen auf keiner Textzeile und keinem fremden Stimm-Pin (Review-Befund C10).
+ */
+export async function settledOverlaps(tv, { text, marks, pins = '' }) {
+  await tv.waitForFunction(() => !document.querySelector('.fly-pt')
+    && document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 15_000, polling: 200 });
+  return tv.evaluate(({ text, marks, pins }) => {
+    const hit = (a, b, pad = 2) => a.left < b.right - pad && b.left < a.right - pad && a.top < b.bottom - pad && b.top < a.bottom - pad;
+    const lines = [];
+    for (const el of document.querySelectorAll(text)) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      for (const r of range.getClientRects()) if (r.width > 4) lines.push({ r, what: `Text „${el.textContent.slice(0, 30)}“` });
+    }
+    const deco = [...document.querySelectorAll(marks)].map((el) => ({ el, r: el.getBoundingClientRect(), what: `${el.className} „${el.textContent.trim()}“` }));
+    const heads = [...(pins ? document.querySelectorAll(pins) : [])].map((el) => ({ el, r: el.getBoundingClientRect(), what: `Pin ${el.title || el.className}` }));
+    const out = [];
+    for (const d of deco) {
+      for (const l of lines) if (hit(d.r, l.r)) out.push(`${d.what} liegt auf ${l.what}`);
+      for (const p of heads) if (!p.el.contains(d.el) && hit(d.r, p.r, 6)) out.push(`${d.what} liegt auf ${p.what}`);
+    }
+    return out;
+  }, { text, marks, pins });
 }

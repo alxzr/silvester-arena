@@ -2,25 +2,29 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import zlib from 'node:zlib';
+import fs from 'node:fs';
 import { WebSocket } from 'ws';
 import {
   startDevServer, assetPath, isLocalNetwork, isSafeHostHeader, isSameOrigin, isValidPlayerId, TokenBucket, LIMITS,
+  etagMatches, acceptsGzip, etagFor,
 } from '../server/dev-server.mjs';
 
 let srv;
-let base;
 before(async () => {
   srv = await startDevServer({ port: 0, build: 'b1' });
-  base = `http://127.0.0.1:${srv.port}`;
 });
 after(() => srv.close());
 
-function get(p, headers = {}) {
+function get(p, headers = {}, port = srv.port) {
   return new Promise((resolve, reject) => {
-    http.get({ host: '127.0.0.1', port: srv.port, path: p, headers }, (res) => { // roher Pfad, ohne URL-Normalisierung
-      let body = '';
-      res.on('data', (d) => { body += d; });
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+    http.get({ host: '127.0.0.1', port, path: p, headers }, (res) => { // roher Pfad, ohne URL-Normalisierung
+      const chunks = [];
+      res.on('data', (d) => { chunks.push(d); });
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks);
+        resolve({ status: res.statusCode, headers: res.headers, body: raw.toString(), raw });
+      });
     }).on('error', reject);
   });
 }
@@ -45,17 +49,88 @@ const next = (s, ms = 2000) => (s.inbox.length ? Promise.resolve(s.inbox.shift()
 }));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('liefert Dateien ohne Cache, mit MIME-Typ und /api/info mit build', async () => {
+test('liefert Dateien mit MIME-Typ, HTML und /api/info ohne Cache, /api/info mit build', async () => {
   const r = await get('/shared/net.js');
   assert.equal(r.status, 200);
-  assert.match(r.headers['cache-control'], /no-store/);
+  assert.equal(r.headers['cache-control'], 'no-cache'); // nur mit Nachfrage (ETag), siehe unten
   assert.equal(r.headers['x-content-type-options'], 'nosniff');
   assert.match(r.headers['content-type'], /^text\/javascript/);
-  assert.match((await get('/')).headers['content-type'], /^text\/html/);
+  const html = await get('/');
+  assert.match(html.headers['content-type'], /^text\/html/);
+  assert.match(html.headers['cache-control'], /no-store/);
+  assert.equal(html.headers.etag, undefined);
+  assert.match((await get('/tv/')).headers['cache-control'], /no-store/);
+  assert.match((await get('/api/info')).headers['cache-control'], /no-store/);
   assert.equal((await get('/fehlt.js')).status, 404);
   const info = JSON.parse((await get('/api/info')).body);
   assert.equal(info.build, 'b1');
+  assert.equal(info.version, JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   assert.ok(info.phoneUrl.endsWith(`:${srv.port}/`));
+});
+
+test('ETag + 304: JS/CSS/Schriften werden nur bei Änderung neu übertragen', async () => {
+  for (const p of ['/shared/net.js', '/shared/theme.css', '/vendor/qrcode.js']) {
+    const r = await get(p);
+    assert.equal(r.headers['cache-control'], 'no-cache', p);
+    assert.match(r.headers.etag, /^"b1-/, p);
+    const again = await get(p, { 'if-none-match': r.headers.etag });
+    assert.equal(again.status, 304, p);
+    assert.equal(again.raw.length, 0);
+    assert.equal(again.headers.etag, r.headers.etag);
+    assert.equal((await get(p, { 'if-none-match': `W/${r.headers.etag}, "x"` })).status, 304, 'Liste und schwaches ETag');
+    assert.equal((await get(p, { 'if-none-match': '"anders"' })).status, 200);
+  }
+  const font = (await get('/shared/fonts/')).status; // Ordner ohne index.html → 404, nicht 304
+  assert.equal(font, 404);
+  // HTML bekommt nie 304 – sonst bliebe nach einem Update die alte Seite
+  assert.equal((await get('/', { 'if-none-match': '*' })).status, 200);
+});
+
+test('nach App-Update (neue Build-Kennung) gilt das alte ETag nicht mehr – und der Build-Abgleich greift', async () => {
+  const neu = await startDevServer({ port: 0, build: 'b2' });
+  try {
+    const alt = await get('/shared/net.js');
+    const r = await get('/shared/net.js', { 'if-none-match': alt.headers.etag }, neu.port);
+    assert.equal(r.status, 200, 'Handy mit altem Code bekommt die neue Datei');
+    assert.notEqual(r.headers.etag, alt.headers.etag);
+    assert.match(r.headers.etag, /^"b2-/);
+    // /api/info meldet den neuen Build → das Handy (shared/net.js) lädt die Seite neu; HTML ist no-store
+    assert.equal(JSON.parse((await get('/api/info', {}, neu.port)).body).build, 'b2');
+    assert.match((await get('/', {}, neu.port)).headers['cache-control'], /no-store/);
+  } finally {
+    await neu.close();
+  }
+  assert.equal(etagFor('b 1"x'), '"b_1_x"', 'ETag bleibt gültig, auch bei seltsamer Build-Kennung');
+});
+
+test('gzip für Text, wenn der Client es annimmt; eigenes ETag je Variante', async () => {
+  const plain = await get('/shared/net.js');
+  const gz = await get('/shared/net.js', { 'accept-encoding': 'gzip, deflate, br' });
+  assert.equal(plain.headers['content-encoding'], undefined);
+  assert.equal(gz.headers['content-encoding'], 'gzip');
+  assert.equal(gz.headers.vary, 'Accept-Encoding');
+  assert.ok(gz.raw.length < plain.raw.length);
+  assert.equal(zlib.gunzipSync(gz.raw).toString(), plain.body);
+  assert.notEqual(gz.headers.etag, plain.headers.etag);
+  assert.equal((await get('/shared/net.js', { 'accept-encoding': 'gzip', 'if-none-match': gz.headers.etag })).status, 304);
+  assert.equal((await get('/shared/net.js', { 'if-none-match': gz.headers.etag })).status, 200, 'ohne gzip passt das gzip-ETag nicht');
+  assert.equal((await get('/shared/net.js', { 'accept-encoding': 'gzip;q=0' })).headers['content-encoding'], undefined);
+  // HTML wird auch komprimiert (bleibt aber no-store)
+  const html = await get('/tv/', { 'accept-encoding': 'gzip' });
+  assert.equal(html.headers['content-encoding'], 'gzip');
+  assert.match(zlib.gunzipSync(html.raw).toString(), /<html/);
+  // Schriften/Bilder nicht (schon komprimiert)
+  const woff = (await get('/shared/theme.css')).body.match(/url\(["']?([^"')]+\.woff2)/)?.[1];
+  if (woff) {
+    const f = await get(new URL(woff, 'http://x/shared/theme.css').pathname, { 'accept-encoding': 'gzip' });
+    assert.equal(f.status, 200);
+    assert.equal(f.headers['content-encoding'], undefined);
+    assert.equal(f.headers['cache-control'], 'no-cache');
+  }
+  assert.ok(acceptsGzip('br, gzip;q=0.5'));
+  assert.ok(!acceptsGzip('identity'));
+  assert.ok(etagMatches('*', '"x"'));
+  assert.ok(!etagMatches('', '"x"'));
 });
 
 test('Pfad-Ausbruch wird abgewiesen', async () => {

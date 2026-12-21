@@ -8,6 +8,7 @@
   <link rel="preload" href="../shared/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../shared/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../shared/fonts/caveat-brush.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="main.js">
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="tv.css">
   <link rel="stylesheet" href="../games/golf/tv.css">
@@ -40,17 +41,194 @@
     </div>
     <div id="offline" hidden>Verbindung zum Server unterbrochen …</div>
   </div>
-  <script>
-    // Zu alte WebView (vor Chrome 80) kann die Module nicht ausführen → verständlicher Hinweis statt schwarzem Bild
+  <script id="boot-check">
+    // Start-Check (klassisches Skript in ES5 – muss auch auf zu alten Browsern parsen, keine Module):
+    // 1. Fehlt etwas, das die Arena braucht, erscheint statt einer leeren Seite eine Anleitung.
+    // 2. Sonst lädt es main.js als Modul und wartet auf window.__arenaBooted (setzt main.js am Ende) – ab dem
+    //    Anfordern von main.js 25 s am TV (~2 MB Module auf schwacher TV-Box), 15 s am Handy (WLAN). Kommt das
+    //    nicht, zeigt es den letzten Fehler (oder „lädt noch“) und die Browser-Version; startet main.js doch noch,
+    //    verschwindet der Hinweis wieder. „Neu laden“ wird erst nach 3 s antippbar – ein OK auf der Fernbedienung,
+    //    das noch für etwas anderes gedacht war, bricht so keinen fast fertigen Ladevorgang ab. Den Fokus bekommt der
+    //    Knopf am TV nur bei einem echten Ladefehler von selbst; bei „lädt noch“ erst, wenn jemand eine Richtungstaste drückt. Mindestens: Chrome/WebView 88, iOS 15 (MDN browser-compat-data).
     (function () {
-      var m = navigator.userAgent.match(/Chrome\/(\d+)/);
-      var v = m ? parseInt(m[1], 10) : 999;
-      if (v < 80 || !('noModule' in document.createElement('script'))) {
-        document.body.innerHTML = '<div style="color:#fff;font:32px sans-serif;padding:80px;line-height:1.5">' +
-          '<h1>WebView zu alt (Chrome ' + v + ')</h1><p>Bitte im Play Store „Android System WebView“ bzw. „Chrome“ aktualisieren und die App neu starten.</p></div>';
+      var KIND = 'tv';
+      var MAIN = 'main.js';
+      var BOOT_MS = 25000;
+      var RETRY_ARM_MS = 3000;
+      var ua = navigator.userAgent;
+      var errors = window.__arenaErrors = [];
+
+      function browser() {
+        var m = /OS (\d+)_(\d+)(?:_\d+)? like Mac OS X/.exec(ua);
+        if (m) return 'iOS ' + m[1] + '.' + m[2];
+        m = /(?:Chrome|CriOS)\/(\d+)/.exec(ua);
+        if (m) return (/; wv\)/.test(ua) ? 'Android System WebView ' : 'Chrome ') + m[1];
+        m = /(?:Firefox|FxiOS)\/(\d+)/.exec(ua);
+        if (m) return 'Firefox ' + m[1];
+        m = /Version\/([\d.]+).*Safari/.exec(ua);
+        if (m) return 'Safari ' + m[1];
+        return ua.slice(0, 80);
       }
+      window.__arenaBrowser = browser();
+
+      function note(text) {
+        if (errors.length < 5) errors.push(String(text).slice(0, 300));
+      }
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t !== window && (t.src || t.href)) note('Datei lädt nicht: ' + String(t.src || t.href).replace(location.origin, ''));
+        else note((e.message || 'Fehler') + (e.filename ? ' (' + e.filename.replace(location.origin, '') + ':' + e.lineno + ')' : ''));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e.reason;
+        note(r && r.message ? r.message : r);
+      });
+
+      function flexGap() {
+        var d = document.createElement('div');
+        d.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden';
+        d.appendChild(document.createElement('div'));
+        d.appendChild(document.createElement('div'));
+        document.body.appendChild(d);
+        var ok = d.scrollHeight === 1;
+        document.body.removeChild(d);
+        return ok;
+      }
+      function syntax(code) {
+        try { new Function(code); return true; } catch (e) { return false; }
+      }
+      function missing() {
+        var miss = [];
+        var css = window.CSS && CSS.supports;
+        if (!('noModule' in document.createElement('script'))) miss.push('JavaScript-Module');
+        if (!syntax('var a = {}; return a?.b ?? 1;')) miss.push('Optional Chaining');
+        if (!syntax('return class { x = 1; };')) miss.push('Klassenfelder');
+        if (!css || !CSS.supports('inset', '0')) miss.push('CSS inset');
+        if (!css || !CSS.supports('aspect-ratio', '1 / 1')) miss.push('CSS aspect-ratio');
+        if (!flexGap()) miss.push('Flex-Abstände (gap)');
+        return miss;
+      }
+
+      function esc(s) {
+        return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+      }
+      // Bastelparty ohne Abhängigkeiten: Papierkarte mit Tuschrand, hartem Schatten und Klebestreifen
+      function show(title, body, small, retry, autoFocus) {
+        var old = document.getElementById('boot-fail');
+        if (old) old.parentNode.removeChild(old);
+        var tv = KIND === 'tv';
+        var box = document.createElement('div');
+        box.id = 'boot-fail';
+        box.setAttribute('role', 'alert');
+        box.innerHTML = '<style>' +
+          '#boot-fail{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;overflow:auto;background:#241D45;color:#1B1630;' +
+          'font-family:Nunito,"Segoe UI",Roboto,sans-serif;font-size:' + (tv ? '28px;font-size:max(16px,1.75vw)' : '17px') + ';line-height:1.4;' +
+          'display:-webkit-box;display:flex;-webkit-box-align:center;align-items:center;-webkit-box-pack:center;justify-content:center;padding:' + (tv ? '4vh 6vw' : '24px 16px') + ';box-sizing:border-box}' +
+          '#boot-fail .bf-card{position:relative;max-width:' + (tv ? '62em' : '30em') + ';width:100%;box-sizing:border-box;padding:1.4em 1.6em 1.2em;background:#FFF6E4;' +
+          'border:4px solid #1B1630;border-radius:6px;box-shadow:10px 12px 0 rgba(10,6,24,.55);-webkit-transform:rotate(-0.6deg);transform:rotate(-0.6deg)}' +
+          '#boot-fail .bf-tape{position:absolute;left:50%;top:-16px;width:140px;height:30px;margin-left:-70px;background:rgba(255,214,90,.85);-webkit-transform:rotate(-3deg);transform:rotate(-3deg)}' +
+          '#boot-fail h1{margin:0 0 .5em;font-family:"Bricolage Grotesque",Nunito,sans-serif;font-size:1.7em;line-height:1.1;font-weight:800}' +
+          '#boot-fail p,#boot-fail ol{margin:0 0 .7em}#boot-fail ol{padding-left:1.4em}#boot-fail li{margin:.2em 0}' +
+          '#boot-fail .bf-small{font-size:.8em;color:#5A5270;margin:1em 0 0;word-break:break-word}' +
+          '#boot-fail button{margin-top:.4em;min-height:44px;padding:.35em 1.2em;font:inherit;font-weight:800;color:#1B1630;background:#FFD45A;border:3px solid #1B1630;border-radius:999px;box-shadow:4px 5px 0 #1B1630}' +
+          '#boot-fail button:focus{outline:4px solid #4FC3F7;outline-offset:3px}' +
+          '#boot-fail button:disabled{opacity:.5}' +
+          '</style><div class="bf-card"><i class="bf-tape"></i><h1>' + esc(title) + '</h1>' + body +
+          (retry ? '<button type="button" id="boot-retry">Neu laden</button>' : '') +
+          '<p class="bf-small">' + small + '</p></div>';
+        document.body.appendChild(box);
+        addVersion();
+        var btn = document.getElementById('boot-retry');
+        if (btn) {
+          btn.disabled = true;
+          btn.onclick = function () { if (!btn.disabled) location.reload(); };
+          setTimeout(function () {
+            btn.disabled = false;
+            if (KIND !== 'tv') return;
+            // Fernbedienung braucht einen Fokus – bei einem Fehler gleich, bei „lädt noch“ erst auf eine Richtungstaste
+            // (sonst bricht ein OK, das für etwas anderes gedacht war, den fast fertigen Start ab)
+            if (autoFocus) return btn.focus();
+            var onKey = function (e) {
+              if (!/^Arrow/.test(e.key || '')) return;
+              document.removeEventListener('keydown', onKey, true);
+              if (!document.body.contains(btn)) return;
+              btn.focus();
+              e.preventDefault();
+            };
+            document.addEventListener('keydown', onKey, true);
+          }, RETRY_ARM_MS);
+        }
+      }
+      function detail() {
+        return 'Erkannt: ' + esc(window.__arenaBrowser) + '<span id="boot-version"></span>';
+      }
+      // Arena-Version nachtragen (hilft beim Fehlersuchen; ohne Server bleibt es einfach weg)
+      function addVersion() {
+        try {
+          var x = new XMLHttpRequest();
+          x.open('GET', '/api/info');
+          x.onload = function () {
+            var v = JSON.parse(x.responseText).version;
+            var el = document.getElementById('boot-version');
+            if (v && el) el.textContent = ' · Arena ' + v;
+          };
+          x.send();
+        } catch (e) { /* egal */ }
+      }
+
+      var miss = missing();
+      if (miss.length) {
+        window.__arenaBlocked = miss;
+        if (KIND === 'tv') {
+          show('Android System WebView aktualisieren',
+            '<p>Dieser Fernseher zeigt Webseiten mit einer zu alten Version an. Die Silvester-Arena braucht mindestens Version 88.</p>' +
+            '<ol><li>Am Fernseher den <b>Play Store</b> öffnen.</li>' +
+            '<li>Nach <b>„Android System WebView“</b> suchen (auf manchen Geräten heißt sie „Chrome“) und <b>Aktualisieren</b> wählen.</li>' +
+            '<li>Die Silvester-Arena neu starten.</li></ol>' +
+            '<p>Kein Update da? Dann klappt’s mit einem anderen Fernseher oder Streaming-Stick.</p>',
+            detail() + ' · Es fehlt: ' + esc(miss.join(', ')), false);
+        } else {
+          show('Browser zu alt',
+            '<p>Dein Browser kann die Silvester-Arena leider nicht anzeigen. Bitte aktualisiere ihn oder nimm ein anderes Handy.</p>' +
+            '<ol><li><b>iPhone:</b> Einstellungen → Allgemein → Softwareupdate (mindestens iOS 15).</li>' +
+            '<li><b>Android:</b> Chrome im Play Store aktualisieren und die Seite damit öffnen.</li></ol>',
+            detail() + ' · Es fehlt: ' + esc(miss.join(', ')), true);
+        }
+        return;
+      }
+
+      var s = document.createElement('script');
+      s.type = 'module';
+      s.src = MAIN;
+      document.body.appendChild(s);
+
+      // Frist erst ab hier: main.js ist gerade angefordert
+      setTimeout(function () {
+        if (window.__arenaBooted) return;
+        var slow = !errors.length; // kein Fehler – lädt wohl nur sehr langsam
+        var title, text;
+        if (KIND === 'tv') {
+          title = slow ? 'Die Arena lädt noch …' : 'Die Arena startet nicht';
+          text = (slow
+            ? '<p>Das dauert heute länger als sonst. Warte noch einen Moment – sobald alles da ist, verschwindet dieser Hinweis von selbst.</p>'
+            : '<p>Beim Laden ist etwas schiefgegangen.</p>') +
+            '<p>Tut sich nichts mehr? Mit „Zurück“ die Arena beenden und neu öffnen. Hilft das nicht, im Play Store „Android System WebView“ aktualisieren.</p>';
+        } else {
+          title = slow ? 'Dauert gerade länger …' : 'Hier hakt’s gerade';
+          text = slow
+            ? '<p>Die Seite lädt noch – im WLAN ist gerade viel los. Warte kurz, dieser Hinweis verschwindet von selbst. Tut sich nichts mehr, lade neu.</p>'
+            : '<p>Die Seite ist nicht richtig gestartet. Lade sie neu – hilft das nicht, aktualisiere deinen Browser oder nimm ein anderes Handy.</p>';
+        }
+        show(title, text, 'Fehler: ' + esc(slow ? 'kein Fehler gemeldet' : errors[errors.length - 1]) + '<br>' + detail(), true, !slow);
+        // Startet main.js doch noch (sehr langsames Gerät), verschwindet der Hinweis wieder
+        var poll = setInterval(function () {
+          if (!window.__arenaBooted) return;
+          clearInterval(poll);
+          var box = document.getElementById('boot-fail');
+          if (box) box.parentNode.removeChild(box);
+        }, 500);
+      }, BOOT_MS);
     })();
   </script>
-  <script type="module" src="main.js"></script>
 </body>
 </html>

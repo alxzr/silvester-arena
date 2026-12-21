@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, PLAYER_COLORS, OFFER_MS, SPARE_MIN_OFFLINE_MS, STALE_ROOM_MS } from '../web/core/room.js';
+import { Room, PLAYER_COLORS, OFFER_MS, SPARE_MIN_OFFLINE_MS, STALE_ROOM_MS, LEADER_ASK_MS } from '../web/core/room.js';
 
 test('Spieler bekommen Sitzplätze und unterschiedliche Farben, max. 4', () => {
   const room = new Room();
@@ -292,4 +292,81 @@ test('Spielerfarben (Bastelparty): eigene Töne, nie Akzent-Gelb/Status; alte ge
   assert.deepEqual(Room.fromJSON(data, { now: 2000 }).players.map((p) => p.color), PLAYER_COLORS);
   data.players[0].color = '#123456';
   assert.equal(Room.fromJSON(data, { now: 2000 }).players[0].color, PLAYER_COLORS[0]);
+});
+
+test('Vertretung kann die Leitung behalten – das alte Handy bekommt sie dann nicht zurück', () => {
+  const room = new Room();
+  room.join('a', 'A');
+  room.join('b', 'B');
+  room.setConnected('s1', false);
+  assert.equal(room.isStandIn('s2'), true);
+  assert.equal(room.setLeader('s2'), true);
+  assert.equal(room.isStandIn('s2'), false);
+  room.join('a', 'A');
+  assert.equal(room.leader.id, 's2', 'festgesetzt → bleibt bei B');
+});
+
+test('Leitung übernehmen: sofort, wenn die feste Leitung getrennt ist', () => {
+  const room = new Room();
+  ['a', 'b', 'c'].forEach((d) => room.join(d, d.toUpperCase()));
+  room.setConnected('s1', false);
+  assert.equal(room.leader.id, 's2', 'B vertritt');
+  assert.equal(room.askLeader('s3'), 'now');
+  assert.equal(room.leaderId, 's3');
+  room.join('a', 'A');
+  assert.equal(room.leader.id, 's3', 'A kommt zurück, C bleibt Leitung');
+  assert.equal(room.askLeader('s3'), null, 'wer leitet, fragt nicht');
+});
+
+test('Leitung übernehmen: verbundene Leitung wird gefragt – behalten, abgeben oder Zeit läuft ab', () => {
+  let t = 1000;
+  const room = new Room();
+  room.now = () => t;
+  ['a', 'b', 'c'].forEach((d) => room.join(d, d.toUpperCase()));
+  assert.equal(room.askLeader('s2'), 'ask');
+  assert.equal(room.askLeader('s3'), null, 'nur eine Bitte gleichzeitig');
+  assert.equal(room.askLeader('s2'), 'ask', 'nochmal tippen ändert nichts');
+  assert.equal(room.askLeft(), LEADER_ASK_MS);
+  t += 5000;
+  assert.equal(room.settleAsk(), null, 'noch Zeit');
+  assert.deepEqual(room.answerAsk(false), { from: 's2', to: 's1', given: false });
+  assert.equal(room.leaderId, 's1', 'behalten');
+  assert.equal(room.pendingAsk(), null);
+
+  assert.equal(room.askLeader('s3'), 'ask');
+  assert.deepEqual(room.answerAsk(true), { from: 's3', to: 's1', given: true });
+  assert.equal(room.leaderId, 's3', 'abgegeben');
+
+  assert.equal(room.askLeader('s1'), 'ask');
+  t += LEADER_ASK_MS - 1;
+  assert.equal(room.settleAsk(), null);
+  t += 1;
+  assert.equal(room.settleAsk().given, true, 'ohne Antwort geht die Leitung über');
+  assert.equal(room.leaderId, 's1');
+});
+
+test('Bitte um die Leitung verfällt, wenn die Bittende geht; geht die Leitung, sofort über', () => {
+  let t = 0;
+  const room = new Room();
+  room.now = () => t;
+  ['a', 'b', 'c'].forEach((d) => room.join(d, d.toUpperCase()));
+  room.askLeader('s2');
+  room.setConnected('s2', false);
+  assert.equal(room.pendingAsk(), null);
+  t += LEADER_ASK_MS;
+  assert.equal(room.settleAsk(), null);
+  assert.equal(room.leaderId, 's1');
+
+  room.askLeader('s3');
+  room.setConnected('s1', false);
+  assert.equal(room.settleAsk().from, 's3', 'Leitung getrennt → nicht 15 s warten');
+  assert.equal(room.leaderId, 's3');
+
+  room.join('a', 'A');
+  room.askLeader('s1');
+  room.setLeader('s2');
+  assert.equal(room.pendingAsk(), null, 'anders vergeben → Bitte erledigt');
+  room.askLeader('s1');
+  room.remove('s1');
+  assert.equal(room.leaderAsk, null);
 });

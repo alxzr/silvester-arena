@@ -1,5 +1,5 @@
 // Malen & Raten – reine Spiellogik (Zeit wird von außen als `now` übergeben).
-import { normalizeGuess, shuffle, makeRng, rankBy } from '../../shared/util.js';
+import { normalizeGuess, shuffle, makeRng, rankBy, hasOwn } from '../../shared/util.js';
 import { difficulty, LEVELS } from './levels.js';
 import { DEFAULT_WORDS, ADULT } from './words.js';
 
@@ -17,7 +17,7 @@ const PLURAL = ['e', 'n', 'en', 's', 'er', 'nen'];
 export const wordKey = (w) => flat(norm(w));
 let builtin = null;
 /** Alle mitgelieferten Begriffe (Vergleichsform) – „Toast“ ist nicht die Mehrzahl von „Toaster“. */
-const builtinKeys = () => (builtin ??= new Set([...DEFAULT_WORDS, ...ADULT].map(wordKey)));
+const builtinKeys = () => (builtin ?? (builtin = new Set([...DEFAULT_WORDS, ...ADULT].map(wordKey))));
 
 /** Ein- und Mehrzahl desselben Begriffs (Hund/Hunde, Maus/Mäuse, Kerze/Kerzen, Auto/Autos). */
 function pluralOf(a, b) {
@@ -259,7 +259,7 @@ export class DrawGame {
   guess(playerId, text, now) {
     if (this.phase !== 'draw' || playerId === this.drawer || this.awayLeft !== null) return 'ignored';
     if (this.correct.some((c) => c.id === playerId)) return 'ignored';
-    if (!Object.hasOwn(this.scores, playerId)) return 'ignored';
+    if (!hasOwn(this.scores, playerId)) return 'ignored';
     const res = judgeGuess(text, this.word, this.known);
     if (res === 'empty') return 'ignored';
     this.guesses[playerId] = (this.guesses[playerId] ?? 0) + 1;
@@ -374,7 +374,7 @@ export class DrawGame {
         if (t.guessers > 0 && t.drawn !== false) abstract[t.drawer] = (abstract[t.drawer] ?? 0) + 1;
         continue;
       }
-      (firstHit[t.drawer] ??= []).push(t.correct[0].ms);
+      (firstHit[t.drawer] ?? (firstHit[t.drawer] = [])).push(t.correct[0].ms);
       for (const c of t.correct) if (!seer || c.ms < seer.ms) seer = { id: c.id, ms: c.ms, word: t.word };
     }
     const picasso = Object.fromEntries(Object.entries(firstHit).map(([id, list]) => [id, list.reduce((a, b) => a + b, 0) / list.length]));

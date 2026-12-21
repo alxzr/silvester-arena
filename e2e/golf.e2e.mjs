@@ -146,3 +146,44 @@ test('Minigolf: Rangliste liefert Gesamtschläge als Rekord für die Ruhmeshalle
   assert.deepEqual(errors, []);
   for (const page of [anna, ben, tv]) await page.context().close();
 });
+
+test('Minigolf: wer wartet, zielt vor – beim eigenen Zug liegt der Schlag an, 40 s Bedenkzeit', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=off', errors);
+  await onlyFresh(tv, ['Aufwärmrunde', 'Sektflaschen-Slalom', 'Zugefrorener See']);
+  await tv.reload();
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  const ben = await openPhone(browser, server.base, 'Ben', errors);
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await startGame(anna, 'Minigolf', ['3 (kurz)', 'Leicht']);
+  // Wer zuerst dran ist, ist zufällig
+  const [me, other] = await Promise.race([
+    anna.waitForSelector('.golf-ph.aim .pad', { timeout: 20000 }).then(() => [anna, ben]),
+    ben.waitForSelector('.golf-ph.aim .pad', { timeout: 20000 }).then(() => [ben, anna]),
+  ]);
+  assert.ok(Number((await me.locator('.gp-turn .time-capsule b').textContent()).trim()) <= 40, 'Bedenkzeit 40 s');
+  // Der Wartende hat ein eigenes Vorziel-Pad (kein .pad – das bleibt dem Zug vorbehalten)
+  await other.waitForSelector('.golf-ph.wait .prepad');
+  assert.equal(await other.locator('.pad').count(), 0);
+  const box = await other.locator('.prepad').boundingBox();
+  const x0 = box.x + box.width / 2;
+  const y0 = box.y + box.height / 2;
+  await other.mouse.move(x0, y0);
+  await other.mouse.down();
+  await other.mouse.move(x0 + Math.min(box.width, box.height) * 0.45 * 0.9, y0, { steps: 6 });
+  await other.mouse.up();
+  await other.waitForSelector('.prepad .help:has-text("Vorgemerkt")');
+  await other.waitForSelector('.gp-clear:not([hidden])');
+  await shot(other, 'golf-phone-preaim');
+  // Aktiver schlägt, dann ist der Wartende dran: Schlag liegt an, „Schlag!“ führt ihn aus
+  await golfShot(me, 0, 1.3);
+  await other.waitForSelector('.golf-ph.aim .gp-fire:not([hidden])', { timeout: 20000 });
+  assert.match(await other.locator('.pad .help').textContent(), /Vorgemerkt/);
+  await tv.waitForTimeout(400);
+  await shot(other, 'golf-phone-prepared');
+  await shot(tv, 'golf-tv-prepared');
+  await other.click('.gp-fire');
+  await other.waitForSelector('.golf-ph.aim .pad', { state: 'hidden', timeout: 15000 });
+  assert.deepEqual(errors, []);
+  for (const page of [anna, ben, tv]) await page.context().close();
+});

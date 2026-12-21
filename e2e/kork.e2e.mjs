@@ -88,7 +88,6 @@ test('Korkenknall: schießen, Pause, Reconnect, Wertung', async () => {
   await tv.waitForSelector('.results', { timeout: 15000 });
   // Die Ergebniszeilen werden gestaffelt eingeblendet
   await tv.waitForFunction(() => /Punkt/.test(document.querySelector('.results')?.textContent ?? ''), null, { timeout: 10000 });
-  const text = await tv.locator('.results').textContent();
   await shot(tv, 'kork-3-results');
   assert.deepEqual(errors, []);
   for (const p of [tv, anna, ben]) await p.context().close();

@@ -3,10 +3,10 @@
 // Je Figur zwei Kit-Runden: „write“ (Deutung schreiben) und „vote“ (anonym abstimmen).
 import { seasonInfo } from '../kit/season.js';
 import { RoundGame } from '../kit/rounds.js';
-import { resultLines, namesOf } from '../kit/result-lines.js';
+import { resultLines, namesOf, nameOf } from '../kit/result-lines.js';
 import { shapeSvg } from './shape.js';
 import { ORACLE_TEXTS } from './oracle.js';
-import { genitive, buildBallot, choicesFor, scoreBallot, cleanText, planFigures, VOTE_POINTS, OWNER_POINTS, MAX_LEN } from './logic.js';
+import { genitive, buildBallot, choicesFor, scoreBallot, cleanText, planFigures, VOTE_POINTS, OWNER_POINTS, MATCH_POINTS, MAX_LEN } from './logic.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { shuffle } from '../../shared/util.js';
 import { esc } from '../../tv/dom.js';
@@ -23,10 +23,12 @@ export default {
   rules: [
     'Jede Figur gehört einem von euch – alle deuten am Handy, was sie für ihren Besitzer bedeutet.',
     'Das Orakel mischt eine eigene Deutung darunter. Dann anonym abstimmen – die eigene Deutung ist tabu.',
-    `Jede Stimme: ${VOTE_POINTS} Punkte. Die Stimme vom Besitzer der Figur zählt ${OWNER_POINTS}.`,
+    `Jede Stimme: ${VOTE_POINTS} Punkte, die vom Besitzer der Figur ${OWNER_POINTS}. Wer dasselbe wählt wie der Besitzer: +${MATCH_POINTS}.`,
   ],
   minPlayers: 2,
   maxPlayers: 4,
+  kind: 'creative', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 'per', turns: true, round: 95 }, // grobe Dauer: je Figur: Deuten ca. 50 s (von 80 s) + Abstimmen ca. 20 s, je zwei Intros und Auflösungen
   options: [
     { key: 'per', label: 'Figuren pro Person', choices: PER.map((n) => ({ value: n, label: String(n) })), default: 1 },
   ],
@@ -39,6 +41,7 @@ class BleiTv extends RoundGame {
     this.per = PER.includes(ctx.options.per) ? ctx.options.per : 1;
     this.votesFor = {}; // id → erhaltene Stimmen insgesamt
     this.fooled = {}; // id → aufs Orakel hereingefallen
+    this.matched = {}; // id → Volltreffer (gleiche Wahl wie der Besitzer)
     this.drafts = {}; // id → zuletzt getippter, noch nicht abgeschickter Text
   }
 
@@ -141,7 +144,7 @@ class BleiTv extends RoundGame {
     return `<div class="blei-vote n${r.fig.ballot.length}${dense ? ' dense' : ''}">
       <div class="blei-fig mid"><div class="blei-disc">${shapeSvg(r.fig.seed, { size: dense ? 300 : 380 })}</div><div class="blei-for">${avatarHtml(o, 56)}<span>${esc(genitive(o.name))} Figur</span></div></div>
       <div class="blei-col"><div class="blei-ask">Welche Deutung trifft’s?</div><div class="blei-opts">${opts}</div>
-      <div class="blei-hint">${icon('crown')} ${esc(genitive(o.name))} Stimme zählt ${OWNER_POINTS} Punkte</div></div></div>`;
+      <div class="blei-hint">${icon('crown')} ${esc(genitive(o.name))} Stimme zählt ${OWNER_POINTS} Punkte · gleiche Wahl wie ${esc(o.name)}: +${MATCH_POINTS}</div></div></div>`;
   }
 
   inputView(r, id) {
@@ -189,12 +192,13 @@ class BleiTv extends RoundGame {
   score(r, answers) {
     const fig = r.fig;
     const votes = Object.fromEntries(Object.entries(answers).filter(([, a]) => !a.auto).map(([id, a]) => [id, a.value]));
-    const { gains, counts, voters, fooled, top } = scoreBallot(fig.ballot, votes, fig.owner);
+    const { gains, counts, voters, fooled, top, optionPts, match, ownerKey } = scoreBallot(fig.ballot, votes, fig.owner);
     for (const [key, list] of Object.entries(voters)) {
       const opt = fig.ballot.find((b) => b.key === key);
       for (const a of opt.authors) this.votesFor[a] = (this.votesFor[a] ?? 0) + list.length;
     }
     for (const id of fooled) this.fooled[id] = (this.fooled[id] ?? 0) + 1;
+    for (const id of match) this.matched[id] = (this.matched[id] ?? 0) + 1;
     // Spannung: von wenig nach viel Stimmen aufdecken, wer die Deutung geschrieben hat, kommt mit
     const order = [...fig.ballot].sort((a, b) => counts[a.key] - counts[b.key]);
     const step = 0.7;
@@ -203,26 +207,36 @@ class BleiTv extends RoundGame {
       const who = b.authors.length
         ? b.authors.map((id) => `<span class="blei-au">${avatarHtml(this.byId[id], 50)}<span class="nm">${this.name(id)}</span></span>`).join('')
         : `<span class="blei-au oracle">${oracleMark}<span class="nm">Orakel</span></span>`;
-      const pins = voters[b.key].map((v, j) => `<span class="vdot ${v === fig.owner ? 'king' : ''}" style="--j:${j}" title="${this.name(v)}">${avatarHtml(this.byId[v], 44)}${v === fig.owner ? `<i>${icon('crown')}</i>` : ''}</span>`).join('');
-      const pts = b.authors.length ? (gains[b.authors[0]] ?? 0) : 0;
+      // Volltreffer (gleiche Wahl wie der Besitzer): „+1“ direkt am Stimm-Pin, fliegt von dort zur Kopfleiste
+      const pins = voters[b.key].map((v, j) => `<span class="vdot ${v === fig.owner ? 'king' : ''}${match.includes(v) ? ' m' : ''}" style="--j:${j}" title="${this.name(v)}">${avatarHtml(this.byId[v], 44)}${v === fig.owner ? `<i>${icon('crown')}</i>` : ''}${match.includes(v) ? `<b class="blei-plus" data-gain-for="${esc(v)}" data-gain-pts="${MATCH_POINTS}">+${MATCH_POINTS}</b>` : ''}</span>`).join('');
+      const pts = optionPts[b.key];
       const d = 0.3 + i * step;
       return `<div class="blei-res ${top.includes(b.key) ? 'top' : ''} n${b.authors.length > 1 ? 'm' : ''}" style="--d:${d}s;--i:${i}">
         <span class="k">${b.key}</span><span class="t">${esc(b.text)}</span>
         <span class="who">${who}</span><span class="votes">${pins}</span>
-        ${pts ? `<span class="gain" data-gain-for="${esc(b.authors[0])}">+${pts}</span>` : ''}
+        ${pts ? `<span class="gain" data-gain-for="${esc(b.authors[0])}" data-gain-pts="${pts}">+${pts}</span>` : ''}
         ${top.includes(b.key) ? `<span class="stamp slam blei-best">Beste Deutung</span>` : ''}</div>`;
     }).join('');
     const revealDelayMs = Math.round((0.3 + order.length * step + 0.3) * 1000);
     const lines = {};
+    const o = this.owner(r);
     for (const p of this.players) {
       const notes = [];
       const mine = fig.ballot.find((b) => b.authors.includes(p.id));
-      if (mine) notes.push(counts[mine.key] ? `Deine Deutung bekam ${counts[mine.key]} ${counts[mine.key] === 1 ? 'Stimme' : 'Stimmen'}${voters[mine.key].includes(fig.owner) && fig.owner !== p.id ? ' – inklusive Königsstimme' : ''}.` : 'Für deine Deutung hat niemand gestimmt.');
+      if (mine) notes.push(counts[mine.key] ? `Deine Deutung bekam ${counts[mine.key]} ${counts[mine.key] === 1 ? 'Stimme' : 'Stimmen'}${voters[mine.key].includes(fig.owner) && fig.owner !== p.id ? ' – mit Königsstimme' : ''}.` : 'Für deine Deutung hat niemand gestimmt.');
       const picked = fig.ballot.find((b) => b.key === votes[p.id]);
       if (answers[p.id]?.auto) notes.push('Diesmal haben die anderen abgestimmt.');
       else if (!picked) notes.push('Du hast nicht abgestimmt.');
       else if (!picked.authors.length) notes.push(fooled.includes(p.id) ? 'Du hast fürs Orakel gestimmt – reingefallen!' : 'Deine Stimme ging ans Orakel.');
       else notes.push(['Du hast für die Deutung von ', ...namesOf(picked.authors.map((id) => this.byId[id])), ` gestimmt${p.id === fig.owner ? ` (Königsstimme: ${OWNER_POINTS} Punkte)` : ''}.`]);
+      // Volltreffer: gleiche Wahl wie der Besitzer der Figur
+      // (nicht, wenn der Besitzer die eigene Deutung gewählt hat – die konnte man selbst gar nicht wählen)
+      const ownPick = !!mine && mine.key === ownerKey;
+      if (picked && p.id !== fig.owner && ownerKey != null && !ownPick) {
+        notes.push(match.includes(p.id)
+          ? ['Volltreffer: ', nameOf(o), ` hat dasselbe gewählt – +${MATCH_POINTS}.`]
+          : [nameOf(o), ' hat anders gewählt – kein Volltreffer.']);
+      }
       lines[p.id] = resultLines([], ...notes);
     }
     const late = `style="--d:${(revealDelayMs / 1000).toFixed(2)}s"`;
@@ -232,14 +246,14 @@ class BleiTv extends RoundGame {
       : top.every(isOracle) ? 'Das Orakel gewinnt!'
       // Namen nie kürzen: Schriftgröße nach dem längsten Namen (--nl), umbrochen wird nur zwischen den Namen
       : `Beste Deutung: <b style="--nl:${Math.max(...winners.map((id) => String(this.byId[id]?.name ?? '').length))}">${winners.map((id) => `<span class="nm">${this.name(id)}</span>`).join(' & ')}</b>${top.some(isOracle) ? ' <span class="tie">– gleichauf mit dem Orakel</span>' : ''}`;
-    const o = this.owner(r);
     // Viele lange Deutungen passen in voller Größe nicht untereinander: grob die Zeilen schätzen
     // (≈ 44 Zeichen pro Zeile bei 42 px, erste Zeile kürzer wegen des Autor-Etiketts) und dann enger setzen.
     const estH = fig.ballot.reduce((h, b) => h + Math.ceil((b.text.length + 9) / 44) * 48 + 48, 0) + (fig.ballot.length - 1) * 30;
     const dense = estH > 740;
     const html = `<div class="blei-reveal n${fig.ballot.length}${dense ? ' dense' : ''}">
         <div class="blei-fig mid"><div class="blei-head" ${late}>${headline}</div><div class="blei-disc">${shapeSvg(fig.seed, { size: dense ? 300 : 360 })}</div><div class="blei-for">${avatarHtml(o, 56)}<span>${esc(genitive(o.name))} Figur</span></div>
-        ${fooled.length ? `<div class="blei-fooled" ${late}>${icon('star')}<span>Aufs Orakel reingefallen: <b>${fooled.map((id) => this.name(id)).join(', ')}</b></span></div>` : ''}</div>
+        ${fooled.length ? `<div class="blei-fooled" ${late}>${icon('star')}<span>Aufs Orakel reingefallen: <b>${fooled.map((id) => this.name(id)).join(', ')}</b></span></div>` : ''}
+        ${match.length ? `<div class="blei-fooled blei-matchline" ${late}>${icon('crown')}<span>Volltreffer – wie ${esc(o.name)} (+${MATCH_POINTS}): <b>${match.map((id) => this.name(id)).join(', ')}</b></span></div>` : ''}</div>
         <div class="blei-col"><div class="blei-results">${rows}</div></div>
       </div>`;
     return { gains, html, lines, revealDelayMs };
@@ -247,6 +261,7 @@ class BleiTv extends RoundGame {
 
   highlights() {
     const out = topOf(this.votesFor, { min: 2 }).map((id) => ({ id, icon: 'star', title: 'Meisterdeuter', text: `${this.byId[id].name} bekam ${this.votesFor[id]} Stimmen für Deutungen` }));
+    for (const id of topOf(this.matched, { min: 2 })) out.push({ id, icon: 'crown', title: 'Gedankenleser', text: `${this.byId[id].name} hat ${this.matched[id]}× genauso gewählt wie der Besitzer der Figur` });
     for (const id of topOf(this.fooled, { min: 2 })) out.push({ id, icon: 'hidden', title: 'Orakelgläubig', text: `${this.byId[id].name} ist ${this.fooled[id]}× aufs Orakel hereingefallen` });
     return out;
   }

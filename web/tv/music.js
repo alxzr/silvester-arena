@@ -3,9 +3,10 @@
 //
 // Leistung: jede Note besteht aus 2–6 kurzlebigen Knoten, die sich nach dem Ausklingen selbst
 // abmelden (disconnect). Geplant wird nur 0,3 s voraus, der Timer läuft nur, solange Musik spielt.
+import { hasOwn } from '../shared/util.js';
 import { compilePiece, Sequencer, freq } from './sequencer.js';
 import { PIECES } from './music-pieces.js';
-import { audio, glide } from './audio.js';
+import { audio } from './audio.js';
 
 export const COMPILED = Object.fromEntries(Object.entries(PIECES).map(([k, p]) => [k, compilePiece(p)]));
 
@@ -16,7 +17,7 @@ const MOOD_PIECES = { think: 'think', calm: 'think', action: 'action', groove: '
 export const MOODS = Object.keys(MOOD_PIECES);
 
 export function moodPiece(mood) {
-  return Object.hasOwn(MOOD_PIECES, mood) ? MOOD_PIECES[mood] : 'think';
+  return hasOwn(MOOD_PIECES, mood) ? MOOD_PIECES[mood] : 'think';
 }
 
 /**

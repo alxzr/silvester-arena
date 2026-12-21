@@ -24,15 +24,18 @@ export const store = {
   },
 };
 
-/** Countdown-Anzeige aus „verbleibenden ms“ (Uhren von TV und Handy können abweichen). */
-export function countdown(remainingMs, totalMs, onFrame) {
+/**
+ * Countdown-Anzeige aus „verbleibenden ms“ (Uhren von TV und Handy können abweichen).
+ * pausable: false für Fristen, die am TV auch in der Pause weiterlaufen (z. B. Rückfrage zur Spielleitung).
+ */
+export function countdown(remainingMs, totalMs, onFrame, { pausable = true } = {}) {
   let end = Date.now() + remainingMs;
   let last = Date.now();
   let raf;
   const loop = () => {
     const now = Date.now();
     // In der Pause steht die Spieluhr – die Anzeige auch (nach „Weiter“ schickt der TV die Restzeit neu)
-    if (globalThis.document?.body?.classList.contains('is-paused')) end += now - last;
+    if (pausable && globalThis.document?.body?.classList.contains('is-paused')) end += now - last;
     last = now;
     const left = Math.max(0, end - now);
     onFrame(left, totalMs ? left / totalMs : 0);

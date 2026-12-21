@@ -90,3 +90,6 @@ body[data-theme="slk"]::before { background: linear-gradient(var(--slk-wood), va
   .slk-pletter b { font-size: 44px; }
   .slk-field input[type=text] { padding-top: 9px; padding-bottom: 9px; }
 }
+/* Zu zweit: Veto verbraucht – „gilt nicht“ gesperrt */
+.slk-ibtns .slk-down.locked { opacity: 0.35; }
+.slk-jhint small { font-size: var(--ph-small); font-weight: 700; }

@@ -4,6 +4,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.decodeURLPart
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
 import io.ktor.server.application.install
@@ -13,6 +14,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.header
 import io.ktor.server.request.path
 import io.ktor.server.response.header
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -31,18 +33,21 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.GZIPOutputStream
 
 /**
  * Eingebauter Server der TV-App – gleiches Verhalten wie server/dev-server.mjs (siehe PROTOCOL.md):
  *
  *  - liefert die Web-Oberfläche aus den App-Assets (assets/web/…) aus
- *  - GET /api/info  → {"phoneUrl": "http://<LAN-IP>:<port>/", "build": "…"} für den QR-Code
+ *  - GET /api/info  → {"phoneUrl": "http://<LAN-IP>:<port>/", "build": "…", "version": "3.0.0"} für QR-Code und Anzeige
  *  - /ws?role=host            → die TV-Seite (WebView), genau eine Verbindung
  *  - /ws?role=player&id=<id>  → je ein Handy; Nachrichten werden nur zwischen Host und Handys weitergereicht
  *
@@ -51,6 +56,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Nachrichten-Drossel je Handy und ein Sendepuffer je Verbindung, damit ein hängendes Handy den Rest nicht aufhält.
  *
  * @param build    Kennung der installierten Version – ändert sie sich, laden die Handys die Seite neu.
+ * @param version  App-Version (versionName) – nur zur Anzeige im Debug-Overlay und am Handy.
  * @param lanAddress liefert die IPv4-Adresse im lokalen Netz (für den QR-Code).
  * @param readAsset liefert den Inhalt einer Datei unterhalb von web/ (oder null) – in der App aus den Assets,
  *                  im JVM-Test direkt aus einer Tabelle.
@@ -58,6 +64,7 @@ import java.util.concurrent.ConcurrentHashMap
 class GameServer(
     private val ports: List<Int> = DEFAULT_PORTS,
     private val build: String = "dev",
+    private val version: String = "dev",
     private val lanAddress: () -> String = { scanLanAddress() },
     private val readAsset: (String) -> ByteArray?,
 ) {
@@ -78,9 +85,13 @@ class GameServer(
 
     private val players = ConcurrentHashMap<String, Peer>()
 
+    /** Zahl der verbundenen Handys (für die Selbstabschaltung des Dienstes nach langer Pause). */
+    val playerCount: Int get() = players.size
+
     @Volatile
     private var host: Peer? = null
 
+    @Volatile // isRunning liest auch der Brücken-Thread (ArenaBackup)
     private var engine: ApplicationEngine? = null
 
     /** Startet auf dem ersten freien Port – falls z. B. eine andere TV-App schon 8080 belegt. */
@@ -125,6 +136,7 @@ class GameServer(
                     val json = JSONObject()
                         .put("phoneUrl", "http://${lanAddress()}:$port/")
                         .put("build", build)
+                        .put("version", version)
                         .toString()
                     call.respondText(json, ContentType.Application.Json)
                 }
@@ -143,18 +155,76 @@ class GameServer(
                         call.respondText("Forbidden", status = HttpStatusCode.Forbidden)
                         return@get
                     }
-                    val bytes = readAsset(path)
-                    if (bytes == null) {
-                        call.respondText("Not found", status = HttpStatusCode.NotFound)
-                    } else {
-                        // Nichts zwischenspeichern: nach einem App-Update sollen Handys sofort die neuen Dateien laden
-                        call.response.header(HttpHeaders.CacheControl, "no-store, max-age=0")
-                        call.response.header("X-Content-Type-Options", "nosniff")
-                        call.respondBytes(bytes, contentTypeFor(path))
-                    }
+                    serveAsset(call, path)
                 }
             }
         }
+
+    // ---- Dateien: Caching und Kompression (wie server/dev-server.mjs, siehe PROTOCOL.md) ----------------
+    //
+    // HTML (und /api/*) nie zwischenspeichern – so holt jedes Handy nach einem Update sofort die neue Seite.
+    // JS, CSS, Schriften, Bilder darf der Browser behalten, muss aber jedes Mal nachfragen (no-cache + ETag → 304).
+    // Das ETag ist die Build-Kennung: Die Assets ändern sich nur mit einer neuen Installation, und dann ändert
+    // sich auch die Kennung – ein Handy mit altem Code bekommt die neuen Dateien.
+
+    /** Fertig komprimierte Dateien (Assets ändern sich während der Laufzeit nicht). */
+    private val gzCache = ConcurrentHashMap<String, ByteArray>()
+    private val gzBytes = AtomicLong()
+
+    /** Größe vorhandener Dateien – Assets ändern sich zur Laufzeit nicht, so braucht ein 304 die Datei nicht zu lesen. */
+    private val sizes = ConcurrentHashMap<String, Int>()
+
+    private suspend fun serveAsset(call: ApplicationCall, path: String) {
+        // Wie der Dev-Server: erst prüfen, ob es die Datei gibt (404 vor 304), dann ETag und Kompression
+        var bytes: ByteArray? = null
+        val size = sizes[path] ?: readAsset(path)?.also { bytes = it; sizes[path] = it.size }?.size
+        if (size == null) {
+            call.respondText("Not found", status = HttpStatusCode.NotFound)
+            return
+        }
+        val cacheable = isCacheable(path)
+        // Kompression (und damit Vary und das eigene -gz-ETag) erst ab GZIP_MIN_BYTES – kleine Dateien gehen immer
+        // gleich raus, für alle Clients mit demselben ETag
+        val compress = isCompressible(path) && size >= GZIP_MIN_BYTES
+        val gzip = compress && acceptsGzip(call.request.header(HttpHeaders.AcceptEncoding))
+        val etag = etagFor(build, gzip)
+        if (cacheable && etagMatches(call.request.header(HttpHeaders.IfNoneMatch), etag)) {
+            // Gleicher Build → Datei unverändert; sie muss nicht noch einmal gelesen werden
+            call.response.header(HttpHeaders.ETag, etag)
+            call.response.header(HttpHeaders.CacheControl, "no-cache")
+            if (compress) call.response.header(HttpHeaders.Vary, HttpHeaders.AcceptEncoding)
+            call.respond(HttpStatusCode.NotModified)
+            return
+        }
+        val data = bytes ?: readAsset(path)
+        if (data == null) {
+            call.respondText("Not found", status = HttpStatusCode.NotFound)
+            return
+        }
+        call.response.header(HttpHeaders.CacheControl, if (cacheable) "no-cache" else "no-store, max-age=0")
+        call.response.header("X-Content-Type-Options", "nosniff")
+        if (cacheable) call.response.header(HttpHeaders.ETag, etag)
+        if (compress) call.response.header(HttpHeaders.Vary, HttpHeaders.AcceptEncoding)
+        if (gzip) {
+            call.response.header(HttpHeaders.ContentEncoding, "gzip")
+            call.respondBytes(gzipped(path, data), contentTypeFor(path))
+        } else {
+            call.respondBytes(data, contentTypeFor(path))
+        }
+    }
+
+    private fun gzipped(path: String, bytes: ByteArray): ByteArray {
+        gzCache[path]?.let { return it }
+        val out = ByteArrayOutputStream(bytes.size / 3 + 64)
+        GZIPOutputStream(out).use { it.write(bytes) }
+        val gz = out.toByteArray()
+        if (gzBytes.addAndGet(gz.size.toLong()) <= GZIP_CACHE_BYTES) {
+            if (gzCache.putIfAbsent(path, gz) != null) gzBytes.addAndGet(-gz.size.toLong())
+        } else {
+            gzBytes.addAndGet(-gz.size.toLong()) // voll → nur diesmal komprimieren
+        }
+        return gz
+    }
 
     @Synchronized
     fun stop() {
@@ -393,6 +463,41 @@ class GameServer(
             }
             return candidates.filter { it.second.isNotEmpty() && !isLoopback(it.second) }.minByOrNull(::rank)?.second
         }
+
+        /** Textdateien, die gzip lohnt (Bilder/Schriften sind schon komprimiert). */
+        val COMPRESSIBLE = setOf("html", "js", "mjs", "css", "json", "webmanifest", "txt", "svg")
+        /** Kleinere Dateien bleiben unkomprimiert. */
+        const val GZIP_MIN_BYTES = 1024
+        /** Obergrenze für fertig komprimierte Dateien im Speicher. */
+        const val GZIP_CACHE_BYTES = 16L shl 20
+
+        private fun ext(path: String) = path.substringAfterLast('/').substringAfterLast('.', "").lowercase()
+
+        fun isCompressible(path: String) = ext(path) in COMPRESSIBLE
+
+        /** HTML nie zwischenspeichern (Einstieg, verweist auf alles andere). */
+        fun isCacheable(path: String) = ext(path) != "html"
+
+        /** ETag aus der Build-Kennung; die gzip-Variante bekommt ein eigenes. */
+        fun etagFor(build: String, gzip: Boolean): String {
+            val clean = build.map { if (it.code in 0x21..0x7E && it != '"') it else '_' }.joinToString("")
+            return "\"$clean${if (gzip) "-gz" else ""}\""
+        }
+
+        /** If-None-Match passt? (Liste, schwache ETags „W/…“ und „*“) */
+        fun etagMatches(ifNoneMatch: String?, etag: String): Boolean =
+            !ifNoneMatch.isNullOrBlank() && ifNoneMatch.split(',').any {
+                val v = it.trim().removePrefix("W/")
+                v == "*" || v == etag
+            }
+
+        /** Nimmt der Client gzip an? („gzip;q=0“ heißt nein, ein unlesbares q wie beim Dev-Server auch) */
+        fun acceptsGzip(acceptEncoding: String?): Boolean =
+            !acceptEncoding.isNullOrBlank() && acceptEncoding.split(',').any { part ->
+                val bits = part.trim().lowercase().split(';').map { it.trim() }
+                val q = bits.drop(1).firstOrNull { it.startsWith("q=") }?.removePrefix("q=")
+                (bits[0] == "gzip" || bits[0] == "*") && (q == null || (q.toDoubleOrNull() ?: 0.0) > 0)
+            }
 
         fun contentTypeFor(path: String): ContentType = when (path.substringAfterLast('.', "").lowercase()) {
             "html" -> ContentType.Text.Html.withParameter("charset", "utf-8")

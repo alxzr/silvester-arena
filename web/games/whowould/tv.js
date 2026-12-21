@@ -4,13 +4,14 @@ import { RoundGame } from '../kit/rounds.js';
 import { resultLines, nameOf } from '../kit/result-lines.js';
 import { PROMPTS } from './prompts.js';
 import { scoreVotes } from './logic.js';
-import { shuffle } from '../../shared/util.js';
+import { shuffle, hasOwn } from '../../shared/util.js';
 import { seasonInfo, seasonPool, levelOf } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
 import { lights } from '../../shared/art.js';
 import { icon } from '../../shared/icons.js';
+import { MIX_SHORT } from '../../core/mix.js';
 
 const ROUNDS = [6, 10, 15];
 
@@ -21,6 +22,8 @@ export default {
   rules: ["„Wer von uns würde am ehesten …?“ – geheim am Handy auf jemanden tippen.", "Wer mit der Mehrheit stimmt, bekommt 2 Punkte (bei Gleichstand 1).", "Wer klar die meisten Stimmen hat – davon mindestens zwei von anderen –, kriegt einen Ehrenpunkt."],
   minPlayers: 3,
   maxPlayers: 4,
+  kind: 'social', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 'rounds', round: 26 }, // grobe Dauer: je Runde: Intro 2,6 s + ca. 15 s Abstimmen (von 25 s) + Auflösung 8,5 s
   options: [
     { key: 'rounds', label: 'Runden', choices: ROUNDS.map((n) => ({ value: n, label: String(n) })), default: 10 },
     { key: 'spice', label: 'Schärfe', choices: [{ value: 'mild', label: 'Harmlos' }, { value: 'spicy', label: 'Frech' }], default: 'spicy' },
@@ -47,7 +50,7 @@ const tail = (r) => r.t.replace(/^…\s*/, '');
 class WhoWouldTv extends RoundGame {
   constructor(ctx) {
     super(ctx, { title: 'Wer von uns …?', answerMs: 25000, revealMs: 8500, className: 'whowould', used: 'whowould', usedKey: (r) => r.t });
-    this.count = ROUNDS.includes(ctx.options.rounds) ? ctx.options.rounds : 10;
+    this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.whowould.rounds ? ctx.options.rounds : 10; // Party-Mix „Kurz“: weniger
     this.spicy = ctx.options.spice !== 'mild';
     this.picked = {};
   }
@@ -91,7 +94,7 @@ class WhoWouldTv extends RoundGame {
   }
 
   checkAnswer(r, id, value) {
-    return typeof value === 'string' && Object.hasOwn(this.byId, value) ? { ok: true, final: true } : null;
+    return typeof value === 'string' && hasOwn(this.byId, value) ? { ok: true, final: true } : null;
   }
 
   score(r, answers) {

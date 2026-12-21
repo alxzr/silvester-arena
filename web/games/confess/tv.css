@@ -26,16 +26,16 @@
   line-height: 1.1;
   text-align: center;
   text-wrap: balance;
-  rotate: -1deg;
+  transform: rotate(-1deg);
 }
 .confess .rounds-main .q.cf-q::before,
 .confess .rounds-reveal > .q.cf-rq::before { content: '„'; position: absolute; left: 22px; top: -30px; width: auto; height: auto; margin: 0; background: none; transform: none; font-family: var(--font-display); font-size: 170px; line-height: 1; color: var(--cf-pink); }
 .confess .rounds-main .q.cf-q::after,
 .confess .rounds-reveal > .q.cf-rq::after { content: '“'; position: absolute; right: 18px; bottom: -104px; font-family: var(--font-display); font-size: 170px; line-height: 1; color: var(--cf-pink); }
 .confess .rounds-main .q.cf-q.long { font-size: 64px; }
-.confess .rounds-reveal > .q.cf-rq { padding: 26px 112px 32px; font-size: 64px; rotate: -0.6deg; animation: rp-in 0.45s both; }
+.confess .rounds-reveal > .q.cf-rq { padding: 26px 112px 32px; font-size: 64px; transform: rotate(-0.6deg); animation: rp-in 0.45s both; }
 .cf-x2 { position: absolute; right: -34px; top: -40px; padding: 22px 26px; font-family: var(--font-display); font-size: 44px; font-weight: 800; color: var(--ink); --sticker-rot: 10deg; }
-.confess .rounds-prompt .cf-hint { gap: 16px; padding: 10px 30px 12px; background: var(--paper); color: var(--ink); font-size: 32px; font-weight: 700; rotate: 1deg; }
+.confess .rounds-prompt .cf-hint { gap: 16px; padding: 10px 30px 12px; background: var(--paper); color: var(--ink); font-size: 32px; font-weight: 700; transform: rotate(1deg); }
 .cf-hint .ico { width: 46px; height: 46px; flex: none; }
 
 /* Auflösung: Karten drehen sich, rutschen in JA (links) und NEIN (rechts), die Zahl steht dazwischen */
@@ -61,5 +61,5 @@
 .cf-count .big { font-family: var(--font-display); font-size: var(--tv-hero); font-weight: 800; line-height: 0.9; color: var(--tape); font-variant-numeric: tabular-nums; }
 .cf-count .of { font-family: var(--font-display); font-size: 48px; font-weight: 800; color: var(--paper); }
 .cf-count .txt { font-size: 30px; font-weight: 800; color: var(--muted); }
-.cf-say { padding: 6px 30px 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 48px; rotate: 1deg; animation: rp-in 0.5s both; }
+.cf-say { padding: 6px 30px 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 48px; transform: rotate(1deg); animation: rp-in 0.5s both; }
 body.eco .cf-hand, body.eco .cf-inner { animation-duration: 0.01s; }

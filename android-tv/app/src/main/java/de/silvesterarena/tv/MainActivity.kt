@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -24,15 +25,17 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.ConsoleMessage
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
-import android.widget.Toast
+import java.io.ByteArrayInputStream
 
 /**
  * Zeigt die TV-Oberfläche im Vollbild. Der Spielserver gehört zur [ArenaApp]
@@ -75,9 +78,6 @@ class MainActivity : Activity() {
         root.addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hideSystemUi()
 
-        serverError = app.ensureServer()
-        serverError?.let { Toast.makeText(this, "Server konnte nicht starten: $it", Toast.LENGTH_LONG).show() }
-        warnFallbackPort()
         ArenaService.start(this)
         clearCacheAfterUpdate()
         createWebView()
@@ -124,16 +124,37 @@ class MainActivity : Activity() {
             setBackgroundColor(BG)
             isFocusable = true
             webViewClient = ArenaClient()
+            // Sicherung des TV-Speichers (web/tv/backup.js) – nur die eigene Seite, siehe isOwnPage()
+            addJavascriptInterface(BackupBridge(app.backup) { isOwnPage() }, "ArenaBackup")
+            // Konsolenmeldungen der Seite (Fehler beim Laden, window.onerror …) landen sonst nirgends:
+            // per „adb logcat -s ArenaWeb“ am Abend auffindbar.
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                    val text = "${m.message()} (${m.sourceId()?.substringAfterLast('/')}:${m.lineNumber()})"
+                    when (m.messageLevel()) {
+                        ConsoleMessage.MessageLevel.ERROR -> Log.e(WEB_LOG_TAG, text)
+                        ConsoleMessage.MessageLevel.WARNING -> Log.w(WEB_LOG_TAG, text)
+                        else -> Log.i(WEB_LOG_TAG, text)
+                    }
+                    return true
+                }
+            }
         }
         root.addView(wv, 0, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         webView = wv
         wv.requestFocus()
-        handler.postDelayed({ if (webView === wv) wv.loadUrl(tvUrl()) }, 200)
+        // Server im Hintergrund starten (blockiert den UI-Thread nicht), dann laden – erst dann steht der Port fest
+        app.ensureServer { error ->
+            serverError = error
+            if (isFinishing || isDestroyed) return@ensureServer
+            handler.postDelayed({ if (webView === wv) loadTv(wv) }, 200)
+        }
     }
 
     private inner class ArenaClient : WebViewClient() {
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
             loadFailed = false
+            if (view === webView) pageUrl = url
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -145,16 +166,30 @@ class MainActivity : Activity() {
         }
 
         override fun onPageFinished(view: WebView, url: String) {
-            if (loadFailed || view !== webView) return
+            // about:blank nach einem Serverfehler (showServerFailed) lässt die Meldung stehen
+            if (loadFailed || view !== webView || !isOwnUrl(Uri.parse(url))) return
             retries = 0
             status.visibility = View.GONE
             pushRefreshRate()
+            pushPortNote()
         }
 
         /** Nur die eigene Seite – Links nach außen (falls je einer drin ist) nicht in der TV-WebView öffnen. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri: Uri = request.url
-            return !(uri.host == "127.0.0.1" && uri.port == app.server.port)
+            return !isOwnUrl(uri)
+        }
+
+        /**
+         * Nichts von fremden Servern laden (auch keine eingebetteten Seiten): So kann nie fremder Code in der
+         * WebView laufen und die Brücke `ArenaBackup` erreichen. Die Oberfläche braucht ohnehin nur den eigenen Server.
+         */
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            val scheme = request.url.scheme?.lowercase()
+            if ((scheme == "http" || scheme == "https") && !isOwnUrl(request.url)) {
+                return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            }
+            return null
         }
 
         /** WebView-Renderer abgestürzt oder vom System beendet → neue WebView, Raum wird aus localStorage geladen. */
@@ -188,8 +223,10 @@ class MainActivity : Activity() {
         }
         handler.postDelayed({
             if (view !== webView || isDestroyed) return@postDelayed
-            serverError = app.ensureServer()
-            view.loadUrl(tvUrl())
+            app.ensureServer { error ->
+                serverError = error
+                if (view === webView && !isDestroyed) loadTv(view)
+            }
         }, minOf(5000L, 600L * retries))
     }
 
@@ -200,19 +237,59 @@ class MainActivity : Activity() {
 
     private fun tvUrl() = "http://127.0.0.1:${app.server.port}/tv/"
 
+    /** Zuletzt geladene Hauptseite – Grundlage für [isOwnPage] (die Brücke läuft nicht auf dem UI-Thread). */
+    @Volatile
+    private var pageUrl: String? = null
+
+    /** Lädt die eigene Seite – aber nur, wenn der eigene Server wirklich läuft (sonst antwortet dort evtl. eine fremde App). */
+    private fun loadTv(view: WebView) {
+        if (!app.server.isRunning) {
+            showServerFailed(view)
+            return
+        }
+        handler.removeCallbacks(serverRetry)
+        retryGate.ok()
+        val url = tvUrl()
+        pageUrl = url
+        view.loadUrl(url)
+    }
+
+    /** Neuversuch nur im Vordergrund (siehe [ServerRetryGate]). */
+    private val retryGate = ServerRetryGate()
+
+    /** Eigener Server läuft nicht: klare Meldung statt einer fremden Seite, alle paar Sekunden neuer Startversuch. */
+    private fun showServerFailed(view: WebView) {
+        pageUrl = null
+        loadFailed = true
+        view.stopLoading()
+        view.loadUrl("about:blank")
+        showStatus(PagePolicy.serverFailedText(serverError))
+        handler.removeCallbacks(serverRetry)
+        if (retryGate.failed()) handler.postDelayed(serverRetry, PagePolicy.SERVER_RETRY_MS)
+    }
+
+    private val serverRetry = Runnable {
+        if (isFinishing || isDestroyed) return@Runnable
+        app.ensureServer { error ->
+            serverError = error
+            val wv = webView
+            if (wv != null && !isDestroyed) loadTv(wv)
+        }
+    }
+
+    private fun isOwnUrl(uri: Uri): Boolean =
+        PagePolicy.isOwnUrl(uri.scheme, uri.host, uri.port, app.server.port, app.server.isRunning)
+
+    private fun isOwnPage(): Boolean = pageUrl?.let { runCatching { isOwnUrl(Uri.parse(it)) }.getOrNull() } == true
+
     /**
-     * Port 8080 war belegt (andere App): Die TV-Seite läuft dann unter einer anderen Adresse und sieht
-     * ihre gespeicherten Plätze, Einstellungen und die Ruhmeshalle nicht – wenigstens Bescheid sagen.
+     * Port 8080 war belegt (andere App): Die Seite zeigt in der Lobby einen bleibenden Hinweis
+     * (web/tv/backup.js). Die gespeicherten Daten kommen dank Sicherung trotzdem mit.
      */
-    private fun warnFallbackPort() {
+    private fun pushPortNote() {
         val server = app.server
         if (!server.onFallbackPort) return
-        Toast.makeText(
-            this,
-            "Port ${server.preferredPort} ist belegt (andere App?) – die Arena läuft auf Port ${server.port}.\n" +
-                "Verbindet die Handys einfach neu per QR-Code. Gespeicherte Plätze und Einstellungen fehlen dann.",
-            Toast.LENGTH_LONG,
-        ).show()
+        webView?.evaluateJavascript("window.__arenaPortNote && window.__arenaPortNote(${server.preferredPort}, ${server.port})", null)
     }
 
     /** Bildwiederholrate des Display-Modus (50/60 Hz …) an die Seite – Grundlage der Grafik-Stufen (web/tv/perf.js). */
@@ -245,6 +322,12 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        app.backgroundSince = 0L
+        // Server fehlte, als die App in den Hintergrund ging → Neuversuche wieder aufnehmen
+        if (retryGate.start()) {
+            handler.removeCallbacks(serverRetry)
+            handler.post(serverRetry)
+        }
         runCatching { getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayListener, handler) }
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
@@ -257,6 +340,10 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        app.backgroundSince = SystemClock.elapsedRealtime()
+        // Im Hintergrund keine Startversuche alle 10 s (auch nicht, nachdem sich der Dienst selbst beendet hat)
+        retryGate.stop()
+        handler.removeCallbacks(serverRetry)
         runCatching { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener) }
         networkCallback?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         networkCallback = null
@@ -268,11 +355,17 @@ class MainActivity : Activity() {
         hideSystemUi()
         acquireWifiLock()
         // nach Standby / Rückkehr aus dem Hintergrund: Server sicherstellen, Seite ggf. neu laden, Adresse auffrischen
-        serverError = app.ensureServer()
+        // (Dienst hat sich nach langer Pause evtl. selbst beendet → wieder starten; startet auch den Server)
+        ArenaService.start(this)
+        app.ensureServer { error ->
+            serverError = error
+            // nach Selbstabschaltung des Dienstes kann der Server auf einem anderen Port neu gestartet sein
+            val moved = pageUrl != null && pageUrl != tvUrl()
+            if ((loadFailed || moved) && !isDestroyed) webView?.let { loadTv(it) }
+        }
         webView?.onResume()
         setPageBackground(false)
         pushRefreshRate() // Display-Modus kann sich im Hintergrund geändert haben
-        if (webView != null && loadFailed) webView?.loadUrl(tvUrl())
         notifyNetworkChanged()
     }
 
@@ -331,7 +424,23 @@ class MainActivity : Activity() {
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
-            if (event.repeatCount == 0) askQuit()
+            // Erst die Seite fragen: Offenes Fernbedienungs-Menü bzw. Rückfrage schließt sie selbst (web/tv/main.js __arenaBack)
+            // Hängt die Seite (keine Antwort), kommt die Rückfrage nach kurzer Frist trotzdem (PagePolicy.BACK_TIMEOUT_MS)
+            if (event.repeatCount == 0) {
+                val wv = webView
+                if (wv == null) askQuit()
+                else {
+                    val press = BackPress()
+                    val fallback = Runnable { if (press.timeout() && !isDestroyed) askQuit() }
+                    // Die Seite handelt nur bis zur Frist; danach (Seite hing, App fragt selbst) schließt sie nichts mehr
+                    val deadline = System.currentTimeMillis() + PagePolicy.BACK_TIMEOUT_MS
+                    handler.postDelayed(fallback, PagePolicy.BACK_FALLBACK_MS)
+                    wv.evaluateJavascript(PagePolicy.backScript(deadline)) { r ->
+                        handler.removeCallbacks(fallback)
+                        if (press.answer(r) && !isDestroyed) askQuit()
+                    }
+                }
+            }
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -345,7 +454,7 @@ class MainActivity : Activity() {
     private fun askQuit() {
         if (quitDialog?.isShowing == true) return
         val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Silvester-Arena beenden?")
+            .setTitle("Arena beenden?")
             .setMessage("Alle Handys werden getrennt, ein laufendes Spiel endet.\nPlätze und Punkte bleiben gespeichert.\n\nMit „Home“ bleibt die Arena im Hintergrund weiter offen.")
             .setNegativeButton("Weiterspielen", null)
             .setPositiveButton("Beenden") { _, _ -> quit() }
@@ -361,9 +470,22 @@ class MainActivity : Activity() {
     }
 
     private fun quit() {
-        app.stopServer() // bewusst beendet → Handys bekommen „Verbindung weg“
-        ArenaService.stop(this)
-        finish()
+        // Erst sichern (die Brücke nimmt nur bei laufendem Server an), dann den Server stoppen – hängt die Seite,
+        // beendet die Frist trotzdem
+        val once = Once()
+        val finishQuit = Runnable {
+            if (!once.take()) return@Runnable
+            app.stopServer() // bewusst beendet → Handys bekommen „Verbindung weg“
+            ArenaService.stop(this)
+            finish()
+        }
+        val wv = webView
+        if (wv == null) return finishQuit.run()
+        handler.postDelayed(finishQuit, PagePolicy.QUIT_FLUSH_TIMEOUT_MS)
+        wv.evaluateJavascript(PagePolicy.QUIT_FLUSH_SCRIPT) {
+            handler.removeCallbacks(finishQuit)
+            finishQuit.run()
+        }
     }
 
     override fun onDestroy() {
@@ -381,5 +503,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val BG = 0xFF0A0F26.toInt()
+        private const val WEB_LOG_TAG = "ArenaWeb"
     }
 }

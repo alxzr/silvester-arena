@@ -1,20 +1,26 @@
 {
   "name": "silvester-arena",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "private": true,
   "type": "module",
   "description": "Party-Spielesammlung für Android TV, gesteuert per Handy",
   "scripts": {
     "dev": "node server/dev-server.mjs",
     "test": "node --test test/*.test.mjs",
+    "lint": "eslint .",
     "e2e": "node --test --test-concurrency=1 e2e/*.e2e.mjs",
-    "shots": "node scripts/readme-shots.mjs"
+    "shots": "node scripts/readme-shots.mjs",
+    "release-check": "node scripts/release-check.mjs",
+    "soak": "node e2e/soak.mjs"
   },
   "dependencies": {
     "qrcode-generator": "^1.4.4",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "playwright-core": "1.57"
   }
 }

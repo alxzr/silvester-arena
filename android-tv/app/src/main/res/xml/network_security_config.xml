@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ausgehende Verbindungen der App: Klartext (http/ws) nur zum eigenen Server auf dem Gerät –
+  die WebView lädt die TV-Seite von http://127.0.0.1:<port>/tv/ und verbindet sich mit ws://127.0.0.1:<port>/ws.
+  Alles andere nur verschlüsselt (die App baut ohnehin keine weiteren Verbindungen auf).
+  Eingehende Verbindungen der Handys (http://<LAN-IP>:<port>/) betrifft das nicht – das ist der Server.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

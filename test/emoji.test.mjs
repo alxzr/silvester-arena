@@ -157,3 +157,22 @@ test('Auswahl: Anzahl, Themenfilter, Silvester in der Saison', async () => {
   const season = pickPuzzles(10, 'all', true, rng);
   assert.ok(season.filter((p) => p.s).length >= 3);
 });
+
+test('Erwachsenen-Stoff: genug Party-, Musik- und Sprichwort-Rätsel für mehrere Abende', () => {
+  const n = (c) => PUZZLES.filter((p) => p.c === c).length;
+  assert.ok(n('Party') >= 25, `Party: ${n('Party')}`);
+  assert.ok(n('Song') >= 60, `Song: ${n('Song')}`);
+  assert.ok(n('Sprichwort') >= 50, `Sprichwort: ${n('Sprichwort')}`);
+  assert.ok(n('Serie') >= 35, `Serie: ${n('Serie')}`);
+});
+
+test('Keine überflüssigen alt: jede Alternative bringt eine neue Vergleichsform', async () => {
+  const { PUZZLES } = await import('../web/games/emoji/puzzles.js');
+  const { acceptedForms } = await import('../web/games/emoji/logic.js');
+  const extra = [];
+  for (const p of PUZZLES) {
+    const base = new Set(acceptedForms({ ...p, alt: [] }));
+    for (const x of p.alt ?? []) if (acceptedForms({ a: x }).every((f) => base.has(f))) extra.push(`${p.a} ← ${x}`);
+  }
+  assert.deepEqual(extra, []);
+});

@@ -11,6 +11,10 @@ Knallbonbon Tischfeuerwerk Glückskeks Fliegenpilz Lichterkette Girlande Maske S
 Zündschnur Streichholz Feuerzeug Polonaise Limbo Kristallkugel Wahrsagerin
 Sanduhr Zeitkapsel Rentier Schneeballschlacht Eiszapfen Glücksrad Lostrommel
 Sektpyramide Taxi Nachtbus
+Konfettikanone Schutzbrille Karpfen Neujahrsbrezel Walzer Plattenteller Lautsprecher
+Nebelmaschine Cocktailschirmchen Eiswürfel Feuerschale Fackel Ohrenschützer Sprungschanze
+Spielkarten Salzstangen Käseigel Mettigel Bierfass Daunenjacke Wärmflasche Eishockey
+Schokobrunnen Eisbaden Mistelzweig Zuckerstange Pappnase Selfie Schneemobil Nussknacker
 `;
 
 export const EVERYDAY_WORDS = `
@@ -54,7 +58,7 @@ Bilderrahmen Thermoskanne Strohhalm Korkenzieher Nudelholz Schneebesen Sieb Eime
 Schaufel Leiter Zange Schraubenzieher Klebeband Büroklammer Stempel Taschenrechner Globus
 Mikroskop Schwert Pfeil Zielscheibe Bumerang Jojo Kreisel Murmel Teddybär
 Puppe Wasserpistole Schneekugel Rasenmäher Sonnenschirm Liegestuhl Schnorchel Surfbrett
-Kanu Segelboot Floß Feuerlöscher Bagger Kran Müllauto Straßenbahn Wohnwagen Einrad Tandem
+Kanu Segelboot Floß Feuerlöscher Bagger Kran Müllauto Straßenbahn Wohnwagen Cabrio Einrad Tandem
 Fallschirm Zeppelin Satellit Ufo Bikini Badehose Pullover Gürtel Fliege Sonnenbrille Perücke
 Schnurrbart Zopf Ohrring Halskette Hosenträger Schürze Tempel Stadion Museum Apotheke
 Gefängnis Brunnen Hafen Tunnel Freiheitsstatue Höhle Eisberg Komet Planet
@@ -187,6 +191,64 @@ Sektlaune
 Gästeklo-Schlange
 Morgenmuffel
 Vokuhila
+Bierbike
+Schlüpfer
+Wasserpfeife
+Bierzelt
+Dirndl
+Lederhose
+Maßkrug
+Schunkeln
+Schnapsnase
+Bierdeckel
+Zapfhahn
+Spucktüte
+Strandbar
+Sangria-Eimer
+Anbaggern
+Rosenkrieg
+Frühstück im Bett
+Feuerwehrkalender
+Rülpsen
+Pupsen
+Schweißfüße
+Arschgeweih
+Partykeller
+Strumpfband
+Offener Hosenstall
+Maurerdekolleté
+Socken in Sandalen
+Kegelabend
+Schützenfest
+Bierhelm
+Sugar Daddy
+Schnapsleiche
+Alkoholtest
+Mitternachtsdöner
+Hochzeitscrasher
+Zimmerservice
+Minibar
+Ohrstöpsel
+Bierkasten
+Flachmann
+Feigenblatt
+Adamskostüm
+Schmollmund
+Knackpo
+Dritte Zähne
+Stammtisch
+Zigarre
+Heiratsantrag
+Polterabend
+Kneipenschlägerei
+Bierschaumbart
+Sonnenbrand
+Abschleppen
+Nasenhaare
+Ohrfeige
+Hawaiihemd
+Beichtstuhl
+Lockenwickler
 `;
 
 /** Silvester & Party (für die Silvesterzeit). */

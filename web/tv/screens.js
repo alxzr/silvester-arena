@@ -3,11 +3,13 @@
 // Neuaufbau derselben Ehrung spielt nichts erneut ab (.ceremony.replay).
 import { badge, lights } from '../shared/art.js';
 import { icon, awardIcon } from '../shared/icons.js';
-import { MAX_PLAYERS } from '../core/room.js';
+import { MAX_PLAYERS, PLACEMENT_TABLE } from '../core/room.js';
 import { GAMES } from '../games/tv-registry.js';
 import { esc } from './dom.js';
 import { avatarHtml } from './avatar.js';
+import { portNoteText, portNoteShort } from './backup.js';
 import { Confetti } from './fireworks.js';
+import { KINDS, gameMinutes } from '../core/game-meta.js';
 
 /** Spielerfarbe als CSS-Variablen: --c (Hex) und --cr („r, g, b“ für rgba() mit eigener Deckkraft). */
 function cvars(hex) {
@@ -91,7 +93,7 @@ function celebrate(colors) {
  * Hinweis, wer gerade am Handy weitermacht (Megafon = Spielleitung). mute: Ton-aus-Zeichen am Ende
  * (Ergebnis, Siegerehrung – dort fehlt die Markenleiste; main.js hält alle .stage-mute aktuell).
  */
-const leadLine = (html, cls = '', mute = false) => `<div class="status-line ${cls}">${icon('megaphone', { cls: 'sl-ic' })}<span>${html}</span>${mute ? muteMark() : ''}</div>`;
+const leadLine = (html, cls = '', mute = false, tail = '') => `<div class="status-line ${cls}">${icon('megaphone', { cls: 'sl-ic' })}<span>${html}</span>${mute ? muteMark() : ''}${tail}</div>`;
 const muteMark = () => `<span class="stage-mute sl-mute" role="img" aria-label="Ton aus"${globalThis.document?.getElementById('mute-mark')?.hidden === false ? '' : ' hidden'}>${icon('mute')}</span>`;
 
 // ---- Lobby --------------------------------------------------------------------------
@@ -99,7 +101,10 @@ const muteMark = () => `<span class="stage-mute sl-mute" role="img" aria-label="
  * Zwei Zustände: „Ankommen“ (noch keine Punkte, niemand blättert) – der QR-Zettel ist das größte Element;
  * „Auswählen“ (Spielleitung blättert oder der Abend läuft) – das angesehene Spiel als Plakat.
  */
-export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season, newYear = false, wifi = null, played = 0 }) {
+/** Hinweistext mit „QR-Code“ am Stück (nicht am Bindestrich umbrechen). */
+const noteHtml = (text) => esc(text).replace('QR-Code', '<span class="nowrap">QR-Code</span>');
+
+export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season, newYear = false, wifi = null, played = 0, pick = false, gameOpts = {}, playedGames = {}, portNote = null }) {
   resetFx();
   confetti?.stop();
   lastCeremony = null;
@@ -108,7 +113,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
   const leader = room.leader;
   const standings = room.standings();
   const hasPoints = standings.some((s) => s.total > 0);
-  const count = room.connected().length;
+  const count = room.active().length; // wer aussetzt, zählt für die Spielerzahl nicht mit
   const choose = !!selection || hasPoints;
 
   const slots = Array.from({ length: MAX_PLAYERS }, (_, i) => {
@@ -116,67 +121,127 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
     const tilt = `--tilt:${TILTS[i]}deg`;
     if (!p) return `<div class="slot polaroid empty" style="${tilt}"><div class="photo">?</div><div class="name">Platz frei</div></div>`;
     const isLeader = leader?.id === p.id;
-    return `<div class="slot polaroid filled ${p.connected ? '' : 'offline'} ${isLeader && p.connected ? 'leader' : ''} ${popSeat === p.id ? 'pop' : ''}" style="${cvars(p.color)};${tilt}">
+    const sitout = p.connected && !!p.away; // setzt aus: blass wie getrennt, eigenes Zeichen
+    return `<div class="slot polaroid filled ${p.connected && !sitout ? '' : 'offline'} ${sitout ? 'sitout' : ''} ${isLeader && p.connected && !sitout ? 'leader' : ''} ${popSeat === p.id ? 'pop' : ''}" style="${cvars(p.color)};${tilt}">
       <span class="pin"></span>
       <div class="photo">${avatarHtml(p, choose ? 92 : 128)}</div>
       <div class="name ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</div>
-      ${isLeader && p.connected ? `<span class="slot-lead" title="Spielleitung">${icon('megaphone', { title: 'Spielleitung' })}</span>` : ''}
-      ${p.connected ? '' : `<span class="slot-off">${icon('offline')} getrennt</span>`}
+      ${isLeader && p.connected && !sitout ? `<span class="slot-lead" title="Spielleitung">${icon('megaphone', { title: 'Spielleitung' })}</span>` : ''}
+      ${sitout ? `<span class="slot-off slot-sitout">${icon('pause2')} setzt aus</span>` : p.connected ? '' : `<span class="slot-off">${icon('offline')} Verbindung weg</span>`}
     </div>`;
   }).join('');
 
-  const status = leader
+  const sel = pick && GAMES.find((g) => g.id === selection);
+  const status = sel
+    ? `Fernbedienung: Steuerkreuz wählt, <b>OK</b> startet ${esc(sel.title)} · Zurück bricht ab`
+    : leader
     ? selection
       ? `<b>${esc(leader.name)}</b> schaut sich am Handy ein Spiel an …`
       : hasPoints ? `<b>${esc(leader.name)}</b> sucht am Handy das nächste Spiel aus …`
-        : `<b>${esc(leader.name)}</b> ist Spielleitung und sucht gleich am Handy das erste Spiel aus.`
+        : `<b>${esc(leader.name)}</b> ist Spielleitung und sucht gleich das erste Spiel aus.`
     : 'Warte auf Mitspieler …';
-  const away = room.players.some((p) => !p.connected) ? '<div class="sub-hint">Getrennt? Einfach mit gleichem Namen wieder beitreten.</div>' : '';
-  const url = esc(shortUrl(phoneUrl) || '…');
+  const away = room.players.some((p) => !p.connected) ? '<div class="sub-hint">Verbindung weg? Einfach mit gleichem Namen wieder beitreten.</div>' : '';
+  // Notfall-Spielleitung: unauffälliger Hinweis aufs Fernbedienungs-Menü (nur wenn jemand da ist, der spielen kann) –
+  // rechtsbündig in der Zeile der Spielleitung, damit er nichts überdeckt
+  const remote = count && !pick ? `<span class="remote-tip"><span class="key">OK</span> Fernbedienung: Menü</span>` : '';
+  const url = addrHtml(shortUrl(phoneUrl) || '…');
 
   const join = offlineTv(phoneUrl)
     ? `<div class="qr no-net">${icon('offline', { cls: 'nn-ic' })}<div>Der Fernseher ist nicht im WLAN.</div><div class="small">Fernseher in seinen Einstellungen mit dem WLAN verbinden – die Adresse erscheint dann hier.</div></div>`
     : wifi
       ? `<div class="qr-pair">
-          <div><div class="step">1 · WLAN</div><div class="qr" id="qr-wifi"></div><div class="cap">${esc(wifi.ssid)}</div></div>
-          <div><div class="step">2 · Mitspielen</div><div class="qr" id="qr"></div><div class="cap">${url}</div></div>
+          <div><div class="step">1 · WLAN</div><div class="qr" id="qr-wifi"></div><div class="cap ssid">${esc(wifi.ssid)}</div></div>
+          <div><div class="step">2 · Mitspielen</div><div class="qr" id="qr"></div><div class="cap addr">${url}</div></div>
         </div>`
       : `<div class="qr-frame"><div class="qr" id="qr"></div></div><div class="url">${url}</div>`;
 
+  // Hinweis „anderer Port“ (web/tv/backup.js): beim Ankommen als Zettel unten links, in der Auswahl im QR-Zettel
+  const note = portNote;
   const title = season && newYear ? 'Frohes neues Jahr!' : 'Handy raus,<br>Code scannen.';
   const call = choose ? '' : `<section class="lobby-call">
       <div class="stamp call-stamp">Mitspielen</div>
       <h1 class="call-title">${title}</h1>
-      ${offlineTv(phoneUrl) ? '' : `<div class="call-sub">Oder im Browser eintippen:</div><div class="url-big">${esc(phoneUrl ? String(phoneUrl).replace(/\/$/, '') : '…')}</div>`}
+      ${offlineTv(phoneUrl) ? '' : `<div class="call-sub">Oder im Browser eintippen:</div><div class="url-big">${addrHtml(phoneUrl ? String(phoneUrl).replace(/\/$/, '') : '…')}</div>`}
       <p class="call-hint">${wifi ? 'Erst Code 1 scannen (WLAN), dann Code 2 – fertig.' : 'Handy ins selbe WLAN wie der Fernseher.'}<br>Klappt’s nicht? Gäste-WLAN und VPN am Handy aus.</p>
     </section>`;
 
   screen.innerHTML = `
-    <div class="lobby ${choose ? 'choose' : 'arrive'} ${calm ? 'calm' : ''}">
+    <div class="lobby ${choose ? 'choose' : 'arrive'} ${calm ? 'calm' : ''} ${pick ? 'remote-pick' : ''} ${note ? 'port-note' : ''}">
       ${season ? lights(true) : ''}<div class="confetti-bits" aria-hidden="true"></div>
-      ${leadLine(status + away)}
+      ${leadLine(status + away, '', false, remote)}
       <section class="join-card paper">
         <span class="tape top"></span>
         <h2 class="join-kicker">Mitspielen!</h2>
         ${join}
-        <div class="hint hand">${wifi ? 'Erst 1 scannen, dann 2 – fertig!' : 'Handy ins gleiche WLAN, <span class="nowrap">Code scannen – fertig!</span>'}</div>
+        ${note && choose ? `<div id="port-note" class="pn-card" role="status">${noteHtml(portNoteShort(note.preferred, note.actual))}</div>`
+          : `<div class="hint hand">${wifi ? 'Erst 1 scannen, dann 2 – fertig!' : 'Handy ins selbe WLAN, <span class="nowrap">Code scannen – fertig!</span>'}</div>`}
         <div class="hint-2">Klappt nicht? Gäste-WLAN und VPN am Handy ausschalten.</div>
       </section>
       ${call}
+      ${note && !choose ? `<div id="port-note" role="status">${noteHtml(portNoteText(note.preferred, note.actual, note.saved))}</div>` : ''}
       <div class="slots">${slots}</div>
-      ${choose ? `${poster(selection, leader, count)}
+      ${choose ? `${poster(selection, leader, count, gameOpts[selection], playedGames[selection] ?? 0)}
         <div class="game-pills">${GAMES.map((g, i) => {
           const off = count > 0 && (count < g.minPlayers || count > g.maxPlayers);
-          return `<div class="gp ${selection === g.id ? 'chosen' : ''} ${off ? 'off' : ''}" style="animation-delay:${0.04 * i}s;--tilt:${((i * 7) % 5) - 2}deg">${badge(g.id)}<span class="gt">${esc(g.title).replace(/ (…|&amp;)/g, '&nbsp;$1')}</span>${off ? `<span class="gn">ab ${g.minPlayers}</span>` : ''}</div>`;
+          return `<div class="gp ${selection === g.id ? 'chosen' : ''} ${pick && selection === g.id ? 'focus' : ''} ${off ? 'off' : ''}" data-id="${esc(g.id)}" style="animation-delay:${0.04 * i}s;--tilt:${((i * 7) % 5) - 2}deg">${badge(g.id)}<span class="gt">${esc(g.title).replace(/ (…|&amp;)/g, '&nbsp;$1')}</span>${off ? `<span class="gn">ab ${g.minPlayers}</span>` : ''}</div>`;
         }).join('')}</div>
-        ${tally(standings, hasPoints, played)}` : ''}
+        ${tally(standings, hasPoints, played, count || room.players.length)}` : ''}
     </div>`;
   drawQr(phoneUrl);
   if (wifi && !offlineTv(phoneUrl)) drawQr(wifiQrText(wifi.ssid, wifi.pass), 'qr-wifi');
+  fitPoster(screen.querySelector('.poster:not(.idle)'));
+  fitJoin(screen);
 }
 
-/** Plakat des gerade angesehenen Spiels (oder Platzhalter, solange niemand blättert). */
-function poster(selection, leader, count) {
+/**
+ * Adresse und WLAN-Name im QR-Zettel einpassen: Wird ein Stück zu breit (die Adresse bricht nur vor dem Port-Doppelpunkt,
+ * der WLAN-Name nur an Leerzeichen) oder der WLAN-Name länger als zwei Zeilen, wird die Schrift Schritt für Schritt
+ * kleiner (bis 18 px). Ein WLAN-Name ohne Leerzeichen, der selbst dann nicht passt, darf als Letztes irgendwo umbrechen.
+ */
+function fitJoin(screen) {
+  for (const el of screen.querySelectorAll('.join-card .url, .qr-pair .cap, .lobby-call .url-big')) {
+    if (!el.clientWidth) continue; // ohne Layout (Tests ohne DOM-Maße) nichts tun
+    const ssid = el.classList.contains('ssid');
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    const over = () => el.scrollWidth > el.clientWidth + 1 || (ssid && el.scrollHeight > size * 1.2 * 2 + 2);
+    while (over() && size > 18) {
+      size -= 1;
+      el.style.fontSize = `${size}px`;
+    }
+    if (ssid && el.scrollWidth > el.clientWidth + 1) el.classList.add('any');
+  }
+}
+
+/** Adresse zum Abtippen: umbrechen darf sie höchstens direkt vor dem Port-Doppelpunkt – nie mitten in einer Zahl. */
+export function addrHtml(text) {
+  const s = String(text ?? '');
+  const i = s.lastIndexOf(':');
+  if (i <= 0 || !/^:\d+$/.test(s.slice(i))) return `<span class="nowrap">${esc(s)}</span>`;
+  return `<span class="nowrap">${esc(s.slice(0, i))}</span><wbr><span class="nowrap">${esc(s.slice(i))}</span>`;
+}
+
+/**
+ * Plakat auf seine feste Höhe einpassen: zweizeiliger Titel → kleinere Schrift; passt die Beschreibung dann nicht
+ * (oder wird sie abgeschnitten), wird sie kleiner und darf vier Zeilen haben – erst ganz zuletzt kommt „…“.
+ */
+function fitPoster(el) {
+  const body = el?.querySelector('.poster-body');
+  const h2 = body?.querySelector('h2');
+  const p = body?.querySelector('p');
+  if (!h2 || !p || !el.clientHeight) return; // ohne Layout (Tests ohne DOM-Maße) nichts tun
+  const cs = getComputedStyle(el);
+  const room = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  if (h2.offsetHeight > parseFloat(getComputedStyle(h2).fontSize) * 1.5) h2.classList.add('two');
+  const clipped = () => p.scrollHeight > p.clientHeight + 2;
+  if (body.offsetHeight > room || clipped()) p.classList.add('tight');
+  if (body.offsetHeight > room) p.classList.add('short'); // notfalls drei Zeilen in kleiner Schrift
+}
+
+/**
+ * Plakat des gerade angesehenen Spiels (oder Platzhalter, solange niemand blättert).
+ * chosen: am Handy gewählte Optionen (sonst Standard), played: so oft heute schon gespielt.
+ */
+function poster(selection, leader, count, chosen = null, played = 0) {
   const g = GAMES.find((x) => x.id === selection);
   if (!g) {
     return `<section class="poster paper idle"><span class="tape tl"></span><span class="tape tr"></span>
@@ -189,26 +254,37 @@ function poster(selection, leader, count) {
   const n = g.minPlayers === g.maxPlayers ? `${g.minPlayers} Leute` : `${g.minPlayers}–${g.maxPlayers} Leute`;
   const fits = !count || (count >= g.minPlayers && count <= g.maxPlayers);
   const opts = (g.options ?? []).slice(0, 2).map((o) => {
-    const d = o.choices.find((c) => c.value === o.default) ?? o.choices[0];
+    const d = o.choices.find((c) => c.value === chosen?.[o.key]) ?? o.choices.find((c) => c.value === o.default) ?? o.choices[0];
     return `<span>${esc(o.label)}: ${esc(noEmoji(d?.label))}</span>`;
   }).join('');
+  const min = gameMinutes(g, chosen ?? {}, count || 3);
+  const kind = [KINDS[g.kind], min ? `ca. ${min} Min` : ''].filter(Boolean).join(' · ');
   return `<section class="poster paper" style="--g:var(--g-${esc(g.id)}, var(--accent))"><span class="tape tl"></span><span class="tape tr"></span>
     <div class="poster-emblem">${badge(g.id)}</div>
     <div class="poster-body"><span class="stamp">Gerade im Blick</span>
       <h2>${esc(g.title)}</h2>
       <p>${esc(g.blurb ?? '')}</p></div>
-    <div class="poster-facts hand"><span class="${fits ? '' : 'nofit'}">${n}</span>${opts}</div>
+    <div class="poster-facts hand"><span class="${fits ? '' : 'nofit'}">${n}</span>${kind ? `<span class="pf-kind">${esc(kind)}</span>` : ''}${opts}${played ? `<span class="pf-played">${icon('check')}${played > 1 ? `heute ${played}× gespielt` : 'heute gespielt'}</span>` : ''}</div>
   </section>`;
 }
 
+const GROUP = { 1: 'allein', 2: 'zu zweit', 3: 'zu dritt', 4: 'zu viert' };
+/** Kleine Zeile auf dem Abendwertungs-Zettel: wie Abendpunkte vergeben werden (aus PLACEMENT_TABLE in core/room.js). */
+function pointsRule(n) {
+  const k = Math.min(MAX_PLAYERS, Math.max(1, n || 1));
+  const table = PLACEMENT_TABLE[k] ?? [];
+  return `<div class="st-rule">Je Spiel ${GROUP[k] ?? ''}: ${table.join(' · ')} Punkte</div>`;
+}
+
 /** Abendwertung als Zettel mit Strichen (Balken in Spielerfarbe, nur scaleX). */
-function tally(standings, hasPoints, played) {
+function tally(standings, hasPoints, played, count = 0) {
   const best = Math.max(1, ...standings.map((s) => s.total));
   return `<section class="standings paper lined"><span class="pin"></span>
     <h2>Abendwertung</h2>${played ? `<div class="st-sub hand">nach ${plural(played, 'Spiel', 'Spielen')}</div>` : ''}
     ${hasPoints
       ? `<ol>${standings.map((s) => `<li style="${cvars(s.color)};--w:${(s.total / best).toFixed(3)}"><span class="place">${s.place}</span>${avatarHtml(s, 44, { festive: false })}<span class="nm">${esc(s.name)}</span><span class="pts">${s.total}</span><span class="bar"></span></li>`).join('')}</ol>`
       : '<p class="st-empty">Noch keine Punkte. Jedes Spiel bringt Abendpunkte nach Platzierung.</p>'}
+    ${pointsRule(count)}
   </section>`;
 }
 
@@ -231,7 +307,7 @@ export function offlineTv(url) {
 /** Kleiner QR-Zettel (Ergebnis, Siegerehrung) – für alle, die später dazukommen. */
 function cornerJoin(phoneUrl) {
   if (!phoneUrl || offlineTv(phoneUrl)) return '';
-  return `<div class="corner-join paper"><div class="qr" id="qr"></div><div><div class="t">Mitspielen</div><div class="u">${esc(shortUrl(phoneUrl))}</div></div></div>`;
+  return `<div class="corner-join paper"><div class="qr" id="qr"></div><div><div class="t">Mitspielen</div><div class="u">${addrHtml(shortUrl(phoneUrl))}</div></div></div>`;
 }
 
 export function drawQr(url, id = 'qr') {
@@ -295,9 +371,10 @@ function eveningSheet(room, results, at, played) {
   return `<aside class="evening paper lined"><span class="tape top"></span>
     <h2>Abendwertung</h2>${played ? `<div class="st-sub hand">nach ${plural(played, 'Spiel', 'Spielen')}</div>` : ''}
     <ol class="mix-race" style="--at:${at}ms">${rows.map((p, i) => `<li style="${cvars(p.color)};--shift:${old.indexOf(p) - i};--w:${(p.total / best).toFixed(3)}">
-      <span class="place">${p.place}</span>${avatarHtml(p, 52, { festive: false })}<span class="nm">${esc(p.name)}</span>
+      <span class="place">${p.place}</span>${avatarHtml(p, 52, { festive: false })}<span class="nm${String(p.name).length > 9 ? ' long' : ''}">${esc(p.name)}</span>
       ${p.gain ? `<span class="ev-gain">+${p.gain}</span>` : '<span class="ev-gain"></span>'}
       <b class="count-up" data-from="${p.before}" data-to="${p.total}" data-at="${at}">${p.total}</b><span class="bar"></span></li>`).join('')}</ol>
+    ${pointsRule(results.length)}
   </aside>`;
 }
 
@@ -327,12 +404,13 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
       <div class="res-stage">${html}${awards}</div>
       <div class="res-side">
         ${eveningSheet(room, results, winnerAt + 650, played)}
+        ${mix ? mixTrack(mix) : ''}
         ${cornerJoin(phoneUrl)}
       </div>
       ${mix
         ? `<div class="mix-line"><span class="mix-badge">${icon('party')} Party-Mix · Spiel ${mix.index} von ${mix.total}</span>
             <span>${mix.next ? `Als Nächstes: <b>${esc(mix.next)}</b>` : `Gleich: <b>die große Siegerehrung</b>`}</span>
-            ${mix.hold ? `<span class="mix-count">· angehalten</span>`
+            ${mix.hold ? `<span class="mix-count">· pausiert</span>`
               : mix.blocked === 'midnight' ? '<span class="mix-count">· nach Mitternacht geht’s weiter</span>'
               : mix.blocked === 'away' ? '<span class="mix-count">· wartet, bis alle zurück sind</span>'
               : mix.waiting?.length ? `<span class="mix-count">· warte auf ${esc(mix.waiting.join(', '))} …</span>`
@@ -357,6 +435,17 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
     tick();
   }
   return { winnerAt: fresh ? winnerAt : 0 };
+}
+
+/** Fortschrittsleiste des Party-Mix: Embleme in Spielreihenfolge – gespielt (Haken), gerade gespielt, als Nächstes. */
+function mixTrack(mix) {
+  if (!mix.plan?.length) return '';
+  const done = mix.done ?? mix.index;
+  return `<div class="mix-track paper" role="img" aria-label="Party-Mix: Spiel ${mix.index} von ${mix.total}">
+    <div class="mt-label"><b>Party-Mix</b><span class="hand">${mix.index} von ${mix.total} gespielt</span></div><div class="mt-row">${mix.plan.map((id, i) => {
+    const cls = i < done - 1 ? 'past' : i === done - 1 ? 'now' : i === done ? 'next' : 'later';
+    return `${i ? '<i class="mt-gap"></i>' : ''}<span class="mt-step ${cls}" style="--g:var(--g-${esc(id)}, var(--accent))">${badge(id)}${i < done ? `<span class="mt-done">${icon('check')}</span>` : ''}</span>`;
+  }).join('')}<i class="mt-gap"></i><span class="mt-step end ${done >= mix.plan.length ? 'next' : 'later'}">${icon('trophy')}</span></div></div>`;
 }
 
 // ---- Siegerehrung: Urkunde ------------------------------------------------------------------
@@ -403,7 +492,7 @@ export function renderFinale(screen, { room, awards = [], phoneUrl = '', season 
         ${rest.length ? `<h2>Die anderen</h2><ol class="others">${rest.map((s) => `<li style="${cvars(s.color)};animation-delay:${start + ranks.indexOf(s.place) * gap}ms">
           ${medal[s.place] ? `<span class="sticker ${medal[s.place]}">${s.place}</span>` : `<span class="sticker paper-st">${s.place}</span>`}${avatarHtml(s, 80, { festive: false })}
           <div><div class="nm">${esc(s.name)}</div><div class="pts">${plural(s.total, 'Abendpunkt', 'Abendpunkte')}</div></div></li>`).join('')}</ol>` : ''}
-        ${leadLine(`${room.leader ? `<b>${esc(room.leader.name)}</b> am Handy oder ` : ''}OK: zurück zur Lobby${played ? ` · ${plural(played, 'Spiel', 'Spiele')} heute` : ''}`, '', true)}
+        ${leadLine(`${room.leader ? `<b>${esc(room.leader.name)}</b> am Handy oder ` : ''}OK: weiterspielen${played ? ` · ${plural(played, 'Spiel', 'Spiele')} heute` : ''}`, '', true)}
         ${cornerJoin(phoneUrl)}
       </aside>
     </div>`;

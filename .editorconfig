@@ -1,0 +1,17 @@
+# Hält nur fest, was im Repo schon gilt.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Android-Teil: Kotlin, Gradle und XML mit 4 Leerzeichen
+[android-tv/**.{kt,kts,xml}]
+indent_size = 4
+
+[*.bat]
+end_of_line = crlf

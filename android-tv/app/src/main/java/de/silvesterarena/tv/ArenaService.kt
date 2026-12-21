@@ -10,7 +10,10 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
 
 /**
  * Vordergrund-Dienst: hält den App-Prozess (und damit Spielserver + laufendes Spiel) am Leben,
@@ -20,6 +23,21 @@ import android.os.IBinder
 class ArenaService : Service() {
 
     private var wifiLock: WifiManager.WifiLock? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val app get() = application as ArenaApp
+
+    /** Regelmäßig prüfen, ob die Arena vergessen im Hintergrund läuft (siehe [IdlePolicy]). */
+    private val idleCheck = object : Runnable {
+        override fun run() {
+            if (IdlePolicy.shouldStop(app.backgroundSince, SystemClock.elapsedRealtime(), app.server.playerCount)) {
+                // Server, WLAN-Sperre und Dienst freigeben; beim nächsten Öffnen startet alles neu (MainActivity.onResume)
+                app.stopServer()
+                stopSelf()
+            } else {
+                handler.postDelayed(this, IdlePolicy.CHECK_MS)
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -33,11 +51,14 @@ class ArenaService : Service() {
             }
         }.onFailure { stopSelf() }
         acquireWifiLock()
-        (application as ArenaApp).ensureServer()
+        app.ensureServer()
+        handler.removeCallbacks(idleCheck)
+        handler.postDelayed(idleCheck, IdlePolicy.CHECK_MS)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(idleCheck)
         runCatching { wifiLock?.release() }
         wifiLock = null
         super.onDestroy()

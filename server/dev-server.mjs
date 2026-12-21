@@ -9,10 +9,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import net from 'node:net';
+import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
+/** App-Version wie in der APK (versionName) – aus package.json, für Anzeige und Fehlersuche. */
+const VERSION = (() => {
+  try { return JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../package.json'), 'utf8')).version; } catch { return 'dev'; }
+})();
 
 // Grenzen – dieselben Werte wie GameServer.kt
 export const LIMITS = {
@@ -50,6 +55,45 @@ export const MIME = {
   '.woff': 'font/woff',
   '.wasm': 'application/wasm',
 };
+
+// ---- Caching und Kompression (wie GameServer.kt, siehe PROTOCOL.md) ----------------------------
+// HTML und /api/* nie zwischenspeichern (no-store) – so holt jedes Handy nach einem Update sofort die neue
+// Seite. Alles andere (JS, CSS, Schriften, Bilder) darf der Browser behalten, muss aber jedes Mal nachfragen
+// (no-cache + ETag → 304). Das ETag enthält die Build-Kennung: Nach einem App-Update passt es nicht mehr.
+
+/** Textdateien, die gzip lohnt (Bilder/Schriften sind schon komprimiert). */
+export const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest', '.txt', '.svg']);
+/** Kleinere Dateien bleiben unkomprimiert (Kopfzeilen kosten mehr als gzip spart). */
+export const GZIP_MIN_BYTES = 1024;
+/** Obergrenze des Speichers für fertig komprimierte Dateien. */
+export const GZIP_CACHE_BYTES = 16 << 20;
+
+/** Darf die Datei zwischengespeichert werden? HTML nie (Einstieg, verweist auf alles andere). */
+export const isCacheable = (rel) => path.extname(rel).toLowerCase() !== '.html';
+
+/** ETag aus der Build-Kennung (im Dev-Server zusätzlich Änderungszeit und Größe – Dateien ändern sich beim Entwickeln). */
+export function etagFor(build, variant = '', gzip = false) {
+  return `"${String(build).replace(/[^\x21\x23-\x7e]/g, '_')}${variant ? `-${variant}` : ''}${gzip ? '-gz' : ''}"`;
+}
+
+/** If-None-Match passt zum ETag? (Liste, schwache ETags „W/…“ und „*“ werden verstanden) */
+export function etagMatches(ifNoneMatch, etag) {
+  if (!ifNoneMatch) return false;
+  return String(ifNoneMatch).split(',').some((t) => {
+    const v = t.trim().replace(/^W\//, '');
+    return v === '*' || v === etag;
+  });
+}
+
+/** Nimmt der Client gzip an? („gzip;q=0“ heißt nein) */
+export function acceptsGzip(acceptEncoding) {
+  return String(acceptEncoding ?? '').split(',').some((part) => {
+    const [name, ...params] = part.trim().toLowerCase().split(';').map((x) => x.trim());
+    if (name !== 'gzip' && name !== '*') return false;
+    const q = params.find((x) => x.startsWith('q='));
+    return !q || Number(q.slice(2)) > 0;
+  });
+}
 
 export function lanAddress() {
   const rank = (name, ip) => {
@@ -115,6 +159,7 @@ export function isValidPlayerId(id) {
 export function assetPath(rawPath) {
   let p;
   try { p = decodeURIComponent(rawPath); } catch { return null; }
+  // eslint-disable-next-line no-control-regex -- Steuerzeichen im Pfad sind genau das, was abgewiesen werden soll
   if (/[\\\x00-\x1f]/.test(p)) return null;
   p = p.replace(/^\/+/, '');
   if (p === '') p = 'phone/index.html';
@@ -144,12 +189,24 @@ export class TokenBucket {
 
 /**
  * Startet den Server. Gibt { server, port, close() } zurück, sobald er lauscht.
- * @param {{port?: number, webRoot?: string, build?: string, allowRemoteHost?: boolean, limits?: object}} opts
+ * @param {{port?: number, webRoot?: string, build?: string, version?: string, allowRemoteHost?: boolean, limits?: object}} opts
  */
-export function startDevServer({ port = 8080, webRoot = DEFAULT_ROOT, build = `dev-${Date.now().toString(36)}`, allowRemoteHost = false, limits = {} } = {}) {
+export function startDevServer({ port = 8080, webRoot = DEFAULT_ROOT, build = `dev-${Date.now().toString(36)}`, version = VERSION, allowRemoteHost = false, limits = {} } = {}) {
   const L = { ...LIMITS, ...limits };
   const root = path.resolve(webRoot);
   let actualPort = port;
+
+  const gzCache = new Map(); // Schlüssel: Datei|mtime|Größe → komprimierte Bytes
+  let gzBytes = 0;
+  const gzipped = (file, stat, data) => {
+    const key = `${file}|${stat.mtimeMs}|${stat.size}`;
+    let gz = gzCache.get(key);
+    if (!gz) {
+      gz = zlib.gzipSync(data);
+      if (gzBytes + gz.length <= GZIP_CACHE_BYTES) { gzCache.set(key, gz); gzBytes += gz.length; }
+    }
+    return gz;
+  };
 
   const forbidden = (req) => !isLocalNetwork(req.socket.remoteAddress) || !isSafeHostHeader(req.headers.host);
 
@@ -159,22 +216,44 @@ export function startDevServer({ port = 8080, webRoot = DEFAULT_ROOT, build = `d
     const rawPath = String(req.url).split('?')[0].split('#')[0]; // roh – new URL() würde „..“ schon wegnormalisieren
     if (rawPath === '/api/info') {
       res.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ phoneUrl: `http://${lanAddress()}:${actualPort}/`, build }));
+      res.end(JSON.stringify({ phoneUrl: `http://${lanAddress()}:${actualPort}/`, build, version }));
       return;
     }
     const rel = assetPath(rawPath);
     if (rel === null) { res.writeHead(403).end('Forbidden'); return; }
     const file = path.join(root, rel);
     if (!file.startsWith(root + path.sep)) { res.writeHead(403).end('Forbidden'); return; }
-    fs.readFile(file, (err, data) => {
-      if (err) { res.writeHead(404).end('Not found'); return; }
-      res.writeHead(200, {
-        'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-        // nichts zwischenspeichern: nach einem Update sofort die neuen Dateien
-        'cache-control': 'no-store, max-age=0',
+    fs.stat(file, (err, stat) => {
+      if (err || !stat.isFile()) { res.writeHead(404).end('Not found'); return; }
+      const ext = path.extname(file).toLowerCase();
+      const cacheable = isCacheable(rel);
+      const compress = COMPRESSIBLE.has(ext) && stat.size >= GZIP_MIN_BYTES;
+      const gzip = compress && acceptsGzip(req.headers['accept-encoding']);
+      const headers = {
+        'content-type': MIME[ext] || 'application/octet-stream',
+        // HTML nie speichern; der Rest nur mit Nachfrage (ETag hängt an der Build-Kennung)
+        'cache-control': cacheable ? 'no-cache' : 'no-store, max-age=0',
         'x-content-type-options': 'nosniff',
+      };
+      if (compress) headers.vary = 'Accept-Encoding';
+      if (cacheable) {
+        headers.etag = etagFor(build, `${Math.floor(stat.mtimeMs).toString(36)}${stat.size.toString(36)}`, gzip);
+        if (etagMatches(req.headers['if-none-match'], headers.etag)) {
+          delete headers['content-type'];
+          res.writeHead(304, headers).end();
+          return;
+        }
+      }
+      fs.readFile(file, (err2, data) => {
+        if (err2) { res.writeHead(404).end('Not found'); return; }
+        if (gzip) {
+          headers['content-encoding'] = 'gzip';
+          data = gzipped(file, stat, data);
+        }
+        headers['content-length'] = data.length;
+        res.writeHead(200, headers);
+        res.end(data);
       });
-      res.end(data);
     });
   });
 

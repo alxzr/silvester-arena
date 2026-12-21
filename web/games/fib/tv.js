@@ -9,6 +9,7 @@ import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
 import { icon } from '../../shared/icons.js';
 import { officeScene, detectorHtml, BET_ICONS } from './scene.js';
+import { MIX_SHORT } from '../../core/mix.js';
 
 const ROUNDS = [8, 12, 16];
 const TIMES = [15, 25];
@@ -26,9 +27,11 @@ export default {
   ],
   minPlayers: 1,
   maxPlayers: 4,
+  kind: 'quiz', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 'rounds', round: 10, time: 'time', share: 0.6 }, // grobe Dauer: je Aussage: Intro 2,6 s + Auflösung 7 s, Antwortzeit meist zu 60 % genutzt
   options: [
     { key: 'rounds', label: 'Aussagen', choices: ROUNDS.map((n) => ({ value: n, label: String(n) })), default: 12 },
-    { key: 'time', label: 'Zeit', choices: TIMES.map((n) => ({ value: n, label: `${n} s` })), default: 15 },
+    { key: 'time', label: 'Zeit je Aussage', choices: TIMES.map((n) => ({ value: n, label: `${n} s` })), default: 15 },
   ],
   create: (ctx) => new FibTv(ctx),
 };
@@ -39,7 +42,7 @@ class FibTv extends RoundGame {
   constructor(ctx) {
     const seconds = TIMES.includes(ctx.options.time) ? ctx.options.time : 15;
     super(ctx, { title: 'Flunkerfakten', answerMs: seconds * 1000, revealMs: 7000, className: 'fib', used: 'fib', usedKey: KEY });
-    this.count = ROUNDS.includes(ctx.options.rounds) ? ctx.options.rounds : 12;
+    this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.fib.rounds ? ctx.options.rounds : 12; // Party-Mix „Kurz“: weniger
     this.stats = { right: {}, sure: {}, fooled: {} };
   }
 

@@ -135,13 +135,13 @@ test('Start, während ein Platz gerade getrennt ist → Rückfrage an die Spiell
   await tv.waitForFunction(() => window.__arena.players.some((p) => p.name === 'Tom' && !p.connected), null, { timeout: 15_000 });
   const card = anna.locator('.catalog .game-card', { hasText: 'Schätzeisen' });
   await card.locator('.head').click();
-  await card.locator('button', { hasText: 'Los geht' }).click();
-  await anna.waitForSelector('.modal >> text=Tom ist gerade nicht verbunden – trotzdem starten?');
+  await anna.click('#party-start');
+  await anna.waitForSelector('.modal >> text=Bei Tom ist die Verbindung weg – trotzdem starten?');
   await shot(anna, 'lobby-start-away');
   await anna.click('.modal-buttons >> text=Abbrechen');
   await anna.waitForTimeout(300);
   assert.equal(await tv.evaluate(() => window.__arena.mode), 'lobby');
-  await card.locator('button', { hasText: 'Los geht' }).click();
+  await anna.click('#party-start');
   await anna.click('.modal-buttons >> text=Trotzdem starten');
   await tv.waitForFunction(() => window.__arena.mode === 'game');
   assert.deepEqual(errors, []);
@@ -207,7 +207,7 @@ test('Abendwertung zurücksetzen: Regelkarten gibt es wieder (Review F, 5)', asy
   const start = async () => {
     const card = anna.locator('.catalog .game-card', { hasText: 'Zeitgefühl' });
     if (await card.locator('.head').getAttribute('aria-expanded') !== 'true') await card.locator('.head').click();
-    await card.locator('button', { hasText: 'Los geht' }).click();
+    await anna.click('#party-start');
     await tv.waitForFunction(() => window.__arena.mode === 'game');
   };
   await start();

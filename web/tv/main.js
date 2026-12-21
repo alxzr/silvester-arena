@@ -1,28 +1,33 @@
+// Muss zuerst laden: stellt den gesicherten Speicher wieder her, bevor andere Module ihn lesen (App-Brücke).
+import { backup, backupHooks, portNote } from './backup.js';
 import { gallery, showGallery } from './gallery.js';
 import { badge } from '../shared/art.js';
 import { icon } from '../shared/icons.js';
 // TV-Seite: Sitzplätze, Lobby, Spielablauf, Abendwertung, Mitternacht.
 import { HostConnection } from '../shared/net.js';
-import { Room, STALE_ROOM_MS, sanitizeAvatar } from '../core/room.js';
+import { Room, STALE_ROOM_MS, LEADER_ASK_MS, sanitizeAvatar } from '../core/room.js';
 import { GameShell } from '../core/shell.js';
 import { GAMES, gameById } from '../games/tv-registry.js';
 import { WordStore } from './words-store.js';
-import { CELEBRATE_MS, MidnightClock, formatLeft, clockCorrection, isSilvesterSeason, setSeasonMode, addOffsetSample, deviceOffset } from './midnight.js';
+import { MIN_CUSTOM } from '../games/draw/tv.js';
+import { MidnightClock, formatLeft, clockCorrection, isSilvesterSeason, setSeasonMode, addOffsetSample, deviceOffset } from './midnight.js';
 import { Fireworks } from './fireworks.js';
 import { sound, setMusicHook } from './sound.js';
 import { audio } from './audio.js';
 import { MusicDirector, GAME_MOODS, MOODS } from './music.js';
 import { esc } from './dom.js';
-import { renderLobby, renderResults, renderFinale, stopScreenFx, drawQr, shortUrl, offlineTv } from './screens.js';
-import { Mix, planMix, cleanMixOff, MIX_LABELS, mixWinners } from '../core/mix.js';
+import { renderLobby, renderResults, renderFinale, stopScreenFx, drawQr, shortUrl, addrHtml, offlineTv } from './screens.js';
+import { markSitout } from './stage.js';
+import { Mix, planMix, cleanMixOff, MIX_LABELS, mixWinners, mixSettings } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
-import { initDebug, logError } from './debug.js';
+import { initDebug, logError, logClientError } from './debug.js';
 import { perf, showPerfBadge } from './perf.js';
 import { setAvatarFestive, avatarThumb, avatarHtml } from './avatar.js';
 import { ReactionHub } from './reactions.js';
 import { FameHall } from './fame-page.js';
 import { optionsKey } from './fame.js';
 import { REACT_GAP_MS } from '../core/reactions.js';
+import { cleanOptions } from '../core/game-meta.js';
 
 
 const ROOM_KEY = 'silvester-arena.room';
@@ -31,12 +36,18 @@ const MIX_KEY = 'silvester-arena.mix';
 const WIFI_KEY = 'silvester-arena.wifi';
 const RULES_KEY = 'silvester-arena.rules'; // Spiele, deren Regeln heute Abend schon gezeigt wurden
 const MIX_OFF_KEY = 'silvester-arena.mixOff'; // für den Party-Mix abgewählte Spiele
-const RULES_MS = 12000;
+const MIX_SET_KEY = 'silvester-arena.mixSettings'; // zuletzt gestarteter Party-Mix: Anzahl, Ton, Länge (Start per Fernbedienung)
+const MIX_PLAN_MS = 5000; // so lange zeigt der TV nach dem Mix-Start den Spielplan
+const EVENING_KEY = 'silvester-arena.evening'; // heute gewählte Optionen je Spiel und gespielte Spiele des Abends
+const RULES_MS = 30000; // Regelkarte: so lange, bis das Spiel von selbst startet (Leitung/OK startet sofort)
+const RULES_PAUSE_TEXT = 'Regeln am Fernseher'; // Pausentext, solange die Leitung die Regeln am TV zeigt
+const PLAN_PAUSE_TEXT = 'Gleich geht’s los'; // Text während des Mix-Spielplans (keine Pause: pauseReason 'plan')
 const GRACE_MS = 6000; // so lange darf ein Handy weg sein, bevor es als getrennt gilt
 const ZOMBIE_MS = 12000; // kein Herzschlag mehr → getrennt
 const MIX_NEXT_MS = 20000; // Party-Mix: nach so langer Ergebnisanzeige geht es automatisch weiter
 const MIX_WAIT_MAX_MS = 45000; // so lange wartet der Mix höchstens auf Fehlende, dann geht es ohne sie weiter
 const SKIP_GAP_MS = 600; // „Überspringen“ höchstens alle 0,6 s, auch nicht direkt nach Spielbeginn (Doppeltipp)
+const PLAN_GRACE_MS = 600; // so lange nach dem Schließen des Spielplans verwirft der TV Tipp und OK (galten dem Plan)
 const FINALE_LOCK_MS = 1500; // Siegerehrung: so lange nach dem Sieger-Moment kein „Zurück zur Lobby“
 const PAGE_OPEN_MS = 120_000; // Ruhmeshalle/Galerie am TV schließen sich nach 2 Minuten ohne Bedienung
 const AWAY_RECENT_MS = 10 * 60_000; // „gerade nicht verbunden“ (Rückfrage beim Spielstart)
@@ -73,6 +84,12 @@ try {
 let mixOff = [];
 try { mixOff = cleanMixOff(GAMES, JSON.parse(localStorage.getItem(MIX_OFF_KEY) || '[]')); } catch { /* alles dabei */ }
 const mixPick = () => GAMES.map((g) => g.id).filter((id) => !mixOff.includes(id));
+// Zuletzt gestarteter Party-Mix (Anzahl, Ton, Länge) – so startet ihn auch die Fernbedienung
+let mixLast = { count: 5, ...mixSettings(null) };
+try {
+  const saved = JSON.parse(localStorage.getItem(MIX_SET_KEY) || 'null');
+  if (saved) mixLast = { count: [3, 5, 7].includes(saved.count) ? saved.count : 5, ...mixSettings(saved) };
+} catch { /* Standard */ }
 
 // Silvester-Modus: 'auto' (26.12.–1.1.), 'on' oder 'off' – wählbar von der Spielleitung
 let seasonMode = 'auto';
@@ -83,6 +100,18 @@ try {
 setSeasonMode(seasonMode); // auch die Spiele (Silvester-Inhalte) richten sich danach
 const seasonNow = (now) => isSilvesterSeason(now, undefined, seasonMode);
 let dimTimer;
+let remoteTimer = null; // Fernbedienungs-Menü der Lobby schließt sich von selbst (siehe touchRemote)
+/** Ablage fürs Fernbedienungs-Menü der Lobby (über dem Bildschirm, unter dem Toast). */
+function remoteBox() {
+  let el = document.getElementById('remote-menu');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'remote-menu';
+    el.hidden = true;
+    app.insertBefore(el, document.getElementById('toast'));
+  }
+  return el;
+}
 function wakeDisplay() {
   clearTimeout(dimTimer);
   document.body.classList.remove('dim');
@@ -129,9 +158,14 @@ const state = {
   results: null,
   phoneUrl: '',
   midnight: false,
+  rehearsal: false, // Mitternacht wird gerade nur geprobt
   season: seasonNow(Date.now()),
   wifi: loadWifi(), // { ssid, pass } fürs Gäste-WLAN-QR oder null
+  ...loadEvening(), // gameOpts: zuletzt gewählte Optionen je Spiel, playedGames: wie oft heute gespielt
 };
+
+backupHooks.busy = () => state.mode === 'game'; // Sicherung im laufenden Spiel nur gedrosselt
+backupHooks.portNote = () => { if (state.mode === 'lobby') render(); }; // Hinweis „anderer Port“ kam von der App
 
 const music = new MusicDirector(); // Hintergrundmusik je TV-Zustand (siehe syncMusic)
 // Ton-aus-Zeichen neben der Uhr, solange der Ton am TV aus ist
@@ -155,6 +189,34 @@ showMute();
 // Reaktionen (😂 👏 …) vom Handy – laufen neben der Spiel-Shell, auch während Pause/Regelkarte
 const reactions = new ReactionHub(app, { sound, eco: () => perf.eco });
 const fame = new FameHall(); // Ruhmeshalle über alle Abende
+
+/** Verlauf des Abends: Optionen je Spiel (überleben einen Leitungswechsel) und gespielte Spiele (Marke „heute gespielt“). */
+function loadEvening() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(EVENING_KEY) || 'null');
+    // nur „heute Abend“: nach langer Pause (neuer Abend) wieder leer
+    if (saved && Date.now() - (saved.at ?? 0) < STALE_ROOM_MS) {
+      const gameOpts = {};
+      for (const g of GAMES) if (saved.opts?.[g.id]) gameOpts[g.id] = cleanOptions(g, saved.opts[g.id]);
+      const playedGames = {};
+      for (const g of GAMES) if (Number.isInteger(saved.played?.[g.id]) && saved.played[g.id] > 0) playedGames[g.id] = saved.played[g.id];
+      return { gameOpts, playedGames };
+    }
+  } catch { /* leer */ }
+  return { gameOpts: {}, playedGames: {} };
+}
+
+function saveEvening() {
+  try { localStorage.setItem(EVENING_KEY, JSON.stringify({ at: Date.now(), opts: state.gameOpts, played: state.playedGames })); } catch { /* nur Sitzung */ }
+}
+
+/** Optionen, die die Spielleitung für ein Spiel gewählt hat, für den Abend merken. */
+function rememberOptions(def, options) {
+  const clean = cleanOptions(def, options);
+  if (!Object.keys(clean).length) return;
+  state.gameOpts[def.id] = clean;
+  saveEvening();
+}
 
 function loadWifi() {
   try {
@@ -192,8 +254,22 @@ function loadRoom() {
   }
 }
 
+// Raum nur schreiben, wenn sich mehr als der Zeitstempel geändert hat (oder der Zeitstempel 10 min alt ist): Sonst zählt
+// jedes syncAll als Schreiben und die Sicherung müsste jedes Mal den ganzen Speicher vergleichen (web/tv/backup.js).
+const ROOM_STAMP_MS = 10 * 60_000;
+let roomSaved = { same: null, at: -Infinity };
 function persist() {
-  try { localStorage.setItem(ROOM_KEY, JSON.stringify(room)); } catch { /* voll/gesperrt */ }
+  try {
+    const data = room.toJSON();
+    const same = JSON.stringify({ ...data, savedAt: 0 });
+    const t = Date.now();
+    if (same !== roomSaved.same || t - roomSaved.at >= ROOM_STAMP_MS) {
+      localStorage.setItem(ROOM_KEY, JSON.stringify(data));
+      roomSaved = { same, at: t };
+    }
+  } catch { /* voll/gesperrt */ }
+  // App-Sicherung: außerhalb eines Spiels sofort (Spielende, Ergebnis, Lobby), im Spiel gedrosselt (web/tv/backup.js)
+  if (state.mode !== 'game') backup?.flush(true);
 }
 
 // ---- Netzwerk -----------------------------------------------------------------
@@ -237,10 +313,12 @@ function markOffline(seatId) {
   leaveTimers.delete(seatId);
   const p = room.get(seatId);
   if (!p || !p.connected) return;
+  const wasActive = room.isActive(seatId); // wer aussetzt, ist für das Spiel schon weg
   room.setConnected(seatId, false);
-  if (state.mode === 'game' && state.shell?.hasPlayer(seatId)) {
+  settleLeaderAsk(true); // Gefragte Leitung ist weg → Bitte gilt sofort; Bittende weg → Bitte verfällt
+  if (state.mode === 'game' && state.shell?.hasPlayer(seatId) && wasActive) {
     state.shell.playerLeft(seatId);
-    if (!state.midnight) toast(`${icon('phone')} ${esc(p.name)} ist weg – Handy entsperren, dann geht’s weiter`);
+    if (!state.midnight) toast(`${icon('phone')} Bei ${esc(p.name)} ist die Verbindung weg – Handy entsperren, dann geht’s weiter`);
   }
   render();
   syncAll();
@@ -261,6 +339,14 @@ setInterval(() => {
   if (state.mode === 'lobby' && (state.fame || state.page != null) && (!room.connected().length || now - (state.pageAt ?? 0) > PAGE_OPEN_MS)) closePages();
 }, 2000);
 
+// Regelkarte: Restzeit als Zahl (läuft mit der Spieluhr, steht also in der Pause)
+setInterval(() => {
+  const el = state.shell?.inIntro ? screen.querySelector('.rules-left') : null;
+  if (!el) return;
+  const s = String(Math.ceil(state.shell.introLeft / 1000));
+  if (el.textContent !== s) el.textContent = s;
+}, 250);
+
 /** Ruhmeshalle bzw. Galerie am TV schließen (zurück zur Lobby mit QR-Code). */
 function closePages() {
   state.fame = false;
@@ -277,9 +363,12 @@ function newEvening() {
   state.fame = false;
   state.selection = null;
   state.awards = [];
+  state.booked = 0;
+  state.gameOpts = {};
+  state.playedGames = {};
   saveAwards();
   sound.setMuted(false);
-  try { localStorage.removeItem(RULES_KEY); localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
+  try { localStorage.removeItem(RULES_KEY); localStorage.removeItem(MIX_KEY); localStorage.removeItem(EVENING_KEY); } catch { /* egal */ }
   persist();
   render();
   toast(`${icon('star')} Neuer Abend – die Plätze vom letzten Mal sind frei.`);
@@ -301,6 +390,7 @@ function onMessage(device, msg) {
   wakeDisplay();
   if (msg.type === 'join') return onJoin(device, msg.name, !!msg.asNew);
   if (msg.type === 'claim') return onClaim(device, msg.seat, !!msg.force);
+  if (msg.type === 'clientError') return logClientError(room.byDevice(device)?.name ?? 'ohne Platz', msg, device); // Grenze je Gerät
 
   const player = room.byDevice(device);
   // Bekanntes Gerät, nur als getrennt markiert (schwieg > 12 s): neu anmelden lassen statt Beitrittsseite zu zeigen
@@ -323,11 +413,11 @@ function onMessage(device, msg) {
     case 'addWords': {
       const added = words.add(msg.words, player.name);
       if (added) toast(`${esc(player.name)} hat ${added} eigene${added === 1 ? 'n' : ''} Begriff${added === 1 ? '' : 'e'} hinzugefügt`);
-      return syncPlayer(seat);
+      return syncWords(seat);
     }
     case 'removeWord':
       words.remove(msg.word, player.name);
-      return syncPlayer(seat);
+      return syncWords(seat);
     case 'avatar':
       player.avatar = sanitizeAvatar(msg.strokes, msg.bg, msg.hat);
       persist();
@@ -347,7 +437,18 @@ function onMessage(device, msg) {
       return syncAll();
     }
     case 'game':
-      if (state.mode === 'game' && !state.midnight) state.shell?.message(seat, msg);
+      // nur aktive Plätze: wer aussetzt, ist für das Spiel abgemeldet (auch Nachgeschicktes aus dem 8-s-Puffer)
+      if (state.mode === 'game' && !state.midnight && room.isActive(seat)) state.shell?.message(seat, msg);
+      return;
+    case 'askLeader':
+      return onAskLeader(player);
+    case 'away': // „Ich setze aus“ / „Bin wieder da“ (Leitung auch für andere – prüft onAway)
+      return onAway(player, msg);
+    case 'leave':
+      return onLeave(device, player);
+    case 'rules':
+      // „?“ am Handy: Regeln des laufenden Spiels als Blatt (auch für Zuschauer und später Dazugekommene)
+      if (state.mode === 'game' && state.gameDef?.rules?.length) send(seat, { type: 'event', event: 'rules', gameId: state.gameDef.id, game: state.gameDef.title, rules: state.gameDef.rules });
       return;
   }
 
@@ -382,9 +483,12 @@ function onMessage(device, msg) {
       return;
     case 'previewGame':
       if (state.mode === 'lobby') {
+        closeRemote(); // die Spielleitung blättert selbst – Spielwahl der Fernbedienung endet
         state.page = null;
         state.fame = false;
         state.selection = gameById(msg.game)?.id;
+        // Gewählte Optionen kommen mit: das Plakat zeigt sie, der TV merkt sie sich für den Abend
+        if (state.selection && msg.options) rememberOptions(gameById(msg.game), msg.options);
         render();
         syncAll(); // Spielleitung auf denselben Stand bringen, Mitspieler sehen, was gerade ausgewählt wird
       }
@@ -395,6 +499,14 @@ function onMessage(device, msg) {
         saveDisplay();
         syncBgFireworks();
         syncAll();
+      }
+      return;
+    case 'rehearse':
+      // Einstellungen → „Mitternacht proben“: nur in der Lobby, in jedem Silvester-Modus; stop beendet sie
+      if (msg.stop) clock.stopRehearsal();
+      else if (state.mode === 'lobby' && !state.midnight) {
+        closeRemote();
+        clock.rehearse();
       }
       return;
     case 'season':
@@ -411,7 +523,10 @@ function onMessage(device, msg) {
       if (audio.setLevel(msg.kind, msg.value)) syncAll();
       return;
     case 'startGame':
-      if (state.mode === 'lobby') startGame(msg.game, msg.options || {});
+      if (state.mode === 'lobby' && gameById(msg.game)) {
+        rememberOptions(gameById(msg.game), msg.options);
+        startGame(msg.game, msg.options || {});
+      }
       return;
     case 'mixPick':
       // Party-Mix: ein Spiel ab- bzw. wieder anwählen (mindestens zwei bleiben)
@@ -425,27 +540,26 @@ function onMessage(device, msg) {
       }
       return;
     case 'startMix':
-      if (state.mode === 'lobby') startMix(msg.count);
+      if (state.mode === 'lobby') startMix(msg.count, { tone: msg.tone, length: msg.length });
       return;
     case 'finale':
-      if (state.mode === 'lobby' && room.players.some((x) => x.total > 0)) showFinale();
-      // Party-Mix vorzeitig beenden (Zwischenstand) → gleich zur Siegerehrung
+      // „Abend beenden → Siegerehrung“ (Lobby oder Ergebnis, nur mit Abendpunkten); im Party-Mix-Zwischenstand
+      // beendet es den Mix vorzeitig
+      if ((state.mode === 'lobby' || state.mode === 'results') && room.players.some((x) => x.total > 0)) showFinale();
       else if (state.mode === 'results' && state.mix) showFinale();
       return;
-    case 'abortGame':
-      if (state.mode !== 'game') return;
-      // Im Party-Mix: nur dieses Spiel überspringen (then = 'next') oder den Mix beenden (then = 'finale')
-      if (state.mix && msg.then === 'next') {
-        killShell();
-        toast(`${icon('skip')} Spiel übersprungen – weiter mit dem nächsten!`);
-        return advanceMix();
+    case 'newEvening':
+      // Einstellungen → „Neuer Abend“: alle Plätze frei, Punkte weg. Wer es ausgelöst hat, sitzt sofort wieder
+      // (und leitet); alle anderen Handys melden sich neu an.
+      if (state.mode === 'lobby') {
+        newEvening();
+        const res = room.join(device, player.name);
+        if (res.ok) afterSeatTaken(res);
+        net.broadcast({ type: 'rejoin' });
       }
-      if (state.mix && msg.then === 'finale') {
-        killShell();
-        return room.players.some((x) => x.total > 0) ? showFinale() : endGame(null, 'Spiel abgebrochen');
-      }
-      endGame(null, 'Spiel abgebrochen');
       return;
+    case 'abortGame':
+      return abortGame(msg.then);
     case 'pause': {
       // `on` = gewünschter Zustand: ein Doppeltipp oder nachgeschicktes „Weiter“ ändert dann nichts mehr
       // (ohne `on` wie früher umschalten). Das Handy bekommt seine Ansicht neu, damit der Knopf wieder geht.
@@ -459,22 +573,21 @@ function onMessage(device, msg) {
         return syncAll();
       }
       if (state.mode !== 'game') return;
-      if (want === state.shell.pauseReasons.has('leader')) return syncPlayer(seat);
-      if (state.shell.pauseReasons.has('leader')) state.shell.resume('leader');
+      // „Regeln am TV zeigen“ zählt wie eine Pause der Spielleitung: „Weiter“ blendet die Karte aus
+      const held = leaderHeld();
+      if (want === held) return syncPlayer(seat);
+      if (held) resumeLeader();
       else if (!state.shell.pauseReasons.size) state.shell.pause('leader');
       return syncAll();
     }
-    case 'skip': {
-      if (state.mode !== 'game') return;
-      // Doppeltipp (Regelkarte „Los geht’s!“ oder zweimal schnell „Zug überspringen“): nur ein Schritt –
-      // sonst verliert beim Minigolf auch der Nächste seinen Zug, bei Malen & Raten fällt die Auflösung weg.
-      const t = Date.now();
-      if (t - (state.lastSkipAt ?? 0) < SKIP_GAP_MS) return;
-      if (!state.shell.inIntro && t - (state.begunAt ?? 0) < SKIP_GAP_MS) return;
-      state.lastSkipAt = t;
-      state.shell.skip();
+    case 'showRules':
+      // Leitungs-Menü „Regeln am TV zeigen“: Spiel anhalten, Regelkarte einblenden; „Weiter“ setzt fort
+      if (state.mode !== 'game' || !state.shell || state.shell.inIntro || state.midnight || !state.gameDef?.rules?.length) return syncPlayer(seat);
+      if (!state.shell.pauseReasons.has('rules')) showRulesCard();
+      return syncAll();
+    case 'skip':
+      skipStep(msg.what === 'plan' ? 'plan' : null);
       return;
-    }
     case 'continue':
       // An den Bildschirm gebunden, von dem aus getippt wurde: ein Doppeltipp oder nachgeschicktes „Weiter“
       // (Funkloch) überspringt sonst die Siegerehrung, die gerade erst erschienen ist.
@@ -482,17 +595,30 @@ function onMessage(device, msg) {
       if (state.mode === 'results') continueFromResults();
       else if (state.mode === 'finale') {
         if (Date.now() < (state.finaleReadyAt ?? 0)) return syncPlayer(seat);
+        // Siegerehrung: „Weiterspielen“ (Wertung bleibt) oder „Neue Wertung starten“ (reset: true)
+        if (msg.reset === true) {
+          resetScores();
+          toast(`${icon('star')} Neue Wertung – alle starten wieder bei 0`);
+        }
         toLobby();
       }
       return;
+    case 'dropWord': {
+      // Spielleitung löscht einen eigenen Begriff (egal von wem) bzw. alle – nur in der Lobby (wie PROTOCOL.md)
+      if (state.mode !== 'lobby') return syncPlayer(seat);
+      const n = words.removeAny(msg.word);
+      if (n) toast(`${icon('trash')} Ein eigener Begriff wurde gelöscht`);
+      return syncAll();
+    }
+    case 'clearWords': {
+      if (state.mode !== 'lobby') return syncPlayer(seat);
+      const n = words.clear();
+      if (n) toast(`${icon('trash')} Alle ${n} eigenen Begriffe gelöscht`);
+      return syncAll();
+    }
     case 'resetTotals':
       if (state.mode === 'lobby') {
-        gallery.length = 0;
-        state.page = null;
-        room.resetTotals();
-        state.awards = [];
-        saveAwards();
-        try { localStorage.removeItem(RULES_KEY); } catch { /* egal */ } // Regelkarten gibt es dann wieder
+        resetScores();
         persist();
         render();
         syncAll();
@@ -500,15 +626,27 @@ function onMessage(device, msg) {
       return;
     case 'setLeader': {
       // Abgeben kann, wer gerade leitet (die feste Leitung oder – wenn deren Handy weg ist – die Vertretung,
-      // die sich dann auch selbst festsetzen darf). Nicht während eines Spiels.
+      // die sich dann auch selbst festsetzen darf: „Leitung behalten“). Auch mitten im Spiel: Die Spiele kennen
+      // die Spielleitung nicht; Pause, Überspringen und Menü prüft der TV bei jeder Nachricht neu, und das
+      // Handy der neuen Leitung bekommt mit dem nächsten Sync Menü und „Weiter“-Knopf.
       const fixed = room.get(room.leaderId);
-      const allowed = room.leaderId === seat || !fixed?.connected;
-      if (state.mode === 'game' || !allowed) return;
-      if ((msg.seat !== seat || room.leaderId !== seat) && room.get(msg.seat)?.connected && room.setLeader(msg.seat)) {
-        toast(`${icon('megaphone')} ${esc(room.get(msg.seat).name)} hat jetzt die Spielleitung`);
+      const allowed = room.leaderId === seat || !fixed || !room.isActive(fixed.id);
+      if (!allowed || state.midnight) return;
+      if ((msg.seat !== seat || room.leaderId !== seat) && room.isActive(msg.seat) && room.setLeader(msg.seat)) {
+        clearTimeout(askTimer);
+        toast(msg.seat === seat
+          ? `${icon('megaphone')} ${esc(player.name)} behält die Spielleitung`
+          : `${icon('megaphone')} ${esc(room.get(msg.seat).name)} hat jetzt die Spielleitung`);
         render();
         syncAll();
       }
+      return;
+    }
+    case 'answerAsk': {
+      // Rückfrage „Ben möchte die Leitung übernehmen“: behalten (give: false) oder abgeben (give: true)
+      if (room.pendingAsk()?.to !== seat) return syncPlayer(seat);
+      clearTimeout(askTimer);
+      afterAsk(room.answerAsk(msg.give === true));
       return;
     }
     case 'kick':
@@ -526,6 +664,7 @@ function onMessage(device, msg) {
       sound.setMuted(typeof msg.on === 'boolean' ? msg.on : !sound.muted);
       return syncAll();
     case 'setWifi': {
+      if (state.mode !== 'lobby') return syncPlayer(seat);
       const ssid = String(msg.ssid ?? '').trim().slice(0, 32);
       state.wifi = ssid ? { ssid, pass: String(msg.pass ?? '').slice(0, 63) } : null;
       try {
@@ -539,6 +678,74 @@ function onMessage(device, msg) {
   }
 }
 
+/**
+ * Laufendes Spiel ohne Wertung beenden (Spielleitung oder Fernbedienung). Im Party-Mix: then = 'next' überspringt
+ * nur dieses Spiel, then = 'finale' beendet den Mix (Siegerehrung, ohne Abendpunkte Lobby); sonst endet alles in der Lobby.
+ */
+function abortGame(then) {
+  if (state.mode !== 'game') return;
+  if (state.mix && then === 'next') {
+    // Niemand aktiv: nicht den Rest des Mix verwerfen (wie continueFromResults) – das Spiel wartet weiter
+    if (!room.active().length) return toast(noActiveText());
+    killShell();
+    toast(`${icon('skip')} Spiel übersprungen – weiter mit dem nächsten!`);
+    return advanceMix();
+  }
+  if (state.mix && then === 'finale') {
+    killShell();
+    return room.players.some((x) => x.total > 0) ? showFinale() : endGame(null, 'Spiel abgebrochen');
+  }
+  endGame(null, 'Spiel abgebrochen');
+}
+
+/** Gerade erst den Spielplan geschlossen? Dann galt ein Tipp oder OK noch dem Plan (nicht Regelkarte/erstem Schritt). */
+const planJustEnded = (t = Date.now()) => t - (state.planEndedAt ?? 0) < PLAN_GRACE_MS;
+
+/**
+ * Zug, Runde bzw. Regelkarte überspringen. what = 'plan': „Spielplan überspringen“ – wirkt nur, solange der Plan steht.
+ * @returns {boolean} ob es gewirkt hat
+ */
+function skipStep(what = null) {
+  if (state.mode !== 'game' || !state.shell) return false;
+  if (what === 'plan' && !state.shell.pauseReasons.has('plan')) return false; // Plan schon zu: nichts anderes treffen
+  if (!state.shell.pauseReasons.has('plan') && planJustEnded()) return false;
+  // Doppeltipp (Regelkarte „Los geht’s!“ oder zweimal schnell „Zug überspringen“): nur ein Schritt –
+  // sonst verliert beim Minigolf auch der Nächste seinen Zug, bei Malen & Raten fällt die Auflösung weg.
+  const t = Date.now();
+  if (t - (state.lastSkipAt ?? 0) < SKIP_GAP_MS) return false;
+  // Spielplan des Mix: „Überspringen/Weiter“ der Spielleitung schließt den Plan (wie OK am TV); die Regelkarte
+  // kommt danach normal. Die Spieluhr steht währenddessen – shell.skip() würde den Druck sonst verschlucken.
+  if (state.shell.pauseReasons.has('plan')) {
+    state.lastSkipAt = t;
+    endMixPlan();
+    return true;
+  }
+  if (!state.shell.inIntro && t - (state.begunAt ?? 0) < SKIP_GAP_MS) return false;
+  state.lastSkipAt = t;
+  state.shell.skip();
+  return true;
+}
+
+/** Abendwertung neu: Punkte auf 0, Galerie und Auszeichnungen leer, Regelkarten kommen wieder. */
+function resetScores() {
+  gallery.length = 0;
+  state.page = null;
+  room.resetTotals();
+  state.awards = [];
+  state.booked = 0;
+  state.playedGames = {}; // Marke „heute gespielt“ zählt neu (die gewählten Optionen bleiben)
+  saveEvening();
+  saveAwards();
+  try { localStorage.removeItem(RULES_KEY); } catch { /* egal */ } // Regelkarten gibt es dann wieder
+}
+
+/** Eigene Begriffe geändert: Autor und Spielleitung (sieht alle Begriffe) auf den neuen Stand bringen. */
+function syncWords(seat) {
+  syncPlayer(seat);
+  const lead = room.leader;
+  if (lead && lead.id !== seat && lead.connected) syncPlayer(lead.id);
+}
+
 function onJoin(device, name, asNew) {
   const res = room.join(device, name, { asNew });
   if (!res.ok) return sendJoinView(device, res);
@@ -549,6 +756,171 @@ function onClaim(device, seatId, force) {
   const res = room.claim(device, seatId, { force });
   if (!res.ok) return sendJoinView(device, res);
   afterSeatTaken(res);
+}
+
+// ---- Aussetzen und Gehen -----------------------------------------------------------------------------
+// Wer aussetzt, bleibt verbunden, spielt aber nicht mit: Für Spielstart, Spielerzahl und das laufende Spiel ist der
+// Platz wie getrennt (room.isActive). Das Handy zeigt eine ruhige Karte mit „Bin wieder da“ (Ansicht 'away').
+
+/**
+ * { type:'away', on, seat? } – ohne seat (oder eigener Platz): „Ich setze aus“ / „Bin wieder da“, jederzeit.
+ * Mit fremdem seat: Die Spielleitung stellt einen verbundenen Platz auf „setzt aus“ – nur in Lobby und Ergebnis
+ * und nur in diese Richtung (zurück kommt jede Person selbst, entfernt wird so niemand).
+ */
+function onAway(player, msg) {
+  const target = msg.seat == null || msg.seat === player.id ? player : room.get(msg.seat);
+  const on = msg.on === true;
+  if (!target) return syncPlayer(player.id);
+  if (target !== player) {
+    const may = room.leader?.id === player.id && on && target.connected && ['lobby', 'results'].includes(state.mode) && !state.midnight;
+    if (!may) return syncPlayer(player.id);
+  }
+  if (!!target.away === on) return syncPlayer(player.id); // Doppeltipp / nachgeschickt
+  const changed = room.setAway(target.id, on); // „aktiv“ hat sich geändert (bei getrenntem Handy nicht)
+  if (changed && state.mode === 'game' && state.shell?.hasPlayer(target.id)) {
+    if (on) state.shell.playerLeft(target.id);
+    else state.shell.playerReturned(target.id);
+  }
+  if (state.mode === 'game') markSitout(screen, (id) => !!room.get(id)?.away);
+  settleLeaderAsk(true); // Leitung setzt aus → offene Bitte gilt sofort; Bittende setzt aus → verfällt
+  if (!state.midnight) {
+    toast(on
+      ? `${icon('pause2')} ${esc(target.name)} setzt aus${target === player ? '' : ' – sagt die Spielleitung'}`
+      : `${icon('play2')} ${esc(target.name)} ist wieder dabei`);
+  }
+  persist();
+  render();
+  syncAll();
+}
+
+/** { type:'leave' } – Gast verlässt den Abend („Abend verlassen“, Rückfrage am Handy). Platz und Punkte: siehe Room.leave. */
+function onLeave(device, player) {
+  const wasActive = room.isActive(player.id);
+  const res = room.leave(player.id);
+  if (!res) return sendJoinView(device);
+  clearTimeout(leaveTimers.get(player.id));
+  leaveTimers.delete(player.id);
+  if (!res.kept) {
+    state.awards = state.awards.filter((a) => a.id !== player.id);
+    saveAwards();
+  }
+  if (wasActive && state.mode === 'game' && state.shell?.hasPlayer(player.id)) state.shell.playerLeft(player.id);
+  const heir = res.heir ? room.get(res.heir) : null;
+  if (heir) {
+    // Die gefragte Leitung ist gegangen → wer gefragt hat, leitet jetzt (Room.leave hat übergeben)
+    clearTimeout(askTimer);
+    send(heir.id, { type: 'event', event: 'toast', text: `${player.name} ist gegangen – du hast jetzt die Spielleitung.` });
+  }
+  settleLeaderAsk(true);
+  if (!state.midnight) {
+    toast(heir
+      ? `${icon('megaphone')} ${esc(player.name)} hat den Abend verlassen – ${esc(heir.name)} hat jetzt die Spielleitung`
+      : `${icon('arrow')} ${esc(player.name)} hat den Abend verlassen${res.kept ? ' – die Punkte bleiben stehen' : ''}`);
+  }
+  sendJoinView(device);
+  persist();
+  render();
+  syncAll();
+}
+
+/** Ruhige Karte fürs Handy, solange der Platz aussetzt: was gerade läuft, „Bin wieder da“. */
+function awayView() {
+  const game = state.mode === 'game' ? state.gameDef?.title ?? null : null;
+  const where = state.mode === 'game' ? 'game' : state.mode; // lobby | results | finale | game
+  return { type: 'view', view: 'away', where, game, leaderName: room.leader?.name ?? '' };
+}
+
+/** Für die Zeile „Spielleitung übernehmen?“ am Handy: was beim Tippen passiert (Room.askKind) und wer die feste Leitung ist. */
+function askInfo() {
+  return { askKind: room.askKind(), fixedName: room.get(room.leaderId)?.name ?? '' };
+}
+
+// ---- Spielleitung übernehmen (Gast fragt, Leitung hat LEADER_ASK_MS zum Widersprechen) ----------------
+let askTimer = null;
+/** In diesen Bildschirmen dürfen Gäste um die Leitung bitten (nicht mitten im Spiel, nicht um Mitternacht). */
+const askAllowed = () => ['lobby', 'results', 'finale'].includes(state.mode) && !state.midnight;
+
+function onAskLeader(player) {
+  const tell = (text) => send(player.id, { type: 'event', event: 'toast', text });
+  if (!askAllowed()) return tell('Geht gerade nicht – erst nach dem Spiel.');
+  const before = room.pendingAsk();
+  const prev = room.leader; // leitet gerade (evtl. selbst nur vertretungsweise)
+  const res = room.askLeader(player.id);
+  if (res === 'standIn') {
+    // Leitung setzt aus: sofort, aber als Vertretung – bei „Bin wieder da“ hat sie das Menü wieder
+    clearTimeout(askTimer);
+    const fixed = room.get(room.leaderId);
+    tell(`Du vertrittst die Spielleitung, solange ${fixed?.name ?? 'sie'} aussetzt. Für immer? Im Menü „Leitung behalten“.`);
+    // Wer bisher vertreten hat, erfährt es (sonst ist das Menü einfach weg)
+    if (prev && prev.id !== player.id && prev.id !== room.leaderId) send(prev.id, { type: 'event', event: 'toast', text: `${player.name} vertritt jetzt die Spielleitung.` });
+    toast(`${icon('megaphone')} ${esc(player.name)} vertritt die Spielleitung, solange ${esc(fixed?.name ?? 'sie')} aussetzt`);
+    persist();
+    render();
+    return syncAll();
+  }
+  if (res === 'now') {
+    clearTimeout(askTimer);
+    toast(`${icon('megaphone')} ${esc(player.name)} hat jetzt die Spielleitung`);
+    render();
+    return syncAll();
+  }
+  if (res !== 'ask') {
+    const other = room.pendingAsk();
+    return tell(other ? `${room.get(other.from)?.name ?? 'Jemand'} fragt gerade schon.` : 'Geht gerade nicht.');
+  }
+  if (before) return; // nochmal getippt – die Uhr läuft schon
+  const leader = room.get(room.pendingAsk().to);
+  tell(`${leader.name} wird gefragt – ohne Antwort bist du in ${Math.round(LEADER_ASK_MS / 1000)} s dran.`);
+  send(leader.id, { type: 'event', event: 'leaderAsk' }); // trägt die Rückfrage (ask) zum Handy der Leitung
+  clearTimeout(askTimer);
+  askTimer = setTimeout(() => settleLeaderAsk(), room.askLeft() + 50);
+}
+
+/** Offene Bitte prüfen: abgelaufen oder Leitung weg → übergeben. quiet: nur aus markOffline (rendert selbst). */
+function settleLeaderAsk(quiet = false) {
+  const open = room.leaderAsk;
+  if (!open) return;
+  const res = room.settleAsk();
+  if (res) {
+    clearTimeout(askTimer);
+    return afterAsk(res, quiet);
+  }
+  if (room.pendingAsk() && !quiet) {
+    clearTimeout(askTimer); // Timer kam einen Hauch zu früh
+    askTimer = setTimeout(() => settleLeaderAsk(), room.askLeft() + 50);
+  } else if (!room.pendingAsk()) {
+    // verfallen (Bittende weg): Rückfrage am Handy der Leitung schließen
+    clearTimeout(askTimer);
+    const to = room.get(open.to);
+    if (to?.connected && !quiet) send(to.id, { type: 'event', event: 'leaderAsk' }); // quiet: markOffline synct ohnehin alle
+  }
+}
+
+/** Nach einer Entscheidung über die Bitte: Toast am TV, Bescheid an beide Handys. */
+function afterAsk(res, quiet = false) {
+  if (!res) return;
+  const from = room.get(res.from);
+  const to = room.get(res.to);
+  if (res.standIn) {
+    // Leitung hat inzwischen ausgesetzt: Bittender vertritt nur (wie bei einer Bitte nach dem Aussetzen)
+    toast(`${icon('megaphone')} ${esc(from?.name ?? '')} vertritt die Spielleitung, solange ${esc(to?.name ?? 'sie')} aussetzt`);
+    if (from?.connected) send(from.id, { type: 'event', event: 'toast', text: `Du vertrittst die Spielleitung, solange ${to?.name ?? 'sie'} aussetzt. Für immer? Im Menü „Leitung behalten“.` });
+  } else if (res.given) toast(`${icon('megaphone')} ${esc(from?.name ?? '')} hat jetzt die Spielleitung`);
+  else if (from?.connected) send(from.id, { type: 'event', event: 'toast', text: `${to?.name ?? 'Die Spielleitung'} behält die Spielleitung.` });
+  if (!res.given && to?.connected) send(to.id, { type: 'event', event: 'leaderAsk' }); // Rückfrage schließen
+  if (quiet || !res.given) return;
+  persist();
+  render();
+  syncAll();
+}
+
+/** Spielstart: Eine offene Bitte verfällt (die Rückfrage soll nicht über dem Spiel liegen). */
+function dropLeaderAsk() {
+  const open = room.pendingAsk();
+  if (!open) return;
+  room.leaderAsk = null;
+  clearTimeout(askTimer);
+  send(open.from, { type: 'event', event: 'toast', text: 'Das Spiel hat angefangen – frag nach dem Spiel nochmal.' });
 }
 
 function afterSeatTaken(res) {
@@ -565,7 +937,7 @@ function afterSeatTaken(res) {
     sound.join();
     popSeat = seat;
   }
-  if (state.mode === 'game' && state.shell?.hasPlayer(seat)) state.shell.playerReturned(seat);
+  if (state.mode === 'game' && state.shell?.hasPlayer(seat) && room.isActive(seat)) state.shell.playerReturned(seat);
   persist();
   render();
   syncAll();
@@ -587,12 +959,29 @@ function send(seatId, data) {
   const p = room.get(seatId);
   if (!p?.device) return;
   const leader = room.leader?.id === seatId;
-  const me = { name: p.name, color: p.color, leader, hasAvatar: !!p.avatar };
+  const me = { name: p.name, color: p.color, leader, hasAvatar: !!p.avatar, away: !!p.away };
+  // Für das Leitungs-Menü überall: an wen abgeben (verbundene andere Plätze), ob nur vertretungsweise geleitet wird
+  const lead = leader ? {
+    id: seatId,
+    muted: sound.muted,
+    audio: audio.levels, // Musik/Effekte – auch im Spiel-Menü einstellbar
+    points: room.players.some((x) => x.total > 0), // „Abend beenden → Siegerehrung“ möglich
+    others: room.active().filter((x) => x.id !== seatId).map((x) => ({ id: x.id, name: x.name, color: x.color })),
+    standIn: room.isStandIn(seatId),
+  } : null;
   const ctl = leader && state.mode === 'game'
-    ? { paused: state.shell?.pauseReasons.has('leader') ?? false, canSkip: state.shell?.canSkip ?? false, muted: sound.muted, mix: !!state.mix }
-    : leader ? { muted: sound.muted } : null;
+    ? { ...lead, paused: leaderHeld(), canSkip: !!(state.shell?.canSkip || state.shell?.pauseReasons.has('plan')), mix: !!state.mix,
+      rules: !!state.gameDef?.rules?.length && !state.shell?.inIntro } // rules: „Regeln am TV zeigen“ möglich; Spielplan lässt sich immer überspringen
+    : lead;
+  // ask: offene Bitte eines Gasts um die Leitung (nur an die gefragte Leitung) – { name, color, left }
+  const open = leader && room.pendingAsk();
+  const asker = open && open.to === seatId ? room.get(open.from) : null;
+  const ask = asker ? { name: asker.name, color: asker.color, left: room.askLeft() } : null;
   // season: Silvester-Optik an (Handy zeigt „Silvester-Arena“ 🎆, sonst „Party-Arena“)
-  net.send(p.device, { ...data, me, ctl, paused: pauseText(), react: reactOn(), season: state.season });
+  // pauseReason: warum das Spiel steht – das Handy wählt danach Überschrift und Zeichen (Spielplan ist keine „Pause“)
+  // Wer aussetzt, sieht seine Aussetz-Karte ohne Pausenschleier – „Bin wieder da“ muss antippbar bleiben
+  const held = p.away ? null : pauseText();
+  net.send(p.device, { ...data, me, ctl, ask, paused: held, pauseReason: held ? pauseReason() : null, react: reactOn(), season: state.season });
 }
 
 // ---- Handys synchronisieren ----------------------------------------------------
@@ -604,19 +993,24 @@ function syncAll() {
 function syncPlayer(seat) {
   const p = room.get(seat);
   if (!p) return;
-  if (state.midnight) return send(seat, { type: 'view', view: 'midnight', happy: state.midnight === 'celebrate' ? state.year : null });
+  if (state.midnight) return send(seat, { type: 'view', view: 'midnight', happy: state.midnight === 'celebrate' ? state.year : null, rehearsal: !!state.rehearsal });
+  if (p.away) return send(seat, awayView());
   if (state.mode === 'game') {
     if (state.shell.hasPlayer(seat)) return state.shell.syncPlayer(seat);
-    return send(seat, { type: 'view', view: 'spectate', game: state.gameDef.title });
+    // Ehrlich sagen, wann es losgeht: im Party-Mix mit dem nächsten Spiel, sonst nach diesem Spiel in der Lobby.
+    // Nächstes Spiel wie es mit der neuen Spielerzahl wirklich kommt (dieselbe Vorschau wie im Ergebnis, siehe mixInfo)
+    const nextDef = state.mix ? gameById(state.mix.preview(GAMES, room.players.filter((x) => !x.away).length)[state.mix.index + 1]?.game) : null;
+    return send(seat, { type: 'view', view: 'spectate', game: state.gameDef.title, mix: !!state.mix, next: nextDef?.title ?? null });
   }
   if (state.mode === 'results') {
     const r = state.results.find((x) => x.id === seat);
     const mix = mixInfo();
     return send(seat, {
-      type: 'view', view: 'results', game: state.gameDef.title, place: r?.place ?? null, award: r?.award ?? 0, scoreLabel: r?.scoreLabel ?? '', total: p.total,
+      type: 'view', view: 'results', game: state.gameDef.title, place: r?.place ?? null, award: r?.award ?? 0, scoreLabel: r?.scoreLabel ?? '', total: p.total, ...askInfo(),
       mix: mix && { index: mix.index, total: mix.total, next: mix.next, remaining: mix.deadline ? Math.max(0, mix.deadline - Date.now()) : 0, hold: mix.hold, blocked: mix.blocked, waiting: mix.waiting },
       highlights: state.highlights.filter((x) => x.id === seat).map((x) => ({ title: x.title, icon: x.icon })),
       away: room.players.filter((x) => !x.connected).map((x) => ({ id: x.id, name: x.name })),
+      sitOut: room.connected().filter((x) => x.id !== seat).map((x) => ({ id: x.id, name: x.name, color: x.color, away: !!x.away })), // Leitung: „setzt aus“
       gameId: state.gameDef.id, board: room.standings().map((x) => ({ id: x.id, name: x.name, color: x.color, total: x.total, place: x.place, award: state.results.find((r) => r.id === x.id)?.award ?? 0 })), // Handy: Rangliste
     });
   }
@@ -630,21 +1024,29 @@ function syncPlayer(seat) {
       board: standings.map((x) => ({ id: x.id, name: x.name, color: x.color, total: x.total, place: x.place })), // Handy: Rangliste
     });
   }
-  const count = room.connected().length;
+  const count = room.active().length; // wer aussetzt, zählt für die Spielerzahl nicht mit
   const now = Date.now();
   send(seat, {
     type: 'view',
-    view: 'lobby', pages: Math.ceil(gallery.length/6), page: state.page, fame: !!state.fame, display, seasonMode, audio: audio.levels, muted: sound.muted, selection: state.selection,
+    view: 'lobby', pages: Math.ceil(gallery.length/6), page: state.page, fame: !!state.fame, display, seasonMode, tvNow: clock.now(), audio: audio.levels, muted: sound.muted, selection: state.selection,
     leaderName: room.leader?.name ?? '',
     leaderId: room.leader?.id ?? null,
+    ...askInfo(),
     myId: seat,
     // recent: erst kurz getrennt (Handy gesperrt?) → Rückfrage beim Spielstart
-    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected, recent: !x.connected && now - (x.offlineSince ?? 0) < AWAY_RECENT_MS, thumb: avatarThumb(x) })),
+    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected, away: !!x.away, recent: !x.connected && now - (x.offlineSince ?? 0) < AWAY_RECENT_MS, thumb: avatarThumb(x) })),
     games: GAMES.map((g) => ({
       id: g.id,
       title: g.title,
       blurb: g.blurb,
       options: g.options,
+      minPlayers: g.minPlayers,
+      maxPlayers: g.maxPlayers,
+      kind: g.kind, // Spielart, Dauer-Angabe: Karte rechnet „ca. 8 Min“ selbst aus (web/core/game-meta.js)
+      duration: g.duration,
+      chosen: state.gameOpts[g.id] ?? null, // heute gewählte Optionen (überleben einen Leitungswechsel)
+      played: state.playedGames[g.id] ?? 0, // so oft heute gespielt
+
       playable: count >= g.minPlayers && count <= g.maxPlayers,
       reason: count < g.minPlayers ? `ab ${g.minPlayers} Spielern` : count > g.maxPlayers ? `bis ${g.maxPlayers} Spieler` : '',
     })),
@@ -656,6 +1058,9 @@ function syncPlayer(seat) {
     wifiSsid: state.wifi?.ssid ?? '',
     myWords: words.byAuthor(p.name),
     customCount: words.all().length,
+    minCustom: MIN_CUSTOM, // so viele braucht „Nur eigene“ bei Malen & Raten
+    // Spielleitung sieht alle Begriffe mit Autor (zum Aufräumen)
+    allWords: room.leader?.id === seat ? words.all().map((w) => ({ word: w.word, author: w.author ?? '' })) : undefined,
     total: p.total,
   });
 }
@@ -664,9 +1069,14 @@ function syncPlayer(seat) {
 function startGame(gameId, options) {
   const def = gameById(gameId);
   if (!def) return false;
-  const players = room.connected().map((p) => ({ id: p.id, name: p.name, color: p.color, avatar: p.avatar }));
+  const players = room.active().map((p) => ({ id: p.id, name: p.name, color: p.color, avatar: p.avatar }));
   if (players.length < def.minPlayers || players.length > def.maxPlayers) return false;
   clearMixTimer();
+  dropLeaderAsk();
+  hideRulesCard();
+  closeRemote({ keepSelection: true });
+  state.pauseConfirm = false;
+  state.pauseFocus = 0;
   const intro = rulesIntro(def);
   state.mode = 'game';
   state.gameDef = def;
@@ -688,11 +1098,12 @@ function startGame(gameId, options) {
     season: seasonNow(clock.now()),
     seasonMode,
     host: {
-      send,
+      send: (id, data) => (room.get(id)?.away ? undefined : send(id, data)), // wer aussetzt, behält seine ruhige Karte
       sound,
       toast,
       customWords: () => words.all(),
-      isConnected: (id) => !!room.get(id)?.connected,
+      isConnected: (id) => room.isActive(id), // „spielt mit“: verbunden und setzt nicht aus
+      isAway: (id) => !!room.get(id)?.away,
       finish: (ranking, highlights) => endGame(ranking, undefined, highlights),
       onError: (err) => {
         logError(err, `Spiel ${def.id}`);
@@ -706,6 +1117,7 @@ function startGame(gameId, options) {
       },
       onPauseChange: (reasons) => {
         if (!reasons?.has('leader')) state.newYearHold = false;
+        if (!reasons?.has('rules')) hideRulesCard();
         document.body.classList.toggle('game-paused', !!reasons?.size);
         renderPause();
         syncMusic();
@@ -713,6 +1125,7 @@ function startGame(gameId, options) {
       },
       onBegin: () => {
         state.begunAt = Date.now();
+        markSitout(screen, (id) => !!room.get(id)?.away); // Kopfleiste steht erst jetzt
         syncMusic();
       },
     },
@@ -736,11 +1149,42 @@ function startGame(gameId, options) {
 
 /** Laufendes Spiel ohne Wertung wegräumen (Absturz oder Überspringen im Party-Mix). */
 function killShell() {
+  endMixPlan();
   const dead = state.shell;
   state.shell = null;
   dead?.destroy();
+  hideRulesCard();
   document.body.classList.remove('game-paused');
   renderPause();
+}
+
+/** Hält die Spielleitung das Spiel an (Pause oder Regelkarte auf Wunsch)? */
+function leaderHeld() {
+  const r = state.shell?.pauseReasons;
+  return !!r && (r.has('leader') || r.has('rules'));
+}
+
+/** Pause der Spielleitung bzw. gezeigte Regeln aufheben. */
+function resumeLeader() {
+  if (state.shell?.pauseReasons.has('rules')) state.shell.resume('rules');
+  if (state.shell?.pauseReasons.has('leader')) state.shell.resume('leader');
+}
+
+/** Regelkarte mitten im Spiel einblenden (Spiel steht, bis die Spielleitung oder OK weitermacht). */
+function showRulesCard() {
+  state.rulesEl?.remove();
+  const el = document.createElement('div');
+  el.className = 'rules-card again';
+  el.innerHTML = rulesHtml(state.gameDef, { again: true });
+  screen.append(el);
+  state.rulesEl = el;
+  state.shell.pause('rules');
+}
+
+/** Regelkarte auf Wunsch wieder weg (bei „Weiter“ oder wenn das Spiel endet). */
+function hideRulesCard() {
+  state.rulesEl?.remove();
+  state.rulesEl = null;
 }
 
 /** Regelkarte – nur beim ersten Mal pro Spiel und Abend. */
@@ -775,9 +1219,27 @@ function ruleIcon(text, i) {
   return 'party';
 }
 
-/** Regelkarte: links Emblem und Titel, rechts die Schritte als Zettel, unten Start-Hinweis mit Fortschritt. */
-function rulesHtml(def) {
+/**
+ * Regelkarte: links Emblem und Titel, rechts die Schritte als Zettel, unten Start-Hinweis mit Fortschritt und Restzeit.
+ * again: auf Wunsch der Spielleitung mitten im Spiel gezeigt (kein Zeitbalken, „Weiter“ statt „Los geht’s“).
+ */
+function rulesHtml(def, { again = false } = {}) {
   const leader = room.leader;
+  if (again) {
+    return `<div class="rules-inner">
+      <div class="rules-side">
+        <div class="rules-icon">${badge(def.id)}</div>
+        <h1>${esc(def.title)}</h1>
+        <div class="rules-label stamp">So geht’s</div>
+      </div>
+      <ol class="rules-steps">${def.rules.map((r, i) => `<li style="animation-delay:${0.2 + i * 0.2}s"><span class="rn">${i + 1}</span><span class="ri">${icon(ruleIcon(r, i))}</span><span class="rt">${esc(r)}</span></li>`).join('')}</ol>
+      <div class="rules-foot again">
+        <span class="rf-ic">${icon('pause')}</span>
+        <div class="rf-txt"><b>Das Spiel wartet</b>
+          <span class="rules-hint">Weiter: ${leader ? `${esc(leader.name)} am Handy oder ` : ''}OK auf der Fernbedienung.</span></div>
+      </div>
+    </div>`;
+  }
   return `<div class="rules-inner">
       <div class="rules-side">
         <div class="rules-icon">${badge(def.id)}</div>
@@ -788,31 +1250,76 @@ function rulesHtml(def) {
       <div class="rules-foot">
         <span class="rf-ic">${icon('megaphone')}</span>
         <div class="rf-txt"><b>${leader ? `${esc(leader.name)} startet am Handy` : 'Gleich geht’s los'}</b>
-          <span class="rules-hint">„Los geht’s“ am Handy oder OK drücken – sonst startet das Spiel von selbst.</span></div>
+          <span class="rules-hint">„Los geht’s“ am Handy oder OK – sonst geht’s in <b class="rules-left tnum">${Math.round(RULES_MS / 1000)}</b> s von selbst los.</span></div>
         <div class="rules-bar"><div style="animation-duration:${RULES_MS}ms"></div></div>
       </div>
     </div>`;
 }
 
 // ---- Party-Mix -------------------------------------------------------------------
-function startMix(count) {
+/** Party-Mix starten. settings: Ton ('mild' | 'spicy') und Länge ('short' | 'normal') – ohne Angabe wie bisher. */
+function startMix(count, settings = null) {
   const n = [3, 5, 7].includes(count) ? count : 5;
+  const set = mixSettings(settings);
   const pick = mixPick();
-  const plan = planMix(GAMES, room.connected().length, n, Math.random, pick);
+  const plan = planMix(GAMES, room.active().length, n, Math.random, pick, set);
   if (!plan.length) return toast('Von den ausgewählten Spielen passt gerade keins zur Spielerzahl.');
-  state.mix = new Mix(plan, pick);
+  mixLast = { count: n, ...set };
+  try { localStorage.setItem(MIX_SET_KEY, JSON.stringify(mixLast)); } catch { /* nur Sitzung */ }
+  state.mix = new Mix(plan, pick, set);
   state.mixPlayers = new Set(); // wer im Mix mitgespielt hat (Ruhmeshalle: allein ist kein Mix-Sieg)
   state.mixStart = new Map(room.players.map((p) => [p.id, p.total])); // Abendpunkte vor dem Mix
   try { localStorage.setItem(MIX_KEY, '1'); } catch { /* egal */ }
   toast(`${icon('party')} Party-Mix: ${plan.length} Spiele – los geht’s!`);
   advanceMix();
+  // Spielplan einige Sekunden über dem ersten Spiel (das so lange angehalten ist)
+  if (state.mode === 'game' && state.shell && state.mix) showMixPlan();
+}
+
+/** Spielplan des Party-Mix als Zettelreihe; das erste Spiel wartet (Pausengrund 'plan'), OK schließt sofort. */
+function showMixPlan() {
+  const mix = state.mix;
+  let el = document.getElementById('mix-plan');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'mix-plan';
+    app.insertBefore(el, document.getElementById('pause'));
+  }
+  const set = mix.settings ?? {};
+  const notes = [set.length === 'short' ? 'kurze Runden' : '', set.tone === 'mild' ? 'harmlos' : ''].filter(Boolean);
+  el.innerHTML = `<div class="mp-box">
+    <div class="mp-head"><span class="stamp mp-stamp">Party-Mix</span><h1>Der Spielplan</h1>
+      <span class="mp-sub hand">${mix.total} Spiele${notes.length ? ` · ${notes.join(' · ')}` : ''} – am Ende die Siegerehrung</span></div>
+    <ol class="mp-list n${mix.total}">${mix.plan.map((e, i) => {
+      const def = gameById(e.game);
+      return `<li style="--g:var(--g-${esc(e.game)}, var(--accent));--tilt:${((i * 5) % 5) - 2}deg;animation-delay:${0.15 + i * 0.12}s"><span class="mp-n">${i + 1}</span>${badge(e.game)}<span class="mp-t">${esc(def?.title ?? e.game)}</span></li>`;
+    }).join('')}<li class="mp-end" style="animation-delay:${0.15 + mix.total * 0.12}s">${icon('trophy')}<span class="mp-t">Sieger&shy;ehrung</span></li></ol>
+    <div class="mp-foot">${icon('play')} Gleich geht’s los mit <b>${esc(gameById(mix.plan[0]?.game)?.title ?? '')}</b></div>
+  </div>`;
+  el.hidden = false;
+  clearTimeout(state.planTimer);
+  state.shell.pause('plan');
+  state.planTimer = setTimeout(endMixPlan, MIX_PLAN_MS);
+}
+
+/** Spielplan ausblenden, erstes Spiel läuft weiter. */
+function endMixPlan() {
+  clearTimeout(state.planTimer);
+  state.planTimer = null;
+  const el = document.getElementById('mix-plan');
+  if (el) el.hidden = true;
+  if (state.shell?.pauseReasons.has('plan')) {
+    state.planEndedAt = Date.now();
+    state.shell.resume('plan');
+    syncAll();
+  }
 }
 
 /** Nächstes Mix-Spiel starten; passt eins nicht mehr (Spielerzahl geändert), wird es übersprungen. */
 function advanceMix() {
   const mix = state.mix;
   if (!mix) return toLobby();
-  mix.adapt(GAMES, room.connected().length);
+  mix.adapt(GAMES, room.active().length);
   for (let e = mix.next(); e; e = mix.next()) {
     if (startGame(e.game, e.options)) return;
     if (state.mix !== mix) return; // Start fehlgeschlagen → Mix wurde beendet
@@ -823,16 +1330,23 @@ function advanceMix() {
 function continueFromResults() {
   // Party-Mix, aber kein Handy verbunden (alle gesperrt, z. B. nach Mitternacht): nicht den Rest des
   // Mix verwerfen und zur Siegerehrung springen – warten, bis jemand zurück ist.
-  if (state.mix && room.connected().length === 0) {
-    toast(`${icon('phone')} Erst ein Handy entsperren – dann geht der Party-Mix weiter`);
+  if (state.mix && room.active().length === 0) {
+    toast(noActiveText());
     return;
   }
   clearMixTimer();
   state.mixHold = false;
   if (!state.mix) return toLobby();
-  state.mix.adapt(GAMES, room.connected().length);
+  state.mix.adapt(GAMES, room.active().length);
   if (state.mix.done) return showFinale();
   advanceMix();
+}
+
+/** Toast, wenn der Party-Mix auf jemanden wartet: alle setzen aus bzw. alle Handys sind weg. */
+function noActiveText() {
+  return room.connected().length
+    ? `${icon('pause2')} Gerade setzen alle aus – tippt „Bin wieder da“, dann geht der Party-Mix weiter`
+    : `${icon('phone')} Erst ein Handy entsperren – dann geht der Party-Mix weiter`;
 }
 
 function clearMixTimer() {
@@ -844,7 +1358,8 @@ function clearMixTimer() {
 
 /** Wer vom letzten Spiel gerade fehlt (dann wartet der Mix kurz). */
 function mixWaitingFor() {
-  return state.lastPlayers.map((id) => room.get(id)).filter((p) => p && !p.connected).map((p) => p.name);
+  // Wer den Abend verlassen hat (Platz ohne Gerät), kommt nicht von selbst wieder – auf den wird nicht gewartet
+  return state.lastPlayers.map((id) => room.get(id)).filter((p) => p && !p.connected && p.device).map((p) => p.name);
 }
 
 /**
@@ -861,8 +1376,8 @@ function armMixTimer(ms) {
     // Kurz vor Mitternacht kein neues Spiel mehr anfangen – es würde gleich unterbrochen
     const nearMidnight = state.season && state.leftToMidnight > 0 && state.leftToMidnight < 5 * 60_000;
     // Niemand verbunden (alle Handys gesperrt): warten statt den Mix bis zur Siegerehrung „durchzuspulen“
-    const blocked = !!state.midnight || nearMidnight || room.connected().length === 0;
-    state.mixBlocked = blocked ? (room.connected().length === 0 ? 'away' : 'midnight') : null;
+    const blocked = !!state.midnight || nearMidnight || room.active().length === 0;
+    state.mixBlocked = blocked ? (room.active().length === 0 ? 'away' : 'midnight') : null;
     const missing = mixWaitingFor().length > 0;
     // Die 45-s-Wartezeit auf Fehlende läuft erst, wenn Mitternacht vorbei ist
     if (!missing || blocked) state.mixWaitSince = 0;
@@ -882,19 +1397,22 @@ function armMixTimer(ms) {
 function mixInfo() {
   const mix = state.mix;
   if (!mix) return null;
-  // Vorschau mit allen Plätzen (wer kurz weg ist, kommt meist wieder – darauf wartet der Mix)
-  if (state.mode === 'results') mix.adapt(GAMES, room.players.length);
-  const next = mix.peek();
+  // Vorschau mit allen Plätzen (wer kurz weg ist, kommt meist wieder – darauf wartet der Mix). Nur eine Vorschau:
+  // Das Zeichnen verändert den Plan nicht (setzen alle aus, bliebe sonst vom Mix nichts übrig, siehe Mix.preview).
+  const plan = state.mode === 'results' ? mix.preview(GAMES, room.players.filter((p) => !p.away).length) : mix.plan;
+  const next = plan[mix.index + 1] ?? null;
   const def = next && gameById(next.game);
   return {
     index: mix.index + 1,
-    total: mix.total,
+    total: plan.length,
     next: def ? def.title : null,
     deadline: state.mixHold || state.mixBlocked ? 0 : state.mixDeadline,
     hold: state.mixHold,
     blocked: state.mixBlocked, // 'midnight' | 'away' | null
 
     waiting: mixWaitingFor(),
+    plan: plan.map((e) => e.game), // Fortschrittsleiste mit Emblemen
+    done: mix.index + 1, // so viele Mix-Spiele sind gespielt (bzw. übersprungen)
   };
 }
 
@@ -906,6 +1424,7 @@ function clearFinaleTimers() {
 function showFinale() {
   clearMixTimer();
   clearFinaleTimers();
+  closeRemote(); // Fernbedienungs-Menü der Lobby nicht über die Siegerehrung hinweg offen lassen
   const afterMix = !!state.mix;
   state.mix = null;
   try { localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
@@ -939,9 +1458,11 @@ function showFinale() {
 
 /** ranking: [{id, place, scoreLabel}] oder null (abgebrochen) */
 function endGame(ranking, message, highlights = []) {
+  endMixPlan();
   const shell = state.shell;
   state.shell = null;
   shell?.destroy();
+  hideRulesCard();
   document.body.classList.remove('game-paused');
   renderPause();
   if (!ranking) {
@@ -954,6 +1475,10 @@ function endGame(ranking, message, highlights = []) {
   }
   state.results = room.awardPlacements(ranking);
   state.booked = (state.booked ?? 0) + 1;
+  if (state.gameDef) {
+    state.playedGames[state.gameDef.id] = (state.playedGames[state.gameDef.id] ?? 0) + 1;
+    saveEvening();
+  }
   if (state.mix) for (const r of ranking) state.mixPlayers?.add(r.id);
   const valid = (highlights ?? []).filter((x) => room.get(x?.id)).map((x) => ({ ...x, name: room.get(x.id).name }));
   state.highlights = collect([], dropUniversal(valid, ranking.length));
@@ -1005,9 +1530,10 @@ function render() {
   try {
     if (state.mode === 'lobby' && state.page != null && gallery.length) return showGallery(screen, state.page);
     if (state.mode === 'lobby' && state.fame) return fame.render(screen, { room, games: GAMES });
-    if (state.mode === 'lobby') renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi, played: state.booked ?? 0 });
+    if (state.mode === 'lobby') renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi, played: state.booked ?? 0, pick: !!state.pick, gameOpts: state.gameOpts, playedGames: state.playedGames, portNote });
     else if (state.mode === 'results') renderResults(screen, { room, gameDef: state.gameDef, results: state.results, mix: mixInfo(), highlights: state.highlights, phoneUrl: state.phoneUrl, played: state.booked ?? 0 });
     else if (state.mode === 'finale') renderFinale(screen, { room, awards: state.awards, phoneUrl: state.phoneUrl, season: state.season, played: state.booked ?? 0 });
+    renderRemote();
   } catch (err) {
     logError(err, 'render');
   }
@@ -1044,20 +1570,34 @@ function pauseText() {
   const reasons = state.shell?.pauseReasons;
   if (!reasons || reasons.size === 0 || state.midnight) return null;
   if (reasons.has('players')) {
-    const missing = state.shell.playerIds.map((id) => room.get(id)).filter((p) => p && !p.connected).map((p) => p.name);
+    const missing = state.shell.playerIds.map((id) => room.get(id)).filter((p) => p && !room.isActive(p.id)).map((p) => (p.away && p.connected ? `${p.name} (setzt aus)` : p.name));
     return missing.length ? `Warte auf ${missing.join(', ')} …` : 'Warte auf Mitspieler …';
   }
   if (reasons.has('background')) return 'Pause – der Fernseher zeigt gerade etwas anderes';
+  if (reasons.has('plan')) return PLAN_PAUSE_TEXT;
+  if (reasons.has('rules')) return RULES_PAUSE_TEXT;
   if (reasons.has('leader')) return state.newYearHold ? 'Frohes Neues!' : 'Pause';
+  return null;
+}
+
+/** Grund zu pauseText(): 'players' | 'background' | 'plan' | 'rules' | 'leader' | 'newYear' | null. */
+function pauseReason() {
+  const reasons = state.shell?.pauseReasons;
+  if (!reasons || reasons.size === 0 || state.midnight) return null;
+  for (const r of ['players', 'background', 'plan', 'rules']) if (reasons.has(r)) return r;
+  if (reasons.has('leader')) return state.newYearHold ? 'newYear' : 'leader';
   return null;
 }
 
 /** Pause als großes Papierschild: Zeichen, Grund, wer fehlt und was zu tun ist. */
 function renderPause() {
-  const text = pauseText();
+  // Regeln auf Wunsch: die Regelkarte selbst sagt, wie es weitergeht – kein Pausenschild darüber
+  const text = ['rules', 'plan'].includes(pauseReason()) ? null : pauseText();
   pauseEl.hidden = !text;
   if (!text) {
     delete pauseEl.dataset.v; // nächste Pause fliegt wieder ein
+    state.pauseFocus = 0; // nächste Pause: Fokus wieder auf „Weiter“
+    state.pauseConfirm = false;
     return;
   }
   const reasons = state.shell.pauseReasons;
@@ -1066,7 +1606,7 @@ function renderPause() {
   const leader = room.leader;
   const names = missing.map((p) => esc(p.name)).join(' und ');
   const why = reasons.has('leader') && !reasons.has('players') && !reasons.has('background')
-    ? (state.newYearHold ? 'Erst mal anstoßen!' : `Die Spielleitung hat angehalten${missing.length ? ` – ${names} ${missing.length > 1 ? 'sind' : 'ist'} gerade weg` : ''}.`)
+    ? (state.newYearHold ? 'Erst mal anstoßen!' : `Die Spielleitung hat pausiert${missing.length ? ` – bei ${names} ist die Verbindung weg` : ''}.`)
     : esc(text);
   const back = missing.length
     ? [`<b>${names}:</b> Handy entsperren oder die Seite neu öffnen – mit gleichem Namen geht’s zurück auf den alten Platz.`]
@@ -1083,14 +1623,17 @@ function renderPause() {
       <div class="pb-title"><div class="pb-big">${state.newYearHold ? 'Frohes Neues!' : 'Pause'}</div><div class="pb-why">${why}</div></div>
       ${missing.length ? `<div class="pb-who">${missing.slice(0, 2).map((p) => `<span class="pb-av">${avatarHtml(p, 132, { festive: false })}<span class="pb-off">${icon('offline')}</span></span>`).join('')}</div>` : ''}</div>
     <div class="pb-body">${steps.length > 1 ? `<ol class="small">${steps.map((t) => `<li>${t}</li>`).join('')}</ol>` : `<p class="pb-one">${steps[0]}</p>`}
-      ${qr ? `<div class="pb-qr"><div class="qr" id="qr-pause"></div><div class="u">${esc(shortUrl(state.phoneUrl))}</div></div>` : ''}</div>
-    ${missing.length && leader?.connected && reasons.has('players') ? `<div class="pb-foot">${icon('megaphone')} <span>Lieber nicht warten? <b>${esc(leader.name)}</b> kann das Spiel übers Menü am Handy ${state.mix ? 'überspringen oder beenden' : 'beenden'}.</span></div>` : ''}
+      ${qr ? `<div class="pb-qr"><div class="qr" id="qr-pause"></div><div class="u">${addrHtml(shortUrl(state.phoneUrl))}</div></div>` : ''}</div>
+    ${missing.length && leader?.connected && reasons.has('players') ? `<div class="pb-foot">${icon('megaphone')} <span>Lieber nicht warten? <b>${esc(leader.name)}</b> kann das Spiel übers Menü am Handy ${state.mix ? 'überspringen oder beenden' : 'beenden'} – oder ihr hier mit der Fernbedienung.</span></div>` : ''}
+    <div class="pb-remote"></div>
   </div>`;
   // Nur neu aufbauen, wenn sich etwas geändert hat (sonst läuft die Einflug-Animation erneut, der QR-Code wird neu gemalt)
-  if (pauseEl.dataset.v === html) return;
-  pauseEl.dataset.v = html;
-  pauseEl.innerHTML = html;
-  if (qr) drawQr(state.phoneUrl, 'qr-pause');
+  if (pauseEl.dataset.v !== html) {
+    pauseEl.dataset.v = html;
+    pauseEl.innerHTML = html;
+    if (qr) drawQr(state.phoneUrl, 'qr-pause');
+  }
+  renderPauseMenu(); // Fernbedienungs-Knöpfe (Fokus ändert nur diese Reihe)
 }
 
 // ---- Reaktionen & Ruhmeshalle -----------------------------------------------------------------
@@ -1154,6 +1697,12 @@ const midnightFw = new Fireworks(document.getElementById('midnight-fireworks'), 
 const lastRocket = new Map();
 const city = skyline();
 midnightEl.insertBefore(city, midnightText);
+// Probelauf (Einstellungen → „Mitternacht proben“): deutlich als Probe beschriftet
+const probeEl = document.createElement('div');
+probeEl.className = 'mn-probe';
+probeEl.hidden = true;
+probeEl.innerHTML = `<span class="stamp">Probe</span><span class="mn-probe-txt">Nur zum Testen – die echte Mitternacht kommt noch</span>`;
+midnightEl.append(probeEl);
 midnightFw.onBurst = (x,y,color) => {
   // Höchstens sechs Lichtscheine gleichzeitig – jeder ist eine eigene große Ebene
   if (perf.eco || !state.midnight || city.getElementsByTagName('i').length >= 6) return;
@@ -1194,10 +1743,15 @@ const warned = new Set();
 
 const clock = new MidnightClock({
   enabled: state.season, // Countdown und Feuerwerk nur im Silvester-Modus
-  onPhase(phase, { year, left }) {
+  onPhase(phase, { year, left, rehearsal, celebrateMs }) {
     state.year = year;
+    const wasRehearsal = state.rehearsal;
+    state.rehearsal = rehearsal;
+    probeEl.hidden = !rehearsal;
+    midnightEl.classList.toggle('probe', rehearsal);
     if (phase === 'final' || phase === 'celebrate') {
       wakeDisplay();
+      if (wasRehearsal && !rehearsal) { midnightEl.classList.remove('celebrate'); lastSecond = null; midnightFw.intensity = 0; } // echte Mitternacht löst die Probe ab
       state.midnight = phase;
       reactions.clear();
       state.shell?.pause('midnight');
@@ -1210,7 +1764,7 @@ const clock = new MidnightClock({
         midnightText.innerHTML = `<div class="flash"></div><div class="happy">Frohes neues Jahr!</div><div class="year">${digits}</div>
           ${names.length ? `<div class="names">${names.join(' · ')}</div>` : ''}`;
         midnightFw.intensity = perf.eco ? 1.5 : 4.5;
-        const remaining = CELEBRATE_MS + left;
+        const remaining = celebrateMs + left;
         if (remaining > 6500) setTimeout(() => {
           if (state.midnight !== 'celebrate') return;
           midnightFw.intensity = 0;
@@ -1230,6 +1784,15 @@ const clock = new MidnightClock({
       lastRocket.clear();
       city.querySelectorAll('i').forEach(el => el.remove());
       midnightFw.intensity = 0;
+      lastSecond = null;
+      if (wasRehearsal) {
+        // Probe vorbei: alles wie vorher, kein „Frohes Neues“-Halt und kein Nachfeuerwerk. Ein Spiel, das trotzdem
+        // während der Probe gestartet wurde (verspätete Nachricht), stünde sonst für immer im Pausengrund 'midnight'.
+        if (state.shell?.pauseReasons.has('midnight')) state.shell.resume('midnight');
+        render();
+        syncAll();
+        return;
+      }
       if (state.shell) {
         // Nicht von selbst weiterspielen – alle sind noch draußen beim Anstoßen
         state.newYearHold = true;
@@ -1248,7 +1811,7 @@ const clock = new MidnightClock({
       syncAll();
     }
   },
-  onTick({ now, left, year, phase }) {
+  onTick({ now, left, year, phase, show }) {
     const d = new Date(now);
     state.leftToMidnight = left;
     const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -1279,14 +1842,14 @@ const clock = new MidnightClock({
         }
       }
     }
-    if (phase === 'final') {
-      const s = Math.ceil(left / 1000);
+    if (show.phase === 'final') {
+      const s = Math.ceil(show.left / 1000);
       if (s !== lastSecond) {
         lastSecond = s;
         midnightText.innerHTML = s > 10
-          ? `<div class="label">Countdown bis ${year}</div><div class="count small">${formatLeft(left)}</div>`
-          : `<div class="final-count ${s <= 3 ? 'hot' : ''}"><svg class="ring" viewBox="0 0 200 200"><circle cx="100" cy="100" r="92"/></svg><div class="wave"></div><div class="count beat">${s}</div></div>
-            <div class="label">bis ${year}</div>`;
+          ? `<div class="label">${show.rehearsal ? 'Probe-Countdown' : `Countdown bis ${year}`}</div><div class="count small">${formatLeft(show.left)}</div>`
+          : `<div class="final-count ${s <= 3 ? 'hot' : ''}"><svg class="ring" viewBox="0 0 200 200"><circle class="track" cx="100" cy="100" r="92"/><circle cx="100" cy="100" r="92"/></svg><div class="wave"></div><div class="count beat">${s}</div></div>
+            <div class="label">${show.rehearsal ? 'Probe' : `bis ${year}`}</div>`;
         // Funkenregen zur Einstimmung in den letzten Sekunden
         if (s <= 5 && s > 0) midnightFw.launch(1920 * (s % 2 ? 0.2 : 0.8), '#ffc46b', s <= 2 ? 'willow' : 'crackle');
         if (s <= 10) {
@@ -1393,7 +1956,7 @@ function setBackground(on) {
   };
   // Android: Zurück-Nachfrage („Arena beenden?“) offen → laufendes Spiel anhalten
   globalThis.__arenaPause = () => {
-    if (state.mode !== 'game' || !state.shell || state.midnight || state.shell.pauseReasons.has('leader')) return;
+    if (state.mode !== 'game' || !state.shell || state.midnight || leaderHeld()) return;
     state.shell.pause('leader');
     syncAll();
   };
@@ -1401,35 +1964,344 @@ function setBackground(on) {
   setBackground(document.visibilityState === 'hidden'); // Seite lädt evtl. schon im Hintergrund neu
 }
 
-// ---- Fernbedienung: OK = weiter bzw. Pause, Play/Pause = Pause, Menü-Taste = Ton ----
+// ---- Fernbedienung: OK = weiter bzw. Pause/Menü, Play/Pause = Pause, Menü-Taste = Ton ----
+// Notfall-Spielleitung: In der Lobby öffnet OK ein kleines Menü (Party-Mix starten / Spiel wählen), im Spiel
+// trägt das Pausenschild „Weiter · Überspringen · Spiel beenden“ – beides mit dem Steuerkreuz wählbar.
+// Jeder mit der Fernbedienung darf das (ist ein Wohnzimmer); die Handys bekommen den Stand wie bei der Spielleitung.
+const REMOTE_IDLE_MS = 30_000; // Lobby-Menü bzw. Spielwahl schließt sich ohne Tastendruck von selbst
+const KEY_DIRS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', 21: 'left', 22: 'right', 19: 'up', 20: 'down' };
+
+/** Spiele, die mit der aktuellen Spielerzahl gehen (für „Spiel wählen“). */
+function playableGames() {
+  const n = room.active().length; // wer aussetzt, zählt nicht mit (wie am Handy)
+  return GAMES.filter((g) => n >= g.minPlayers && n <= g.maxPlayers);
+}
+
+/** Einträge des Lobby-Menüs (off = gerade nicht möglich, sub = kleine Erklärung). */
+function lobbyMenuItems() {
+  const n = room.active().length; // nur aktive Plätze – wer aussetzt, blockiert nichts
+  const mixOk = n > 0 && planMix(GAMES, n, 1, Math.random, mixPick()).length > 0;
+  const nobody = room.connected().length ? 'Gerade setzen alle aus' : 'Erst mit dem Handy beitreten';
+  return [
+    { id: 'mix', icon: 'party', label: 'Party-Mix starten', sub: !n ? nobody : mixOk ? `${remoteMixCount()} kurze Spiele, dann Siegerehrung` : 'Kein Mix-Spiel passt zur Spielerzahl', off: !mixOk },
+    { id: 'pick', icon: 'dice', label: 'Spiel wählen', sub: !n ? nobody : 'Mit dem Steuerkreuz, OK startet', off: !playableGames().length },
+  ];
+}
+
+/** So viele Spiele startet der Party-Mix von der Fernbedienung (wie zuletzt am Handy gewählt, sonst 5). */
+function remoteMixCount() {
+  return mixLast.count;
+}
+
+/** Fernbedienungs-Zustand der Lobby zurücksetzen (Menü zu, Spielwahl beendet). @returns {boolean} war etwas offen */
+function closeRemote({ keepSelection = false } = {}) {
+  const was = !!(state.remote || state.pick);
+  clearTimeout(remoteTimer);
+  state.remote = null;
+  if (state.pick && !keepSelection) state.selection = null;
+  state.pick = false;
+  renderRemote();
+  return was;
+}
+
+/** Ohne Tastendruck schließt sich Menü bzw. Spielwahl nach einer Weile (niemand bleibt im Menü hängen). */
+function touchRemote() {
+  clearTimeout(remoteTimer);
+  remoteTimer = setTimeout(() => {
+    if (!(state.remote || state.pick)) return;
+    closeRemote(); // auch außerhalb der Lobby aufräumen – sonst stünde das Menü bei der Rückkehr ohne Zeitlimit da
+    if (state.mode !== 'lobby') return;
+    render();
+    syncAll();
+  }, REMOTE_IDLE_MS);
+}
+
+/** Kleines Papiermenü über der Lobby (nur sichtbar, solange es offen ist). */
+function renderRemote() {
+  const remoteEl = remoteBox();
+  const open = state.mode === 'lobby' && !!state.remote;
+  remoteEl.hidden = !open;
+  if (!open) {
+    remoteEl.innerHTML = '';
+    return;
+  }
+  const items = lobbyMenuItems();
+  remoteEl.innerHTML = `<div class="rm-box paper"><span class="tape top"></span>
+    <div class="rm-head">${icon('tv', { cls: 'rm-ic' })}<div><div class="rm-title">Fernbedienung</div><div class="rm-sub">Was soll losgehen?</div></div></div>
+    <div class="rm-items col">${items.map((it, i) => remoteBtn(it, i === state.remote.focus)).join('')}</div>
+    <div class="rm-hint">Steuerkreuz wählt · OK startet · Zurück schließt</div>
+  </div>`;
+}
+
+/** Knopf im Fernbedienungs-Menü (Lobby-Menü und Pausenschild). */
+function remoteBtn(it, focus) {
+  return `<div class="rm-btn ${focus ? 'focus' : ''} ${it.off ? 'off' : ''} ${it.danger ? 'danger' : ''}" data-id="${it.id}">
+    ${it.icon ? icon(it.icon, { cls: 'rb-ic' }) : ''}<span class="rb-txt"><b>${esc(it.label)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></div>`;
+}
+
+/** Spielwahl per Steuerkreuz: nächster spielbarer Zettel in Richtung dir (links/rechts der Reihe nach). */
+function movePick(dir) {
+  const ids = playableGames().map((g) => g.id);
+  if (!ids.length) return;
+  let next = null;
+  const i = ids.indexOf(state.selection);
+  if (dir === 'left' || dir === 'right') next = ids[(i + (dir === 'right' ? 1 : -1) + ids.length) % ids.length];
+  else {
+    // hoch/runter: nächster Zettel in der Reihe darüber bzw. darunter (nach Lage am Bildschirm)
+    const pills = [...screen.querySelectorAll('.game-pills .gp[data-id]')].filter((el) => ids.includes(el.dataset.id));
+    const cur = pills.find((el) => el.dataset.id === state.selection)?.getBoundingClientRect();
+    if (cur) {
+      const cx = cur.left + cur.width / 2;
+      const cy = cur.top + cur.height / 2;
+      let best = Infinity;
+      for (const el of pills) {
+        const r = el.getBoundingClientRect();
+        const dy = r.top + r.height / 2 - cy;
+        if (dir === 'down' ? dy < cur.height / 2 : dy > -cur.height / 2) continue;
+        const score = Math.abs(dy) + 2 * Math.abs(r.left + r.width / 2 - cx);
+        if (score < best) { best = score; next = el.dataset.id; }
+      }
+    }
+  }
+  if (!next || next === state.selection) return;
+  state.selection = next;
+  render();
+  syncAll(); // Handys sehen die Auswahl wie bei der Spielleitung
+}
+
+/** OK im Lobby-Menü. */
+function activateLobbyMenu() {
+  const it = lobbyMenuItems()[state.remote.focus];
+  if (!it || it.off) return toast(`${icon('phone')} ${esc(it?.sub ?? 'Geht gerade nicht')}`);
+  if (it.id === 'mix') {
+    closeRemote();
+    startMix(mixLast.count, mixLast);
+    if (state.mode === 'lobby') { render(); syncAll(); }
+    return;
+  }
+  // Spiel wählen: Auswahl-Ansicht mit dem ersten spielbaren (bzw. dem gerade angesehenen) Spiel
+  const ids = playableGames().map((g) => g.id);
+  state.remote = null;
+  state.pick = true;
+  state.page = null;
+  state.fame = false;
+  if (!ids.includes(state.selection)) state.selection = ids[0];
+  touchRemote();
+  renderRemote();
+  render();
+  syncAll();
+}
+
+/** OK in der Spielwahl: das angesehene Spiel mit den Einstellungen des Abends (sonst Standard) starten. */
+function startPicked() {
+  const def = gameById(state.selection);
+  if (!def || !playableGames().includes(def)) return toast(`${icon('lock')} Das Spiel passt gerade nicht zur Spielerzahl`);
+  closeRemote({ keepSelection: true });
+  if (!startGame(def.id, remoteOptions(def.id))) { render(); syncAll(); }
+}
+
+/** Einstellungen, mit denen die Fernbedienung ein Spiel startet: heute gewählte, sonst Standard. */
+function remoteOptions(id) {
+  return { ...(state.gameOpts[id] ?? {}) };
+}
+
+/** Einträge auf dem Pausenschild. */
+function pauseItems() {
+  const shell = state.shell;
+  if (state.pauseConfirm) {
+    return [
+      { id: 'yes', icon: 'stop', label: state.mix ? 'Ja, Mix beenden' : 'Ja, beenden', sub: state.mix ? (room.players.some((x) => x.total > 0) ? 'weiter zur Siegerehrung' : 'zurück zur Lobby') : 'ohne Wertung zur Lobby', danger: true },
+      { id: 'no', icon: 'close', label: 'Nein', sub: 'zurück zur Pause' },
+    ];
+  }
+  const r = shell.pauseReasons;
+  const waiting = r.has('players') || r.has('background');
+  return [
+    { id: 'resume', icon: 'play', label: 'Weiter', sub: r.has('players') ? 'wartet auf Mitspieler' : '', off: waiting || !(r.has('leader') || r.has('rules')) },
+    state.mix
+      ? { id: 'skip', icon: 'skip', label: 'Überspringen', sub: room.active().length ? 'nächstes Mix-Spiel' : 'erst jemand zurück', off: !room.active().length }
+      : { id: 'skip', icon: 'skip', label: 'Überspringen', sub: shell.inIntro ? 'gleich los' : 'Runde oder Zug', off: waiting || !shell.canSkip },
+    { id: 'end', icon: 'stop', label: state.mix ? 'Mix beenden' : 'Spiel beenden', sub: 'fragt noch mal nach', danger: true },
+  ];
+}
+
+/** Pausenschild-Menü neu zeichnen (nur die Knopfreihe – das Schild selbst bleibt stehen). */
+function renderPauseMenu() {
+  const box = pauseEl.querySelector('.pb-remote');
+  if (!box || !state.shell) return;
+  const items = pauseItems();
+  state.pauseFocus = Math.min(state.pauseFocus ?? 0, items.length - 1);
+  const html = `${state.pauseConfirm ? `<div class="rm-ask">${state.mix ? 'Party-Mix wirklich beenden?' : 'Spiel wirklich beenden?'}</div>` : `<div class="rm-ask small">${icon('tv', { cls: 'rb-ic' })} Fernbedienung</div>`}
+    <div class="rm-items row">${items.map((it, i) => remoteBtn(it, i === state.pauseFocus)).join('')}</div>`;
+  if (box.dataset.v !== html) {
+    box.dataset.v = html;
+    box.innerHTML = html;
+  }
+}
+
+/** OK auf dem Pausenschild. */
+function activatePause() {
+  const shell = state.shell;
+  const it = pauseItems()[state.pauseFocus ?? 0];
+  if (!shell || !it) return;
+  if (it.off) {
+    if (it.id === 'skip' && state.mix) return toast(noActiveText());
+    if (shell.pauseReasons.has('players')) return toast(`${icon('pause')} Das Spiel wartet auf Mitspieler – Handy entsperren`);
+    return toast(`${icon('lock')} Geht gerade nicht`);
+  }
+  if (it.id === 'resume') {
+    resumeLeader();
+    return syncAll();
+  }
+  if (it.id === 'end') {
+    state.pauseConfirm = true;
+    state.pauseFocus = 1; // „Nein“ – ein versehentliches OK beendet nichts
+    return renderPauseMenu();
+  }
+  if (it.id === 'no') {
+    state.pauseConfirm = false;
+    state.pauseFocus = 2;
+    return renderPauseMenu();
+  }
+  if (it.id === 'yes') {
+    state.pauseConfirm = false;
+    toast(`${icon('stop')} Per Fernbedienung beendet`);
+    return abortGame(state.mix ? 'finale' : undefined);
+  }
+  if (it.id === 'skip') {
+    if (state.mix) return abortGame('next');
+    // Einzelspiel: Pause aufheben und Runde bzw. Zug überspringen
+    resumeLeader();
+    state.lastSkipAt = 0;
+    if (skipStep()) toast(`${icon('skip')} Übersprungen`);
+    return syncAll();
+  }
+}
+
 let lastRemoteAction = 0;
 addEventListener('keydown', (e) => {
   sound.unlock();
   if (e.repeat) return;
   const ok = e.key === 'Enter' || e.key === ' ' || e.keyCode === 23;
   const playPause = ['MediaPlayPause', 'MediaPlay', 'MediaPause'].includes(e.key);
+  const back = ['Escape', 'Backspace', 'GoBack', 'BrowserBack'].includes(e.key);
+  const dir = KEY_DIRS[e.key] ?? KEY_DIRS[e.keyCode];
   if (e.key === 'ContextMenu' || e.key === 'm' || e.key === 'M') {
     sound.setMuted(!sound.muted);
     toast(sound.muted ? `${icon('mute')} Ton aus` : `${icon('sound')} Ton an`);
     return syncAll();
   }
-  if (state.midnight || !(ok || playPause)) return;
+  if (back) {
+    if (pageBack()) e.preventDefault();
+    return;
+  }
+  if (state.midnight) return;
+  if (dir) return remoteMove(dir, e);
+  if (!(ok || playPause)) return;
   // Doppeldruck abfangen (sonst startet OK das nächste Spiel und pausiert es gleich wieder)
   const now = Date.now();
   if (now - lastRemoteAction < 1200) return;
   lastRemoteAction = now;
   if (state.mode === 'lobby' && ok && (state.fame || state.page != null)) closePages();
+  else if (state.mode === 'lobby' && ok) {
+    if (state.remote) activateLobbyMenu();
+    else if (state.pick) startPicked();
+    else {
+      state.remote = { focus: 0 };
+      touchRemote();
+      renderRemote();
+    }
+  }
   else if (state.mode === 'results' && ok) continueFromResults();
   else if (state.mode === 'finale' && ok) { if (now >= (state.finaleReadyAt ?? 0)) toLobby(); }
+  else if (state.mode === 'game' && ok && !state.shell?.pauseReasons.has('plan') && planJustEnded(now)) return; // OK galt noch dem Spielplan
   else if (state.mode === 'game' && state.shell?.inIntro && ok && !state.shell.pauseReasons.size) state.shell.skip();
   else if (state.mode === 'game' && state.shell) {
     const reasons = state.shell.pauseReasons;
-    if (reasons.has('leader')) state.shell.resume('leader');
+    // Pausenschild mit Menü sichtbar: OK wählt den Knopf im Fokus (am Anfang „Weiter“)
+    if (ok && !pauseEl.hidden) return activatePause();
+    if (reasons.has('plan')) return endMixPlan(); // Spielplan des Mix: OK legt sofort los
+    if (reasons.has('leader') || reasons.has('rules')) resumeLeader();
     else if (reasons.size) return toast(`${icon('pause')} Das Spiel wartet auf Mitspieler – Handy entsperren`);
     else state.shell.pause('leader');
     syncAll();
   }
 });
+
+/** Steuerkreuz: Fokus im Lobby-Menü, in der Spielwahl bzw. auf dem Pausenschild bewegen (ohne Doppeldruck-Sperre). */
+function remoteMove(dir, e) {
+  if (state.mode === 'lobby' && state.remote) {
+    const n = lobbyMenuItems().length;
+    if (dir === 'up' || dir === 'left') state.remote.focus = (state.remote.focus + n - 1) % n;
+    else state.remote.focus = (state.remote.focus + 1) % n;
+    touchRemote();
+    renderRemote();
+  } else if (state.mode === 'lobby' && state.pick) {
+    touchRemote();
+    movePick(dir);
+  } else if (state.mode === 'game' && state.shell && !pauseEl.hidden) {
+    const n = pauseItems().length;
+    if (dir === 'left' || dir === 'up') state.pauseFocus = ((state.pauseFocus ?? 0) + n - 1) % n;
+    else state.pauseFocus = ((state.pauseFocus ?? 0) + 1) % n;
+    renderPauseMenu();
+  } else return;
+  e?.preventDefault();
+}
+
+/** Zurück: Rückfrage, Menü, Spielwahl, Spielplan bzw. Regelkarte schließen. @returns {boolean} ob etwas geschlossen wurde */
+function remoteBack() {
+  if (state.mode === 'game' && state.pauseConfirm && !pauseEl.hidden) {
+    state.pauseConfirm = false;
+    state.pauseFocus = 2;
+    renderPauseMenu();
+    return true;
+  }
+  if (state.mode === 'game' && state.shell) {
+    const reasons = state.shell.pauseReasons;
+    // Spielplan des Mix: weg damit, das erste Spiel legt los (wie OK)
+    if (reasons.has('plan')) {
+      endMixPlan();
+      return true;
+    }
+    // Regeln am TV (auf Wunsch der Leitung): Karte zu, weiter geht’s – sonst bliebe nur „Arena beenden?“
+    if (reasons.has('rules') && pauseEl.hidden) {
+      resumeLeader();
+      syncAll();
+      return true;
+    }
+  }
+  if (state.mode === 'lobby' && closeRemote()) {
+    render();
+    syncAll();
+    return true;
+  }
+  return false;
+}
+
+// Ein Druck auf Zurück kann zweimal ankommen (keydown in der Seite und __arenaBack der App) – nur einmal schließen,
+// und beide Wege bekommen dieselbe Antwort (sonst fragt die App nach dem Schließen noch „Arena beenden?“).
+const BACK_ECHO_MS = 400;
+let lastBack = { at: -Infinity, done: false };
+/** Zurück-Taste für die Seite. @returns {boolean} ob sie hier verbraucht wurde */
+function pageBack() {
+  const now = performance.now();
+  if (now - lastBack.at < BACK_ECHO_MS) return lastBack.done;
+  let done;
+  if (state.midnight) {
+    // Probe: Zurück beendet sie (die echte Mitternacht lässt sich nicht wegdrücken)
+    done = !!state.rehearsal;
+    if (done) clock.stopRehearsal();
+  } else done = remoteBack();
+  lastBack = { at: now, done };
+  return done;
+}
+// Android-App: Zurück-Taste fragt erst die Seite (true = hier verbraucht, keine „Arena beenden?“-Nachfrage).
+// deadline (Uhrzeit in ms): Kommt der Aufruf später an (Seite hing), hat die App schon selbst „Arena beenden?“ gezeigt –
+// dann nichts mehr schließen (sonst schließt zusätzlich ein Menü bzw. endet die Probe).
+globalThis.__arenaBack = (deadline) => {
+  if (Number(deadline) > 0 && Date.now() > Number(deadline)) return performance.now() - lastBack.at < BACK_ECHO_MS ? lastBack.done : false;
+  return pageBack();
+};
 addEventListener('pointerdown', () => sound.unlock());
 
 applySeason();
@@ -1454,16 +2326,22 @@ if (new URLSearchParams(location.search).has('debug')) {
     get mixHold() { return state.mixHold; },
     get finaleReady() { return state.mode === 'finale' && Date.now() >= (state.finaleReadyAt ?? 0); }, // „Zurück zur Lobby“ wirkt
     get mixPlan() { return state.mix?.plan.map((e) => e.game) ?? null; },
+    get mixEntries() { return state.mix?.plan ?? null; }, // mit Optionen (Ton, Länge)
     get bubbles() { return reactions.count; },
     // Störungstests (e2e/chaos-kit.mjs)
     get booked() { return state.booked ?? 0; },
     get game() { return state.mode === 'game' ? state.gameDef?.id ?? null : null; },
+    get gameOptions() { return state.mode === 'game' ? state.gameOptions ?? null : null; },
     get pause() { return state.shell ? [...state.shell.pauseReasons] : []; },
     get intro() { return !!state.shell?.inIntro; },
     get clock() { return state.shell?.clock.now() ?? null; },
     get pauseStart() { return state.shell?.clock.pauseStart ?? null; }, // gleich geblieben = durchgehend pausiert
     get shellPlayers() { return state.shell?.playerIds ?? []; },
     get midnight() { return state.midnight; },
+    get rehearsal() { return state.rehearsal; },
+    get remote() { return !!(state.remote || state.pick); }, // Fernbedienungs-Menü bzw. Spielwahl offen
+    get fwIntensity() { return midnightFw.intensity; }, // Mitternachts-Feuerwerk
+    get leaderAsk() { return room.leaderAsk; },
     get players() { return room.players.map((p) => ({ id: p.id, name: p.name, total: p.total, connected: p.connected, leader: room.leader?.id === p.id })); },
     get results() { return state.results; },
     get instance() { return state.shell?.game ?? null; }, // laufende Spielinstanz (Bots zielen z. B. beim Minigolf)
@@ -1484,6 +2362,9 @@ try {
   if (freshEvening) {
     localStorage.removeItem(MIX_KEY);
     localStorage.removeItem(RULES_KEY);
+    localStorage.removeItem(EVENING_KEY);
+    state.gameOpts = {};
+    state.playedGames = {};
     saveAwards();
     setTimeout(() => toast(`${icon('star')} Neuer Abend – die Plätze vom letzten Mal sind frei.`), 1500);
   } else if (localStorage.getItem(MIX_KEY)) {
@@ -1491,3 +2372,5 @@ try {
     setTimeout(() => toast('Der Party-Mix ist durch einen Neustart abgebrochen – eure Abendpunkte sind aber gespeichert.'), 1500);
   }
 } catch { /* egal */ }
+
+window.__arenaBooted = true; // Start-Check in tv/index.html wartet darauf

@@ -29,14 +29,14 @@
 /* ---------- Einleitung (vor dem geschlossenen Vorhang) ---------- */
 .rounds.whowould .rounds-intro { gap: 22px; }
 .rounds.whowould .ri-icon .emblem { --emblem: 170px; }
-.ww-isub { display: inline-flex; align-items: center; gap: 14px; padding: 8px 28px 10px; background: var(--paper); color: var(--ink) !important; border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-weight: 800; rotate: 1.5deg; }
+.ww-isub { display: inline-flex; align-items: center; gap: 14px; padding: 8px 28px 10px; background: var(--paper); color: var(--ink) !important; border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-weight: 800; transform: rotate(1.5deg); }
 .ww-isub .ico { width: 44px; height: 44px; }
 
 /* ---------- Frage ---------- */
 .rounds.whowould .rounds-prompt { gap: 18px; width: 100%; height: 100%; }
 .ww-lead { font-family: var(--font-display); font-size: 42px; font-weight: 800; color: var(--accent); letter-spacing: -0.01em; }
 /* Frage als Schild, an zwei Schnüren von der Schabracke gehängt (Frage und Auflösung) */
-.rounds.whowould .ww-sign { position: relative; max-width: 1380px; margin-top: 10px; padding: 30px 64px 36px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-lg); font-family: var(--font-display); font-size: 74px; font-weight: 800; line-height: 1.08; letter-spacing: -0.015em; text-align: center; text-wrap: balance; rotate: -0.8deg; }
+.rounds.whowould .ww-sign { position: relative; max-width: 1380px; margin-top: 10px; padding: 30px 64px 36px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-lg); font-family: var(--font-display); font-size: 74px; font-weight: 800; line-height: 1.08; letter-spacing: -0.015em; text-align: center; text-wrap: balance; transform: rotate(-0.8deg); }
 .rounds.whowould .ww-sign::before, .rounds.whowould .ww-sign::after { content: ''; position: absolute; left: 14%; top: -190px; width: 5px; height: 190px; margin: 0; background: var(--ink); transform: none; pointer-events: none; }
 .rounds.whowould .ww-sign::after { left: auto; right: 14%; }
 .rounds.whowould .rounds-prompt .hint { font-size: 30px; background: var(--card-dark); }
@@ -44,8 +44,8 @@
 .cast { margin-top: auto; margin-bottom: 52px; width: 100%; display: flex; justify-content: space-around; align-items: flex-end; gap: 20px; }
 .cast > div { position: relative; flex: 0 1 300px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
 .cast > div::before { content: ''; order: 2; width: 170px; height: 26px; margin-top: -8px; background: #9C6534; border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: var(--hard-sm); }
-.cast > div > span:last-child { order: 3; max-width: 100%; margin-top: 10px; padding: 0 18px 4px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 40px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; rotate: -2deg; }
-.cast > div:nth-child(even) > span:last-child { rotate: 2deg; }
+.cast > div > span:last-child { order: 3; max-width: 100%; margin-top: 10px; padding: 0 18px 4px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 40px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transform: rotate(-2deg); }
+.cast > div:nth-child(even) > span:last-child { transform: rotate(2deg); }
 .cast .avatar { position: relative; z-index: 1; animation: ww-hop 0.6s var(--ease-pop) both; }
 .cast > div:nth-child(2) .avatar { animation-delay: 0.08s; }
 .cast > div:nth-child(3) .avatar { animation-delay: 0.16s; }
@@ -58,9 +58,9 @@
 .ww-top .ww-lead { font-size: 34px; }
 .rounds.whowould .rounds-reveal .ww-sign { margin-top: 6px; padding: 14px 44px 20px; font-size: 54px; box-shadow: var(--hard); }
 .rounds.whowould .rounds-reveal .ww-sign::before, .rounds.whowould .rounds-reveal .ww-sign::after { top: -100px; height: 100px; }
-.ww-head { margin-top: 18px; font-family: var(--font-display); font-size: 66px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; rotate: -1.5deg; opacity: 0; animation: ww-pop 0.55s var(--ease-pop) var(--d, 0s) forwards; }
+.ww-head { margin-top: 18px; font-family: var(--font-display); font-size: 66px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; --ww-tilt: -1.5deg; transform: rotate(var(--ww-tilt)); opacity: 0; animation: ww-pop 0.55s var(--ease-pop) var(--d, 0s) forwards; }
 .ww-head b { -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; }
-@keyframes ww-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes ww-pop { from { opacity: 0; transform: rotate(var(--ww-tilt, 0deg)) scale(0.6); } to { opacity: 1; transform: rotate(var(--ww-tilt, 0deg)) scale(1); } }
 .ww-bars { margin-top: auto; margin-bottom: 40px; width: 100%; display: flex; justify-content: space-around; align-items: flex-end; }
 .ww-stand { position: relative; flex: 0 1 300px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
 .ww-who { position: relative; z-index: 2; margin-bottom: -4px; }

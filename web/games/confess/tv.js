@@ -11,6 +11,7 @@ import { shuffle } from '../../shared/util.js';
 import { seasonInfo, seasonPool } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { topOf } from '../../core/highlights.js';
+import { MIX_SHORT } from '../../core/mix.js';
 
 const ROUNDS = [6, 10, 15];
 const FLIP_START = 0.5; // s bis zur ersten Hand
@@ -26,6 +27,8 @@ export default {
   rules: ["Eine Aussage – geheim am Handy: Trifft das auf dich zu? Ja oder Nein.", "Dazu tippen: Wie viele von uns sagen Ja?", "Der Fernseher verrät nur die Anzahl, nie wer. Gut getippt = Punkte."],
   minPlayers: 3, // mit zwei Leuten wäre jede Antwort zuordenbar
   maxPlayers: 4,
+  kind: 'social', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 'rounds', round: 32 }, // grobe Dauer: je Runde: Intro 2,6 s + ca. 18 s Antworten (von 30 s) + Auflösung 11 s
   options: [
     { key: 'rounds', label: 'Runden', choices: ROUNDS.map((n) => ({ value: n, label: String(n) })), default: 10 },
     { key: 'spice', label: 'Schärfe', choices: [{ value: 'mild', label: 'Harmlos' }, { value: 'spicy', label: 'Pikant' }], default: 'spicy' },
@@ -36,7 +39,7 @@ export default {
 class ConfessTv extends RoundGame {
   constructor(ctx) {
     super(ctx, { title: 'Hand aufs Herz', answerMs: 30000, revealMs: 11000, className: 'confess', used: 'confess', usedKey: (r) => r.t });
-    this.count = ROUNDS.includes(ctx.options.rounds) ? ctx.options.rounds : 10;
+    this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.confess.rounds ? ctx.options.rounds : 10; // Party-Mix „Kurz“: weniger
     this.spicy = ctx.options.spice !== 'mild';
     this.n = this.players.length;
   }
@@ -94,7 +97,7 @@ class ConfessTv extends RoundGame {
       if (v) valid[id] = v;
     }
     const { yes, total, gains, order } = scoreRound(valid, this.n, r.double);
-    this.exact ??= {};
+    if (this.exact == null) this.exact = {};
     if (total >= 3) for (const o of order) if (o.exact) this.exact[o.id] = (this.exact[o.id] ?? 0) + 1;
 
     this.lastOrder = order;

@@ -82,7 +82,8 @@ export class GameClock {
 /**
  * Hält eine laufende Spielinstanz. Fängt Fehler ab, verwaltet Pausen und Spielerwechsel.
  *
- * host: { send(id,data), sound, toast(html), customWords(), isConnected(id),
+ * host: { send(id,data), sound, toast(html), customWords(), isConnected(id) (= spielt gerade mit: verbunden und setzt
+ *         nicht aus), isAway?(id),
  *         finish(ranking|null), onError(err), onPauseChange(reasons:Set), onBegin?() }
  */
 export class GameShell {
@@ -115,6 +116,8 @@ export class GameShell {
       toast: host.toast,
       customWords: host.customWords,
       isConnected: host.isConnected,
+      /** Setzt der Platz gerade aus? isConnected meldet ihn dann schon als weg – das hier ist nur für die Anzeige. */
+      isAway: (id) => !!host.isAway?.(id),
       now: () => clock.now(),
       after: (ms, fn) => clock.after(ms, () => shell.guard(fn)),
       every: (ms, fn) => clock.every(ms, () => shell.guard(fn)),
@@ -188,6 +191,7 @@ export class GameShell {
         this.stage.append(this.introEl);
       }
       for (const id of this.playerIds) if (this.host.isConnected(id)) this.syncPlayer(id);
+      this.introEnd = this.clock.now() + this.intro.ms;
       this.cancelIntro = this.clock.after(this.intro.ms, () => this.guard(() => this.begin()));
     } else this.begin();
     if (!this.dead) this.checkPlayers();
@@ -241,6 +245,11 @@ export class GameShell {
 
   get pauseReasons() {
     return this.clock.reasons;
+  }
+
+  /** Restzeit der Regelkarte in ms (Spieluhr – steht in der Pause); 0 außerhalb der Regelkarte. */
+  get introLeft() {
+    return this.inIntro ? Math.max(0, (this.introEnd ?? 0) - this.clock.now()) : 0;
   }
 
   /** Spielleitung überspringt den aktuellen Zug (falls das Spiel das kann). */

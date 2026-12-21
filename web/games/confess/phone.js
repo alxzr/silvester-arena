@@ -11,7 +11,7 @@ export const views = {
     const wrap = h(`<div class="kit cf">
       ${header(d)}
       <div class="timerbar"><div></div></div>
-      <div class="kit-q cf-q ${String(d.statement ?? '').length > 100 ? 'long' : ''}"><i class="kq-tape" aria-hidden="true"></i>${d.double ? '<span class="cf-x2" title="doppelte Punkte">×2</span>' : ''}<p class="kit-prompt cf-stmt">${esc(d.statement ?? '')}</p></div>
+      <div class="kit-q cf-q ${String(d.statement ?? '').length > 100 ? 'long' : ''}${d.double ? ' x2' : ''}"><i class="kq-tape" aria-hidden="true"></i>${d.double ? '<span class="cf-x2" title="doppelte Punkte">×2</span>' : ''}<p class="kit-prompt cf-stmt">${esc(d.statement ?? '')}</p></div>
       <div class="kit-step"><i>1</i>Hand aufs Herz – du?</div>
       <div class="cf-yn">
         <button class="cf-opt" data-self="1">${icon('handYes')}<span><b>Ja</b>Hab ich schon gemacht</span></button>

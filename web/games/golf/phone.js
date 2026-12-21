@@ -29,28 +29,119 @@ function waitCard(x) {
   return `<div class="gp-card gp-other paper ink tilt-r"${x.color ? ` style="--c:${x.color}"` : ''}><span class="ball"></span><h2>${who}</h2><p>Schau auf den Fernseher.</p></div>`;
 }
 
-export const views = {
-  'golf.wait'(el, d) {
-    const render = (x) => {
-      el.innerHTML = '';
-      el.append(h(`<div class="golf-ph wait">${stats(x, false)}${waitCard(x)}</div>`));
-    };
-    render(d);
-    return { update: render };
-  },
+// Vorzielen: wer wartet, zieht schon mal – der Schlag liegt beim eigenen Zug sofort an. Gilt nur für genau den
+// nächsten eigenen Zug dieser Partie (key = d.prep vom TV: Partie, Bahn, Schläge); passt der Schlüssel nicht mehr,
+// ist er weg. Bleibt beim Wechsel zwischen den Minigolf-Ansichten erhalten, verfällt beim Verlassen des Spiels.
+// { key, angle, power, sx, sy } – sx/sy: Startpunkt als Anteil der Pad-Größe (die Pads sind verschieden groß)
+let prepared = null;
+let leaving = 0;
+const PREP_HELP = 'Schon mal zielen: <b>ziehen und loslassen</b> – der Schlag wird gespielt, sobald du dran bist';
 
+/** Vorbereiteter Schlag für diesen Schlüssel – ein alter (anderer Zug, andere Partie) wird dabei verworfen. */
+function preparedFor(key) {
+  if (prepared && prepared.key !== key) prepared = null;
+  return prepared;
+}
+
+/** Jede Minigolf-Ansicht meldet sich an und ab: folgt keine Minigolf-Ansicht, ist das Spiel verlassen. */
+function enter() {
+  clearTimeout(leaving);
+}
+function leave() {
+  clearTimeout(leaving);
+  leaving = setTimeout(() => { prepared = null; }, 0);
+}
+
+/** Nur für Tests. */
+export const _prep = { get: () => prepared, set: (p) => { prepared = p; }, preparedFor, enter, leave };
+
+export const views = {
+  'golf.wait': waitView,
   'golf.aim': aimView,
 };
 
+function waitView(el, d) {
+  enter();
+  let pad = null;
+  let padMode = false;
+  const render = (x) => {
+    const want = !!x.preaim;
+    if (want && padMode && pad) {
+      // Zielen läuft weiter: nur Kopfzeile und Karte tauschen, das Pad bleibt
+      const root = el.firstElementChild;
+      root.querySelector('.gp-stats').outerHTML = stats(x, false);
+      root.querySelector('.gp-card').outerHTML = waitCard(x);
+      pad.setKey(x.prep);
+      return;
+    }
+    pad?.destroy();
+    pad = null;
+    el.innerHTML = '';
+    padMode = want;
+    if (!want) {
+      el.append(h(`<div class="golf-ph wait">${stats(x, false)}${waitCard(x)}</div>`));
+      return;
+    }
+    const root = h(`<div class="golf-ph wait pre">${stats(x, false)}${waitCard(x)}
+      <div class="prepad"><canvas></canvas><div class="gp-power" hidden><span>Stärke</span><b>0 %</b></div>
+        <button class="gp-clear" hidden>Verwerfen</button><div class="help">${PREP_HELP}</div></div></div>`);
+    el.append(root);
+    pad = prepPad(root.querySelector('.prepad'), x.prep);
+  };
+  render(d);
+  return { update: render, destroy: () => { pad?.destroy(); leave(); } };
+}
+
+/** Pad im Wartezustand: Ziehen speichert den Schlag (nichts geht an den TV). */
+function prepPad(padEl, key0) {
+  let key = key0;
+  const clear = padEl.querySelector('.gp-clear');
+  const help = padEl.querySelector('.help');
+  const show = () => {
+    const ok = !!preparedFor(key);
+    clear.hidden = !ok;
+    help.hidden = false;
+    help.innerHTML = ok ? `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – gilt, sobald du dran bist. Neu ziehen überschreibt.` : PREP_HELP;
+    if (ok) pad.show(prepared);
+    else pad.reset();
+  };
+  const pad = makePad(padEl, {
+    onRelease(s, cancel) {
+      if (!cancel && s && s.power >= 0.04) {
+        prepared = { key, ...s };
+        navigator.vibrate?.(15);
+      }
+      show();
+    },
+    onStart() { help.hidden = true; },
+  });
+  clear.addEventListener('click', () => {
+    prepared = null;
+    show();
+  });
+  show();
+  return {
+    setKey(k) {
+      if (k === key) return;
+      key = k;
+      show();
+    },
+    destroy: () => pad.destroy(),
+  };
+}
+
 function aimView(el, d, api) {
+  enter();
   const root = h(`<div class="golf-ph aim">
     ${stats(d, true)}
-    <div class="gp-turn"><span class="ball"></span><b>Du bist dran!</b><div class="time-capsule" style="--p:1"><b>60</b><i></i></div></div>
-    <div class="pad"><canvas></canvas><div class="gp-power" hidden><span>Stärke</span><b>0 %</b></div><div class="help">${HELP}</div></div>
+    <div class="gp-turn"><span class="ball"></span><b>Du bist dran!</b><div class="time-capsule" style="--p:1"><b>${Math.round((d.turnMs ?? 60000) / 1000)}</b><i></i></div></div>
+    <div class="pad"><canvas></canvas><div class="gp-power" hidden><span>Stärke</span><b>0 %</b></div>
+      <button class="gp-fire" hidden>Schlag!</button><div class="help">${HELP}</div></div>
   </div>`);
   el.append(root);
   api.attention();
   let turn = d.turn;
+  let key = d.prep;
   let stopTimer = () => {};
   const cap = root.querySelector('.time-capsule');
   let shown = null;
@@ -69,35 +160,135 @@ function aimView(el, d, api) {
   };
   startTimer(d);
 
-  const pad = root.querySelector('.pad');
+  const padEl = root.querySelector('.pad');
+  const help = padEl.querySelector('.help');
+  const fire = padEl.querySelector('.gp-fire');
+  let done = false;
+  let lastSend = 0;
+  let resend = 0;
+
+  const shoot = (s) => {
+    done = true;
+    prepared = null;
+    fire.hidden = true;
+    navigator.vibrate?.(30);
+    api.game({ action: 'shoot', angle: s.angle, power: s.power });
+    help.hidden = false;
+    help.innerHTML = '<b>Schlag!</b>';
+  };
+
+  /** Vorbereiteten Schlag anlegen: Pfeil zeigen und dem TV als Vorschau schicken. */
+  const applyPrep = () => {
+    const ok = !done && !!preparedFor(key);
+    fire.hidden = !ok;
+    if (!ok) return false;
+    pad.show(prepared);
+    help.hidden = false;
+    help.innerHTML = `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – <b>Schlag!</b> tippen oder neu ziehen`;
+    const p = { action: 'aim', angle: prepared.angle, power: prepared.power };
+    api.gameVolatile(p);
+    clearTimeout(resend);
+    resend = setTimeout(() => { if (!done && prepared) api.gameVolatile(p); }, 400); // falls die erste verloren ging
+    return true;
+  };
+
+  const pad = makePad(padEl, {
+    disabled: () => done,
+    onStart() {
+      help.hidden = true;
+      fire.hidden = true;
+    },
+    onMove(s) {
+      const now = performance.now();
+      if (now - lastSend > 50) {
+        lastSend = now;
+        api.gameVolatile({ action: 'aim', ...s });
+      }
+    },
+    onRelease(s, cancel) {
+      if (!cancel && s && s.power >= 0.04) return shoot(s);
+      // Abgebrochen: liegt noch ein vorbereiteter Schlag an, gilt wieder der
+      if (applyPrep()) return;
+      pad.reset();
+      api.gameVolatile({ action: 'aim', angle: 0, power: 0 });
+      help.hidden = false;
+      help.innerHTML = cancel ? 'Abgebrochen – nochmal zielen' : 'Zu wenig Kraft – nochmal weiter ziehen';
+    },
+  });
+  fire.addEventListener('click', () => {
+    if (!done && prepared && prepared.key === key) shoot(prepared);
+  });
+  applyPrep();
+
+  return {
+    update(nd) {
+      root.firstElementChild.outerHTML = stats(nd, true);
+      startTimer(nd);
+      key = nd.prep;
+      // Neuer Zug (oder Schlag ging verloren): Pad wieder freigeben
+      if (nd.turn !== turn || done) {
+        turn = nd.turn;
+        done = false;
+        pad.reset();
+        if (!applyPrep()) {
+          help.hidden = false;
+          help.innerHTML = HELP;
+        }
+      }
+    },
+    destroy: () => {
+      clearTimeout(resend);
+      pad.destroy();
+      stopTimer();
+      leave();
+    },
+  };
+}
+
+/**
+ * Zieh-Pad (Filz): Pfeil, Kraftring, Stärke-Anzeige. Schlagrichtung = Ziehrichtung, Kraft = Ziehweg.
+ * opts: onStart(), onMove(shot), onRelease(shot|null, cancel), disabled() → true = keine neuen Gesten.
+ * show(prep) zeichnet einen gespeicherten Schlag ({angle, power, sx, sy}), reset() leert das Pad.
+ */
+function makePad(pad, opts = {}) {
   const canvas = pad.querySelector('canvas');
   const g = canvas.getContext('2d');
-  const help = pad.querySelector('.help');
   const pw = pad.querySelector('.gp-power');
   const myColor = getComputedStyle(document.documentElement).getPropertyValue('--me').trim() || '#FF7A3D';
   let start = null;
   let cur = null;
   let pointer = null;
-  let lastSend = 0;
-  let done = false;
   let lastStep = 0;
+  let stored = null; // angezeigter gespeicherter Schlag (wird bei Größenänderung neu umgerechnet)
+
+  const maxDrag = () => Math.min(pad.clientWidth, pad.clientHeight) * 0.45;
 
   function size() {
     const dpr = window.devicePixelRatio || 1;
     canvas.width = pad.clientWidth * dpr;
     canvas.height = pad.clientHeight * dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (stored) place(stored);
     paint();
   }
 
-  /** Ziehweg → Winkel (Schlagrichtung = Ziehrichtung, wie ein Schlägerschwung) und Kraft 0..1 */
+  /** Ziehweg → Winkel (Schlagrichtung = Ziehrichtung, wie ein Schlägerschwung) und Kraft 0..1, dazu der Startpunkt relativ */
   function shot() {
     if (!start || !cur) return null;
     const dx = cur[0] - start[0];
     const dy = cur[1] - start[1];
-    const maxDrag = Math.min(pad.clientWidth, pad.clientHeight) * 0.45;
-    const power = Math.min(1, Math.hypot(dx, dy) / maxDrag);
-    return { angle: Math.atan2(dy, dx), power };
+    const power = Math.min(1, Math.hypot(dx, dy) / maxDrag());
+    const w = pad.clientWidth || 1;
+    const hh = pad.clientHeight || 1;
+    return { angle: Math.atan2(dy, dx), power, sx: start[0] / w, sy: start[1] / hh };
+  }
+
+  function place(p) {
+    const w = pad.clientWidth;
+    const hh = pad.clientHeight;
+    start = [Math.max(40, Math.min(w - 40, p.sx * w)), Math.max(40, Math.min(hh - 40, p.sy * hh))];
+    const len = p.power * maxDrag();
+    cur = [start[0] + Math.cos(p.angle) * len, start[1] + Math.sin(p.angle) * len];
   }
 
   const powerColor = (p) => (p > 0.85 ? '#E8473F' : p > 0.5 ? '#FFB020' : '#3FBF7F');
@@ -183,72 +374,67 @@ function aimView(el, d, api) {
     return [e.clientX - r.left, e.clientY - r.top];
   };
 
-  pad.addEventListener('pointerdown', (e) => {
-    if (done || pointer !== null) return;
+  const onDown = (e) => {
+    if (opts.disabled?.() || pointer !== null) return;
+    if (e.target.closest?.('button')) return; // Knöpfe im Pad (Schlag!, Verwerfen) bleiben Knöpfe
     e.preventDefault();
-    pad.setPointerCapture(e.pointerId);
+    pad.setPointerCapture?.(e.pointerId);
     pointer = e.pointerId;
+    stored = null;
     start = local(e);
     cur = start;
     lastStep = 0;
-    help.hidden = true;
+    opts.onStart?.();
     paint();
-  });
-  pad.addEventListener('pointermove', (e) => {
+  };
+  const onMove = (e) => {
     if (e.pointerId !== pointer) return;
     cur = local(e);
     paint();
-    const step = Math.floor((shot()?.power ?? 0) * 4);
+    const s = shot();
+    const step = Math.floor((s?.power ?? 0) * 4);
     if (step !== lastStep) {
       if (step > lastStep) navigator.vibrate?.(step >= 4 ? 25 : 8);
       lastStep = step;
     }
-    const now = performance.now();
-    if (now - lastSend > 50) {
-      lastSend = now;
-      api.gameVolatile({ action: 'aim', ...shot() });
-    }
-  });
+    if (s) opts.onMove?.(s);
+  };
   const release = (e, cancel) => {
     if (e.pointerId !== pointer) return;
     pointer = null;
     const s = shot();
     start = cur = null;
     paint();
-    if (!cancel && s && s.power >= 0.04) {
-      done = true;
-      navigator.vibrate?.(30);
-      api.game({ action: 'shoot', ...s });
-      help.hidden = false;
-      help.innerHTML = '<b>Schlag!</b>';
-    } else {
-      api.gameVolatile({ action: 'aim', angle: 0, power: 0 });
-      help.hidden = false;
-      help.innerHTML = cancel ? 'Abgebrochen – nochmal zielen' : 'Zu wenig Kraft – nochmal weiter ziehen';
-    }
+    opts.onRelease?.(s, cancel);
   };
-  pad.addEventListener('pointerup', (e) => release(e, false));
-  pad.addEventListener('pointercancel', (e) => release(e, true));
+  const onUp = (e) => release(e, false);
+  const onCancel = (e) => release(e, true);
+  pad.addEventListener('pointerdown', onDown);
+  pad.addEventListener('pointermove', onMove);
+  pad.addEventListener('pointerup', onUp);
+  pad.addEventListener('pointercancel', onCancel);
 
   const ro = new ResizeObserver(size);
   ro.observe(pad);
   size();
 
   return {
-    update(nd) {
-      root.firstElementChild.outerHTML = stats(nd, true);
-      startTimer(nd);
-      // Neuer Zug (oder Schlag ging verloren): Pad wieder freigeben
-      if (nd.turn !== turn || done) {
-        turn = nd.turn;
-        done = false;
-        help.hidden = false;
-        help.innerHTML = HELP;
-      }
+    show(p) {
+      stored = p;
+      place(p);
+      paint();
     },
-    destroy: () => {
+    reset() {
+      stored = null;
+      if (pointer === null) start = cur = null;
+      paint();
+    },
+    destroy() {
       ro.disconnect();
-      stopTimer();
+      pad.removeEventListener('pointerdown', onDown);
+      pad.removeEventListener('pointermove', onMove);
+      pad.removeEventListener('pointerup', onUp);
+      pad.removeEventListener('pointercancel', onCancel);
     },
   };
 }

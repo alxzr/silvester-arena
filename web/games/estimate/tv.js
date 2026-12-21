@@ -11,6 +11,7 @@ import { shuffle } from '../../shared/util.js';
 import { seasonInfo, seasonPool, silvesterQuota } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { topOf } from '../../core/highlights.js';
+import { MIX_SHORT } from '../../core/mix.js';
 
 export default {
   id: 'estimate',
@@ -19,9 +20,11 @@ export default {
   rules: ["Eine Schätzfrage – alle tippen geheim eine Zahl ins Handy.", "Je genauer, desto mehr Punkte (bis 3) – wer am nächsten dran ist, kriegt 2 extra.", "Und: nicht googeln!"],
   minPlayers: 1,
   maxPlayers: 4,
+  kind: 'quiz', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 'rounds', round: 10, time: 'time', share: 0.6 }, // grobe Dauer: je Frage: Intro 2,6 s + Auflösung 7,5 s, Antwortzeit meist zu 60 % genutzt
   options: [
     { key: 'rounds', label: 'Fragen', choices: [{ value: 5, label: '5' }, { value: 8, label: '8' }, { value: 12, label: '12' }], default: 8 },
-    { key: 'time', label: 'Zeit', choices: [{ value: 25, label: '25 s' }, { value: 40, label: '40 s' }], default: 40 },
+    { key: 'time', label: 'Zeit je Frage', choices: [{ value: 25, label: '25 s' }, { value: 40, label: '40 s' }], default: 40 },
   ],
   create: (ctx) => new EstimateTv(ctx),
 };
@@ -30,7 +33,7 @@ class EstimateTv extends RoundGame {
   constructor(ctx) {
     const seconds = [25, 40].includes(ctx.options.time) ? ctx.options.time : 40;
     super(ctx, { title: 'Schätzeisen', answerMs: seconds * 1000, revealMs: 7500, className: 'estimate', used: 'estimate', usedKey: (q) => q.q });
-    this.count = [5, 8, 12].includes(ctx.options.rounds) ? ctx.options.rounds : 8;
+    this.count = [5, 8, 12].includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.estimate.rounds ? ctx.options.rounds : 8; // Party-Mix „Kurz“: weniger
   }
 
   buildRounds() {
@@ -81,7 +84,7 @@ class EstimateTv extends RoundGame {
   score(q, answers) {
     const guesses = Object.fromEntries(Object.entries(answers).map(([id, a]) => [id, Number(a.value)]));
     const { gains, order } = scoreRound(q, guesses);
-    this.closest ??= {};
+    if (this.closest == null) this.closest = {};
     for (const o of order) if (o.closest) this.closest[o.id] = (this.closest[o.id] ?? 0) + 1;
     this.lastOrder = order;
     const lines = {};

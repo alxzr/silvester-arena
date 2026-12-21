@@ -7,7 +7,7 @@
 //     Zielhilfe, Konfetti, Schneefall.
 // Bewusst ohne shadowBlur, Verläufe und filter – der TV ist ein schwaches Android-WebView.
 // „u“ = Spielfeld-Einheiten je Bildschirm-Pixel (1/s): Strichstärken bleiben auf dem Bildschirm gleich.
-import { FIELD, BALL_R, HOLE_R, PORTAL_R, spinnerSegment, moverState, windAccel } from './physics.js';
+import { FIELD, HOLE_R, PORTAL_R, spinnerSegment, moverState, windAccel } from './physics.js';
 
 const TAU = Math.PI * 2;
 export const INK = '#1B1630';

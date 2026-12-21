@@ -57,3 +57,6 @@ export function rankBy(entries, better) {
 }
 
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Wie Object.hasOwn (erst ab Chrome 93 / iOS 15.4) – läuft auch auf älteren TV-WebViews. */
+export const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);

@@ -21,7 +21,7 @@
 
 /* ---------- Einleitung: Löffel kippt, Tropfen fällt, Figur taucht auf ---------- */
 .rounds.blei .rounds-intro { gap: 22px; }
-.blei-isub { padding: 8px 30px 12px; background: var(--paper); color: var(--ink) !important; border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 44px !important; rotate: 1deg; }
+.blei-isub { padding: 8px 30px 12px; background: var(--paper); color: var(--ink) !important; border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 44px !important; transform: rotate(1deg); }
 .foundry { position: relative; width: 820px; height: 470px; }
 .foundry > * { position: absolute; }
 .foundry .bowl { left: 60px; bottom: 0; width: 700px; height: 250px; background: #2E4A6B; border: 6px solid var(--ink); border-radius: 30px 30px 340px 340px / 30px 30px 230px 230px; box-shadow: var(--hard-lg); }
@@ -55,7 +55,7 @@
 /* ---------- Schreibrunde ---------- */
 .blei-write { display: flex; align-items: center; gap: 56px; width: 100%; }
 .blei-side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 26px; text-align: left; }
-.rounds.blei .rounds-prompt .blei-side .q { font-size: 72px; text-align: left; rotate: -1deg; }
+.rounds.blei .rounds-prompt .blei-side .q { font-size: 72px; text-align: left; transform: rotate(-1deg); }
 .blei-q2 { font-family: var(--font-hand); font-size: 52px; line-height: 1.1; color: var(--accent); }
 .blei-paper { display: flex; align-items: center; gap: 24px; padding: 18px 28px; background: var(--card-dark); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard-sm); font-size: 30px; color: var(--muted); }
 .blei-paper b { display: block; font-family: var(--font-display); font-size: 38px; color: var(--text); }
@@ -69,8 +69,8 @@
 .blei-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; text-align: left; }
 .blei-ask { font-family: var(--font-display); font-size: 56px; font-weight: 800; line-height: 1; color: var(--text); }
 .blei-opts, .blei-results { display: flex; flex-direction: column; gap: 16px; width: 100%; }
-.blei-opt, .blei-res { position: relative; display: flex; align-items: center; gap: 22px; padding: 10px 26px 12px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 42px; font-weight: 700; line-height: 1.15; rotate: -0.5deg; }
-.blei-opt:nth-child(even), .blei-res:nth-child(even) { rotate: 0.6deg; }
+.blei-opt, .blei-res { position: relative; display: flex; align-items: center; gap: 22px; padding: 10px 26px 12px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 42px; font-weight: 700; line-height: 1.15; transform: rotate(-0.5deg); }
+.blei-opt:nth-child(even), .blei-res:nth-child(even) { transform: rotate(0.6deg); }
 .blei-opt { animation: rp-in 0.45s calc(0.1s + var(--i) * 0.1s) var(--ease-out) both; }
 .blei-opt .t, .blei-res .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* Siegel-Buchstabe */
@@ -88,7 +88,7 @@
 .blei-vote.dense .blei-ask { font-size: 44px; }
 
 /* Auflösung: Zettel von wenig nach viel Stimmen, Autor als Klebe-Etikett oben rechts, Stimmen als Pins unten */
-.blei-head { position: relative; z-index: 1; width: 380px; margin-bottom: 6px; padding: 8px 18px 12px; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-size: 44px; font-weight: 800; line-height: 1.05; text-align: center; text-wrap: balance; rotate: -2deg; animation: rp-in 0.5s var(--d) var(--ease-pop) both; }
+.blei-head { position: relative; z-index: 1; width: 380px; margin-bottom: 6px; padding: 8px 18px 12px; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-size: 44px; font-weight: 800; line-height: 1.05; text-align: center; text-wrap: balance; transform: rotate(-2deg); animation: rp-in 0.5s var(--d) var(--ease-pop) both; }
 /* Sieger-Namen ganz zeigen: Größe aus der Namenslänge (--nl; die Display-Schrift braucht ≈ 0,56 em je Zeichen,
    gerechnet mit 0,6) passend zur Schildbreite. Umbruch nur zwischen mehreren Namen – nur extrem breite Namen
    (lauter „W“) dürfen notfalls im Namen umbrechen statt abgeschnitten zu werden. Zusatz „gleichauf …“ kleiner. */
@@ -104,7 +104,7 @@
 .blei-res.top { background: var(--accent); border-width: 5px; box-shadow: var(--hard); }
 /* Autor-Etikett: klebt links über der oberen Zettelkante, der Text beginnt erst darunter (Innenabstand oben) */
 .blei-res .who { position: absolute; left: 88px; top: -32px; z-index: 1; display: flex; gap: 8px; max-width: calc(100% - 180px); }
-.blei-au { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 16px 2px 2px; background: var(--card-dark); color: var(--text); border: 3px solid var(--ink); border-radius: var(--r-pill); font-family: var(--font-hand); font-size: 32px; line-height: 1; white-space: nowrap; rotate: -1.5deg; }
+.blei-au { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 16px 2px 2px; background: var(--card-dark); color: var(--text); border: 3px solid var(--ink); border-radius: var(--r-pill); font-family: var(--font-hand); font-size: 32px; line-height: 1; white-space: nowrap; transform: rotate(-1.5deg); }
 .blei-au .nm { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .blei-au.oracle .blei-oracle { display: grid; place-items: center; width: 50px; height: 50px; background: #6B4FA8; border-radius: 50%; }
 .blei-au.oracle .ico { width: 34px; height: 34px; }
@@ -112,11 +112,14 @@
 .blei-res .votes { flex: none; display: flex; align-self: center; padding: 18px 8px 0 0; }
 .blei-res .votes:empty { display: none; }
 .blei-res .vdot { position: relative; margin-right: -8px; animation: gain-pop 0.35s calc(var(--d) + 0.25s + var(--j) * 0.08s) var(--ease-pop) both; }
+.blei-res .vdot.m { margin-right: 12px; } /* „+1“ hängt rechts über den Pin hinaus – nicht auf den nächsten */
 .blei-res .vdot i { position: absolute; left: 50%; top: -22px; width: 32px; height: 32px; margin-left: -16px; }
 .blei-res .vdot i .ico { width: 100%; height: 100%; }
 .blei-res .gain { position: absolute; right: -46px; top: 50%; display: grid; place-items: center; width: 92px; height: 92px; margin-top: -46px; background: var(--accent); color: var(--ink); border: 4px solid var(--ink); border-radius: 50%; box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 36px; font-weight: 800; animation: gain-pop 0.4s calc(var(--d) + 0.35s) var(--ease-pop) both; }
 .blei-res.top .gain { background: var(--paper); }
-.blei-best { position: absolute; right: 60px; bottom: -28px; z-index: 2; background: var(--paper); font-size: 30px; --stamp-rot: -6deg; animation-delay: calc(var(--d) + 0.6s) !important; }
+/* Stempel auf der oberen Zettelkante (im freien Streifen über dem Text, links der Stimm-Pins): unten lag er auf
+   Pins und letzter Textzeile. Wenig gedreht, damit er weder in den Text noch in den Zettel darüber ragt. */
+.blei-best { position: absolute; right: 250px; top: -20px; z-index: 2; background: var(--paper); font-size: 30px; --stamp-rot: -3deg; animation-delay: calc(var(--d) + 0.6s) !important; }
 .blei-reveal.dense { gap: 40px; }
 .blei-reveal.dense .blei-results { gap: 32px; }
 .blei-reveal.dense .blei-res { padding: 43px 60px 10px 10px; gap: 18px; font-size: 34px; line-height: 1.12; }
@@ -142,3 +145,7 @@ body.eco .foundry .ladle { transform: rotate(34deg); }
 .rounds.blei .rounds-intro { gap: 14px; }
 .rounds.blei .rounds-intro .n { position: relative; z-index: 1; max-width: 100%; padding: 10px 48px 16px; font-size: var(--tv-answer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rounds.blei .rounds-intro .foundry { margin-top: 44px; }
+
+/* Volltreffer (gleiche Wahl wie der Besitzer): „+1“ am Stimm-Pin und eine Zeile unter der Figur */
+.blei-res .vdot .blei-plus { position: absolute; right: -12px; bottom: -12px; z-index: 1; padding: 0 7px 2px; background: var(--accent); color: var(--ink); border: 3px solid var(--ink); border-radius: 10px; font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1.1; }
+.blei-matchline { margin-top: 12px; background: #2F6B4F; }

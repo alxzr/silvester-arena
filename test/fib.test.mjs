@@ -110,3 +110,12 @@ test('Auch nachdem alle Fakten einmal dran waren: nie mehr als ~60 % einer Sorte
   }
   resetUsed();
 });
+
+test('Keine doppelte Verneinung: gelogene Aussagen sind nicht verneint formuliert', () => {
+  const bad = FACTS.filter((f) => !f.t && /\b(nicht|kein\w*|nie|niemals)\b/i.test(f.s)).map((f) => f.s);
+  assert.deepEqual(bad, []);
+  // sinngleiche Dubletten: gleicher Satz bis auf Satzzeichen
+  const norm = (s) => s.toLowerCase().replace(/[^a-zäöüß0-9]/g, '');
+  assert.equal(new Set(FACTS.map((f) => norm(f.s))).size, FACTS.length);
+  assert.ok(FACTS.filter((f) => f.c === 'silvester').length >= 30);
+});

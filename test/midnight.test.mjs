@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newYearTarget, phaseAt, formatLeft, addOffsetSample, deviceOffset, FINAL_MS, CELEBRATE_MS, clockCorrection, isSilvesterSeason, setSeasonMode, MidnightClock } from '../web/tv/midnight.js';
+import { newYearTarget, phaseAt, formatLeft, addOffsetSample, deviceOffset, FINAL_MS, CELEBRATE_MS, clockCorrection, isSilvesterSeason, setSeasonMode, MidnightClock, REHEARSAL } from '../web/tv/midnight.js';
 
 const at = (y, m, d, h = 0, min = 0, s = 0) => new Date(y, m - 1, d, h, min, s).getTime();
 
@@ -121,4 +121,63 @@ test('Uhrabgleich je Handy: Maximum der letzten Herzschläge – ein verspätete
   c = clockCorrection([deviceOffset(a), deviceOffset(b)], c);
   assert.equal(c, 3000, 'kein Sprung auf 1500');
   assert.equal(deviceOffset([]), undefined);
+});
+
+test('Mitternacht proben: Countdown, Feuerwerk, dann zurück – echte Uhr und Korrektur bleiben unberührt', () => {
+  globalThis.location ??= { search: '' };
+  const realNow = Date.now;
+  let t = new Date(2026, 6, 14, 21, 14).getTime(); // mitten im Jahr, Silvester-Modus aus
+  Date.now = () => t;
+  const phases = [];
+  const ticks = [];
+  try {
+    const clock = new MidnightClock({ enabled: false, onPhase: (p, i) => phases.push(`${i.rehearsal ? 'probe' : 'echt'}:${p}`), onTick: (i) => ticks.push(i) });
+    clearInterval(clock.timer);
+    clock.setCorrection(4000);
+    const before = clock.now();
+    assert.equal(clock.rehearse(), true, 'auch mit Silvester-Modus aus');
+    assert.equal(clock.rehearse(), false, 'nicht doppelt');
+    let last = ticks.at(-1);
+    assert.equal(last.show.phase, 'final');
+    assert.equal(last.show.left, REHEARSAL.countdown);
+    assert.equal(last.phase, 'normal', 'echte Phase bleibt');
+    assert.equal(clock.now(), before, 'Uhrzeit unverändert');
+    t += REHEARSAL.countdown;
+    clock.tick();
+    assert.equal(ticks.at(-1).show.phase, 'celebrate');
+    t += REHEARSAL.celebrate;
+    clock.tick();
+    last = ticks.at(-1);
+    assert.equal(last.show.rehearsal, false);
+    assert.equal(clock.rehearsal, null);
+    assert.equal(clock.correction, 4000, 'Uhrkorrektur unverändert');
+    assert.deepEqual(phases, ['echt:normal', 'probe:final', 'probe:celebrate', 'echt:normal']);
+    // Abbrechen
+    clock.rehearse();
+    clock.stopRehearsal();
+    assert.deepEqual(phases.slice(-2), ['probe:final', 'echt:normal']);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('Mitternacht proben: nicht während der echten Mitternacht, und die echte löst eine laufende Probe ab', () => {
+  globalThis.location ??= { search: '' };
+  const realNow = Date.now;
+  const midnight = new Date(new Date(realNow()).getFullYear() + 1, 0, 1).getTime();
+  let t = midnight - 70_000; // 23:58:50
+  Date.now = () => t;
+  const phases = [];
+  try {
+    const clock = new MidnightClock({ onPhase: (p, i) => phases.push(`${i.rehearsal ? 'probe' : 'echt'}:${p}`), onTick() {} });
+    clearInterval(clock.timer);
+    assert.equal(clock.rehearse(), true);
+    t += 15_000; // 23:59:05 → echter Countdown
+    clock.tick();
+    assert.equal(clock.rehearsal, null);
+    assert.equal(clock.rehearse(), false, 'während des echten Countdowns keine Probe');
+    assert.deepEqual(phases, ['echt:normal', 'probe:final', 'echt:final']);
+  } finally {
+    Date.now = realNow;
+  }
 });

@@ -1,16 +1,18 @@
 import { badge } from '../shared/art.js';
-import { icon, medalIcon, awardIcon } from '../shared/icons.js';
+import { icon, awardIcon } from '../shared/icons.js';
 // Handy-Controller: zeigt, was der TV vorgibt (Nachrichten {type:'view', view, …}).
 import { PlayerConnection } from '../shared/net.js';
 import { PHONE_VIEWS } from '../games/phone-registry.js';
 import { COLORS, drawStroke } from '../games/draw/shared.js';
-import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown, face, rememberPeople, setSelfFace, personOf } from './ui.js';
+import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown, face, rememberPeople, setSelfFace } from './ui.js';
 import { gameTitles, setMyName, confetti, plain } from './kit.js';
 import { Sketch } from './sketch.js';
 import { avatarHtml, avatarThumb } from '../tv/avatar.js';
 import { AVATAR_BGS, DEFAULT_BG, STICKERS, resolveBg, stickerStrokes } from '../shared/avatar-art.js';
 import { keepAwake } from './awake.js';
 import { ReactionBar } from './reactions.js';
+import { errorReporter } from './report.js';
+import { gameFacts } from '../core/game-meta.js';
 
 
 keepAwake();
@@ -57,6 +59,8 @@ const connSheet = (title, text, steps, btn) => `<div class="conn-sheet"><i class
   <h2>${title}</h2><p class="muted">${text}</p>
   ${steps.length ? `<ol class="conn-steps">${steps.map((x) => `<li>${x}</li>`).join('')}</ol>` : ''}
   ${btn ? `<button class="pbtn" id="reconnect">${btn}</button>` : ''}</div>`;
+const reportError = errorReporter((m) => net.send(m)); // Fehler → TV-Debug-Overlay (PROTOCOL.md: clientError)
+reportError.install();
 function connShow(kind, html) {
   connEl.hidden = false;
   connEl.className = kind;
@@ -88,7 +92,7 @@ const net = new PlayerConnection(deviceId, onMessage, (online, code) => {
   connShow('strip', '<span class="conn-spin" aria-hidden="true"></span><b>Verbindung wird wiederhergestellt …</b>');
   connTimer = setTimeout(() => {
     connShow('sheet', connSheet('Fernseher nicht erreichbar', 'Keine Verbindung zum Fernseher. Deine Punkte sind sicher – wir versuchen es weiter.',
-      ['Läuft die Arena-App am TV noch?', 'Ist dein Handy im selben WLAN?'], `${icon('refresh')} Neu verbinden`));
+      ['Läuft die Arena-App am Fernseher noch?', 'Ist dein Handy im selben WLAN?'], `${icon('refresh')} Neu verbinden`));
   }, 15_000);
 }, { beforeFlush: join });
 
@@ -126,9 +130,14 @@ function onMessage(msg) {
   if (msg.type === 'hb') return;
   if (msg.season !== undefined) setSeason(msg.season);
   if (msg.me !== undefined) setMe(msg.me, msg.ctl);
-  if (msg.paused !== undefined) setPaused(msg.paused);
+  // Aussetzen: kein Pausenschleier über der eigenen Karte („Bin wieder da“ bleibt antippbar)
+  if (msg.paused !== undefined) setPaused(msg.me?.away ? null : msg.paused, pauseReason(msg));
   if (msg.react !== undefined) reactBar.setEnabled(msg.react);
+  if (msg.ask !== undefined) setAsk(msg.ask);
+  if (msg.askKind !== undefined) askState = { kind: msg.askKind, fixed: String(msg.fixedName ?? '') };
   if (msg.type === 'rejoin') return join();
+  if (msg.type === 'event' && msg.event === 'leaderAsk') return; // trägt nur `ask` (oben)
+  if (msg.type === 'event' && msg.event === 'rules') return showRulesSheet(msg);
   if (msg.type === 'view') return show(msg);
   if (msg.type === 'event' && msg.event === 'toast') return phoneToast(String(msg.text ?? ''));
   if (msg.type === 'event' && msg.event === 'reactCool') return reactBar.cool(Number(msg.ms));
@@ -138,12 +147,25 @@ function onMessage(msg) {
 let portrait = '';
 let evening = null; // eigene Abendpunkte (Lobby, Ergebnis, Finale) – Pille in der Kopfzeile
 let leaderName = ''; // wer leitet (aus der Lobby) – „Anna hat pausiert“, „Anna startet gleich“
+/** Was „Spielleitung übernehmen?“ gerade bewirkt (vom TV, Room.askKind): ask | standIn | now – und wer fest leitet. */
+let askState = { kind: 'ask', fixed: '' };
 let meHtml = null; // zuletzt gezeichnete Kopfzeile – nur bei Änderung neu bauen (Knöpfe nicht unter dem Finger tauschen)
+
+/**
+ * Gemalter Avatar aus dem Speicher – nur in gültiger Form: Kaputter Speicher (falsches Format, null-Einträge) darf das
+ * Handy nicht lahmlegen. Liefert { strokes, bg? } (strokes evtl. leer) oder null.
+ */
+function readSavedAvatar() {
+  const saved = parseJson(store.get('avatar'));
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+  const strokes = Array.isArray(saved.strokes) ? saved.strokes.filter((x) => x && typeof x === 'object' && Array.isArray(x.p)) : [];
+  return { ...saved, strokes };
+}
 
 /** Eigenes Gesicht in gutem Format: gemalter Avatar aus dem Speicher (falls der TV ihn hat), sonst Lobby-Bild. */
 function ownAvatar() {
   if (!me?.hasAvatar) return null;
-  const saved = parseJson(store.get('avatar'));
+  const saved = readSavedAvatar();
   if (!saved?.strokes?.length) return null;
   const pc = me.color;
   const strokes = saved.strokes.map((x) => ({ c: x.e ? resolveBg(saved.bg ?? DEFAULT_BG, pc) : x.c, w: x.w, p: x.p }));
@@ -157,9 +179,39 @@ setSelfFace((size) => {
 });
 const meFace = (size) => (me ? face({ name: me.name, color: me.color, thumb: portrait || undefined }, size, { self: true }) : '');
 
+/**
+ * Avatar vom letzten Abend: Kennt der TV für diesen Platz keinen Avatar (neuer Abend, neuer Raum), aber das Handy hat
+ * noch die Striche, schickt es sie einmal von selbst mit – außer man hat zuletzt bewusst die Figur gewählt.
+ * Größe und Format prüft der TV wie bei einem frisch gemalten Avatar (sanitizeAvatar).
+ */
+let avatarOffered = false;
+function restoreAvatar() {
+  if (me?.hasAvatar) avatarOffered = false; // angekommen – bei einem neuen Raum später erneut anbieten
+  if (avatarOffered || !me || me.hasAvatar || store.get('avatarOff') === '1') return;
+  const saved = readSavedAvatar();
+  if (!saved?.strokes?.length) return;
+  avatarOffered = true; // nur einmal – lehnt der TV ab, nicht in einer Schleife nachschicken
+  const av = savedAvatar(saved, me.color);
+  net.send({ type: 'avatar', ...av });
+}
+
+/** Gespeicherte Striche → Avatar wie aus dem Editor (Radierer und Hintergrund in der aktuellen Spielerfarbe). */
+function savedAvatar(saved, pc) {
+  const bg = 'bg' in saved ? saved.bg : DEFAULT_BG;
+  const strokes = saved.strokes.map((x) => ({ c: x.e ? resolveBg(bg, pc) : x.c, w: x.w, p: x.p }));
+  const av = bg === DEFAULT_BG ? { strokes } : { strokes, bg: resolveBg(bg, pc) };
+  if (saved.strokes.some((x) => x.h)) av.hat = true;
+  return av;
+}
+
 function setMe(m, c) {
   if (!m || m.color !== me?.color) portrait = '';
   me = m;
+  try {
+    restoreAvatar();
+  } catch (err) {
+    reportError(err, 'Avatar vom letzten Abend'); // nie die Ansicht blockieren
+  }
   ctl = c ?? null;
   setMyName(m?.name);
   reactBar.setSeated(!!m);
@@ -169,7 +221,7 @@ function setMe(m, c) {
   document.body.classList.toggle('seated', !!m);
   const html = !m
     ? `<span class="brand-dot" aria-hidden="true">${icon('party')}</span><span class="name">${brand()}</span>`
-    : `${meFace(36)}<span class="name">${esc(m.name)}</span>${m.leader ? `<span class="badge">${icon('star')}<span>Leitung</span></span>` : ''}`;
+    : `<span class="me-face">${meFace(36)}${m.leader ? `<span class="badge lead-star" role="img" aria-label="Spielleitung" title="Spielleitung">${icon('star')}</span>` : ''}</span><span class="name">${esc(m.name)}</span>`;
   if (html !== meHtml) {
     meHtml = html;
     meEl.innerHTML = html;
@@ -190,10 +242,47 @@ function setEvening(total) {
 }
 
 /**
- * Pause: Schleier über der Ansicht (Kopfzeile und Reaktionen bleiben bedienbar) mit großem Pausenzeichen,
- * wer pausiert hat und was zu tun ist. Die Spielleitung bekommt „Weiter“ als Primärknopf.
+ * Warum steht das Spiel? Der TV schickt neben `paused` (Anzeigetext) das Feld `pauseReason`:
+ * 'players' | 'background' | 'plan' | 'rules' | 'leader' | 'newYear' | null (PROTOCOL.md).
  */
-function setPaused(text) {
+const PAUSE_REASONS = ['players', 'background', 'plan', 'rules', 'leader', 'newYear'];
+function pauseReason(msg) {
+  return PAUSE_REASONS.includes(msg.pauseReason) ? msg.pauseReason : null;
+}
+let pauseWhy = null; // zuletzt gemeldeter Grund (Leitungs-Menü: „Spielplan überspringen“)
+
+/**
+ * Text je Grund: Überschrift, Hinweis (wer „Weiter“ drücken darf bzw. wer nichts tun muss), Zeichen.
+ * 'players' nimmt den TV-Text („Warte auf Ben …“), weil er die Namen kennt.
+ */
+function pauseCopy(reason, text, mine) {
+  const who = leaderName || 'Die Spielleitung';
+  switch (reason) {
+    case 'players':
+      return { kicker: 'Pause', title: text, hint: 'Du musst nichts tun – es geht von selbst weiter, sobald alle wieder da sind.' };
+    case 'background':
+      return { kicker: 'Pause', title: 'Der Fernseher zeigt gerade was anderes', hint: 'Du musst nichts tun – es geht weiter, sobald die Arena wieder auf dem Fernseher ist.' };
+    case 'rules':
+      return { kicker: 'Pause', title: 'Regeln am Fernseher', ic: 'tv',
+        hint: mine ? 'Alle lesen am Fernseher mit – tipp auf „Weiter“, wenn ihr so weit seid.' : 'Lies mit – das Spiel geht an derselben Stelle weiter.' };
+    case 'newYear':
+      return { kicker: 'Mitternacht', title: 'Frohes Neues!', ic: 'party',
+        hint: mine ? 'Erst mal anstoßen – tipp auf „Weiter“, wenn alle wieder da sind.' : `Erst mal anstoßen – ${who} macht weiter, wenn alle wieder da sind.` };
+    case 'leader':
+      return { kicker: 'Pause', title: mine ? 'Du hast pausiert' : `${who} hat pausiert`,
+        hint: mine ? 'Alle warten auf dich – tipp auf „Weiter“, wenn ihr so weit seid.' : 'Du musst nichts tun – es geht gleich weiter. Schau auf den Fernseher.' };
+    default:
+      return { kicker: 'Pause', title: text, hint: 'Du musst nichts tun – es geht von selbst weiter.' };
+  }
+}
+
+/**
+ * Pause: Schleier über der Ansicht (Kopfzeile und Reaktionen bleiben bedienbar) mit großem Zeichen,
+ * warum es steht und was zu tun ist. Hält die Spielleitung an (Pause, Regeln, Frohes Neues), bekommt sie „Weiter“.
+ */
+function setPaused(value, reason = null) {
+  const text = typeof value === 'string' && value ? value : null;
+  pauseWhy = text ? reason : null;
   let bar = document.getElementById('pausebar');
   // Während der Pause verwirft der TV Eingaben – also gar nicht erst annehmen
   const was = document.body.classList.contains('is-paused');
@@ -202,7 +291,7 @@ function setPaused(text) {
   if (text && document.activeElement?.matches?.('input, textarea')) document.activeElement.blur();
   if (was !== !!text) current?.inst?.paused?.(!!text);
   if (!text) return bar?.remove();
-  const key = `${!!ctl?.paused}|${text}`;
+  const key = `${!!ctl?.paused}|${reason}|${text}|${leaderName}`;
   if (bar?.dataset.key === key) {
     // Gleicher Stand: Schleier stehen lassen. Blieb „Weiter“ ohne Wirkung (TV pausiert weiter), wieder freigeben.
     const go = bar.querySelector('button');
@@ -214,13 +303,18 @@ function setPaused(text) {
     document.body.append(bar);
   }
   bar.dataset.key = key;
-  const mine = !!ctl?.paused;
-  const plain = text === 'Pause';
-  const title = plain ? (mine ? 'Du hast pausiert' : `${leaderName || 'Die Spielleitung'} hat pausiert`) : text;
-  const hint = mine ? 'Alle warten auf dich – tipp auf „Weiter“, wenn ihr so weit seid.'
-    : plain ? 'Du musst nichts tun – es geht gleich weiter. Schau auf den Fernseher.' : 'Du musst nichts tun – es geht von selbst weiter.';
-  bar.innerHTML = `<div class="pause-card"><span class="pause-ic">${icon('pause', { size: 72 })}</span>
-    <p class="kicker">Pause</p><h2>${esc(title)}</h2><p class="muted">${esc(hint)}</p></div>`;
+  bar.dataset.reason = reason ?? '';
+  if (reason === 'plan') {
+    // Spielplan nach dem Mix-Start: keine Pause, sondern der Auftakt – ohne Pausenzeichen und ohne „Weiter“
+    bar.innerHTML = `<div class="pause-card plan-card"><span class="pause-ic">${icon('party', { size: 72 })}</span>
+      <p class="kicker">Party-Mix</p><h2>Gleich geht’s los</h2><p class="muted">Der Spielplan steht am Fernseher – du musst nichts tun.</p></div>`;
+    return;
+  }
+  // „Weiter“ nur, wenn die Spielleitung selbst angehalten hat (ctl.paused) – auf Mitspieler oder den TV wartet sie mit
+  const mine = !!ctl?.paused && ['leader', 'rules', 'newYear'].includes(reason);
+  const c = pauseCopy(reason, text, mine);
+  bar.innerHTML = `<div class="pause-card"><span class="pause-ic">${icon(c.ic ?? 'pause', { size: 72 })}</span>
+    <p class="kicker">${esc(c.kicker)}</p><h2>${esc(c.title)}</h2><p class="muted">${esc(c.hint)}</p></div>`;
   if (mine) {
     const go = h(`<button class="pbtn">${icon('play2')} Weiter</button>`);
     go.onclick = () => {
@@ -231,6 +325,77 @@ function setPaused(text) {
     bar.querySelector('.pause-card').append(go);
   }
 }
+
+/**
+ * Rückfrage an die Spielleitung: „Ben möchte die Leitung übernehmen“ – behalten oder abgeben.
+ * Ohne Antwort gibt der TV die Leitung nach Ablauf ab; das Blatt schließt, sobald der TV kein `ask` mehr schickt.
+ */
+let askEl = null;
+let askStop = () => {};
+function setAsk(ask) {
+  if (!ask || !me?.leader) {
+    askStop();
+    askEl?.remove();
+    askEl = null;
+    return;
+  }
+  const key = `${ask.name}|${ask.color}`;
+  if (askEl?.dataset.key === key) return; // läuft schon – Restzeit zählt am Handy weiter
+  askStop();
+  askEl?.remove();
+  askEl = h(`<div class="modal-back ask-back"><div class="modal card ask-sheet" role="alertdialog" aria-modal="true" aria-labelledby="ask-title">
+    <i class="grip" aria-hidden="true"></i>
+    <div class="ask-top">${face({ name: ask.name, color: ask.color }, 56)}<h2 id="ask-title"><b class="pname" style="--pc:${esc(ask.color)}">${esc(ask.name)}</b> möchte die Spielleitung übernehmen</h2></div>
+    <p class="muted ask-note">Ohne Antwort geht die Spielleitung in <b class="tnum ask-left"></b> an ${esc(ask.name)}.</p>
+    <div class="ask-bar" aria-hidden="true"><i></i></div>
+    <div class="modal-buttons"><button class="secondary" data-give="0">Behalten</button><button class="pbtn" data-give="1">Abgeben</button></div>
+  </div></div>`);
+  askEl.dataset.key = key;
+  const total = Math.max(1, Number(ask.left) || 0);
+  const bar = askEl.querySelector('.ask-bar i');
+  const left = askEl.querySelector('.ask-left');
+  for (const b of askEl.querySelectorAll('[data-give]')) {
+    b.onclick = () => {
+      for (const x of askEl.querySelectorAll('[data-give]')) x.disabled = true;
+      net.send({ type: 'answerAsk', give: b.dataset.give === '1' });
+    };
+  }
+  // Die Frist läuft am TV auch während einer Pause weiter – die Anzeige also auch
+  askStop = countdown(total, total, (ms, k) => {
+    left.textContent = `${Math.ceil(ms / 1000)} s`;
+    bar.style.transform = `scaleX(${k.toFixed(3)})`;
+  }, { pausable: false });
+  document.body.append(askEl);
+  vibrate([80, 60, 80]);
+  attention();
+}
+
+/**
+ * „?“ in der Kopfzeile: Regeln des laufenden Spiels als Blatt von oben. Das Spiel läuft weiter; ein Tipp irgendwohin
+ * schließt das Blatt, und eine neue Spielansicht (z. B. „Du bist dran“) schließt es von selbst – es verdeckt nie eine
+ * Eingabe, die gerade erst erscheint.
+ */
+let rulesEl = null;
+function closeRulesSheet() {
+  rulesEl?.remove();
+  rulesEl = null;
+}
+function showRulesSheet(d) {
+  closeRulesSheet();
+  if (!inGameView() || !Array.isArray(d.rules)) return;
+  rulesEl = h(`<div class="rules-sheet-back" role="dialog" aria-label="Regeln"><div class="paper ink rules-card rules-sheet" style="--ga:var(--g-${esc(d.gameId ?? 'none')}, var(--accent))">
+    <span class="tape top"></span>
+    <div class="rules-top">${badge(d.gameId)}<div><p class="kicker">So geht’s</p><h2>${esc(d.game)}</h2></div></div>
+    <ol>${d.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
+    <p class="rules-close">Tippen zum Schließen – das Spiel läuft weiter.</p>
+  </div></div>`);
+  rulesEl.dataset.view = current?.name ?? '';
+  // Schließen erst beim Loslassen, damit der Tipp nicht auf dem Knopf darunter landet
+  rulesEl.addEventListener('click', (e) => { e.stopPropagation(); closeRulesSheet(); });
+  document.body.append(rulesEl);
+}
+/** Läuft gerade ein Spiel (Spielansicht oder Zuschauen)? Dann gibt es das „?“ in der Kopfzeile. */
+const inGameView = () => !!current && (current.name.includes('.') || current.name === 'spectate');
 
 let lastView = null; // zuletzt empfangene Ansicht (nur für den Test-Haken)
 let renders = 0; // wie oft eine Ansicht neu aufgebaut wurde (Test-Haken)
@@ -254,22 +419,41 @@ function show(data) {
   try {
     inst = factory ? factory(root, data, api) || {} : {};
   } catch (err) {
+    reportError(err, `Ansicht ${name}`);
     root.innerHTML = `<div class="center"><h2>Hoppla</h2><p class="muted">${esc(err.message)}</p></div>`;
   }
   current = { name, inst };
+  if (rulesEl && rulesEl.dataset.view !== name) closeRulesSheet(); // neue Ansicht → Eingabe frei
   renders++;
   reactBar.setView(name, inst);
   if (document.body.classList.contains('is-paused')) inst.paused?.(true);
   renderBar();
 }
 
-/** Spielleitung: Menü mit Pause, Überspringen, Beenden, Ton. */
+/** Kopfzeile rechts: „?“ (Regeln, für alle im Spiel) und das Menü der Spielleitung (Pause, Überspringen, Beenden, Ton …). */
+let closeLeaderMenu = null; // offenes Menü der Spielleitung schließen (Leitung weg)
 function renderBar() {
-  // Der Knopf liest ctl erst beim Antippen – also nur tauschen, wenn er kommen oder gehen muss
-  const want = !!(me?.leader && ctl);
-  if (want === !!barRight.querySelector('button')) return;
+  // Die Knöpfe lesen ctl erst beim Antippen – also nur tauschen, wenn sie kommen oder gehen müssen
+  const wantMenu = !!(me?.leader && ctl);
+  if (!wantMenu) closeLeaderMenu?.();
+  const wantHelp = !!me && inGameView();
+  const wantSelf = !!me && !wantMenu; // Gäste: eigenes Menü (Aussetzen, Abend verlassen)
+  // Im Spiel: „?“ kommt dazu, die Abendpunkte-Pille geht (das Spiel zeigt seine eigenen Punkte) – der Name bleibt lesbar
+  document.body.classList.toggle('in-game', wantHelp);
+  if (!wantHelp) closeRulesSheet();
+  if (wantMenu === !!barRight.querySelector('#menu-btn') && wantHelp === !!barRight.querySelector('#help-btn') && wantSelf === !!barRight.querySelector('#self-btn')) return;
   barRight.innerHTML = '';
-  if (!want) return;
+  if (wantHelp) {
+    const help = h('<button id="help-btn" class="icon-btn help-btn" aria-label="Regeln">?</button>');
+    help.onclick = () => (rulesEl ? closeRulesSheet() : net.send({ type: 'rules' }));
+    barRight.append(help);
+  }
+  if (wantSelf) {
+    const self = h(`<button id="self-btn" class="icon-btn" aria-label="Mein Menü">${icon('menu')}<span class="sr">Mein Menü</span></button>`);
+    self.onclick = openSelfMenu;
+    barRight.append(self);
+  }
+  if (!wantMenu) return;
   const btn = h(`<button id="menu-btn" class="icon-btn" aria-label="Menü">${icon('menu')}<span class="sr">Menü</span></button>`);
   btn.onclick = openLeaderMenu;
   barRight.append(btn);
@@ -277,18 +461,38 @@ function renderBar() {
 
 async function openLeaderMenu() {
   const inGame = current?.name?.includes('.') || current?.name === 'spectate' || current?.name === 'rules';
+  const planSkip = pauseWhy === 'plan'; // Beschriftung „Spielplan überspringen“ steht beim Öffnen fest – das Ziel auch
   const buttons = [];
   if (inGame) {
-    buttons.push({ label: ctl.paused ? 'Weiter' : 'Pause', icon: ctl.paused ? 'play2' : 'pause2', value: ctl.paused ? 'resume' : 'pause', tile: true });
+    // Während des Mix-Spielplans wirkt „Pause“ nicht (der Plan wartet ohnehin) – dann nur „Spielplan überspringen“
+    if (!planSkip || ctl.paused) buttons.push({ label: ctl.paused ? 'Weiter' : 'Pause', icon: ctl.paused ? 'play2' : 'pause2', value: ctl.paused ? 'resume' : 'pause', tile: true });
     // „Zug“ nur in Spielen mit Zügen (Minigolf, Malen & Raten); Rundenspiele überspringen die Runde
-    if (ctl.canSkip) buttons.push({ label: current?.name === 'rules' ? 'Regeln überspringen' : /^(golf|draw)\./.test(current?.name ?? '') ? 'Zug überspringen' : 'Überspringen', icon: 'skip', value: 'skip', tile: true });
+    if (ctl.canSkip) buttons.push({ label: planSkip ? 'Spielplan überspringen' : current?.name === 'rules' ? 'Regeln überspringen' : /^(golf|draw)\./.test(current?.name ?? '') ? 'Zug überspringen' : 'Überspringen', icon: 'skip', value: 'skip', tile: true });
+    if (ctl.rules && !ctl.paused) buttons.push({ label: 'Regeln am TV zeigen', icon: 'tv', value: 'showRules', tile: true });
   }
   buttons.push({ label: ctl.muted ? 'Ton am TV an' : 'Ton am TV aus', icon: ctl.muted ? 'soundLine' : 'muteLine', value: 'mute', tile: true });
   if (current?.name === 'lobby' && lobbyData) buttons.push({ label: 'Einstellungen', icon: 'gear', value: 'settings', tile: true });
+  // Vertretung (Handy der festen Leitung ist weg): sich selbst festsetzen, damit die Leitung nicht zurückspringt
+  if (ctl.standIn) buttons.push({ label: 'Leitung behalten', icon: 'star', value: 'keep', kind: 'secondary' });
+  // Abend beenden: gut auffindbar in Lobby und Ergebnis (nur, wenn es schon Abendpunkte gibt)
+  if (ctl.points && (current?.name === 'lobby' || current?.name === 'results')) buttons.push({ label: 'Abend beenden → Siegerehrung', icon: 'trophy', value: 'endEvening', kind: 'secondary' });
+  if (ctl.others?.length) buttons.push({ label: 'Spielleitung abgeben', icon: 'people', value: 'handoff', kind: 'secondary' });
   if (inGame) buttons.push({ label: 'Spiel beenden', icon: 'close', value: 'abort', kind: 'danger' });
-  const choice = await menuModal('Spielleitung', buttons);
-  if (!choice) return;
+  buttons.push(...selfButtons()); // Aussetzen / Abend verlassen – auch die Leitung (die Vertretung übernimmt)
+  // Im Spiel: Musik und Effekte direkt im Menü (dieselben Stufen wie im Einstellungsblatt der Lobby)
+  const extra = inGame && ctl.audio ? soundControls(ctl.audio) : null;
+  // Geht die Leitung weg, während das Menü offen ist (feste Leitung zurück), schließt renderBar() es
+  const choice = await menuModal('Spielleitung', buttons, extra, (close) => { closeLeaderMenu = close; });
+  closeLeaderMenu = null;
+  if (!choice || !ctl) return;
   if (choice === 'settings') return openSettings();
+  if (choice === 'sitout' || choice === 'back' || choice === 'leave') return selfChoice(choice);
+  if (choice === 'keep') return ctl.standIn && net.send({ type: 'setLeader', seat: ctl.id });
+  if (choice === 'handoff') return handOff(ctl?.others ?? []);
+  if (choice === 'endEvening') {
+    if (await confirmModal('Abend beenden?', 'Jetzt kommt die große Siegerehrung. Danach könnt ihr mit denselben Punkten weiterspielen oder eine neue Wertung starten.', 'Zur Siegerehrung')) net.send({ type: 'finale' });
+    return;
+  }
   if (choice === 'abort') {
     if (ctl?.mix) {
       // Party-Mix: nur dieses Spiel auslassen oder den ganzen Mix beenden (dann gleich die Siegerehrung)
@@ -304,11 +508,63 @@ async function openLeaderMenu() {
   }
   if (choice === 'pause' || choice === 'resume') return net.send({ type: 'pause', on: choice === 'pause' });
   if (choice === 'mute') return net.send({ type: 'mute', on: !ctl?.muted });
+  // „Spielplan überspringen“ trägt sein Ziel: Ist der Plan inzwischen zu, verwirft der TV es (statt die Regelkarte zu treffen)
+  if (choice === 'skip' && planSkip) return net.send({ type: 'skip', what: 'plan' });
   net.send({ type: choice });
 }
 
-/** Blatt von unten: Kacheln (tile) in einer Reihe, darunter Zeilen; Schließen über ✕ oder Tippen daneben. */
-function menuModal(title, buttons) {
+// ---- Aussetzen und Gehen (eigenes Menü) -------------------------------------------------------------
+/** Zeilen fürs eigene Menü: „Ich setze aus“ bzw. „Bin wieder da“, „Abend verlassen“. */
+function selfButtons() {
+  return [
+    me?.away
+      ? { label: 'Bin wieder da', icon: 'play2', value: 'back', kind: 'secondary' }
+      : { label: 'Ich setze aus', icon: 'pause2', value: 'sitout', kind: 'secondary' },
+    { label: 'Abend verlassen', icon: 'arrow', value: 'leave', kind: 'danger' },
+  ];
+}
+
+/** Menü für Gäste (die Leitung hat dieselben Zeilen in ihrem Menü). */
+async function openSelfMenu() {
+  const choice = await menuModal(me?.name ?? 'Menü', selfButtons());
+  if (choice) selfChoice(choice);
+}
+
+async function selfChoice(choice) {
+  if (choice === 'sitout') return net.send({ type: 'away', on: true });
+  if (choice === 'back') return net.send({ type: 'away', on: false });
+  if (choice !== 'leave') return;
+  const pts = Number(evening) || 0;
+  const name = me?.name ?? '';
+  const text = pts > 0
+    ? `Dein Platz wird frei. Deine ${pts} ${pts === 1 ? 'Abendpunkt bleibt' : 'Abendpunkte bleiben'} unter „${name}“ stehen – trittst du mit dem Namen wieder bei, hast du ${pts === 1 ? 'ihn' : 'sie'} zurück.`
+    : 'Dein Platz wird frei. Mitspielen kannst du jederzeit wieder.';
+  if (!(await confirmModal('Abend verlassen?', `${text} Nur kurz weg? Dann lieber „Ich setze aus“.`, 'Verlassen'))) return;
+  store.set('name', ''); // nicht von selbst wieder beitreten
+  net.send({ type: 'leave' });
+}
+
+/** Musik-Stufen und Effekte-Schalter fürs Spiel-Menü (wirken sofort, das Menü bleibt offen). */
+function soundControls(levels) {
+  const box = h(`<div class="menu-sound"><div class="set-item"><div class="set-txt"><b>Musik</b></div><div data-slot="music"></div></div>
+    <button class="set-item set-switch" data-k="fx"><span class="set-txt"><b>Effekte</b><small>Klicks, Jubel und Signale</small></span><span class="switch"><span class="sw-state"></span></span></button></div>`);
+  const music = segment('Musik', MUSIC_LEVELS, levels.music ?? 'quiet', (v) => net.send({ type: 'audio', kind: 'music', value: v }));
+  box.querySelector('[data-slot="music"]').replaceWith(music);
+  const fx = box.querySelector('[data-k="fx"]');
+  setSwitch(fx, (levels.fx ?? 'normal') !== 'off');
+  fx.onclick = () => {
+    const on = fx.getAttribute('aria-pressed') !== 'true';
+    setSwitch(fx, on);
+    net.send({ type: 'audio', kind: 'fx', value: on ? 'normal' : 'off' });
+  };
+  return box;
+}
+
+/**
+ * Blatt von unten: Kacheln (tile) in einer Reihe, darunter extra (z. B. Ton-Regler) und Zeilen; Schließen über ✕ oder
+ * Tippen daneben. onOpen(close) bekommt eine Funktion, die das Blatt von außen schließt (Ergebnis null).
+ */
+function menuModal(title, buttons, extra = null, onOpen = null) {
   return new Promise((resolve) => {
     const back = h(`<div class="modal-back"><div class="modal card menu-sheet" role="dialog" aria-modal="true"><i class="grip" aria-hidden="true"></i>
       <div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn sheet-close" aria-label="Schließen">${icon('close')}</button></div>
@@ -321,9 +577,12 @@ function menuModal(title, buttons) {
       (b.tile ? tiles : back.querySelector('.sheet')).append(el);
     }
     if (!tiles.children.length) tiles.remove();
+    if (extra && tiles.parentNode) tiles.after(extra);
+    else if (extra) back.querySelector('.sheet').prepend(extra);
     back.querySelector('.sheet-close').onclick = () => done(null);
     back.addEventListener('click', (e) => { if (e.target === back) done(null); });
     document.body.append(back);
+    onOpen?.(() => { if (back.isConnected) done(null); });
   });
 }
 
@@ -438,9 +697,25 @@ const CORE_VIEWS = {
     };
   },
 
+  /** Platz setzt aus: ruhige Karte, was gerade läuft, „Bin wieder da“. */
+  away(el, d) {
+    const now = d.where === 'game' && d.game ? `Gerade läuft <b>${esc(plain(d.game))}</b> – du bist ab der nächsten Runde wieder dabei, sobald du zurück bist.`
+      : d.where === 'results' ? 'Die anderen schauen gerade aufs Ergebnis.'
+        : d.where === 'finale' ? 'Gerade läuft die Siegerehrung.'
+          : `${d.leaderName ? esc(d.leaderName) : 'Die Spielleitung'} sucht das nächste Spiel aus – ohne dich, bis du zurück bist.`;
+    const wrap = page('away-page', `<div class="center away-hero"><div class="hero-ic">${icon('pause2', { size: 72 })}</div><p class="kicker">Auszeit</p><h1>Du setzt aus</h1>
+      <p class="muted">${now} Niemand wartet auf dich, deine Punkte bleiben.</p></div>`,
+    '<button class="pbtn" id="back">Bin wieder da</button><button class="secondary small" id="leave-room">Abend verlassen</button>');
+    el.append(wrap);
+    once(wrap.querySelector('#back'), () => net.send({ type: 'away', on: false }));
+    wrap.querySelector('#leave-room').onclick = () => selfChoice('leave');
+    // Gleicher Stand erneut → stehen lassen (Knopf nicht unter dem Finger tauschen)
+    return { update: (nd) => nd.where === d.where && nd.game === d.game && nd.leaderName === d.leaderName };
+  },
+
   full(el, d) {
     const wrap = page('full-page', `<div class="center"><div class="hero-ic">${icon('people', { size: 72 })}</div><h1>Alle Plätze belegt</h1>
-      <p class="muted">Mehr als vier passen leider nicht rein.</p></div>`, '<button class="pbtn" id="retry">Nochmal versuchen</button><button class="secondary" id="other">Anderer Name</button>');
+      <p class="muted">Vier spielen gleichzeitig. Wechselt euch ab – sobald ein Platz frei ist, tipp auf „Nochmal versuchen“.</p></div>`, '<button class="pbtn" id="retry">Nochmal versuchen</button><button class="secondary" id="other">Anderer Name</button>');
     el.append(wrap);
     const claim = claimButtons(d.claimable);
     if (claim) wrap.querySelector('.center').append(claim);
@@ -471,7 +746,7 @@ const CORE_VIEWS = {
 
   spectate(el, d) {
     el.append(h(`<div class="center spectate"><div class="hero-ic">${icon('tv', { size: 80 })}</div><p class="kicker">Läuft gerade</p><h1>${esc(d.game)}</h1>
-      <p class="muted">Beim nächsten Spiel bist du dabei! Bis dahin: zuschauen und reagieren.</p></div>`));
+      <p class="muted">${d.next ? `Als Nächstes im Party-Mix: <b>${esc(plain(d.next))}</b> – da bist du dabei.` : d.mix ? 'Danach kommt die Siegerehrung.' : 'Nach diesem Spiel bist du in der Lobby mit dabei.'} Bis dahin: zuschauen und reagieren.</p></div>`));
   },
 
   rules(el, d) {
@@ -512,7 +787,7 @@ const CORE_VIEWS = {
     const lead = !!me?.leader;
     const foot = `${mix ? `<p class="foot-note mix-next">${mix.next ? `Als Nächstes: <b>${esc(plain(mix.next))}</b>` : 'Gleich: <b>Siegerehrung</b>'} · <span id="mixcount"></span></p>` : ''}
       ${lead ? `<button id="next" class="pbtn">${icon('skip')} ${mix ? (mix.next ? 'Nächstes Spiel' : 'Zur Siegerehrung') : 'Weiter'}</button>` : waitPill(`${leaderName || 'Die Spielleitung'} macht gleich weiter`)}
-      ${lead && mix ? `<div class="foot-row"><button id="hold" class="secondary small">${mix.hold ? `${icon('play2')} Automatisch weiter` : `${icon('pause2')} Kurz anhalten`}</button>
+      ${lead && mix ? `<div class="foot-row"><button id="hold" class="secondary small">${mix.hold ? `${icon('play2')} Automatisch weiter` : `${icon('pause2')} Pausieren`}</button>
         ${mix.next ? `<button id="endmix" class="secondary small">${icon('trophy')} Mix beenden</button>` : ''}</div>` : ''}`;
     const wrap = page(`result-phone place-${place}`, body, foot);
     el.append(wrap);
@@ -526,16 +801,21 @@ const CORE_VIEWS = {
       for (const p of d.away) {
         const row = h(`<div class="row"><span style="flex:1">${esc(p.name)}</span><button class="small danger">Platz freigeben</button></div>`);
         row.querySelector('button').onclick = async () => {
-          if (await confirmModal(`${p.name} entfernen?`, 'Die Abendpunkte dieses Platzes gehen verloren.', 'Entfernen')) net.send({ type: 'kick', seat: p.id });
+          if (await confirmModal(`Platz von ${p.name} freigeben?`, `Die Abendpunkte von ${p.name} gehen verloren. Kommt ${p.name} zurück, gibt es einen neuen Platz.`, 'Platz freigeben')) net.send({ type: 'kick', seat: p.id });
         };
         box.append(row);
       }
       wrap.querySelector('.page-body').append(box);
     }
+    if (lead) {
+      const sit = sitOutCard(d.sitOut ?? []);
+      if (sit) wrap.querySelector('.page-body').append(sit);
+    }
+    if (!lead && me) wrap.querySelector('.page-body').append(askLeaderRow(leaderName));
     const mc = el.querySelector('#mixcount');
     let stop = () => {};
     if (mc && mix) {
-      if (mix.hold) mc.textContent = 'angehalten';
+      if (mix.hold) mc.textContent = 'pausiert';
       else if (mix.blocked === 'midnight') mc.textContent = 'nach Mitternacht geht’s weiter';
       else if (mix.blocked === 'away') mc.textContent = 'wartet, bis alle zurück sind';
       else if (mix.waiting?.length) mc.textContent = `warte auf ${mix.waiting.join(', ')} …`;
@@ -565,21 +845,33 @@ const CORE_VIEWS = {
       ${boardCard(d.board)}
       <div class="awards">${(d.awards ?? []).map((x, i) => `<div class="award-pill card orden" style="--i:${i}"><small class="kicker">Orden</small><b>${esc(plain(x?.title ?? x))}</b></div>`).join('')}</div>
       <p class="muted kw-text">${icon('tv')}Schau auf den Fernseher!</p>`,
-    me?.leader ? '<button id="next" class="pbtn">Zurück zur Lobby</button>' : waitPill(`${leaderName || 'Die Spielleitung'} bringt euch zurück in die Lobby`));
+    me?.leader
+      ? `<button id="next" class="pbtn">${icon('play2')} Weiterspielen <small class="btn-sub">Punkte bleiben</small></button>
+         <div class="foot-row"><button id="fresh" class="secondary small">${icon('refresh')} Neue Wertung starten</button></div>`
+      : waitPill(`${leaderName || 'Die Spielleitung'} entscheidet, wie es weitergeht`));
     el.append(wrap);
     once(el.querySelector('#next'), () => net.send({ type: 'continue', from: 'finale' }));
+    el.querySelector('#fresh')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (!(await confirmModal('Neue Wertung starten?', 'Alle Abendpunkte gehen auf 0, Auszeichnungen und Galerie werden geleert. Die Plätze bleiben.', 'Neu starten'))) return;
+      btn.disabled = true;
+      net.send({ type: 'continue', from: 'finale', reset: true });
+    });
     if (win && celebrateOnce(`finale-${d.total}`)) { vibrate([100, 60, 100, 60, 400]); attention(); }
   },
 
   midnight(el, d) {
     const render = (x) => {
       el.innerHTML = '';
+      // Probelauf: deutlich als Probe beschriftet, die Spielleitung kann ihn beenden
+      const probe = x.rehearsal ? `<p class="probe-tag"><span class="stamp">Probe</span></p>` : '';
+      const stop = x.rehearsal && me?.leader ? `<button class="secondary probe-stop">${icon('close')}Probe beenden</button>` : '';
       if (x.happy) {
         el.append(h(`<div class="center midnight-phone happy"><div class="confetti-bits always" aria-hidden="true"></div>
-          <div class="hero-ic pulse">${icon('party', { size: 72 })}</div><h1>Frohes neues Jahr!</h1>
+          ${probe}<div class="hero-ic pulse">${icon('party', { size: 72 })}</div><h1>Frohes neues Jahr!</h1>
           <p class="ny-year tnum">${x.happy}</p>
           <button id="rocket" aria-label="Meine Rakete starten">${icon('rocket')}<span>Meine Rakete starten</span></button>
-          <p class="muted">So oft du willst – deine Rakete fliegt am Fernseher in deiner Farbe.</p></div>`));
+          <p class="muted">So oft du willst – deine Rakete fliegt am Fernseher in deiner Farbe.</p>${stop}</div>`));
         const launch = el.querySelector('#rocket');
         launch.onclick = () => {
           net.send({ type:'rocket' });
@@ -587,15 +879,17 @@ const CORE_VIEWS = {
           vibrate(60);
           setTimeout(() => { launch.disabled = false; }, 1250);
         };
-        if (celebrateOnce(`happy-${x.happy}`)) {
+        if (celebrateOnce(`${x.rehearsal ? 'probe' : 'happy'}-${x.happy}`)) { // Probe verbraucht die echte Feier nicht
           vibrate([200, 100, 200, 100, 600]);
           attention();
         }
       } else {
-        el.append(h(`<div class="center midnight-phone"><div class="hero-ic pulse">${icon('clock', { size: 72 })}</div><h1>Gleich ist Mitternacht!</h1>
+        el.append(h(`<div class="center midnight-phone">${probe}<div class="hero-ic pulse">${icon('clock', { size: 72 })}</div><h1>${x.rehearsal ? 'Mitternachts-Probe' : 'Gleich ist Mitternacht!'}</h1>
           <div class="big-count tnum" id="count"></div>
-          <p class="muted">Schau auf den Fernseher und zähl laut mit!</p></div>`));
+          <p class="muted">Schau auf den Fernseher und zähl laut mit!</p>${stop}</div>`));
       }
+      const stopBtn = el.querySelector('.probe-stop');
+      if (stopBtn) stopBtn.onclick = () => { stopBtn.disabled = true; net.send({ type: 'rehearse', stop: true }); };
     };
     render(d);
     return {
@@ -635,13 +929,15 @@ function celebrateOnce(key) {
 // ---- Lobby ----------------------------------------------------------------------------
 let sub = null; // 'words' | 'avatar' | null
 let lobbyData = null; // letzte Lobby-Ansicht (für das Einstellungsblatt)
+let tvSkew = 0; // TV-Uhr − Handy-Uhr (ms), aus der letzten Lobby-Ansicht – für „Seine Uhr zeigt gerade …“
+const noteTvClock = (d) => { if (typeof d?.tvNow === 'number') tvSkew = d.tvNow - Date.now(); };
 let settings = null; // offenes Einstellungsblatt { update(d), close() }
 
 const MUSIC_LEVELS = [['off', 'Aus'], ['quiet', 'Leise'], ['normal', 'Normal']];
 const SEASON_MODES = [['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']];
 const SEASON_NOTE = {
   auto: 'Vom 26. Dezember bis Neujahr im Silvester-Look mit Countdown und Mitternachts-Feuerwerk zum Jahreswechsel – sonst als Party-Arena.',
-  on: 'Silvester-Look das ganze Jahr: Lichterkette, Partyhüte, Silvester-Fragen. Countdown und Feuerwerk gibt es nur zum echten Jahreswechsel.',
+  on: 'Silvester-Look das ganze Jahr: Lichterkette, Partyhüte, Silvester-Fragen. Countdown und Feuerwerk gibt es nur zum echten Jahreswechsel – ausprobieren könnt ihr sie mit „Mitternacht proben“.',
   off: 'Ganzjährige Party-Arena ohne Countdown, Mitternachts-Feuerwerk, Silvester-Deko und Silvester-Fragen.',
 };
 
@@ -673,18 +969,36 @@ async function askWifi(d) {
   const ssid = await modal({ title: 'WLAN für Gäste', text: 'Name des WLANs – der Fernseher zeigt dazu einen QR-Code, mit dem Gäste direkt ins WLAN kommen. Leer lassen zum Ausblenden.', input: { value: d.wifiSsid, maxLength: 32, plain: true, placeholder: 'z. B. FritzBox 7590' }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Weiter', value: 'ok' }] });
   if (ssid === null) return;
   if (!ssid) return net.send({ type: 'setWifi', ssid: '' });
-  const pass = await modal({ title: 'WLAN-Passwort', text: 'Steht dann im QR-Code auf dem Fernseher. Leer lassen bei offenem WLAN.', input: { maxLength: 63, plain: true }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Anzeigen', value: 'ok' }] });
+  const pass = await modal({ title: 'WLAN-Passwort', text: 'Steht dann im QR-Code auf dem Fernseher und bleibt dort gespeichert – bis du unter „WLAN für Gäste“ den Namen leer lässt. Leer lassen bei offenem WLAN.', input: { maxLength: 63, plain: true }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Anzeigen', value: 'ok' }] });
   if (pass === null) return;
   net.send({ type: 'setWifi', ssid, pass });
 }
 
 const otherPlayers = (d) => d.players.filter((p) => p.connected && p.id !== d.myId);
 
-async function handOff(d) {
-  const others = otherPlayers(d);
+/** Spielleitung an einen der verbundenen anderen Plätze abgeben (Liste aus Lobby oder `ctl.others`). */
+async function handOff(others) {
   if (!others.length) return;
   const to = await menuModal('Spielleitung abgeben an …', others.map((p) => ({ label: p.name, value: p.id, kind: 'secondary' })));
   if (to) net.send({ type: 'setLeader', seat: to });
+}
+
+/** Untertitel zu „Spielleitung übernehmen?“ – sagt, was wirklich passiert (gefragt wird nur eine anwesende Leitung). */
+function askLeaderHint(leaderLabel, st = askState) {
+  if (st.kind === 'standIn') return `${st.fixed ? esc(st.fixed) : 'Die Spielleitung'} setzt aus – du vertrittst sofort`;
+  if (st.kind === 'now') return 'Geht sofort an dich – die Spielleitung ist gerade weg';
+  return leaderLabel ? `${esc(leaderLabel)} wird kurz gefragt` : 'Die Spielleitung wird kurz gefragt';
+}
+
+/** Gast: „Leitung übernehmen?“ – Zeile für Lobby und Ergebnis (der TV fragt die Leitung bzw. übergibt sofort). */
+function askLeaderRow(leaderLabel) {
+  const row = rowBtn('ask-lead', 'megaphone', 'Spielleitung übernehmen?', askLeaderHint(leaderLabel));
+  row.onclick = () => {
+    row.disabled = true;
+    net.send({ type: 'askLeader' });
+    setTimeout(() => { row.disabled = false; }, 3000);
+  };
+  return row;
 }
 
 /**
@@ -698,26 +1012,30 @@ function openSettings() {
     <i class="grip" aria-hidden="true"></i><div class="set-head"><h2 id="set-title">Einstellungen</h2><button class="icon-btn set-close" aria-label="Einstellungen schließen">${icon('close')}</button></div>
     <div class="settings-body">
       <section class="set-sec"><h3 class="opt-label">Ton am Fernseher</h3>
-        <button class="set-item set-muted" hidden><span class="set-txt"><b>${icon('muteLine')} Ton am TV ist aus</b><small>Antippen, um den Ton wieder einzuschalten</small></span></button>
+        <button class="set-item set-muted" hidden><span class="set-txt"><b>${icon('muteLine')} Ton am Fernseher ist aus</b><small>Antippen, um den Ton wieder einzuschalten</small></span></button>
         <div class="set-item"><div class="set-txt"><b>Musik</b></div><div data-slot="music"></div></div>
         <button class="set-item set-switch" data-k="fx"><span class="set-txt"><b>Soundeffekte</b><small>Klicks, Jubel und Signale im Spiel</small></span><span class="switch"><span class="sw-state"></span></span></button>
       </section>
       <section class="set-sec"><h3 class="opt-label">Anzeige</h3>
         <button class="set-item set-switch" data-k="eco"><span class="set-txt"><b>Effekte reduzieren</b><small>Weniger Feuerwerk und Glitzer – für langsame Fernseher</small></span><span class="switch"><span class="sw-state"></span></span></button>
-        <button class="set-item set-switch" data-k="oled"><span class="set-txt"><b>TV dimmen, wenn nichts passiert</b><small>Dunkelt nach einer Weile ohne Eingabe ab – schont OLED-Bildschirme</small></span><span class="switch"><span class="sw-state"></span></span></button>
-        <button class="set-item set-switch" data-k="react"><span class="set-txt"><b>Reaktionen am TV</b><small>Lacher, Applaus und Co. vom Handy steigen am Fernseher auf</small></span><span class="switch"><span class="sw-state"></span></span></button>
+        <button class="set-item set-switch" data-k="oled"><span class="set-txt"><b>Fernseher dimmen, wenn nichts passiert</b><small>Dunkelt nach einer Weile ohne Eingabe ab – schont OLED-Bildschirme</small></span><span class="switch"><span class="sw-state"></span></span></button>
+        <button class="set-item set-switch" data-k="react"><span class="set-txt"><b>Reaktionen am Fernseher</b><small>Lacher, Applaus und Co. vom Handy steigen am Fernseher auf</small></span><span class="switch"><span class="sw-state"></span></span></button>
       </section>
       <section class="set-sec"><h3 class="opt-label">Modus</h3>
         <div class="set-item set-col"><div class="set-txt"><b>Silvester-Modus</b></div><div data-slot="season"></div><p class="set-note"></p></div>
+        <button class="secondary set-act" data-a="rehearse">${icon('clock')}<span>Mitternacht proben</span><small>20 Sekunden Countdown, dann Feuerwerk – als Probe, sonst ändert sich nichts</small></button>
+        <p class="set-tvclock"></p>
       </section>
       <section class="set-sec"><h3 class="opt-label">Abend</h3>
         <button class="secondary set-act" data-a="wifi">${icon('wifi')}<span>WLAN für Gäste</span><small></small></button>
         <button class="secondary set-act" data-a="leader">${icon('people')}<span>Spielleitung abgeben</span><small></small></button>
       </section>
       <section class="set-sec"><h3 class="opt-label">Zurücksetzen</h3>
-        <button class="danger set-act" data-a="reset">${icon('trash')}<span>Abendwertung zurücksetzen</span><small>Alle Punkte auf 0, Galerie leeren</small></button>
+        <button class="danger set-act" data-a="reset">${icon('trash')}<span>Abendwertung zurücksetzen</span><small>Punkte auf 0, Auszeichnungen und Galerie weg, Regelkarten kommen wieder</small></button>
+        <button class="danger set-act" data-a="evening">${icon('refresh')}<span>Neuer Abend</span><small>Alle Plätze frei, Punkte weg – alle melden sich neu an</small></button>
         <button class="danger set-act" data-a="fame">${icon('trash')}<span>Ruhmeshalle zurücksetzen</span><small>Siege, Orden und Rekorde aller Abende löschen</small></button>
       </section>
+      <p class="set-version">Silvester-Arena ${esc(net.version ?? '')} · <a href="/licenses.html" target="_blank" rel="noopener">Lizenzen</a></p>
     </div>
   </div></div>`);
   const d0 = lobbyData;
@@ -745,9 +1063,21 @@ function openSettings() {
   }
   const act = (a) => back.querySelector(`[data-a="${a}"]`);
   act('wifi').onclick = () => askWifi(lobbyData);
-  act('leader').onclick = () => handOff(lobbyData);
+  act('rehearse').onclick = () => net.send({ type: 'rehearse' });
+  // Uhr des Fernsehers (inkl. Abgleich mit den Handys): Auf diese Zeit zählt er bis 0:00
+  const tvClock = back.querySelector('.set-tvclock');
+  const showTvClock = () => {
+    const t = new Date(Date.now() + tvSkew);
+    tvClock.textContent = `Der Fernseher zählt bis 0:00. Seine Uhr zeigt gerade ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}.`;
+  };
+  showTvClock();
+  const tvClockTimer = setInterval(showTvClock, 5000);
+  act('leader').onclick = () => handOff(otherPlayers(lobbyData));
   act('reset').onclick = async () => {
-    if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte gehen auf 0, und die Galerie wird geleert.', 'Zurücksetzen')) net.send({ type: 'resetTotals' });
+    if (await confirmModal('Abendwertung zurücksetzen?', 'Alle Abendpunkte gehen auf 0, Auszeichnungen und die Galerie des Abends werden gelöscht, und die Regelkarten erscheinen wieder. Die Plätze bleiben.', 'Zurücksetzen')) net.send({ type: 'resetTotals' });
+  };
+  act('evening').onclick = async () => {
+    if (await confirmModal('Neuer Abend?', 'Alle Plätze werden frei und alle Punkte gelöscht. Die Handys melden sich gleich neu an – du bleibst Spielleitung. Die Ruhmeshalle bleibt.', 'Neuer Abend')) net.send({ type: 'newEvening' });
   };
   act('fame').onclick = async () => {
     if (await confirmModal('Ruhmeshalle zurücksetzen?', 'Alle Siege, Orden und Rekorde aller bisherigen Abende sind dann weg – und zwar endgültig.', 'Alles löschen')) net.send({ type: 'fameReset' });
@@ -772,6 +1102,7 @@ function openSettings() {
 
   const close = () => {
     back.remove();
+    clearInterval(tvClockTimer);
     removeEventListener('keydown', onKey);
     settings = null;
   };
@@ -807,8 +1138,20 @@ function mixCard(d, onCount) {
     <div class="head"><span class="mix-ic">${icon('party')}</span><div><h2>Party-Mix</h2>
     <div class="blurb">Kurze Runden am Stück – am Ende die große Siegerehrung.</div></div></div>
     <div><div class="opt-label">Anzahl Spiele</div><div class="seg mix-count" role="group" aria-label="Anzahl Spiele"></div></div>
+    <div class="mix-sets"><div><div class="opt-label">Ton</div><div data-slot="tone"></div></div><div><div class="opt-label">Länge</div><div data-slot="length"></div></div></div>
+    <p class="mix-set-note"></p>
     <div><div class="opt-label mix-label"></div><div class="mix-chips"></div><div class="mix-note"></div></div>
   </div>`);
+  // Ton: Schärfe von „Hand aufs Herz“ und „Wer von uns“ (Standard frech); Länge: weniger Runden je Spiel
+  let tone = store.get('mixTone') === 'mild' ? 'mild' : 'spicy';
+  let length = store.get('mixLength') === 'short' ? 'short' : 'normal';
+  const setNote = card.querySelector('.mix-set-note');
+  const syncSetNote = () => {
+    setNote.textContent = `${tone === 'mild' ? 'Harmlose Fragen bei Hand aufs Herz und Wer von uns' : 'Frech: auch pikante Fragen bei Hand aufs Herz und Wer von uns'}${length === 'short' ? ' · weniger Runden je Spiel' : ''}.`;
+  };
+  card.querySelector('[data-slot="tone"]').replaceWith(segment('Ton', [['mild', 'Harmlos'], ['spicy', 'Frech']], tone, (v) => { tone = v; store.set('mixTone', v); syncSetNote(); }));
+  card.querySelector('[data-slot="length"]').replaceWith(segment('Länge', [['short', 'Kurz'], ['normal', 'Normal']], length, (v) => { length = v; store.set('mixLength', v); syncSetNote(); }));
+  syncSetNote();
   const seg = card.querySelector('.mix-count');
   for (const n of [3, 5, 7]) {
     const b = h(`<button data-v="${n}">${n}</button>`);
@@ -859,15 +1202,15 @@ function mixCard(d, onCount) {
     fin.onclick = () => net.send({ type: 'finale' });
     card.append(fin);
   }
-  return { card, refresh, count: () => count, ready: () => ready.length };
+  return { card, refresh, count: () => count, ready: () => ready.length, settings: () => ({ tone, length }) };
 }
 
 /** Ist ein Platz erst kurz getrennt (Handy gesperrt?), vor dem Start nachfragen – sonst schaut er das ganze Spiel nur zu. */
 async function okToStart(d) {
   const away = d.players.filter((p) => !p.connected && p.recent).map((p) => p.name);
   if (!away.length) return true;
-  const who = away.length === 1 ? `${away[0]} ist` : `${away.slice(0, -1).join(', ')} und ${away[away.length - 1]} sind`;
-  return confirmModal(`${who} gerade nicht verbunden – trotzdem starten?`, 'Wer nicht verbunden ist, schaut bei diesem Spiel nur zu.', 'Trotzdem starten');
+  const who = away.length === 1 ? away[0] : `${away.slice(0, -1).join(', ')} und ${away[away.length - 1]}`;
+  return confirmModal(`Bei ${who} ist die Verbindung weg – trotzdem starten?`, 'Wer keine Verbindung hat, schaut bei diesem Spiel nur zu.', 'Trotzdem starten');
 }
 
 /** Warteansicht für Mitspieler: wer leitet, was gerade ausgewählt wird (live). */
@@ -888,12 +1231,34 @@ function waitCard(d) {
 /** Listenzeile mit Zeichen und Pfeil (Nebenwege: Avatar, Begriffe, Name). */
 const rowBtn = (cls, ic, title, sub = '') => h(`<button class="list-row ${cls}"><span class="lr-ic">${icon(ic)}</span><span class="lr-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon('chevron')}</button>`);
 
+/**
+ * Spielleitung (Lobby, Ergebnis): verbundene Plätze auf „setzt aus“ stellen – z. B. das Tablet in der Küche.
+ * Nur in diese Richtung; zurück kommt jede Person selbst über „Bin wieder da“.
+ */
+function sitOutCard(list) {
+  if (!list.length) return null;
+  const card = h(`<div class="card away-card sitout-card"><div class="opt-label">Gerade nicht am Handy?</div></div>`);
+  for (const p of list) {
+    const row = h(`<div class="row">${face(p, 32)}<span style="flex:1">${esc(p.name)}</span>${p.away
+      ? `<span class="sitout-tag">${icon('pause2')} setzt aus</span>`
+      : '<button class="small secondary">Aussetzen lassen</button>'}</div>`);
+    row.querySelector('button')?.addEventListener('click', (e) => {
+      e.currentTarget.disabled = true;
+      net.send({ type: 'away', seat: p.id, on: true });
+    });
+    card.append(row);
+  }
+  return card;
+}
+
 function lobbyView(el, data) {
   const optState = JSON.parse(store.get('options') || '{}');
   let d = data;
   let selected = data.selection;
   let sketch = null;
+  let footSync = () => {}; // Fußknopf der Spielleitung an die offene Karte anpassen
   lobbyData = data;
+  noteTvClock(data);
 
   function render() {
     sketch?.destroy();
@@ -909,17 +1274,19 @@ function lobbyView(el, data) {
     setEvening(d.total);
     if (sub === 'words') return renderWords();
     if (sub === 'avatar') return renderAvatar();
-    const online = d.players.filter((p) => p.connected).length;
+    const online = d.players.filter((p) => p.connected && !p.away).length; // wer aussetzt, zählt nicht mit
+    // Lange Namen passen nicht unter vier Bilder nebeneinander: dann zwei Spalten, Bild links, Name daneben (ganz, ohne „…“)
+    const roomy = d.players.some((p) => [...p.name].length > 7);
     const players = d.players.map((p) => {
       const mine = p.id === d.myId;
-      return `<span class="pchip ${p.connected ? '' : 'off'} ${mine ? 'me' : ''}" style="--pc:${esc(p.color)}">${face(p, 52, { self: mine })}${p.id === d.leaderId ? `<span class="lead" title="Spielleitung">${icon('star')}</span>` : ''}<span class="pn">${esc(p.name)}${mine ? ' <small>(du)</small>' : ''}</span></span>`;
+      return `<span class="pchip ${p.connected && !p.away ? '' : 'off'} ${p.connected && p.away ? 'sitout' : ''} ${mine ? 'me' : ''}" style="--pc:${esc(p.color)}">${face(p, roomy ? 40 : 52, { self: mine })}${p.id === d.leaderId ? `<span class="lead" title="Spielleitung">${icon('star')}</span>` : ''}${p.connected && p.away ? `<span class="sit" title="setzt aus">${icon('pause2')}</span>` : ''}<span class="pn${[...p.name].length > 10 ? ' long' : ''}">${esc(p.name)}${mine ? ' <small>(du)</small>' : ''}</span></span>`;
     }).join('');
     const pg = h('<div class="page lobby-page"><div class="scroll lobby-phone"></div><div class="foot"></div></div>');
     const wrap = pg.querySelector('.lobby-phone');
     const foot = pg.querySelector('.foot');
     scrollHint(wrap);
     wrap.append(h(`<div class="card lobby-card"><div class="lobby-top"><div class="opt-label">Dabei · ${online} von 4</div>
-      ${online === d.players.length && online > 1 ? '<span class="all-in">Alle da</span>' : ''}</div><div class="players">${players}</div></div>`));
+      ${online === d.players.length && online > 1 ? '<span class="all-in">Alle da</span>' : ''}</div><div class="players${roomy ? ' roomy' : ''}">${players}</div></div>`));
 
     if (!me?.hasAvatar) {
       const nudge = h(`<button class="avatar-nudge"><span class="nudge-ic">${icon('pencil')}</span><span><b>Mal dir einen Avatar!</b><small>Erscheint auf dem Fernseher</small></span>${icon('chevron')}</button>`);
@@ -956,25 +1323,54 @@ function lobbyView(el, data) {
         }
       }
       wrap.append(tools);
-      const start = h(`<button class="pbtn mix-start" id="party-start">Party starten!</button>`);
+      // Fußknopf folgt der offenen Karte: „Schätzeisen starten“, sonst „Party-Mix starten“ – startet, was man sieht
+      const start = h(`<button class="pbtn mix-start" id="party-start">Party-Mix starten</button>`);
       const note = h('<p class="foot-note"></p>');
+      let mixState = { count: 5, ready: 0 };
+      const syncFoot = () => {
+        const g = selected ? d.games.find((x) => x.id === selected) : null;
+        if (g) {
+          start.textContent = g.playable ? `${g.title} starten` : `${g.title}: ${g.reason}`;
+          start.disabled = !g.playable;
+          note.innerHTML = `<b>Einzelspiel</b> · ${online === 1 ? 'du bist bereit' : `alle ${online} bereit`}`;
+          return;
+        }
+        start.textContent = 'Party-Mix starten';
+        start.disabled = !mixState.ready;
+        note.innerHTML = mixState.ready ? `<b>Party-Mix</b> · ${mixState.count} Spiele · ${online === 1 ? 'du bist bereit' : `alle ${online} bereit`}` : 'Kein passendes Spiel im Mix';
+      };
       const mix = mixCard(d, (count, ready = mix?.ready?.() ?? 0) => {
-        start.disabled = !ready;
-        note.innerHTML = ready ? `<b>Party-Mix</b> · ${count} Spiele · ${online === 1 ? 'du bist bereit' : `alle ${online} bereit`}` : 'Kein passendes Spiel im Mix';
+        mixState = { count, ready };
+        syncFoot();
       });
       wrap.append(mix.card);
       mix.refresh();
-      start.onclick = async () => { if (await okToStart(d)) net.send({ type: 'startMix', count: mix.count() }); };
+      start.onclick = async () => {
+        const g = selected ? d.games.find((x) => x.id === selected) : null;
+        if (!(await okToStart(d))) return;
+        if (g) net.send({ type: 'startGame', game: g.id, options: optState[g.id] || {} });
+        else net.send({ type: 'startMix', count: mix.count(), ...mix.settings() });
+      };
       foot.append(note, start);
+      footSync = syncFoot;
       wrap.append(h(`<div class="sec-title"><span>Oder ein einzelnes Spiel</span><small>${d.games.length} Spiele</small></div>`));
       const grid = h('<div class="catalog"></div>');
       wrap.append(grid);
       for (const g of d.games) {
         const opts = optState[g.id] || (optState[g.id] = {});
+        // Der TV merkt sich die heute gewählten Optionen (auch über einen Leitungswechsel) – die gelten
+        if (g.chosen) Object.assign(opts, g.chosen);
         const card = h(`<div class="card game-card ${g.playable ? '' : 'locked'}" style="--ga:var(--g-${esc(g.id)})">
-          <button class="head secondary" aria-expanded="${selected === g.id}">${badge(g.id)}<span>${esc(g.title)}</span>${g.playable ? '' : `<small class="lock-tag">${icon('lock')}${esc(g.reason)}</small>`}</button>
+          <button class="head secondary" aria-expanded="${selected === g.id}">${badge(g.id)}<span class="gc-title"><span>${esc(g.title)}</span><small class="gc-facts"><span class="gcf-full"></span><span class="gcf-min"></span></small>${g.played ? `<small class="played-tag" title="heute gespielt">${icon('check')}<span>${g.played > 1 ? `heute ${g.played}× gespielt` : 'heute gespielt'}</span></small>` : ''}</span>${g.playable ? '' : `<small class="lock-tag">${icon('lock')}${esc(g.reason)}</small>`}</button>
           <div class="blurb">${esc(g.blurb)}</div>
         </div>`);
+        // „1–4 · Quiz · ca. 8 Min“ – die Dauer folgt den gewählten Optionen und der Spielerzahl
+        const syncFacts = () => {
+          const full = g.minPlayers ? gameFacts(g, opts, online || 3) : '';
+          card.querySelector('.gcf-full').textContent = full;
+          card.querySelector('.gcf-min').textContent = full.split(' · ').filter((x) => x.startsWith('ca.')).join(''); // geschlossene Kachel: nur die Dauer
+        };
+        syncFacts();
         for (const o of g.options) {
           if (!o.choices.some((c) => c.value === opts[o.key])) opts[o.key] = o.default;
           const seg = h(`<div><div class="opt-label">${esc(o.label)}</div><div class="seg" role="group" aria-label="${esc(o.label)}"></div></div>`);
@@ -986,18 +1382,20 @@ function lobbyView(el, data) {
               seg.querySelectorAll('button').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); });
               b.classList.add('on');
               b.setAttribute('aria-pressed', 'true');
+              syncFacts();
+              // Plakat am TV zeigt die gewählten Optionen (und der TV merkt sie sich für den Abend)
+              if (selected === g.id) net.send({ type: 'previewGame', game: g.id, options: { ...opts } });
             };
             seg.lastElementChild.append(b);
           }
           card.append(seg);
         }
-        const go = h(`<button class="pbtn game-go" ${g.playable ? '' : 'disabled'}>${g.playable ? 'Los geht’s!' : `${icon('lock')} Spielbar ${esc(g.reason)}`}</button>`);
-        go.onclick = async () => { if (await okToStart(d)) net.send({ type: 'startGame', game: g.id, options: opts }); };
-        card.append(go);
+        // Kein eigener Startknopf in der Karte: der Fußknopf folgt der offenen Karte („Schätzeisen starten“)
         card.classList.toggle('open', selected === g.id);
         card.querySelector('.head').onclick = () => {
           selected = selected === g.id ? null : g.id;
-          net.send({ type: 'previewGame', game: selected });
+          footSync();
+          net.send({ type: 'previewGame', game: selected, options: selected ? { ...opts } : undefined });
           if (d.page != null) net.send({ type:'gallery',page:null });
           for (const item of grid.children) {
             const active = item === card && !!selected;
@@ -1010,16 +1408,18 @@ function lobbyView(el, data) {
       }
       const away = d.players.filter((p) => !p.connected);
       if (away.length) {
-        const card = h(`<div class="card away-card"><div class="opt-label">Getrennte Plätze</div></div>`);
+        const card = h(`<div class="card away-card"><div class="opt-label">Verbindung weg</div></div>`);
         for (const p of away) {
           const row = h(`<div class="row">${face(p, 32)}<span style="flex:1">${esc(p.name)}</span><button class="small danger">Platz freigeben</button></div>`);
           row.querySelector('button').onclick = async () => {
-            if (await confirmModal(`${p.name} entfernen?`, 'Die Abendpunkte dieses Platzes gehen verloren.', 'Entfernen')) net.send({ type: 'kick', seat: p.id });
+            if (await confirmModal(`Platz von ${p.name} freigeben?`, `Die Abendpunkte von ${p.name} gehen verloren. Kommt ${p.name} zurück, gibt es einen neuen Platz.`, 'Platz freigeben')) net.send({ type: 'kick', seat: p.id });
           };
           card.append(row);
         }
         wrap.append(card);
       }
+      const sit = sitOutCard(d.players.filter((p) => p.connected && p.id !== d.myId));
+      if (sit) wrap.append(sit);
     } else {
       wrap.append(waitCard(d));
       foot.innerHTML = waitPill(`${d.leaderName || 'Die Spielleitung'} startet das Spiel – du musst nichts tun`);
@@ -1035,6 +1435,7 @@ function lobbyView(el, data) {
     const wordsBtn = rowBtn('words-btn', 'image', 'Eigene Begriffe', `${d.myWords.length} für Malen &amp; Raten`);
     wordsBtn.onclick = () => { sub = 'words'; render(); };
     mine.append(wordsBtn);
+    if (!me?.leader && d.players.length > 1) mine.append(askLeaderRow(d.leaderName));
     const rename = rowBtn('rename-btn', 'pencil', 'Namen ändern');
     rename.onclick = async () => {
       const n = await modal({ title: 'Neuer Name', input: { value: store.get('name') || '', maxLength: 12 }, buttons: [{ label: 'Abbrechen', value: null, kind: 'secondary' }, { label: 'Speichern', value: 'ok' }] });
@@ -1050,10 +1451,11 @@ function lobbyView(el, data) {
       <div class="card">
         <h2>Eigene Begriffe</h2>
         <p class="muted small-text">Bleiben auf dem Fernseher gespeichert. Deine eigenen Begriffe bekommst du nur zum Malen, nie zum Raten. Mehrere mit Komma trennen.</p>
-        <div class="row field"><input type="text" id="w" maxlength="200" placeholder="z. B. Onkel Herberts Toupet" autocomplete="off" enterkeyhint="send"><button id="add" aria-label="Hinzufügen">+</button></div>
+        <div class="row field"><input type="text" id="w" maxlength="200" placeholder="z. B. Omas Eierlikör" autocomplete="off" enterkeyhint="send"><button id="add" aria-label="Hinzufügen">+</button></div>
       </div>
       <div class="card"><div class="opt-label">Deine Begriffe (${d.myWords.length})</div><div class="wordlist" id="list"></div></div>
-      <p class="muted small-text" style="text-align:center">Insgesamt ${d.customCount} ${d.customCount === 1 ? 'eigener Begriff' : 'eigene Begriffe'} von allen</p>`,
+      <p class="muted small-text words-min">Insgesamt ${d.customCount} ${d.customCount === 1 ? 'eigener Begriff' : 'eigene Begriffe'} von allen.
+        ${d.minCustom ? (d.customCount >= d.minCustom ? `Genug für „Nur eigene“ bei Malen &amp; Raten.` : `Für „Nur eigene“ braucht ihr mindestens ${d.minCustom} – sonst kommen Standardbegriffe dazu.`) : ''}</p>`,
     '<button class="pbtn" id="back">Fertig</button>');
     const list = wrap.querySelector('#list');
     if (!d.myWords.length) list.innerHTML = '<span class="muted">Noch keine.</span>';
@@ -1073,7 +1475,33 @@ function lobbyView(el, data) {
     wrap.querySelector('#add').onclick = add;
     input.onkeydown = (e) => { if (e.key === 'Enter') add(); };
     wrap.querySelector('#back').onclick = () => { sub = null; render(); };
+    if (me?.leader && d.allWords) wrap.querySelector('.page-body').append(allWordsCard(d.allWords));
     el.append(wrap);
+  }
+
+  /** Spielleitung: alle eigenen Begriffe mit Autor – einzeln oder alle löschen. */
+  function allWordsCard(list) {
+    const card = h(`<div class="card all-words"><div class="opt-label">Alle Begriffe am Fernseher (${list.length})</div><div class="aw-groups"></div></div>`);
+    const groups = card.querySelector('.aw-groups');
+    if (!list.length) groups.innerHTML = '<span class="muted">Noch keine.</span>';
+    const authors = [...new Set(list.map((w) => w.author))];
+    for (const a of authors) {
+      const g = h(`<div class="aw-group"><div class="aw-author">${esc(a || 'ohne Namen')}</div><div class="wordlist"></div></div>`);
+      for (const w of list.filter((x) => x.author === a)) {
+        const item = h(`<span class="w">${esc(w.word)}<button aria-label="${esc(w.word)} löschen">${icon('close')}</button></span>`);
+        item.querySelector('button').onclick = () => { item.remove(); net.send({ type: 'dropWord', word: w.word }); };
+        g.lastElementChild.append(item);
+      }
+      groups.append(g);
+    }
+    if (list.length) {
+      const all = h(`<button class="danger small aw-clear">${icon('trash')} Alle ${list.length} löschen</button>`);
+      all.onclick = async () => {
+        if (await confirmModal('Alle eigenen Begriffe löschen?', 'Die Begriffe aller Gäste sind dann weg – auch für künftige Abende.', 'Alle löschen')) net.send({ type: 'clearWords' });
+      };
+      card.append(all);
+    }
+    return card;
   }
 
   function renderAvatar() {
@@ -1088,10 +1516,11 @@ function lobbyView(el, data) {
       const prev = d;
       d = nd;
       lobbyData = nd;
+      noteTvClock(nd);
       if (settings) me?.leader ? settings.update(nd) : settings.close();
       // Nichts Sichtbares geändert (z. B. Bestätigung der eigenen Vorschau-Wahl) → nicht neu aufbauen,
       // sonst springt die Liste bzw. bricht das sanfte Scrollen zur geöffneten Kachel ab
-      const plain = ({ selection: _s, page, ...rest }) => `${page ?? null}|${JSON.stringify(rest)}`;
+      const plain = ({ selection: _s, page, tvNow: _t, ...rest }) => `${page ?? null}|${JSON.stringify(rest)}`;
       const same = plain(prev) === plain(nd);
       const sel = nd.selection ?? null;
       if (same && sel === (selected ?? null) && sub !== 'words') return;
@@ -1099,7 +1528,7 @@ function lobbyView(el, data) {
       if (sub === 'avatar') return; // nicht beim Malen stören
       if (sub === 'words') {
         // Nur neu aufbauen, wenn sich an den Begriffen etwas geändert hat (sonst schließt iOS die Tastatur)
-        if (JSON.stringify(prev.myWords) === JSON.stringify(nd.myWords) && prev.customCount === nd.customCount) return;
+        if (JSON.stringify(prev.myWords) === JSON.stringify(nd.myWords) && prev.customCount === nd.customCount && JSON.stringify(prev.allWords) === JSON.stringify(nd.allWords)) return;
         const input = el.querySelector('#w');
         const value = input?.value ?? '';
         const focused = document.activeElement === input;
@@ -1135,7 +1564,7 @@ function avatarEditor(el, { done }) {
   let size = AV_SIZES[1];
   let erasing = false;
   let sticker = null;
-  const saved = me?.hasAvatar ? parseJson(store.get('avatar')) : null;
+  const saved = readSavedAvatar(); // immer laden – auch den Avatar vom letzten Abend
   let bg = saved && 'bg' in saved ? saved.bg : DEFAULT_BG;
   const pc = me?.color ?? '#FF7A3D';
   const wrap = h(`<div class="page av-page"><div class="scroll av-editor">
@@ -1272,12 +1701,14 @@ function avatarEditor(el, { done }) {
   const save = () => {
     const av = data();
     net.send({ type: 'avatar', ...av });
+    store.set('avatarOff', '');
     store.set('avatar', JSON.stringify({ strokes: sketch.strokes.map(({ c, w, p, e, h: hat }) => ({ c, w, p, ...(e ? { e } : {}), ...(hat ? { h: 1 } : {}) })), bg }));
   };
   wrap.querySelector('#save').onclick = () => {
     if (sketch.strokes.length) save();
     else if (me?.hasAvatar) {
       net.send({ type: 'avatar', strokes: [] }); // zurück zur gezeichneten Standard-Figur
+      store.set('avatarOff', '1'); // nicht beim nächsten Mal von selbst das alte Bild zurückholen
     }
     done();
   };
@@ -1310,3 +1741,5 @@ if (new URLSearchParams(location.search).has('debug')) {
     send: (data) => net.send(data),
   };
 }
+
+window.__arenaBooted = true; // Start-Check in phone/index.html wartet darauf

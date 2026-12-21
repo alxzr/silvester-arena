@@ -10,6 +10,7 @@
 //
 // Der AudioContext entsteht erst, wenn er ohne Konsolenwarnung starten darf: in der Android-App
 // sofort (mediaPlaybackRequiresUserGesture = false), im Browser beim ersten Tastendruck/Klick.
+import { hasOwn } from '../shared/util.js';
 
 // „leise“ liegt ~11 dB unter „normal“ (Hintergrund fürs Gespräch), Effekte liegen immer darüber
 export const MUSIC_LEVELS = { off: 0, quiet: 0.175, normal: 0.62 };
@@ -23,8 +24,8 @@ export function parseLevels(json) {
   let saved = null;
   try { saved = JSON.parse(json); } catch { /* Standard */ }
   return {
-    music: Object.hasOwn(MUSIC_LEVELS, saved?.music) ? saved.music : DEFAULT_LEVELS.music,
-    fx: Object.hasOwn(FX_LEVELS, saved?.fx) ? saved.fx : DEFAULT_LEVELS.fx,
+    music: hasOwn(MUSIC_LEVELS, saved?.music) ? saved.music : DEFAULT_LEVELS.music,
+    fx: hasOwn(FX_LEVELS, saved?.fx) ? saved.fx : DEFAULT_LEVELS.fx,
   };
 }
 
@@ -124,7 +125,7 @@ export const DUCK = { hold: 0.22, attack: 0.012, release: 0.2 };
 export function duckChain(chain, depth = 0.6, hold = DUCK.hold) {
   const t = chain.ctx.currentTime;
   const g = chain.duck.gain;
-  const s = (chain.duckState ??= { until: -1, depth: 1 });
+  const s = (chain.duckState ?? (chain.duckState = { until: -1, depth: 1 }));
   const target = t < s.until ? Math.min(s.depth, depth) : depth;
   glide(g, target, t, DUCK.attack);
   g.setTargetAtTime(1, t + hold, DUCK.release);
@@ -198,7 +199,7 @@ export const audio = {
   get levels() { return { ...levels }; },
   setLevel(kind, value) {
     const table = kind === 'music' ? MUSIC_LEVELS : kind === 'fx' ? FX_LEVELS : null;
-    if (!table || !Object.hasOwn(table, value)) return false;
+    if (!table || !hasOwn(table, value)) return false;
     levels = { ...levels, [kind]: value };
     safe(() => storage?.setItem(AUDIO_KEY, JSON.stringify(levels)));
     applyLevels();

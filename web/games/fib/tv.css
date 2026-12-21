@@ -4,28 +4,28 @@
 .fib { --manila: #D9B26A; --manila-d: #B98F45; --bakelite: #3A2F28; --true: #2F9E62; --false: #E8473F; }
 
 /* Kategorie als Aktenreiter */
-.fib-cat { display: inline-block; padding: 2px 18px 6px; background: var(--paper-2); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: 1.15; rotate: -2deg; }
+.fib-cat { display: inline-block; padding: 2px 18px 6px; background: var(--paper-2); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: 1.15; transform: rotate(-2deg); }
 
 /* Runden-Einleitung: Akte klatscht auf den Tisch */
 .fib .rounds-intro .n { position: relative; padding: 26px 70px 30px; background: var(--manila); font-family: 'Courier New', var(--font-display); font-size: 120px; letter-spacing: 0.04em; border-radius: 4px 18px 4px 4px; animation: fib-slap 0.5s var(--ease-in) both; }
 .fib .rounds-intro .n::before { content: ''; position: absolute; left: -4px; top: -40px; width: 300px; height: 44px; background: var(--manila); border: var(--ink-w) solid var(--ink); border-bottom: 0; border-radius: 12px 12px 0 0; }
 @keyframes fib-slap { 0% { opacity: 0; transform: translateY(-60px) scale(1.25) rotate(-6deg); } 70% { opacity: 1; transform: scale(0.97) rotate(-2deg); } 100% { transform: rotate(-2deg); } }
 .fib-introfile { display: flex; align-items: center; gap: 30px; animation: ri-up 0.6s 0.45s both; }
-.fib-secret { padding: 2px 22px 6px; color: var(--false); border: 6px solid var(--false); border-radius: 10px; font-family: var(--font-display); font-size: 48px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; rotate: -7deg; }
+.fib-secret { padding: 2px 22px 6px; color: var(--false); border: 6px solid var(--false); border-radius: 10px; font-family: var(--font-display); font-size: 48px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; transform: rotate(-7deg); }
 .fib .rounds-intro .fib-cat { font-size: 36px; }
 
 /* Frage: Akte (Mappe + Blatt) links, Detektor rechts */
 .fib .rounds-main { padding-top: 28px; padding-bottom: 20px; }
 .fib-desk { display: flex; align-items: center; justify-content: center; gap: 44px; }
-.fib-card { position: relative; width: 1200px; min-height: 420px; padding: 44px 64px 70px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 22px; text-align: left; color: var(--ink); background: var(--paper); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: 0 0 0 14px var(--manila), 0 0 0 18px var(--ink), 14px 18px 0 18px var(--shadow-ink); rotate: -1deg; }
-.fib-card::before { content: ''; position: absolute; left: 90px; top: -26px; width: 150px; height: 42px; background: var(--tape-alpha); rotate: -4deg; }
+.fib-card { position: relative; width: 1200px; min-height: 420px; padding: 44px 64px 70px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 22px; text-align: left; color: var(--ink); background: var(--paper); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: 0 0 0 14px var(--manila), 0 0 0 18px var(--ink), 14px 18px 0 18px var(--shadow-ink); --fib-tilt: -1deg; transform: rotate(var(--fib-tilt)); }
+.fib-card::before { content: ''; position: absolute; left: 90px; top: -26px; width: 150px; height: 42px; background: var(--tape-alpha); transform: rotate(-4deg); }
 .fib-card::after { content: ''; position: absolute; right: -18px; top: -62px; width: 260px; height: 46px; background: var(--manila); border: var(--ink-w) solid var(--ink); border-bottom: 0; border-radius: 12px 12px 0 0; }
-.fib .rounds-prompt .fib-card .fib-q { max-width: none; padding: 0; background: none; border: 0; box-shadow: none; rotate: none; text-align: left; font-size: 64px; line-height: 1.1; text-wrap: balance; }
+.fib .rounds-prompt .fib-card .fib-q { max-width: none; padding: 0; background: none; border: 0; box-shadow: none; transform: none; text-align: left; font-size: 64px; line-height: 1.1; text-wrap: balance; }
 .fib .rounds-prompt .fib-card .fib-q::before { display: none; }
 .fib-card.long .fib-q { font-size: 54px; }
 .fib-file { position: absolute; right: 40px; bottom: 16px; font: 700 30px/1 'Courier New', monospace; letter-spacing: 3px; text-transform: uppercase; color: var(--muted-paper); }
 
-.fib-detector { position: relative; width: 430px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 20px 24px 26px; background: var(--bakelite); border: var(--ink-w) solid var(--ink); border-radius: 22px; box-shadow: var(--hard-lg); rotate: 1.5deg; }
+.fib-detector { position: relative; width: 430px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 20px 24px 26px; background: var(--bakelite); border: var(--ink-w) solid var(--ink); border-radius: 22px; box-shadow: var(--hard-lg); transform: rotate(1.5deg); }
 .fib-dlabel { align-self: stretch; display: flex; align-items: center; gap: 12px; font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper); }
 .fib-dlabel .fib-lamp:first-of-type { margin-left: auto; }
 .fib-lamp { width: 24px; height: 24px; border-radius: 50%; background: var(--false); border: 3px solid var(--ink); }
@@ -47,19 +47,19 @@
 .rounds.fib .rounds-reveal { gap: 30px; }
 .rounds.fib[data-phase="reveal"] .fib-props { opacity: 0; transition: opacity var(--t-slow); }
 .fib-verdict { animation: rp-in 0.45s both; }
-.fib-card.small { width: 1560px; min-height: 230px; padding: 30px 600px 34px 52px; gap: 14px; box-shadow: 0 0 0 12px var(--manila), 0 0 0 16px var(--ink), 12px 14px 0 16px var(--shadow-ink); rotate: -0.6deg; }
+.fib-card.small { width: 1560px; min-height: 230px; padding: 30px 600px 34px 52px; gap: 14px; box-shadow: 0 0 0 12px var(--manila), 0 0 0 16px var(--ink), 12px 14px 0 16px var(--shadow-ink); --fib-tilt: -0.6deg; transform: rotate(var(--fib-tilt)); }
 .fib-card.small::after { display: none; }
 .fib-card.small .fib-q { font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1.12; text-wrap: balance; }
 .fib-card.small.long .fib-q { font-size: 42px; }
-.fib-stamp { position: absolute; right: 44px; top: 50%; margin-top: -70px; height: 140px; display: grid; place-items: center; padding: 0 30px; border: 12px solid currentColor; border-radius: 20px; font-family: var(--font-display); font-size: 84px; font-weight: 800; letter-spacing: 0.06em; rotate: -9deg; animation: fib-stamp 0.32s var(--ease-in) both; }
+.fib-stamp { position: absolute; right: 44px; top: 50%; margin-top: -70px; height: 140px; display: grid; place-items: center; padding: 0 30px; border: 12px solid currentColor; border-radius: 20px; font-family: var(--font-display); font-size: 84px; font-weight: 800; letter-spacing: 0.06em; transform: rotate(-9deg); animation: fib-stamp 0.32s var(--ease-in) both; }
 .fib-stamp span { display: block; }
 .fib-stamp::after { content: ''; position: absolute; inset: 6px; border: 3px solid currentColor; border-radius: 9px; opacity: 0.5; }
 .fib-stamp.true { color: var(--true); }
 .fib-stamp.false { color: var(--false); }
-@keyframes fib-stamp { 0% { opacity: 0; transform: scale(2.6); } 70% { opacity: 1; transform: scale(0.92); } 100% { opacity: 1; transform: none; } }
+@keyframes fib-stamp { 0% { opacity: 0; transform: rotate(-9deg) scale(2.6); } 70% { opacity: 1; transform: rotate(-9deg) scale(0.92); } 100% { opacity: 1; transform: rotate(-9deg) scale(1); } }
 .fib-verdict .fib-card { animation: fib-thump 0.36s 0.84s ease-out both; }
-@keyframes fib-thump { 0%, 100% { transform: none; } 35% { transform: translateY(10px) scale(0.985); } }
-.fib-x { max-width: 1500px; padding: 10px 30px 14px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 34px; font-weight: 700; line-height: 1.25; text-wrap: balance; rotate: 0.5deg; animation: rp-in 0.5s both; }
+@keyframes fib-thump { 0%, 100% { transform: rotate(var(--fib-tilt)) translateY(0) scale(1); } 35% { transform: rotate(var(--fib-tilt)) translateY(10px) scale(0.985); } }
+.fib-x { max-width: 1500px; padding: 10px 30px 14px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 34px; font-weight: 700; line-height: 1.25; text-wrap: balance; transform: rotate(0.5deg); animation: rp-in 0.5s both; }
 .fib-x b { font-family: var(--font-hand); font-weight: 400; font-size: 42px; margin-right: 6px; }
 .fib-x b.yes { color: var(--true); }
 .fib-x b.no { color: var(--false); }
@@ -80,8 +80,8 @@
   box-shadow: var(--hard), inset 0 12px 0 var(--c, var(--card-dark-2));
   font-size: 30px;
 }
-.fib-rows .rr:nth-child(odd) { rotate: -0.8deg; }
-.fib-rows .rr:nth-child(even) { rotate: 0.8deg; }
+.fib-rows .rr:nth-child(odd) { transform: rotate(-0.8deg); }
+.fib-rows .rr:nth-child(even) { transform: rotate(0.8deg); }
 .fib-rows .rr > .avatar { grid-area: av; }
 .fib-rows .rr .nm { grid-area: nm; width: auto; font-size: 34px; }
 .fib-rows .rr .nm.long { font-size: 28px; } /* 12 Zeichen passen ganz neben Gesicht und Punkten */
@@ -92,11 +92,11 @@
 .fib-line { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .fib-line.muted { color: var(--muted-paper); font-weight: 700; }
 .fib-res-ic .ico { width: 38px; height: 38px; display: block; }
-.fib-pick { padding: 0 14px 2px; border: 3px solid currentColor; border-radius: 8px; font-family: var(--font-display); font-size: 30px; font-weight: 800; letter-spacing: 0.04em; rotate: -3deg; }
+.fib-pick { padding: 0 14px 2px; border: 3px solid currentColor; border-radius: 8px; font-family: var(--font-display); font-size: 30px; font-weight: 800; letter-spacing: 0.04em; transform: rotate(-3deg); }
 .fib-pick.w { color: var(--true); }
 .fib-pick.l { color: var(--false); }
 .fib-bet { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; color: var(--muted-paper); }
 .fib-bet .ico, .fib-fast .ico { width: 34px; height: 34px; }
 .fib-bet.sure { color: #B4431A; }
-.fib-fast { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 0 10px 2px 4px; background: var(--tape); border: 3px solid var(--ink); border-radius: var(--r-pill); font-size: 28px; font-weight: 800; rotate: 3deg; }
+.fib-fast { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 0 10px 2px 4px; background: var(--tape); border: 3px solid var(--ink); border-radius: var(--r-pill); font-size: 28px; font-weight: 800; transform: rotate(3deg); }
 body.eco .fib-needle, body.eco .fib-strip svg, body.eco .fib-lamp { animation: none !important; }

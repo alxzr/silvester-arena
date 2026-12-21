@@ -1,6 +1,6 @@
 // Party-Mix unter Störungen: Spielerzahl ändert sich (4→2→1→3), Ersatzspiele aus der Auswahl,
 // Abbruch in der Pause, Mitternacht mitten im Mix (Silvester-Modus an und aus).
-import { test, before, after } from 'node:test';
+import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, launch, watchErrors } from './harness.mjs';
 import { GAMES } from '../web/games/tv-registry.js';
@@ -15,6 +15,13 @@ after(async () => {
   await browser?.close();
   server?.stop();
 });
+// Bricht ein Test ab, bleiben sonst sein TV und seine Handys offen: Der alte TV verdrängt den neuen am Server
+// (beide wollen Host sein) und die alten Handys belegen Plätze – die folgenden Tests scheitern dann nur als Folge.
+const open = new Set();
+afterEach(async () => {
+  for (const ctx of open) await ctx.close().catch(() => {});
+  open.clear();
+});
 
 const fits = (id, n) => {
   const g = GAMES.find((x) => x.id === id);
@@ -23,6 +30,7 @@ const fits = (id, n) => {
 
 async function tvPage(query, errors, { time, season } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  open.add(ctx);
   if (time) await ctx.clock.install({ time });
   if (season) await ctx.addInitScript((mode) => { if (!sessionStorage.getItem('init')) { sessionStorage.setItem('init', '1'); localStorage.setItem('arena.season', mode); } }, season);
   const tv = await ctx.newPage();
@@ -33,6 +41,7 @@ async function tvPage(query, errors, { time, season } = {}) {
 
 async function phone(name, errors, { time } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+  open.add(ctx);
   if (time) await ctx.clock.install({ time });
   const p = await ctx.newPage();
   watchErrors(p, name, errors);
@@ -157,6 +166,12 @@ test('Party-Mix: Abbruch in der Pause → Lobby ohne Pausenreste, keine Wertung,
   await online(tv, 2);
   await send(anna, { type: 'startMix', count: 3 });
   await inGame(tv);
+  // Erst der Spielplan (5 s nach dem Mix-Start), dann die Regelkarte: je ein Druck der Spielleitung
+  await tv.waitForFunction(() => window.__arena.pause.includes('plan'));
+  await send(anna, { type: 'skip' }); // Spielplan weg – sofort, nicht erst nach Ablauf der 5 s
+  await tv.waitForFunction(() => !window.__arena.pause.includes('plan'), null, { timeout: 1500 });
+  assert.equal(await tv.evaluate(() => window.__arena.intro), true, 'Regelkarte kommt nach dem Spielplan normal');
+  await tv.waitForTimeout(700); // Doppeltipp-Sperre (0,6 s): ein Druck überspringt nur einen Schritt
   await send(anna, { type: 'skip' }); // Regelkarte weg
   await tv.waitForFunction(() => !window.__arena.intro);
   await send(anna, { type: 'pause' });
@@ -198,7 +213,7 @@ test('Party-Mix: Mitternacht auf der Ergebnisseite (Silvester an) – Mix hält 
   assert.equal(a.mixHold, true, 'Mix angehalten');
   assert.equal(a.booked, 1);
   for (const p of [anna, ben]) await view(p, 'results');
-  await anna.waitForSelector('text=angehalten');
+  await anna.waitForSelector('#mixcount >> text=pausiert');
   await send(anna, { type: 'continue' });
   await inGame(tv);
   a = await arena(tv);

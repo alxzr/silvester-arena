@@ -33,8 +33,8 @@ test('Party-Mix mit drei Spielen bis zur Siegerehrung', async () => {
     assert.match(await tv.locator('.mix-badge').textContent(), new RegExp(`Spiel ${i} von 3`));
     if (i === 1) {
       // Anhalten und wieder freigeben
-      await anna.click('text=Kurz anhalten');
-      await tv.waitForSelector('text=angehalten');
+      await anna.click('text=Pausieren');
+      await tv.waitForSelector('.mix-count >> text=pausiert');
       await anna.click('text=Automatisch weiter');
       await tv.waitForSelector('.mix-count[data-deadline]');
       await tv.waitForSelector('.award-card');
@@ -52,7 +52,7 @@ test('Party-Mix mit drei Spielen bis zur Siegerehrung', async () => {
   await shot(tv, 'mix-2-finale');
   await shot(anna, 'mix-2-phone-finale');
   assert.match(await anna.locator('h1').textContent(), /gewinnst den Abend/);
-  await anna.click('text=Zurück zur Lobby');
+  await anna.click('text=Weiterspielen');
   await tv.waitForSelector('.lobby');
   for (const p of [anna, ben, tv]) await p.context().close();
   assert.deepEqual(errors, []);

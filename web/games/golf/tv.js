@@ -19,7 +19,8 @@ import { perf, sizeCanvas } from '../../tv/perf.js';
 
 const INTRO_MS = 2200;
 const CARD_MS = 6000;
-const TURN_MS = 60_000;
+const TURN_MS = 60_000; // allein
+const TURN_MS_GROUP = 40_000; // ab zwei Spielern (wer nicht dran ist, zielt am Handy schon vor)
 const UNLOCK_GRACE_MS = 15_000; // so lange wartet ein Zug auf ein gesperrtes Handy, bevor übersprungen wird
 const LAST_WAIT_MS = 60_000; // sind alle anderen fertig, wird so lange gewartet (Überspringen hieße: Bahn vorbei)
 const STAGE_W = 1920;
@@ -33,7 +34,7 @@ export default {
   mood: 'groove', // Musik: dezenter Groove
   blurb: 'Zurückziehen, zielen, loslassen – wer braucht die wenigsten Schläge?',
   get rules() {
-    return ['Wer dran ist, zieht am Handy in die Richtung, in die der Ball soll – loslassen schlägt.',
+    return ['Wer dran ist, zieht am Handy in die Richtung, in die der Ball soll – loslassen schlägt. Wer wartet, kann schon vorzielen.',
       season()
         ? 'Je weiter du ziehst, desto fester. Eis rutscht, Schnee bremst, Kamine beamen, Bänder und Wind schieben.'
         : 'Je weiter du ziehst, desto fester. Fliesen rutschen, Sand bremst, Röhren beamen, Bänder und Wind schieben.',
@@ -41,6 +42,8 @@ export default {
   },
   minPlayers: 1,
   maxPlayers: 4,
+  kind: 'skill', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 'holes', round: 6, player: 35 }, // grobe Dauer: je Bahn: Bahnkarte 6 s + je Person ca. 35 s (2–3 Schläge, Zug bis 40 s)
   options: [
     {
       key: 'holes',
@@ -90,7 +93,9 @@ class GolfTv {
     this.names = Object.fromEntries(ctx.players.map((p) => [p.id, p.name]));
     this.byId = Object.fromEntries(ctx.players.map((p) => [p.id, p]));
     this.aim = null;
+    this.turnMs = ctx.players.length > 1 ? TURN_MS_GROUP : TURN_MS;
     this.turnSeq = 0;
+    this.match = Math.floor(Math.random() * 36 ** 6).toString(36); // trennt vorbereitete Schläge verschiedener Partien
     this.stage = 'intro'; // intro | play | card
     this.trails = {};
     this.fx = [];
@@ -206,6 +211,7 @@ class GolfTv {
     this.waitingFor = id;
     this.waitSince = this.ctx.now();
     this.waitLimit = UNLOCK_GRACE_MS;
+    if (this.ctx.isAway?.(id)) return this.giveUpWaiting(true); // setzt bewusst aus → nicht warten, Zug überspringen (+1 Schlag)
     this.showWait(`${this.names[id]}, du bist dran – Handy entsperren!`);
     this.cancelGrace = this.ctx.after(UNLOCK_GRACE_MS, () => this.giveUpWaiting());
   }
@@ -224,7 +230,12 @@ class GolfTv {
       return;
     }
     this.stopWaiting();
-    this.ctx.toast(last
+    const away = !!this.ctx.isAway?.(id);
+    // Aussetzen am Zug kostet wie ein Zeitablauf einen Schlag – sonst wäre „aussetzen, gleich zurück“ ein Gratis-Überspringen
+    if (away && !last && this.logic.current === id) this.logic.skipTurn(id);
+    this.ctx.toast(away
+      ? `${esc(this.names[id])} setzt aus – ${last ? 'Bahn endet mit dem Maximum' : 'Zug übersprungen, +1 Schlag'}`
+      : last
       ? `${esc(this.names[id])} ist nicht zurückgekommen – Bahn endet mit dem Maximum`
       : `${esc(this.names[id])} wird übersprungen, bis das Handy wieder da ist`);
     this.logic.dropPlayer(id);
@@ -310,11 +321,11 @@ class GolfTv {
       this.syncEveryone();
       return this.waitForPlayer(l.current);
     }
-    // Wer nicht schlägt, verliert nach TURN_MS einen Schlag (niemand blockiert das Spiel)
+    // Wer nicht schlägt, verliert nach turnMs einen Schlag (niemand blockiert das Spiel)
     this.cancelTurn?.();
-    this.turnDeadline = this.ctx.now() + TURN_MS;
+    this.turnDeadline = this.ctx.now() + this.turnMs;
     this.frozenLeft = null;
-    this.cancelTurn = this.ctx.after(TURN_MS, () => this.timeoutTurn());
+    this.cancelTurn = this.ctx.after(this.turnMs, () => this.timeoutTurn());
     this.renderHead();
     this.syncEveryone();
   }
@@ -394,6 +405,8 @@ class GolfTv {
     const l = this.logic;
     const base = {
       type: 'view',
+      // Vorzielen: gilt nur für den nächsten eigenen Zug dieser Partie (gleiche Partie, Bahn und Schlagzahl)
+      prep: `${this.match}:${l.holeIndex}:${l.strokes[id][l.holeIndex] ?? 0}`,
       hole: l.holeIndex + 1,
       holes: l.courses.length,
       par: l.course?.par,
@@ -402,7 +415,7 @@ class GolfTv {
       rel: relLabel(this.relToPar(id)),
     };
     if (this.stage === 'play' && l.current === id && l.phase === 'aim') {
-      return this.ctx.send(id, { ...base, view: 'golf.aim', turn: this.turnSeq, remaining: this.turnDeadline - this.ctx.now(), turnMs: TURN_MS });
+      return this.ctx.send(id, { ...base, view: 'golf.aim', turn: this.turnSeq, remaining: this.turnDeadline - this.ctx.now(), turnMs: this.turnMs });
     }
     let text;
     let state = 'other';
@@ -422,7 +435,9 @@ class GolfTv {
       state = 'done';
       text = 'Eingelocht! Warte auf die anderen …';
     } else text = `${this.names[l.current] ?? '…'} ist dran`;
-    return this.ctx.send(id, { ...base, view: 'golf.wait', text, state, who: this.names[l.current] ?? null, color: this.colors[l.current] ?? null });
+    // Wer auf dieser Bahn noch schlägt, darf schon zielen (der TV zeigt die Vorschau weiter nur für den aktiven Ball)
+    const preaim = state === 'other' && this.stage === 'play';
+    return this.ctx.send(id, { ...base, view: 'golf.wait', text, state, preaim, who: this.names[l.current] ?? null, color: this.colors[l.current] ?? null });
   }
 
   // ---- Darstellung ----
@@ -549,8 +564,8 @@ class GolfTv {
     let total;
     if (this.stage === 'card') { left = (this.cardUntil ?? 0) - this.ctx.now(); total = CARD_MS; }
     else if (this.waitingFor) { total = this.waitLimit ?? UNLOCK_GRACE_MS; left = total - (this.ctx.now() - (this.waitSince ?? 0)); }
-    else if (this.frozenLeft != null && this.logic.phase !== 'aim') { left = this.frozenLeft; total = TURN_MS; }
-    else if (this.turnDeadline) { left = this.turnDeadline - this.ctx.now(); total = TURN_MS; }
+    else if (this.frozenLeft != null && this.logic.phase !== 'aim') { left = this.frozenLeft; total = this.turnMs; }
+    else if (this.turnDeadline) { left = this.turnDeadline - this.ctx.now(); total = this.turnMs; }
     else return;
     this.head.setTime(Math.max(0, left), total, { keep: true, warnAt: this.stage === 'play' ? 10 : 0 });
   }
@@ -633,8 +648,8 @@ class GolfTv {
     el.innerHTML = `<span class="stamp slam">${esc(text)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}`;
     this.refs.banners.appendChild(el);
     // nie aus dem Bild: nach dem Einfügen messen und einrücken (einmalig, kein Layout pro Bild)
-    const half = (el.offsetWidth || 0) / 2 + 30;
-    if (v && half > 30) el.style.left = `${Math.max(half, Math.min(v.W - half, x))}px`;
+    const half = (el.offsetWidth || 0) / 2 + 64; // Luft zum Bildrand (der Stempel ist gedreht und schlägt größer auf)
+    if (v && half > 64) el.style.left = `${Math.max(half, Math.min(v.W - half, x))}px`;
     this.ctx.after(1900, () => el.remove?.());
   }
 
@@ -747,7 +762,7 @@ class GolfTv {
     const shown = [];
     for (const id of order) {
       const b = l.balls?.[id];
-      const trail = (this.trails[id] ??= []);
+      const trail = (this.trails[id] ?? (this.trails[id] = []));
       if (!b || b.sunk) {
         trail.length = 0;
         continue;

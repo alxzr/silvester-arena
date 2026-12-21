@@ -35,7 +35,7 @@ test('Vorschau, Anzeigeoptionen, Galerie und Lobby auf kleinem TV', async () => 
   const sheet = await openSettings(phone);
   await sheet.getByText('Effekte reduzieren').click();
   await tv.waitForSelector('body.eco');
-  await sheet.getByText('TV dimmen, wenn nichts passiert').click();
+  await sheet.getByText('Fernseher dimmen, wenn nichts passiert').click();
   await tv.waitForFunction(() => JSON.parse(localStorage.getItem('arena.display')).oled);
   await phone.click('.set-close');
   await sheet.waitFor({state:'detached'});

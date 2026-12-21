@@ -39,6 +39,30 @@ test('Mix passt sich an, wenn Spieler gehen', () => {
   assert.equal(m.done, true);
 });
 
+test('Mix: Spielerzahl 0 (alle setzen aus) streicht nichts', () => {
+  const m = new Mix([{ game: 'golf' }, { game: 'confess' }, { game: 'draw' }]);
+  m.next();
+  assert.equal(m.adapt(GAMES, 0), false);
+  assert.deepEqual(m.plan.map((e) => e.game), ['golf', 'confess', 'draw']);
+  assert.equal(m.done, false);
+});
+
+test('Mix: Vorschau verändert den Plan nicht; adapt übernimmt danach genau die angezeigten Ersatzspiele', () => {
+  const m = new Mix([{ game: 'golf' }, { game: 'confess' }, { game: 'draw' }]);
+  m.next();
+  const before = m.plan;
+  assert.equal(m.preview(GAMES, 0), before, 'bei 0 der unveränderte Plan');
+  const shown = m.preview(GAMES, 2, makeRng(1));
+  assert.equal(m.plan, before, 'Plan unverändert');
+  assert.notEqual(shown[1].game, 'confess');
+  assert.equal(m.preview(GAMES, 2, makeRng(99)), shown, 'gleicher Stand → gleiche Vorschau');
+  assert.equal(m.adapt(GAMES, 2, makeRng(42)), true);
+  assert.deepEqual(m.plan.map((e) => e.game), shown.map((e) => e.game));
+  // Vorschau mit 4 Spielern braucht keinen Ersatz
+  const m2 = new Mix([{ game: 'golf' }, { game: 'confess' }]);
+  assert.deepEqual(m2.preview(GAMES, 4).map((e) => e.game), ['golf', 'confess']);
+});
+
 test('Mix: Ablauf mit peek/done', () => {
   const m = new Mix([{ game: 'a' }, { game: 'b' }]);
   assert.equal(m.peek().game, 'a');
@@ -97,4 +121,40 @@ test('Party-Mix-Sieg: nach den im Mix geholten Punkten, nur Mitspieler des Mix',
   // Wer erst im Mix dazukam, startet bei 0
   assert.deepEqual(mixWinners([{ id: 'neu', total: 12 }, { id: 'ben', total: 20 }], new Map([['ben', 10]]), new Set(['neu', 'ben'])), ['neu']);
   assert.deepEqual(mixWinners(players, new Map(players.map((p) => [p.id, p.total])), new Set(['ben'])), []);
+});
+
+test('Mix-Einstellungen: Harmlos setzt die Schärfe, Kurz weniger Runden; Standard wie bisher, Reihenfolge unverändert', async () => {
+  const { mixOptions, mixSettings, MIX_SHORT } = await import('../web/core/mix.js');
+  assert.deepEqual(mixSettings(null), { tone: 'spicy', length: 'normal' });
+  assert.deepEqual(mixSettings({ tone: 'x', length: 'short' }), { tone: 'spicy', length: 'short' });
+  for (const id of Object.keys(MIX_OPTIONS)) assert.deepEqual(mixOptions(id), MIX_OPTIONS[id], `${id}: Standard wie bisher`);
+  assert.equal(mixOptions('confess', { tone: 'mild' }).spice, 'mild');
+  assert.equal(mixOptions('whowould', { tone: 'mild' }).spice, 'mild');
+  assert.equal(mixOptions('estimate', { tone: 'mild' }).spice, undefined, 'nur Spiele mit Schärfe');
+  for (const [id, short] of Object.entries(MIX_SHORT)) {
+    assert.ok(mixOptions(id, { length: 'short' }).rounds < MIX_OPTIONS[id].rounds, `${id}: kürzer`);
+    assert.equal(mixOptions(id, { length: 'short' }).rounds, short.rounds);
+  }
+  const a = planMix(GAMES, 4, 5, makeRng(7)).map((e) => e.game);
+  const b = planMix(GAMES, 4, 5, makeRng(7), null, { tone: 'mild', length: 'short' }).map((e) => e.game);
+  assert.deepEqual(a, b, 'gleiche Reihenfolge');
+  const m = new Mix([{ game: 'confess' }], null, { tone: 'mild' });
+  m.adapt(GAMES, 2, makeRng(1)); // confess passt nicht mehr → Ersatz mit denselben Einstellungen
+  assert.equal(m.settings.tone, 'mild');
+});
+
+test('Kurze Mix-Runden nehmen die Spiele an (auch unterhalb ihrer Auswahl)', async () => {
+  globalThis.location ??= { search: '' };
+  const { MIX_SHORT } = await import('../web/core/mix.js');
+  const { gameById } = await import('../web/games/tv-registry.js');
+  for (const [id, short] of Object.entries(MIX_SHORT)) {
+    const def = gameById(id);
+    const choices = def.options.find((o) => o.key === 'rounds').choices.map((c) => c.value);
+    if (!choices.includes(short.rounds)) {
+      // Rundenzahl außerhalb der Auswahl: Das Spiel muss sie trotzdem übernehmen (Prüfung im Konstruktor,
+      // entweder ausdrücklich über MIX_SHORT oder – wie Stadt, Land, Knall – über einen freien Bereich ab 1)
+      const src = await import('node:fs').then((fs) => fs.readFileSync(new URL(`../web/games/${id}/tv.js`, import.meta.url), 'utf8'));
+      assert.match(src, new RegExp(`MIX_SHORT\\.${id}\\.rounds|n >= 1 &&`), id);
+    }
+  }
 });

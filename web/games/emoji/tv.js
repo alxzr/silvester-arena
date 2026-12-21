@@ -10,6 +10,7 @@ import { seasonInfo, seasonPool, silvesterQuota, levelOf } from '../kit/season.j
 import { esc } from '../../tv/dom.js';
 import { lowestOf } from '../../core/highlights.js';
 import { tentScene, ballSvg } from './scene.js';
+import { MIX_SHORT } from '../../core/mix.js';
 
 const ROUNDS = [6, 10, 15];
 const FINISH_MS = 20_000; // Restzeit nach der ersten richtigen Lösung
@@ -23,10 +24,12 @@ const FILTERS = {
 export default {
   id: 'emoji',
   title: 'Emoji-Orakel',
-  blurb: 'Film, Serie, Song, Sprichwort, Ort, Beruf oder Märchen? Entschlüsselt die Emojis – wer zuerst rät, kriegt am meisten.',
+  blurb: 'Film, Song, Sprichwort, Märchen? Entschlüsselt die Emojis – wer zuerst rät, räumt ab.',
   rules: ["Was steckt hinter den Emojis? Film, Song, Sprichwort … – Lösung ins Handy tippen.", "Beliebig viele Versuche, kleine Tippfehler verzeiht das Orakel.", "Wer zuerst richtig liegt, bekommt am meisten – danach bleiben höchstens noch 20 Sekunden."],
   minPlayers: 1,
   maxPlayers: 4,
+  kind: 'quiz', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 'rounds', round: 40 }, // grobe Dauer: je Rätsel: Intro 2,6 s + ca. 30 s Raten (20 s Rest nach der ersten Lösung) + Auflösung 8 s
   options: [
     { key: 'rounds', label: 'Rätsel', choices: ROUNDS.map((n) => ({ value: n, label: String(n) })), default: 10 },
     {
@@ -61,7 +64,7 @@ export function pickPuzzles(count, cat = 'all', season = false, rng = Math.rando
 class EmojiTv extends RoundGame {
   constructor(ctx) {
     super(ctx, { title: 'Emoji-Orakel', answerMs: 60_000, revealMs: 8000, className: 'emoji', used: 'emoji', usedKey: (p) => p.e });
-    this.count = ROUNDS.includes(ctx.options.rounds) ? ctx.options.rounds : 10;
+    this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.emoji.rounds ? ctx.options.rounds : 10; // Party-Mix „Kurz“: weniger
     this.cat = ctx.options.cat in FILTERS ? ctx.options.cat : 'all';
     this.stage = 0;
   }
@@ -178,7 +181,7 @@ class EmojiTv extends RoundGame {
   score(p, answers) {
     const { gains, order } = scoreRound(answers);
     this.lastOrder = order;
-    this.fastest ??= {};
+    if (this.fastest == null) this.fastest = {};
     for (const o of order) this.fastest[o.id] = Math.min(this.fastest[o.id] ?? Infinity, o.at);
     const sec = (ms) => `${(ms / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} s`;
     const rows = order.map((o) => this.resultRow(o.id, `nach ${sec(o.at)}${o.tries > 1 ? ` · ${o.tries}×` : ''}`, o.points));

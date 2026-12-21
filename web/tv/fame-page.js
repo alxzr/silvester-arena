@@ -80,7 +80,7 @@ export class FameHall {
       const aw = awardCount(p);
       return `<li class="${live ? 'here' : ''}" style="${live ? `--pc:${live.color}` : ''}">
         <span class="fame-rank">${i + 1}</span>${pic}
-        <div class="fame-who"><b>${esc(p.name)}</b><div class="fame-titles">${tt || (live ? '<span class="fame-title soft">heute dabei</span>' : '')}</div></div>
+        <div class="fame-who"><b${[...p.name].length > 9 ? ' class="long"' : ''}>${esc(p.name)}</b><div class="fame-titles">${tt || (live ? '<span class="fame-title soft">heute dabei</span>' : '')}</div></div>
         <div class="fame-nums">
           <span><b>${p.wins}</b>${p.wins === 1 ? 'Sieg' : 'Siege'}</span>
           <span><b>${p.games}</b>${p.games === 1 ? 'Spiel' : 'Spiele'}</span>
@@ -91,10 +91,11 @@ export class FameHall {
     };
     const tile = (m) => {
       const g = titleOf.get(m.game);
-      const rec = m.record ? `<div class="fame-rec">Rekord ${esc(m.record.label || String(m.record.value))} · ${esc(m.record.name)}</div>` : '';
+      // Der Name kürzt nie – wird es eng, bekommt nur der Wert ein „…“
+      const rec = m.record ? `<div class="fame-rec"><span class="fr-val"><span class="fr-word">Rekord </span>${esc(m.record.label || String(m.record.value))}</span><span class="fr-name">&nbsp;· ${esc(m.record.name)}</span></div>` : '';
       return `<div class="fame-tile ${here.has(m.key) ? 'here' : ''}" style="--g:var(--g-${esc(m.game)}, var(--accent))">${badge(m.game)}
         <div><div class="fame-game">${esc(g?.title ?? m.game)}</div>
-        ${m.name ? `<div class="fame-master">${icon('crown')} ${esc(m.name)} <small>${m.wins} ${m.wins === 1 ? 'Sieg' : 'Siege'}</small></div>` : ''}${rec}</div></div>`;
+        ${m.name ? `<div class="fame-master">${icon('crown')} <span class="fm-name">${esc(m.name)}</span> <small>${m.wins} ${m.wins === 1 ? 'Sieg' : 'Siege'}</small></div>` : ''}${rec}</div></div>`;
     };
     const empty = !top.length;
     screen.innerHTML = `<section class="fame">
@@ -104,9 +105,33 @@ export class FameHall {
       <div class="fame-cols">
         <div class="fame-board paper lined"><span class="pin"></span><h2>Abendsiege</h2><ol class="fame-list">${top.map(row).join('')}</ol></div>
         <div class="fame-masters"><h2>Rekorde je Spiel</h2>
-          ${tiles.length ? `<div class="fame-tiles">${tiles.map(tile).join('')}</div>` : '<p class="fame-none">Noch kein Spiel gewonnen.</p>'}</div>
+          ${tiles.length ? `<div class="fame-tiles${tiles.length >= 7 ? ' many' : ''}">${tiles.map(tile).join('')}</div>` : '<p class="fame-none">Noch kein Spiel gewonnen.</p>'}</div>
       </div>`}
       <p class="fame-foot">Schließen: Spielleitung am Handy oder OK auf der Fernbedienung.</p>
     </section>`;
+    fitBoard(screen.querySelector('.fame-board'));
   }
+}
+
+/**
+ * Abendsiege einpassen: Spaßtitel, die nicht ganz in ihre Zeile passen, fallen von hinten weg (nie ein halbes Wort);
+ * passt die Liste nicht ganz aufs Blatt, sagt die letzte Zeile, wie viele Namen noch fehlen – statt still abzuschneiden.
+ */
+export function fitBoard(board) {
+  if (!board?.clientHeight) return; // ohne Layout (Tests ohne DOM-Maße) nichts tun
+  for (const box of board.querySelectorAll('.fame-titles')) {
+    while (box.lastElementChild && box.scrollWidth > box.clientWidth + 1) box.lastElementChild.remove();
+  }
+  const list = board.querySelector('.fame-list');
+  const over = () => board.scrollHeight > board.clientHeight + 1;
+  if (!list || !over()) return;
+  const more = document.createElement('li');
+  more.className = 'fame-more';
+  list.append(more);
+  let hidden = 0;
+  do {
+    more.previousElementSibling.remove();
+    hidden += 1;
+    more.textContent = hidden === 1 ? '… und 1 weiterer Name' : `… und ${hidden} weitere Namen`;
+  } while (over() && list.children.length > 2);
 }

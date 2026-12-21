@@ -117,7 +117,7 @@ test('Stadt, Land, Knall und Malen & Raten: Silvester-Kategorien/-Wörter markie
 });
 
 test('Inhalte: allgemeine Party-Themen ohne Silvester-Kennzeichen, Mond einheitlich', () => {
-  for (const q of ['Wie viele Stunden hat ein Jahr ohne Schalttag?', 'Bei wie viel Grad Celsius schmilzt Blei?', 'Wie viele Liter passen in eine Magnum-Flasche Sekt?']) {
+  for (const q of ['Wie viel Druck herrscht ungefähr in einer Flasche Champagner?', 'Bei wie viel Grad Celsius schmilzt Blei?', 'Wie viele Liter passen in eine Magnum-Flasche Sekt?']) {
     assert.ok(!QUESTIONS.find((x) => x.q === q).s, q);
   }
   const moon = QUESTIONS.find((q) => q.q === 'Welchen Durchmesser hat der Mond?').a;

@@ -193,7 +193,7 @@ export function drawMark(g, kind, x, y, s, accent = TAPE) {
 // ---------- Namensschild ----------
 let probe = null;
 function measure(text, font) {
-  probe ??= document.createElement('canvas').getContext('2d');
+  if (probe == null) probe = document.createElement('canvas').getContext('2d');
   probe.font = font;
   return probe.measureText(text).width;
 }

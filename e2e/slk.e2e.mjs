@@ -2,7 +2,7 @@
 // (Spieler verlässt mitten in der Abstimmung) → Wertung; dazu der 2-Spieler-Fall mit Pause und Zeitablauf.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu, settledOverlaps } from './harness.mjs';
 
 let server;
 let browser;
@@ -170,7 +170,7 @@ test('Stadt, Land, Knall: drei Handys, Knall, Reconnect, Abstimmung, Spieler geh
   await tv.waitForSelector('.rounds-reveal .slk-stamp.hit', { timeout: 12000 });
   await tv.waitForTimeout(3200);
   await shot(tv, 'slk-8-reveal-3');
-  exp.Anna += 20; // als Einzige gültig
+  exp.Anna += 10; // Bens Antwort weggestimmt → nur einzigartig, kein Solo-Bonus
   if (funny3) { exp.Cleo += 5; exp.Anna += 5; }
   await tv.waitForTimeout(800);
   for (const n of ['Anna', 'Cleo']) assert.equal(await chipScore(tv, n), exp[n], `${n} nach Kategorie 3`);
@@ -216,16 +216,27 @@ test('Stadt, Land, Knall zu zweit: eine Gegenstimme entscheidet, Pause, Zeitabla
   await leaderMenu(dora, 'Weiter');
   await tv.waitForSelector('#pause', { state: 'hidden' });
 
-  // Kategorie 1: Emils Entwurf zählt; Dora lehnt ab → ungültig (eine Gegenstimme reicht), Emil nimmt an → Dora Solo
+  // Kategorie 1: Emils Entwurf zählt; Dora lehnt ab → ungültig (ihr Veto dieser Runde), Emil nimmt an → Dora
+  // nur einzigartig (Wegstimmen bringt keinen Solo-Bonus)
   await tv.waitForSelector('.rounds[data-phase="answer"] .rounds-prompt .slk-cards', { timeout: 20000 });
   const funny = await isFunny(tv);
+  await dora.waitForSelector('.slk-judge .slk-item');
+  assert.match(await dora.locator('.slk-jhint').textContent(), /nur ein/, 'Veto-Hinweis zu zweit');
+  await shot(dora, 'slk-duo-phone-veto');
   await rate(dora, { [`${L}eins`]: false });
   await rate(emil, { [`${L}uno`]: true });
   await tv.waitForSelector('.rounds-reveal .slk-stamp.hit', { timeout: 10000 });
   await tv.waitForTimeout(2600);
   await shot(tv, 'slk-duo-reveal');
-  await tv.waitForTimeout(800);
-  assert.equal(await chipScore(tv, 'Dora'), 20);
+  // Endzustand (Review C10): Münzen geflogen, keine Plakette mehr doppelt im Punktefeld, nichts auf Text oder Stempel
+  const bad = await settledOverlaps(tv, { text: '.rounds-reveal .slk-ans, .rounds-reveal .slk-tally', marks: '.rounds-reveal .slk-gain, .rounds-reveal .slk-stamp' });
+  assert.ok(await tv.locator('.rounds-reveal').count(), 'noch in der Auflösung gemessen');
+  assert.deepEqual(bad, []);
+  assert.deepEqual(await tv.evaluate(() => [...document.querySelectorAll('.chip-gain, .fly-pt')].filter((el) => {
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && Number(cs.opacity) > 0.05;
+  }).map((el) => el.className)), [], 'Punktefeld: keine Plakette oder Münze bleibt stehen');
+  assert.equal(await chipScore(tv, 'Dora'), 10);
   assert.equal(await chipScore(tv, 'Emil'), 0);
   assert.ok(typeof funny === 'boolean');
   await emil.waitForSelector('text=abgelehnt', { timeout: 8000 });
@@ -235,7 +246,7 @@ test('Stadt, Land, Knall zu zweit: eine Gegenstimme entscheidet, Pause, Zeitabla
   await rate(emil, { [`${L}due`]: true });
   await tv.waitForSelector('.rounds-reveal .slk-stamp.hit', { timeout: 20000 });
   await tv.waitForTimeout(3600);
-  assert.equal(await chipScore(tv, 'Dora'), 40, 'Dora als Einzige gültig');
+  assert.equal(await chipScore(tv, 'Dora'), 30, 'Dora als Einzige gültig (Emil leer)');
   assert.deepEqual(errors, []);
   for (const p of [tv, dora, emil]) await p.context().close();
 });

@@ -91,3 +91,23 @@ test('Zollstock: Fähnchen weit außerhalb, vier gleiche Tipps – nichts liegt 
   apart(same);
   assert.ok(same.every((f) => f.row <= 2));
 });
+
+test('Schätzen statt Wissensquiz: nur wenige Fragen geben volle Punkte allein für den exakten Wert', () => {
+  const exact = QUESTIONS.filter((q) => !q.year && q.tol && q.tol[0] === 0);
+  const plain = QUESTIONS.filter((q) => !q.year);
+  assert.ok(exact.length <= plain.length * 0.1, `${exact.length} von ${plain.length}: ${exact.map((q) => q.q).join(' | ')}`);
+  // sinngleiche Dubletten: gleiche Frage bis auf Satzzeichen/Groß-Klein
+  const norm = (s) => s.toLowerCase().replace(/[^a-zäöüß0-9]/g, '');
+  assert.equal(new Set(QUESTIONS.map((q) => norm(q.q))).size, QUESTIONS.length);
+  // die Silvester-Saison hat genug eigenen Stoff (bis zu 3 je Partie)
+  assert.ok(QUESTIONS.filter((q) => q.s).length >= 30);
+});
+
+test('Tipp 0 bringt bei positiven Größen keine Punkte (z. B. London: 0 Uhr statt 1 Uhr)', async () => {
+  const { accuracyPoints } = await import('../web/games/estimate/logic.js');
+  const bad = QUESTIONS.filter((q) => !q.year && q.a > 0 && accuracyPoints(q, 0) > 0).map((q) => q.q);
+  assert.deepEqual(bad, []);
+  const london = QUESTIONS.find((q) => q.q.includes('London'));
+  assert.equal(accuracyPoints(london, 1), 3);
+  assert.equal(accuracyPoints(london, 2), 0);
+});

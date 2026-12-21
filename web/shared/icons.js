@@ -7,6 +7,7 @@
 //   icon('check', { title: 'fertig' }) → mit Beschriftung für Screenreader statt aria-hidden
 //
 // Farben: Akzent über CSS (var(--accent) → in der Saison Goldfolie), Rest fest aus der Palette.
+import { hasOwn } from './util.js';
 
 const INK = '#1B1630';
 const PAPER = '#FFF4DC';
@@ -123,7 +124,7 @@ const LEGACY_AWARD = [[/⚡|💨|🚀|🔔|🦶/u, 'bolt'], [/⏱|⏰|🕰|⌛/u
 /** Name des Zeichens einer Auszeichnung: Zeichen-Name, sonst (alte Daten) aus dem Emoji abgeleitet, sonst Stern. */
 export function awardIconName(v) {
   const s = String(v ?? '');
-  if (Object.hasOwn(PATHS, s)) return s;
+  if (hasOwn(PATHS, s)) return s;
   return LEGACY_AWARD.find(([re]) => re.test(s))?.[1] ?? 'star';
 }
 

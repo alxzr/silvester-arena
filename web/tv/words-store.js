@@ -57,6 +57,23 @@ export class WordStore {
     if (changed) this.save();
   }
 
+  /** Spielleitung räumt auf: Begriff löschen, egal von wem (Groß-/Kleinschreibung und Akzente egal). */
+  removeAny(word) {
+    const key = normalizeGuess(String(word ?? ''));
+    const before = this.list.length;
+    this.list = this.list.filter((w) => normalizeGuess(w.word) !== key);
+    if (this.list.length !== before) this.save();
+    return before - this.list.length;
+  }
+
+  /** Alle eigenen Begriffe löschen. */
+  clear() {
+    const n = this.list.length;
+    this.list = [];
+    this.save();
+    return n;
+  }
+
   remove(word, author) {
     const key = normalizeGuess(word);
     const a = author.toLowerCase();

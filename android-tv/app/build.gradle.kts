@@ -5,6 +5,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val hasReleaseKey = keystoreProps.getProperty("storeFile")?.let { rootProject.file(it).exists() } == true
+
 android {
     namespace = "de.silvesterarena.tv"
     compileSdk = 35
@@ -13,18 +19,14 @@ android {
         applicationId = "de.silvesterarena.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "3.0.1"
+        versionCode = 13
+        versionName = "3.1.0"
     }
 
     // Release-Schlüssel: android-tv/keystore.properties (nicht im Repo) nennt storeFile, storePassword,
-    // keyAlias, keyPassword. Fehlt die Datei, wird mit dem Debug-Schlüssel des Rechners signiert –
-    // so ein APK lässt sich NICHT über eine mit dem Release-Schlüssel signierte Version installieren.
-    val keystoreProps = Properties().apply {
-        val f = rootProject.file("keystore.properties")
-        if (f.exists()) f.inputStream().use { load(it) }
-    }
-    val hasReleaseKey = keystoreProps.getProperty("storeFile")?.let { rootProject.file(it).exists() } == true
+    // keyAlias, keyPassword. Fehlt die Datei oder der Keystore, bricht der Release-Build ab (siehe unten) –
+    // ein mit einem anderen Schlüssel signiertes APK ließe sich NICHT über die installierte Version installieren.
+    // Debug-Builds sind davon nicht betroffen. Vor dem Release: npm run release-check.
     signingConfigs {
         if (hasReleaseKey) {
             create("release") {
@@ -39,7 +41,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -54,6 +56,19 @@ android {
     packaging {
         resources {
             excludes += setOf("META-INF/INDEX.LIST", "META-INF/io.netty.versions.properties", "META-INF/*.kotlin_module")
+        }
+    }
+}
+
+// Kein Release ohne Release-Schlüssel – früher wurde hier still mit dem Debug-Schlüssel signiert.
+tasks.matching { it.name in setOf("preReleaseBuild", "packageRelease", "signReleaseBundle") }.configureEach {
+    doFirst {
+        if (!hasReleaseKey) {
+            throw GradleException(
+                "Release-Schlüssel fehlt: android-tv/keystore.properties und der dort genannte Keystore werden gebraucht " +
+                    "(nicht im Repo – aus der Sicherung zurückholen). Ohne ihn ließe sich das APK nicht über die installierte " +
+                    "Version installieren. Debug-Builds (assembleDebug) gehen weiterhin.",
+            )
         }
     }
 }

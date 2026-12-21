@@ -540,3 +540,97 @@ test('drawTag: Namensschild bleibt zwischen minX und maxX', () => {
   assert.ok(left >= 0 && left > 60, `rechts vom Ball: ${left}`);
   assert.ok(nameX(1590, { maxX: 1600 }) + 260 <= 1600);
 });
+
+test('Bedenkzeit: allein 60 s, ab zwei Spielern 40 s; Wartende dürfen vorzielen', async () => {
+  const { run, players, stub } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/golf/tv.js')).default;
+  const patch = (game) => { game.head = stub; game.renderCard = () => {}; game.note = () => {}; };
+  const solo = run(def, players(1), { holes: 3 }, { patch });
+  assert.equal(solo.game.turnMs, 60_000);
+  // Ohne DOM: Bahn gilt als gestartet, dann die Ansichten der Handys abfragen
+  const g = run(def, players(3), { holes: 3 }, { patch });
+  assert.equal(g.game.turnMs, 40_000);
+  const game = g.game;
+  game.stage = 'play';
+  game.turnDeadline = g.ctx.now() + game.turnMs;
+  g.sent.length = 0;
+  game.syncEveryone();
+  const cur = game.logic.current;
+  const last = (id) => g.sent.filter(([to]) => to === id).pop()?.[1];
+  const aim = last(cur);
+  assert.equal(aim.view, 'golf.aim');
+  assert.equal(aim.turnMs, 40_000);
+  const other = game.logic.players.map((p) => p.id).find((id) => id !== cur);
+  const wait = last(other);
+  assert.equal(wait.view, 'golf.wait');
+  assert.equal(wait.preaim, true);
+  assert.match(wait.prep, /^[0-9a-z]+:0:0$/);
+  assert.equal(aim.prep, wait.prep);
+  // Zwischenstand: kein Vorzielen
+  game.stage = 'card';
+  game.syncPlayer(other);
+  assert.equal(last(other).preaim, false);
+});
+
+test('Vorzielen: Schlüssel trennt Partien – ein alter vorbereiteter Schlag taucht in der nächsten Partie nicht auf', async () => {
+  const { run, players, stub } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/golf/tv.js')).default;
+  const patch = (game) => { game.head = stub; game.renderCard = () => {}; game.note = () => {}; };
+  const keys = [];
+  for (let i = 0; i < 2; i++) {
+    const g = run(def, players(2), { holes: 3 }, { patch });
+    g.game.stage = 'play';
+    g.sent.length = 0;
+    g.game.syncEveryone();
+    keys.push(g.sent.find(([id]) => id === 'p1')[1].prep);
+  }
+  assert.notEqual(keys[0], keys[1], 'gleiche Bahn, gleiche Schläge – aber andere Partie');
+  assert.match(keys[0], /:0:0$/);
+});
+
+test('Vorzielen am Handy: anderer Schlüssel verwirft, Verlassen des Spiels verwirft', async () => {
+  const { _prep } = await import('../web/games/golf/phone.js');
+  _prep.set({ key: 'a:0:1', angle: 1, power: 0.7, sx: 0.5, sy: 0.5 });
+  assert.equal(_prep.preparedFor('a:0:1').power, 0.7);
+  assert.equal(_prep.preparedFor('b:0:1'), null, 'andere Partie');
+  assert.equal(_prep.get(), null, 'und weg ist er');
+  // Wechsel zwischen Minigolf-Ansichten (wait → aim) behält ihn
+  _prep.set({ key: 'a:0:1', angle: 1, power: 0.7 });
+  _prep.leave();
+  _prep.enter();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(_prep.get());
+  // Danach keine Minigolf-Ansicht mehr (Spielende, Lobby, Aussetzen) → verworfen
+  _prep.leave();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(_prep.get(), null);
+});
+
+test('Golf-TV: Aussetzen am Zug kostet einen Schlag wie ein Zeitablauf, auch bei sofortiger Rückkehr', async () => {
+  const online = { p1: true, p2: true };
+  const away = {};
+  globalThis.localStorage ??= undefined;
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/golf/tv.js')).default;
+  const g = run(def, players(2), { holes: 3, level: 'easy' }, {
+    connected: (id) => online[id],
+    ctx: { isAway: (id) => !!away[id] },
+    patch: (game) => { for (const k of ['renderStatic', 'banner', 'showWait', 'renderHead', 'renderCard', 'ripple']) game[k] = () => {}; },
+  });
+  g.tick = (ms) => g.advance(ms, 10, () => g.game.update(0.01));
+  g.tick(3000);
+  const l = g.game.logic;
+  const cur = l.current;
+  const other = l.order.find((id) => id !== cur);
+  online[cur] = false;
+  away[cur] = true;
+  g.game.onPlayerLeft(cur);
+  assert.equal(l.strokes[cur][0], 1, '+1 Schlag');
+  assert.equal(l.current, other);
+  online[cur] = true;
+  away[cur] = false;
+  g.game.onPlayerReturned(cur);
+  assert.equal(l.strokes[cur][0], 1);
+  assert.match(g.toasts.join(' '), /\+1 Schlag/);
+  assert.equal(g.error, null);
+});

@@ -120,6 +120,7 @@ export class StageHead {
     const el = this.ref.call;
     const html = call ? `${call.avatar ?? ''}<div><b>${call.html}</b>${call.sub ? `<span>${esc(call.sub)}</span>` : ''}</div>` : '';
     el.hidden = !call;
+    this.root.classList.toggle('sh-calling', !!call); // tv.css: Countdown macht der Ansage Platz
     if (call?.color) el.style.setProperty('--c', call.color);
     else el.style.removeProperty('--c');
     if (el.dataset.v !== html) {
@@ -205,8 +206,19 @@ function showGain(el, gain) {
   g.textContent = gain > 0 ? `+${gain}` : `−${-gain}`;
   g.classList.toggle('minus', gain < 0);
   restart(el, 'got');
+  syncGot(el);
   // Danach rückt der Platz wieder zusammen (die Plakette steht neben der Zahl, nicht darüber)
-  g.onanimationend = (e) => { if (e.animationName === 'chip-gain') el.classList.remove('got'); };
+  g.onanimationend = (e) => {
+    if (e.animationName !== 'chip-gain') return;
+    el.classList.remove('got');
+    syncGot(el);
+  };
+}
+
+/** Kopfleiste merkt sich, ob gerade ein Platz eine Plakette zeigt (tv.css: .sh-got, statt :has für ältere WebViews). */
+function syncGot(el) {
+  const head = el.closest('.stage-head');
+  head?.classList.toggle('sh-got', !!head.querySelector('.chip.got'));
 }
 
 /** Zahl in el von → bis hochzählen (requestAnimationFrame, nur Text). */
@@ -232,4 +244,20 @@ export function restart(el, cls) {
   el.classList.remove(cls);
   void el.offsetWidth;
   el.classList.add(cls);
+}
+
+/**
+ * Kopfleiste: Plätze, die aussetzen, blass mit eigenem kleinen Zeichen (Pausenstriche am Avatar). Die Spiele kennen
+ * „aussetzen“ nicht (für sie ist der Platz getrennt) – main.js ruft das bei jeder Änderung und beim Spielbeginn.
+ * @param {ParentNode} root  Bühne  @param {(id:string)=>boolean} isAway
+ */
+export function markSitout(root, isAway) {
+  for (const el of root?.querySelectorAll?.('.stage-head .sh-p[data-id]') ?? []) {
+    const on = !!isAway(el.dataset.id);
+    el.classList.toggle('sitout', on);
+    if (on) el.classList.add('off'); // „wieder da“ nimmt das Spiel selbst zurück (isConnected)
+    const mark = el.querySelector('.sh-sitout');
+    if (on && !mark) el.querySelector('.sh-av')?.insertAdjacentHTML('beforeend', `<span class="sh-sitout" title="setzt aus">${icon('pause2')}</span>`);
+    else if (!on) mark?.remove();
+  }
 }

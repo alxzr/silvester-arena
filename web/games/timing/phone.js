@@ -13,13 +13,19 @@ export const views = {
     const down = d.mode === 'down';
     const target = Number(d.target) || 10;
     const visible = Math.max(0, Number(d.visible) || 0);
+    const fake = d.mode === 'fake';
+    const final = d.mode === 'final';
+    // Ansage über der Aufgabe: Schlussrunde (doppelte Punkte) bzw. Störuhr am TV
+    const banner = final ? `<div class="tm-banner final">${icon('star')}<span><b>Schlussrunde</b> – doppelte Punkte!</span></div>`
+      : fake ? `<div class="tm-banner fake">${icon('clock')}<span><b>Störuhr!</b> Die Uhr am Fernseher geht falsch – nicht hinschauen.</span></div>` : '';
     const wrap = h(`<div class="kit tm">
       ${header(d)}
       <div class="timerbar"><div></div></div>
+      ${banner}
       ${promptHtml('', { html: down ? `Countdown ab ${target} – tippe genau bei <b>0</b>!` : `Stoppe bei <b>${fmt(target)} s</b>` })}
       <div class="tm-clock">${down ? fmt(target) : '0,00'}</div>
       <div class="tm-stage"><button class="tm-btn">START</button></div>
-      <p class="muted tm-note">${visible ? `Die Uhr verschwindet nach ${visible} s.` : 'Die Uhr ist unsichtbar – im Kopf zählen!'}</p>
+      <p class="muted tm-note">${visible ? `Die Uhr verschwindet nach ${visible} s.` : fake ? 'Nur im Kopf zählen – die Fernseh-Uhr lügt!' : 'Die Uhr ist zugedeckt – im Kopf zählen!'}</p>
     </div>`);
     const clock = wrap.querySelector('.tm-clock');
     const btn = wrap.querySelector('.tm-btn');

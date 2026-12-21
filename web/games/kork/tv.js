@@ -29,6 +29,8 @@ export default {
   ],
   minPlayers: 1,
   maxPlayers: 4,
+  kind: 'action', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 1, time: 'time', base: 6 }, // grobe Dauer: Spielzeit + Startzählen und Schluss (ca. 6 s)
   options: [
     { key: 'time', label: 'Spielzeit', choices: DURATIONS.map((s) => ({ value: s, label: `${s} s` })), default: 60 },
   ],

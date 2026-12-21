@@ -117,7 +117,7 @@ test('Regelkarte: nur beim ersten Mal, OK auf der Fernbedienung startet sofort',
   await tv.waitForSelector('.slot.filled');
   const card = anna.locator('.game-card', { hasText: 'Schätzeisen' });
   await card.locator('.head').click();
-  await card.locator('button', { hasText: 'Los geht' }).click();
+  await anna.click('#party-start');
   await tv.waitForSelector('.rules-card li >> nth=2');
   await anna.waitForSelector('.rules-phone');
   await tv.waitForTimeout(1500);
@@ -133,7 +133,7 @@ test('Regelkarte: nur beim ersten Mal, OK auf der Fernbedienung startet sofort',
   await anna.click('.modal-buttons >> text=Beenden');
   await anna.waitForSelector('.game-card');
   await anna.locator('.game-card', { hasText: 'Schätzeisen' }).locator('.head').click();
-  await anna.locator('.game-card', { hasText: 'Schätzeisen' }).locator('button', { hasText: 'Los geht' }).click();
+  await anna.click('#party-start');
   await tv.waitForSelector('.rounds');
   assert.equal(await tv.locator('.rules-card').count(), 0);
   assert.deepEqual(errors, []);

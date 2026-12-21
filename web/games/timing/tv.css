@@ -47,7 +47,7 @@
 .tm-goalmark { position: absolute; left: 350px; top: 380px; transform: translate(-50%, 46px); display: flex; flex-direction: column; align-items: center; color: var(--ink); font-family: var(--font-display); font-weight: 800; line-height: 1; }
 .tm-goalmark small { font-size: 28px; color: var(--muted-paper); }
 .tm-goalmark b { font-size: 64px; }
-.tm-hub { position: absolute; left: 350px; top: 380px; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: var(--ink); border: 8px solid #D9A441; box-sizing: content-box; translate: -8px -8px; }
+.tm-hub { position: absolute; left: 350px; top: 380px; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: var(--ink); border: 8px solid #D9A441; box-sizing: content-box; transform: translate(-8px, -8px); }
 .tm-hand { position: absolute; left: 350px; top: 380px; width: 0; height: 0; transform: rotate(var(--a)); animation: tm-hand 0.75s cubic-bezier(.2, .9, .25, 1.15) var(--hd) both; }
 @keyframes tm-hand { from { opacity: 0; transform: rotate(0deg); } 25% { opacity: 1; } }
 .tm-hand > i { position: absolute; left: -7px; bottom: 0; width: 14px; height: 200px; background: var(--c); border: 3px solid var(--ink); border-radius: 7px 7px 4px 4px; }
@@ -57,10 +57,10 @@
 .tm-hand:not(.out) > i::after { content: ''; position: absolute; left: 2px; bottom: 100%; width: 4px; height: 58px; background: var(--ink); }
 @keyframes tm-hav { from { transform: rotate(0deg); } }
 .tm-hand.best { z-index: 2; }
-.tm-scale { position: absolute; z-index: 3; translate: -50% -50%; rotate: -2deg; padding: 0 8px 2px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; font-family: var(--font-display); font-size: 28px; font-weight: 800; line-height: 1.15; white-space: nowrap; animation: ri-fade 0.5s both; }
+.tm-scale { position: absolute; z-index: 3; transform: translate(-50%, -50%) rotate(-2deg); padding: 0 8px 2px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; font-family: var(--font-display); font-size: 28px; font-weight: 800; line-height: 1.15; white-space: nowrap; animation: ri-fade 0.5s both; }
 .tm-hand.best .tm-hav .avatar { outline: 5px solid var(--accent); outline-offset: 2px; }
 .tm-side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 22px; }
-.tm-target { padding: 6px 30px 12px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-size: 56px; font-weight: 800; rotate: -1.5deg; animation: ans-in 0.6s var(--ease-pop) both; }
+.tm-target { padding: 6px 30px 12px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-size: 56px; font-weight: 800; transform: rotate(-1.5deg); animation: ans-in 0.6s var(--ease-pop) both; }
 .tm-target b { color: #B04A12; }
 .rounds.timing .rr-list { width: 100%; gap: 14px; }
 .rounds.timing .rr { gap: 16px; padding: 8px 16px 8px 8px; background: #1C3C52; border-color: var(--ink); font-size: 30px; }
@@ -78,3 +78,15 @@
 
 body.eco .tm-cog, body.eco .tm-hand, body.eco .tm-hav { animation: none !important; }
 body.eco .tm-cloth { transition: none; }
+
+/* ---------- Schlussrunde und Störuhr ---------- */
+.tm-x2 { width: auto; height: auto; padding: 34px 46px; font-size: 48px; --sticker-rot: -6deg; }
+/* Störuhr = Warn-Gelb mit Tintenrand (Palette: --warn) */
+.tm-fakesign { --st: var(--warn); color: var(--ink); --sticker-rot: 5deg; }
+.tm-final { display: inline-flex; align-items: center; gap: 12px; margin-bottom: 10px; padding: 6px 22px 8px; background: var(--medal-1); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font-family: var(--font-display); font-size: 40px; font-weight: 800; transform: rotate(-2deg); }
+.tm-final .ico { width: 44px; height: 44px; }
+.tm-side .tm-final { margin: 0; font-size: 34px; }
+/* Störuhr: große Digitalanzeige auf der Uhr, läuft im falschen Tempo (Text wird per JS gesetzt) */
+.tm-fakeread { position: absolute; left: 50%; top: 404px; transform: translateX(-50%); min-width: 210px; padding: 4px 18px 8px; background: var(--ink); color: var(--warn); border: 4px solid var(--warn); border-radius: 12px; font-family: var(--font-display); font-size: 64px; font-weight: 800; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+.tm-fakenote { display: inline-flex; align-items: center; gap: 12px; padding: 6px 20px 8px; background: var(--warn); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard-sm); font-size: 30px; font-weight: 800; }
+.tm-fakenote .ico { width: 38px; height: 38px; }

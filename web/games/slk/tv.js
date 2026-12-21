@@ -8,7 +8,7 @@ import { RoundGame } from '../kit/rounds.js';
 import { resultLines } from '../kit/result-lines.js';
 import { CLASSIC, FUNNY, SILVESTER_CATS, XMAS_CATS } from './categories.js';
 import { seasonInfo, seasonPool } from '../kit/season.js';
-import { buildBallot, choicesFor, cleanTexts, cleanVote, allFilled, judge, upCount, pickLetters, pickCategories, drumStrip, POINTS, MAX_LEN, KNALL_MS, SLOTS } from './logic.js';
+import { buildBallot, choicesFor, cleanTexts, cleanVote, allFilled, judge, upCount, pickLetters, pickCategories, drumStrip, limitDowns, downsOf, POINTS, MAX_LEN, KNALL_MS, SLOTS, DUO_VETOS } from './logic.js';
 import { freshPool, markUsed } from '../../core/used-store.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
@@ -27,15 +27,18 @@ export default {
   title: 'Stadt, Land, Knall',
   blurb: 'Stadt-Land-Fluss als Partyknaller: Buchstabe, eine klassische und zwei schräge Kategorien – wer zuerst fertig ist, zündet den Knall. Dann wird gnadenlos abgestimmt.',
   rules: [
-    'Der TV würfelt einen Buchstaben und drei Kategorien – am Handy alle drei Antworten tippen.',
+    'Der Fernseher würfelt einen Buchstaben und drei Kategorien – am Handy alle drei Antworten tippen.',
     'Wer zuerst alles ausgefüllt hat, drückt KNALL! – dann haben die anderen nur noch 10 Sekunden.',
-    `Dann stimmt ihr ab: gilt oder gilt nicht. Einzigartig ${POINTS.unique}, doppelt ${POINTS.double}, als Einziger gültig ${POINTS.solo}. Lacher für die witzigste: +${POINTS.lol}.`,
+    `Dann stimmt ihr ab: gilt oder gilt nicht. Einzigartig ${POINTS.unique}, doppelt ${POINTS.double}, Lacher für die witzigste: +${POINTS.lol}.`,
+    `Als Einziger gültig: ${POINTS.solo} – aber nur, wenn die anderen leer oder mit falschem Buchstaben abgegeben haben. Zu zweit hat jeder pro Runde nur ein „gilt nicht“.`,
   ],
   minPlayers: 2,
   maxPlayers: 4,
+  kind: 'creative', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 'rounds', round: 87, time: 'time', share: 0.7 }, // grobe Dauer: je Buchstabe: Trommel + Auflösung ca. 11 s, drei Abstimmungen à ca. 25 s, Schreibzeit meist zu 70 % (Knall)
   options: [
     { key: 'rounds', label: 'Runden', choices: ROUNDS.map((n) => ({ value: n, label: String(n) })), default: 3 },
-    { key: 'time', label: 'Zeit', choices: TIMES.map((n) => ({ value: n, label: `${n} s` })), default: 60 },
+    { key: 'time', label: 'Zeit je Runde', choices: TIMES.map((n) => ({ value: n, label: `${n} s` })), default: 60 },
   ],
   create: (ctx) => new SlkTv(ctx),
 };
@@ -49,6 +52,8 @@ class SlkTv extends RoundGame {
     this.stats = { knall: {}, lol: {}, unique: {} };
     this.drafts = {}; // id → [drei Texte] (laufender Zwischenstand vom Handy)
     this.voteDrafts = {}; // id → {votes, lol}
+    this.downOrder = {}; // id → Schlüssel mit „gilt nicht“ in der Reihenfolge, in der sie gesetzt wurden (Zurücknehmen)
+    this.withdrawn = {}; // id → so viele „gilt nicht“ hat der TV in dieser Kategorie zurückgenommen (Grenze gesunken)
     this.seed = Math.floor(Math.random() * 2 ** 31); // trennt Handy-Entwürfe verschiedener Partien
   }
 
@@ -65,7 +70,7 @@ class SlkTv extends RoundGame {
     const funny = freshPool('slk', funnyAll, KEY, this.count * 2);
     const letters = pickLetters(this.count);
     const cats = pickCategories(this.count, classic, funny);
-    this.games = letters.map((letter, n) => ({ n, letter, cats: cats[n], strip: drumStrip(letter), texts: {}, knaller: null }));
+    this.games = letters.map((letter, n) => ({ n, letter, cats: cats[n], strip: drumStrip(letter), texts: {}, knaller: null, vetoes: {} }));
     return this.games.flatMap((g) => [{ kind: 'write', g }, ...g.cats.map((cat, k) => ({ kind: 'judge', g, k, cat, ballot: null }))]);
   }
 
@@ -104,7 +109,8 @@ class SlkTv extends RoundGame {
     }
     const first = r.k === 0 ? `<div class="slk-pens">${r.g.knaller ? `${icon('bolt')}Knall von ${this.name(r.g.knaller)}!` : 'Stifte weg!'}</div>` : '';
     return `${first}<div class="slk-icat ${r.cat.funny ? 'funny' : ''}"><span class="slk-l">${r.g.letter}</span><span>${esc(r.cat.label)}</span></div>
-      <div class="sub slk-isub">Gilt das? Am Handy abstimmen${r.cat.funny ? ' – und Lacher verteilen' : ''}</div>`;
+      <div class="sub slk-isub">Gilt das? Am Handy abstimmen${r.cat.funny ? ' – und Lacher verteilen' : ''}</div>
+      ${r.k === 0 && this.duo() ? `<div class="sub slk-isub slk-veto">Zu zweit: pro Runde nur ein „gilt nicht“</div>` : ''}`;
   }
 
   next() {
@@ -128,6 +134,8 @@ class SlkTv extends RoundGame {
     const r = this.round;
     this.drafts = {};
     this.voteDrafts = {};
+    this.downOrder = {};
+    this.withdrawn = {};
     if (r.kind === 'write') {
       r.g.knaller = null;
       this.refs.root.classList.remove('knalled');
@@ -149,6 +157,20 @@ class SlkTv extends RoundGame {
     return Math.min(40000, Math.max(20000, 14000 + n * 6000));
   }
 
+  /**
+   * Stimmen gerade genau zwei ab? Zählt die Aktiven, nicht die Startaufstellung: setzt in einer 3er-Partie
+   * jemand aus, könnten sich die beiden anderen sonst gegenseitig jede Antwort wegstimmen.
+   */
+  duo() {
+    return this.players.filter((p) => this.ctx.isConnected(p.id)).length === 2;
+  }
+
+  /** Zu zweit: wie viele „gilt nicht“ hat jemand in dieser Runde noch? (null = keine Grenze, ab drei Aktiven) */
+  vetoLeft(r, id) {
+    if (!this.duo()) return null;
+    return Math.max(0, DUO_VETOS - (r.g.vetoes[id] ?? 0));
+  }
+
   // ---- Eingaben ----
   onMessage(id, msg) {
     const r = this.round;
@@ -163,7 +185,10 @@ class SlkTv extends RoundGame {
         }
       } else {
         const v = cleanVote(msg.value, r.ballot.items, id, r.cat.funny);
-        if (v) this.voteDrafts[id] = v;
+        if (v) {
+          this.voteDrafts[id] = v;
+          this.noteDowns(id, v);
+        }
       }
       return;
     }
@@ -171,6 +196,7 @@ class SlkTv extends RoundGame {
     const phase = this.phase;
     super.onMessage(id, msg);
     const a = this.answers[id];
+    if (r.kind === 'judge' && a !== before && a?.final) this.noteDowns(id, cleanVote(a.value, r.ballot.items, id, r.cat.funny));
     if (r.kind !== 'write' || a === before || !a?.final) return;
     this.drafts[id] = cleanTexts(a.value?.texts) ?? this.drafts[id];
     if (a.value?.knall && !r.g.knaller && allFilled(this.drafts[id])) this.knall(id, phase);
@@ -275,7 +301,64 @@ class SlkTv extends RoundGame {
       mine: own != null ? b.items[own].text : g.texts[id]?.[r.k] || '',
       mineBad: b.invalid[id] ? REASON[b.invalid[id]] : null,
       draft: this.voteDrafts[id] ?? null,
+      vetoLeft: this.vetoLeft(r, id),
+      withdrawn: this.withdrawn[id] ?? 0, // vom TV zurückgenommene „gilt nicht“ (Grenze gesunken)
     };
+  }
+
+  /** Reihenfolge der „gilt nicht“ mitschreiben (jeder Tipp kommt als Entwurf an) – fürs Zurücknehmen der zuletzt gesetzten. */
+  noteDowns(id, vote) {
+    const now = Object.keys(vote?.votes ?? {}).filter((k) => vote.votes[k] === false);
+    const order = (this.downOrder[id] ?? []).filter((k) => now.includes(k));
+    for (const k of now) if (!order.includes(k)) order.push(k);
+    this.downOrder[id] = order;
+  }
+
+  /** Stimmzettel, der gerade gilt: abgegeben oder Entwurf. */
+  currentVote(r, id) {
+    const a = this.answers[id];
+    if (a?.auto) return null;
+    return a?.final ? cleanVote(a.value, r.ballot.items, id, r.cat.funny) : this.voteDrafts[id] ?? null;
+  }
+
+  /**
+   * Veto-Grenze ist mitten in der Abstimmung gesunken (jemand setzt aus): überzählige „gilt nicht“ sichtbar zurücknehmen –
+   * die zuletzt gesetzten. Ein schon abgegebener Stimmzettel geht dafür wieder auf. @returns {string[]} betroffene Plätze
+   */
+  trimVetoes() {
+    const r = this.round;
+    if (r?.kind !== 'judge' || this.phase !== 'answer') return [];
+    const changed = [];
+    for (const p of this.players) {
+      const vote = this.currentVote(r, p.id);
+      const left = this.vetoLeft(r, p.id);
+      if (!vote || left == null || downsOf(vote) <= left) continue;
+      const next = limitDowns(vote, left, this.downOrder[p.id]);
+      this.withdrawn[p.id] = (this.withdrawn[p.id] ?? 0) + downsOf(vote) - downsOf(next);
+      this.voteDrafts[p.id] = next;
+      this.noteDowns(p.id, next);
+      if (this.answers[p.id]?.final) delete this.answers[p.id]; // abgegeben → wieder offen, das Handy zeigt den neuen Stand
+      changed.push(p.id);
+    }
+    if (changed.length) this.renderStatus();
+    return changed;
+  }
+
+  /** Aktive ändern sich beim Abstimmen → die Veto-Grenze am Handy nachziehen. */
+  onPlayerLeft(id) {
+    super.onPlayerLeft(id);
+    this.trimVetoes();
+    this.syncVoters();
+  }
+
+  onPlayerReturned(id) {
+    super.onPlayerReturned(id);
+    this.syncVoters(id);
+  }
+
+  syncVoters(except) {
+    if (this.round?.kind !== 'judge' || this.phase !== 'answer') return;
+    for (const p of this.players) if (p.id !== except && this.ctx.isConnected(p.id) && !this.answers[p.id]?.final) this.syncPlayer(p.id);
   }
 
   syncPlayer(id) {
@@ -369,9 +452,12 @@ class SlkTv extends RoundGame {
     for (const p of this.players) {
       const a = answers[p.id];
       if (a?.auto) continue;
-      const v = a?.final ? cleanVote(a.value, b.items, p.id, r.cat.funny) : this.voteDrafts[p.id];
+      const v = limitDowns(a?.final ? cleanVote(a.value, b.items, p.id, r.cat.funny) : this.voteDrafts[p.id], this.vetoLeft(r, p.id), this.downOrder[p.id]);
       if (v) votes[p.id] = v;
     }
+    // Veto verbraucht (zu zweit): zählt für die restlichen Kategorien dieser Runde
+    const duo = this.duo();
+    if (duo) for (const [id, v] of Object.entries(votes)) r.g.vetoes[id] = (r.g.vetoes[id] ?? 0) + downsOf(v);
     const res = judge(b, votes, r.cat.funny);
     const byItem = Object.fromEntries(res.items.map((it) => [it.key, it]));
     for (const it of res.items) {
@@ -393,8 +479,9 @@ class SlkTv extends RoundGame {
         continue;
       }
       const it = byItem[b.itemOf[id]];
+      const veto = duo && it.downs.length ? ` – Veto von ${this.byId[it.downs[0]].name}` : '';
       lines[id] = resultLines([['Deine Antwort', text], it.lols.length && ['Lacher', `×${it.lols.length}`]],
-        it.valid ? `Gilt${it.kind === 'solo' ? ' – als Einziger!' : it.kind === 'double' ? ' – aber doppelt.' : ' – einzigartig!'}` : `Abgelehnt (${it.downs.length} dagegen, ${upCount(it)} dafür).`);
+        it.valid ? `Gilt${it.kind === 'solo' ? ' – als Einziger!' : it.kind === 'double' ? ' – aber doppelt.' : ' – einzigartig!'}` : `Abgelehnt (${it.downs.length} dagegen, ${upCount(it)} dafür)${veto}.`);
     }
     const revealDelayMs = Math.round((stampAt(order.length) + 0.4) * 1000);
     const nobody = !res.items.some((it) => it.valid);

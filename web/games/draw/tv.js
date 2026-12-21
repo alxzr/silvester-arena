@@ -22,7 +22,7 @@ const REPLAY_MS = 3500;
 const CHOOSE_MS = DEFAULTS.chooseTimeMs;
 /** So lange wartet ein Zug auf einen getrennten Zeichner, dann geht es weiter. */
 const AWAY_MS = 25_000;
-const MIN_CUSTOM = 6;
+export const MIN_CUSTOM = 6;
 /** Zettel je Spieler an der Pinnwand (neuester groß, ältere klein darunter). */
 const BUBBLES = 3;
 /** Staffelei: Leinwand so groß wie möglich (gemessen), aber nie größer als die Zeichnung selbst. */
@@ -45,6 +45,8 @@ export default {
   ],
   minPlayers: 2,
   maxPlayers: 4,
+  kind: 'creative', // Spielart auf Karte und Plakat (web/core/game-meta.js)
+  duration: { rounds: 'rounds', turns: true, round: 18, time: 'time', share: 0.7 }, // grobe Dauer: je Zug: Wort wählen 5 s + Auflösung 9 s + Wiederholung 4 s, Malzeit meist zu 70 % genutzt
   options: [
     { key: 'rounds', label: 'Runden', choices: [{ value: 1, label: '1' }, { value: 2, label: '2' }, { value: 3, label: '3' }], default: 2 },
     { key: 'time', label: 'Zeit zum Malen', choices: [{ value: 60, label: '60 s' }, { value: 80, label: '80 s' }, { value: 100, label: '100 s' }], default: 80 },
@@ -218,7 +220,7 @@ class DrawTv {
     if (this.revealedTurn === l.turnIndex) return;
     this.revealedTurn = l.turnIndex;
     this.awayUntil = null;
-    const last = l.history.at(-1);
+    const last = l.history[l.history.length - 1];
     if (last && last.drawer === l.drawer) last.drawn = this.ops.length > 0;
     if (l.word && this.ops.length) rememberDrawing(this.painter.snapshot(BOARD_W), l.word, this.names[l.drawer]);
     if (l.word) this.ctx.sound[l.correct.length ? 'ding' : 'wrong']();
@@ -237,7 +239,7 @@ class DrawTv {
     const stop = this.ctx.loop((dt, now) => {
       const t = now - t0;
       if (t < 0) return;
-      step ??= this.painter.replay(REPLAY_MS);
+      if (step == null) step = this.painter.replay(REPLAY_MS);
       if (step(t)) {
         stop();
         this.stopReplay = null;
@@ -256,7 +258,8 @@ class DrawTv {
     const now = this.now();
     if (l.phase === 'draw') l.drawerAway(now);
     if (l.phase === 'choose') this.chooseLeft = Math.max(0, this.chooseDeadline - now);
-    this.awayUntil = now + AWAY_MS;
+    // Setzt bewusst aus → nicht warten, der nächste Takt beendet den Zug (wie nach Ablauf der Wartezeit)
+    this.awayUntil = this.ctx.isAway?.(l.drawer) ? now : now + AWAY_MS;
   }
 
   drawerBack() {
@@ -350,7 +353,7 @@ class DrawTv {
     const l = this.logic;
     const res = l.guess(id, text, now);
     if (res === 'ignored') return;
-    (this.tips[id] ??= []).push({ text, res });
+    (this.tips[id] ?? (this.tips[id] = [])).push({ text, res });
     if (res === 'correct') {
       const c = l.correct[l.correct.length - 1];
       this.turnGain[id] = c.points;
@@ -408,7 +411,7 @@ class DrawTv {
     const drawerName = this.names[l.drawer];
     const base = { type: 'view', score: l.scores[id] };
     if (this.awayUntil !== null && id !== l.drawer && (l.phase === 'choose' || l.phase === 'draw')) {
-      return this.ctx.send(id, { ...base, view: 'draw.wait', text: `${drawerName} ist nicht verbunden – wir warten kurz …`, away: true });
+      return this.ctx.send(id, { ...base, view: 'draw.wait', text: `${drawerName}: Verbindung weg – wir warten kurz …`, away: true });
     }
     if (l.phase === 'choose') {
       if (id === l.drawer) {
@@ -600,7 +603,7 @@ class DrawTv {
     const l = this.logic;
     const d = l.drawer;
     if (!d) return;
-    const state = this.awayUntil !== null ? 'ist weg' : l.phase === 'choose' ? 'sucht aus' : l.phase === 'draw' ? 'malt' : 'hat gemalt';
+    const state = this.awayUntil !== null ? 'Verbindung weg' : l.phase === 'choose' ? 'sucht aus' : l.phase === 'draw' ? 'malt' : 'hat gemalt';
     const key = `${d}|${state}`;
     if (this.polaroidKey === key) return;
     this.polaroidKey = key;
@@ -630,7 +633,7 @@ class DrawTv {
     const who = l.correct.length
       ? `<span class="lead">Erraten von</span>${hits}`
       : this.ops.length ? '<span class="none">Niemand hat’s erkannt – abstrakte Kunst!</span>' : '<span class="none">Diesmal blieb die Leinwand leer</span>';
-    const guessers = l.history.at(-1)?.guessers ?? l.guessers.length;
+    const guessers = l.history[l.history.length - 1]?.guessers ?? l.guessers.length;
     const stamp = !l.correct.length ? '<span class="stamp slam">Nicht erkannt</span>'
       : l.correct.length >= guessers ? `<span class="stamp good slam">${guessers > 1 ? 'Alle hatten’s!' : 'Erraten!'}</span>`
         : `<span class="stamp good slam">${l.correct.length} von ${guessers}</span>`;
@@ -726,7 +729,7 @@ class DrawTv {
       row.style.setProperty('--tilt', `${[-1.5, 1.2, 0.8, -1][i % 4]}deg`);
       const long = String(this.names[id]).length > 9; // lange Namen ganz zeigen: kleineres Gesicht, Schrift 26 px (tv.css)
       row.innerHTML = `<div class="talk"></div>
-        <div class="id">${avatarHtml(this.byId[id], long ? 48 : 56)}<span class="name ${long ? 'long' : ''}">${esc(this.names[id])}</span><span class="pts">${l.scores[id]}</span></div>`;
+        <div class="id${long ? ' long' : ''}">${avatarHtml(this.byId[id], long ? 48 : 56)}<span class="name ${long ? 'long' : ''}">${esc(this.names[id])}</span><span class="pts">${l.scores[id]}</span></div>`;
       box.append(row);
       this.rows[id] = { row, talk: row.querySelector('.talk'), pts: row.querySelector('.pts'), shown: null };
       this.setRowState(id);
@@ -771,7 +774,7 @@ class DrawTv {
       const done = l.correct?.some((c) => c.id === id);
       r.row.classList.toggle('done', !!done);
       let state = null;
-      if (!this.ctx.isConnected(id)) state = 'off';
+      if (!this.ctx.isConnected(id)) state = this.ctx.isAway?.(id) ? 'sitout' : 'off';
       else if (id === l.drawer) state = `${l.phase === 'reveal' ? 'reveal-drawer' : l.phase === 'draw' ? 'drawing' : 'choosing'}:${this.turnGain[id] ?? 0}`;
       else if (l.phase === 'reveal' && !done) state = 'miss';
       else if (l.phase === 'reveal') state = 'hit';
@@ -779,7 +782,8 @@ class DrawTv {
       r.state = state;
       const kind = state?.split(':')[0];
       const plus = this.turnGain[id] ? ` <span class="plus">+${this.turnGain[id]}</span>` : '';
-      if (state === 'off') this.status(r, 'sys', `${icon('offline')} nicht verbunden`);
+      if (state === 'off') this.status(r, 'sys', `${icon('offline')} Verbindung weg`);
+      else if (state === 'sitout') this.status(r, 'sys', `${icon('pause2')} setzt aus`);
       else if (kind === 'drawing') this.status(r, 'pen', `malt gerade${plus}`);
       else if (kind === 'choosing') this.status(r, 'pen', 'sucht einen Begriff aus …');
       else if (kind === 'reveal-drawer') this.status(r, 'pen', this.turnGain[id] ? `Bild erkannt${plus}` : l.word ? 'Bild nicht erkannt' : 'übersprungen');
@@ -821,7 +825,7 @@ function wordMeta(word) {
 }
 
 function verdict(l) {
-  const guessers = l.history.at(-1)?.guessers ?? l.guessers.length;
+  const guessers = l.history[l.history.length - 1]?.guessers ?? l.guessers.length;
   const hits = l.correct.length;
   if (!hits) return 'Niemand hat’s erraten';
   if (hits >= guessers) return guessers > 1 ? 'Alle haben es erraten!' : 'Erraten!';

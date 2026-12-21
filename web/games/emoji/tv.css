@@ -29,11 +29,11 @@
 .emo-big svg { width: 100%; height: 100%; display: block; }
 .emo-stand { position: relative; z-index: 1; margin-top: -58px; width: 400px; height: 96px; display: grid; place-items: center; }
 .emo-stand::before { content: ''; position: absolute; inset: 14px 30px 0; background: var(--brass); border: var(--ink-w) solid var(--ink); border-radius: 18px 18px 8px 8px; box-shadow: var(--hard); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); }
-.emo-stand .emo-cat { position: relative; background: var(--paper); rotate: -1.5deg; }
+.emo-stand .emo-cat { position: relative; background: var(--paper); transform: rotate(-1.5deg); }
 
 /* Lückentext: Papierkacheln, aufgedeckte Buchstaben gold */
 .emo-hint { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 40px; max-width: 1640px; min-height: 80px; align-items: center; animation: rp-in 0.45s both; }
-.emo-hint.wait { padding: 6px 28px 10px; min-height: 0; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 40px; rotate: -1deg; animation: none; }
+.emo-hint.wait { padding: 6px 28px 10px; min-height: 0; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 40px; transform: rotate(-1deg); animation: none; }
 .emo-hint .w { display: inline-flex; gap: 6px; }
 .emo-hint .l { width: 46px; height: 64px; border-bottom: 6px solid var(--paper); font-family: var(--font-display); font-size: 52px; font-weight: 800; line-height: 64px; color: var(--paper); text-align: center; }
 .emo-hint .l.on { color: var(--tape); border-color: var(--tape); }
@@ -45,7 +45,7 @@
 /* Rampe: Fehlversuche als durchgestrichene Kugeln */
 .emo-tries { display: inline-flex; align-items: center; gap: 6px; }
 .emo-tries i { position: relative; width: 26px; height: 26px; border-radius: 50%; background: #B9A3EE; border: 3px solid var(--ink); }
-.emo-tries i::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 4px; margin-top: -2px; background: var(--stamp-red); rotate: -40deg; }
+.emo-tries i::after { content: ''; position: absolute; left: -4px; right: -4px; top: 50%; height: 4px; margin-top: -2px; background: var(--stamp-red); transform: rotate(-40deg); }
 
 /* Auflösung: kleine Kugel + Kategorie, Lösung groß davor, Ergebnis als Karten */
 .emoji .rounds-reveal { gap: 22px; }
@@ -57,11 +57,11 @@
 .emo-ball.small .emo-big > span { animation: none; }
 .emoji .rounds-reveal .answer { max-width: 1680px; padding: 6px 52px 16px; text-wrap: balance; }
 .emoji .rounds-reveal .answer.long { font-size: 88px; }
-.emo-none { padding: 8px 28px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 40px; rotate: 1deg; }
+.emo-none { padding: 8px 28px 12px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 40px; transform: rotate(1deg); }
 .emo-rows { flex-direction: row; justify-content: center; width: 1720px; gap: 24px; }
 .emo-rows .rr { flex: 0 1 410px; min-width: 0; padding: 10px 14px 10px 10px; background: var(--paper); color: var(--ink); font-size: 30px; line-height: 1.15; }
-.emo-rows .rr:nth-child(odd) { rotate: -1deg; }
-.emo-rows .rr:nth-child(even) { rotate: 1deg; }
+.emo-rows .rr:nth-child(odd) { transform: rotate(-1deg); }
+.emo-rows .rr:nth-child(even) { transform: rotate(1deg); }
 .emo-rows .rr .nm { width: auto; flex: 1 1 auto; }
 .emo-rows .rr .val { position: absolute; left: 84px; right: 110px; bottom: 6px; font-size: 28px; font-weight: 700; color: var(--muted-paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .emo-rows .rr { height: 96px; align-items: flex-start; padding-top: 12px; }
@@ -71,4 +71,4 @@
 .emo-rows .rr .muted { color: var(--muted-paper); }
 .emo-rows .rr.best { background: var(--paper-2); border-color: var(--ink); }
 /* Niemand hat’s erraten: eigener Zettel mit Tinte statt blassem Lila */
-.rounds-reveal .note.emo-none { padding: 8px 26px 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-weight: 800; rotate: -1deg; }
+.rounds-reveal .note.emo-none { padding: 8px 26px 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-weight: 800; transform: rotate(-1deg); }

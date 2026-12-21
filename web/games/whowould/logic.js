@@ -1,4 +1,5 @@
 // „Wer von uns …?“ – Wertung (ohne DOM, testbar).
+import { hasOwn } from '../../shared/util.js';
 
 /**
  * Mehrheit = die meisten Stimmen, aber mindestens 2 (eine Einzelstimme ist keine Mehrheit).
@@ -13,7 +14,7 @@ export function scoreVotes(votes, playerIds) {
   const counts = Object.fromEntries(playerIds.map((id) => [id, 0]));
   let total = 0;
   for (const target of Object.values(votes)) {
-    if (Object.hasOwn(counts, target)) {
+    if (hasOwn(counts, target)) {
       counts[target]++;
       total++;
     }

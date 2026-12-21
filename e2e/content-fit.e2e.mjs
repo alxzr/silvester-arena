@@ -2,7 +2,7 @@
 // Der TV bekommt per Request-Abfangen nur die längsten Einträge der jeweiligen Inhaltsdatei.
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, shot, startGame, watchErrors } from './harness.mjs';
+import { startServer, launch, shot, startGame, watchErrors } from './harness.mjs';
 import { QUESTIONS } from '../web/games/estimate/questions.js';
 import { PROMPTS } from '../web/games/whowould/prompts.js';
 import { STATEMENTS } from '../web/games/confess/statements.js';

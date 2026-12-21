@@ -35,6 +35,7 @@ export function normName(name) {
 
 const count = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(NUM_MAX, Math.floor(Number(v)))) : 0);
 const time = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+// eslint-disable-next-line no-control-regex -- Steuerzeichen werden bewusst entfernt
 const text = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, max);
 const GAME_ID = /^[a-z][a-z0-9-]{0,23}$/;
 

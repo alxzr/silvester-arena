@@ -51,25 +51,71 @@ export function scoreTimes(target, times) {
   return { gains, order };
 }
 
-const TARGETS = [5, 7, 8, 10, 12, 15];
+/** Zielzeiten: glatte und krumme Werte (Countdown nur mit glatten – „Countdown ab 13,7“ liest niemand gern). */
+export const TARGETS = [5, 6.5, 7, 8, 9.5, 10, 12, 13.7, 15];
+/** Die lange Runde (einmal je Partie ab 5 Runden). */
+export const LONG_TARGET = 20;
+/** Störuhr: so viel schneller/langsamer läuft die Uhr am TV. */
+export const FAKE_RATES = [0.75, 0.85, 1.2, 1.3];
+/** Schlussrunde: Punkte mal FINAL_FACTOR. */
+export const FINAL_FACTOR = 2;
 
 /**
- * Rundenplan: Zielzeiten gemischt, die Uhr ist anfangs ein paar Sekunden sichtbar und wird mit jeder
- * Runde früher ausgeblendet; jede dritte Runde ist ein Countdown („Tippe bei 0 – Mitternacht!“).
- * @returns {{target:number, visible:number, mode:'up'|'down'}[]}
+ * Rundenplan. Arten:
+ *   'up'    – Stoppuhr zählt hoch, ist anfangs ein paar Sekunden sichtbar und wird mit jeder Runde früher ausgeblendet
+ *   'down'  – Countdown („Tippe bei 0 – Mitternacht!“), jede dritte Runde
+ *   'fake'  – Störuhr: am Handy blind, am TV läuft sichtbar eine Uhr mit falschem Tempo (rate) – nicht hinschauen
+ *   'final' – Schlussrunde: blind, doppelte Punkte
+ * Zielzeiten wiederholen sich innerhalb einer Partie erst, wenn alle dran waren (nie zweimal hintereinander);
+ * ab 5 Runden ist eine lange Runde (20 s) dabei, ab 4 Runden eine Störuhr (ab 12 Runden zwei).
+ * @returns {{target:number, visible:number, mode:'up'|'down'|'fake'|'final', rate?:number}[]}
  */
 export function planRounds(count, rng = Math.random) {
+  const pick = (list) => list[Math.floor(rng() * list.length) % list.length];
+  // Arten verteilen: zuletzt die Schlussrunde, jede dritte ein Countdown, Störuhr(en) und lange Runde auf freie Plätze
+  const modes = Array.from({ length: count }, (_, i) => (i === count - 1 ? 'final' : i % 3 === 2 ? 'down' : 'up'));
+  const free = () => modes.map((m, i) => (m === 'up' && i > 0 ? i : -1)).filter((i) => i >= 0);
+  const fakes = count >= 12 ? 2 : count >= 4 ? 1 : 0;
+  for (let k = 0; k < fakes; k++) {
+    const f = free();
+    if (f.length) modes[pick(f)] = 'fake';
+  }
+  const longAt = count >= 5 ? (free().length ? pick(free()) : -1) : -1;
+
   const out = [];
+  let used = new Set();
   let last = null;
   for (let i = 0; i < count; i++) {
-    let k = Math.floor(rng() * TARGETS.length) % TARGETS.length;
-    if (TARGETS[k] === last) k = (k + 1) % TARGETS.length; // nie zweimal dieselbe Zeit hintereinander
-    const target = TARGETS[k];
+    const mode = modes[i];
+    let target;
+    if (i === longAt) target = LONG_TARGET;
+    else {
+      const ok = (t) => t !== last && (mode !== 'down' || Number.isInteger(t));
+      if (TARGETS.every((t) => used.has(t))) used = new Set(); // alle durch → von vorn
+      let pool = TARGETS.filter((t) => ok(t) && !used.has(t));
+      // Countdown, aber nur noch krumme Zeiten frei: ausnahmsweise eine glatte wiederholen
+      if (!pool.length) pool = TARGETS.filter(ok);
+      target = pick(pool);
+      used.add(target);
+    }
     last = target;
-    const visible = Math.max(0, 3 - Math.floor((i * 4) / Math.max(1, count)));
-    out.push({ target, visible: Math.min(visible, target - 2), mode: i % 3 === 2 ? 'down' : 'up' });
+    const blind = mode === 'fake' || mode === 'final';
+    const visible = blind ? 0 : Math.max(0, Math.min(3 - Math.floor((i * 4) / Math.max(1, count)), Math.floor(target - 2)));
+    const r = { target, visible, mode };
+    if (mode === 'fake') r.rate = pick(FAKE_RATES);
+    out.push(r);
   }
   return out;
+}
+
+/** Zählt die Uhr dieser Runde rückwärts? */
+export const isDown = (r) => r?.mode === 'down';
+
+/** Punkte der Schlussrunde verdoppeln (gains und Einzelwerte in order). */
+export function applyFactor(res, factor) {
+  if (factor === 1) return res;
+  const gains = Object.fromEntries(Object.entries(res.gains).map(([id, p]) => [id, p * factor]));
+  return { gains, order: res.order.map((o) => ({ ...o, points: o.points * factor })) };
 }
 
 /** Zahl hübsch auf Deutsch: 9,87 */

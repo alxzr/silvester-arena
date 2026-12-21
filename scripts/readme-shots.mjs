@@ -2,9 +2,11 @@
 // Ergebnis: docs/screenshots/*.jpg (TV 1280×720, Handys 780×1560).
 import fs from 'node:fs';
 import path from 'node:path';
-import { startServer, launch, openPhone, startGame, leaderMenu, golfShot, skipRules } from '../e2e/harness.mjs';
+import { startServer, launch, openPhone, startGame, leaderMenu, golfShot } from '../e2e/harness.mjs';
+import { tmpDir } from '../e2e/tmp.mjs';
 
-const OUT = path.resolve(process.env.SHOTS_OUT || 'docs/screenshots'); // SHOTS_OUT=… für Probeläufe
+// SHOTS_OUT=… für Probeläufe; SHOTS_OUT=tmp → Ordner unter <Temp>/silvester-arena/ (nach 6 h automatisch weg)
+const OUT = process.env.SHOTS_OUT === 'tmp' ? tmpDir('shots', { keep: true }) : path.resolve(process.env.SHOTS_OUT || 'docs/screenshots');
 fs.mkdirSync(OUT, { recursive: true });
 
 const server = await startServer();
@@ -371,4 +373,5 @@ try {
   if (errors.length) console.log('Fehler:', errors);
   await browser.close();
   server.stop();
+  console.log('Screenshots:', OUT);
 }
