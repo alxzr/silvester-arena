@@ -2,6 +2,17 @@
 
 Neueste Version oben. Die APKs gibt es auf der [Releases-Seite](https://github.com/alxzr/silvester-arena/releases).
 
+## 3.3.0 – 2026-12-22
+
+- **Feinschliff für alle Ansichten:** Handy-Lobby, TV-Lobby, Ergebnis, Abstimmung und Andenken sind klarer gegliedert; die gewählte Option, die Spielleitung und wer noch fehlt, sind auf einen Blick zu sehen.
+- **Alle zwölf Spiele überarbeitet:** Bleigießen zu zweit mit Etiketten erst in der Auflösung, größere Zeichenfläche bei Malen & Raten, Tafel und Stempel bei Stadt, Land, Knall, Tastatur-taugliche Eingaben am Handy; Minigolf mit Gesten-Hilfe beim ersten Zug, Korkenknall mit Tischkante, Treffer-Stempel und Stärke-Anzeige, Haubenalarm mit Posen beim Springen und Landen und einem Finale, in dem der Sänger die richtige Note zeigt. Regeln, Wertung und Zeiten bleiben gleich.
+- **Mitternacht:** Der Countdown steht ruhig in der Ringmitte, das Feuerwerk lässt die Schrift frei, lange Namen werden nie mitten im Wort getrennt; am Handy steigt beim Druck eine kleine Rakete in der eigenen Farbe auf.
+- **Spielregeln neu gegliedert:** Jedes Spiel erklärt oben sein Ziel in einem Satz, dann „So geht’s“, „Punkte“ und „Sonderfälle“ – allein und zu zweit nur das, was dann gilt. Die TV-Regelkarte passt jetzt in allen Fällen auf den Bildschirm.
+- **Zurück am Handy** schließt ein offenes Blatt (Einstellungen, Menü, Regeln, Andenken), statt die Seite zu verlassen.
+- **Einstellungen, Menüs, Fernbedienung:** Einstellungen am Handy in Gruppen, „Spiel beenden“ und „Abend beenden“ nie nebeneinander, am TV-Menü ein Fokus-Pfeil und eine Zeile, was OK und Zurück gerade tun. Nach einem TV-Neustart sagt das Plakat „Weiter geht’s!“, welcher Abend fortgesetzt wird.
+- **Sicherer Beitritt:** Wer beitritt, übernimmt einen gerade frei gewordenen Platz nicht mehr versehentlich; antwortet der Fernseher nicht, sagt das Handy das.
+- **Ruhiger bei reduzierter Bewegung und im Sparmodus:** Reaktionen erscheinen dann an fester Stelle, das Saison-Feuerwerk im Haubenalarm pausiert; in der Lobby bleiben Reaktionen vom QR-Code fern.
+
 ## 3.2.0 – 2026-12-21
 
 - **Andenken:** Die Bilder aus Malen & Raten und die „Sprüche des Abends“ (beste Deutungen beim Bleigießen, Antworten mit Lacher bei Stadt, Land, Knall) holt sich jeder aufs Handy – speichern, teilen, kopieren. Am Fernseher zeigt die Galerie die Sprüche als eigene Seite. Siehe [Andenken](docs/spiele.md#andenken-bilder-und-sprüche-des-abends).
