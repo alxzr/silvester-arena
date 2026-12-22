@@ -40,7 +40,7 @@ Alle schießen gleichzeitig von der Dachterrasse: Sektkorken auf Ballons, Sterne
 
 ### 🎨 Malen & Raten (2–4)
 
-Einer malt auf dem Handy, die Zeichnung erscheint live auf dem TV, die anderen raten. Wer malt, bekommt je Treffer Punkte nach Restzeit (zu dritt ×1,5, zu zweit ×3 – so lohnt gutes Malen bei jeder Spielerzahl; zu zweit gibt es keinen Erster-Bonus). Über 600 Standardbegriffe, dazu Wortpakete und [eigene Begriffe](#avatar-eigene-begriffe-debug-anzeige). Jedes aufgelöste Bild landet bei den [Andenken](#andenken-bilder-und-sprüche-des-abends).
+Einer malt auf dem Handy, die Zeichnung erscheint live auf dem TV, die anderen raten. Wer malt, bekommt je Treffer Punkte nach Restzeit (raten nur zwei mit ×1,5, rät nur einer ×3 – so lohnt gutes Malen bei jeder Besetzung; rät nur einer, gibt es keinen Erster-Bonus). Über 600 Standardbegriffe, dazu Wortpakete und [eigene Begriffe](#avatar-eigene-begriffe-debug-anzeige). Jedes aufgelöste Bild landet bei den [Andenken](#andenken-bilder-und-sprüche-des-abends).
 
 **Steuerung:** Malen mit dem Finger bzw. Begriff eintippen.
 
