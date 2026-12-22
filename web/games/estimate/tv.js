@@ -22,8 +22,9 @@ export default {
     goal: 'Komm mit deiner Schätzung so nah wie möglich an die richtige Zahl.',
     play: ['Der Fernseher stellt eine Schätzfrage – tipp geheim eine Zahl ins Handy. Und: nicht googeln!', 'Pro Frage gibt’s 25 oder 40 Sekunden, je nach Einstellung.'],
     points: [
-      'Je genauer, desto mehr: 3, 2 oder 1 Punkt – wie viel Abweichung drin ist, hängt von der Frage ab.',
+      'Je genauer, desto mehr: 3, 2 oder 1 Punkt – wie viel Abweichung drin ist, hängt von der Frage ab. Zu weit daneben: 0.',
       n !== 1 && 'Wer am nächsten dran ist, kriegt 2 extra – bei Gleichstand alle Besten.',
+      n !== 1 && 'Oft zählt dabei das Verhältnis statt der Differenz: Ist 100 richtig, liegen 50 und 200 gleich weit daneben.',
     ],
     special: [n === 1 ? SOLO_RECORD : 'Schätzt in einer Runde nur einer, gibt’s keine 2 extra.', n >= 3 || !n ? hurryLine() : null],
   }),

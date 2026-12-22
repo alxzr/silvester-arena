@@ -31,7 +31,7 @@ export default {
     ],
     points: [
       precisionText(),
-      n !== 1 && `Die Genauesten der Runde kriegen +1, wenn sie höchstens ${sec(BEST_MAX_ERR)} daneben liegen.`,
+      n !== 1 && `Die Genauesten der Runde kriegen +1, wenn sie höchstens ${sec(BEST_MAX_ERR)} daneben liegen – aber nur, wenn mindestens zwei eine Zeit gestoppt haben.`,
       `Die Schlussrunde ist blind und zählt ${FINAL_FACTOR === 2 ? 'doppelt' : `${FINAL_FACTOR}-fach`}.`,
     ],
     special: [

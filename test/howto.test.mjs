@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { GAMES, gameById } from '../web/games/tv-registry.js';
 import { SECTIONS, SOLO_RECORD, howtoOf, rulesLines, parseRules, rulesListHtml, howtoHtml, hasRules, orList } from '../web/games/kit/howto.js';
 import { VOTE_POINTS, OWNER_POINTS, MATCH_POINTS } from '../web/games/blei/logic.js';
-import { ORDER_BONUS } from '../web/games/draw/logic.js';
+import { ORDER_BONUS, guessPoints, drawerPoints } from '../web/games/draw/logic.js';
 import { BETS, FAST_BONUS } from '../web/games/fib/logic.js';
 import { TARGETS, BOMB_PENALTY, PYRAMID_BONUS, DURATIONS as KORK_TIMES } from '../web/games/kork/logic.js';
-import { PRECISION } from '../web/games/timing/logic.js';
+import { PRECISION, scoreTimes } from '../web/games/timing/logic.js';
+import { accuracyPoints, distance } from '../web/games/estimate/logic.js';
 import { POINTS as SLK_POINTS, KNALL_MS } from '../web/games/slk/logic.js';
 import { EXACT, NEAR } from '../web/games/confess/logic.js';
 import { EXTRA_STROKES } from '../web/games/golf/logic.js';
@@ -74,12 +75,11 @@ test('zu zweit: nur die Varianten, die zu zweit gewertet werden', () => {
   const blei3 = text('blei', 3);
   assert.ok(blei3.includes(`+${MATCH_POINTS}`));
   assert.ok(!/Nicht abgestimmt/.test(blei3), 'ab drei kein Duo-Ballast');
-  // Malen & Raten: zu zweit kein Reihenfolge-Bonus, Maler ×3; zu dritt ×1,5; zu viert Gewicht 1
+  // Malen & Raten: Bonus und Maler-Faktor hängen an der Zahl der Ratenden – zu zweit rät nur einer (kein
+  // Reihenfolge-Bonus, Maler ×3), sonst nennt der Text die Fälle mit zwei bzw. einem Ratenden
   assert.ok(!section('draw', 2, 'points').includes('erster Treffer'));
   assert.match(section('draw', 2, 'points'), /dreifach: 75 \+ bis zu 225/);
   assert.ok(section('draw', 3, 'points').includes(`erster Treffer +${ORDER_BONUS[0]}, zweiter +${ORDER_BONUS[1]}`));
-  assert.match(section('draw', 3, 'points'), /zu dritt ×1,5/);
-  assert.ok(!/×1,5\./.test(section('draw', 4, 'points').split('\n')[1]), 'zu viert ohne Faktor beim Maler');
   // Stadt, Land, Knall: ein „gilt nicht“ je Runde nur zu zweit
   assert.match(section('slk', 2, 'special'), /Zu zweit hat jeder pro Runde nur ein „gilt nicht“/);
   assert.ok(!text('slk', 3).includes('Zu zweit'));
@@ -96,6 +96,47 @@ test('zu zweit: nur die Varianten, die zu zweit gewertet werden', () => {
   assert.match(text('golf', 2), /reihum/);
   assert.match(section('tiel', 2, 'special'), /ein Computer-Sittich/);
   assert.match(howtoOf(gameById('draw'), 2).goal, /dein Gegenüber/);
+});
+
+test('Malen & Raten: Bonus und Faktoren je Zahl der Ratenden stimmen mit der Wertung', () => {
+  const fmt = (x) => String(x).replace('.', ',');
+  // Raten ohne Restzeit, leichtes Wort: 50 + Bonus; mit dem Bonus nur ab zwei Ratenden
+  assert.equal(guessPoints(0, 0, 1, 1), 50);
+  assert.equal(guessPoints(0, 0, 1, 2), 50 + ORDER_BONUS[0]);
+  assert.equal(guessPoints(0, 1, 1, 2), 50 + ORDER_BONUS[1]);
+  assert.match(section('draw', 3, 'points'), /wenn mindestens zwei mitraten/);
+  // Maler: 25 + bis zu 75, mal 3 / Ratende
+  const weight = (raters) => drawerPoints(1, 1, raters) / 100;
+  assert.equal(drawerPoints(0, 1, 3), 25);
+  const general = section('draw', 4, 'points');
+  assert.ok(general.includes('25 + bis zu 75'));
+  assert.ok(general.includes(`Raten nur zwei mit: ×${fmt(weight(2))}`));
+  assert.equal(weight(1), 3);
+  assert.ok(general.includes('rät nur einer: dreifach'));
+  assert.equal(section('draw', 3, 'points'), general, 'zu dritt und zu viert derselbe Text – es zählt, wer miträt');
+  assert.match(section('draw', 2, 'points'), new RegExp(`dreifach: ${drawerPoints(0, 1, 1)} \\+ bis zu ${drawerPoints(1, 1, 1) - drawerPoints(0, 1, 1)}`));
+  // Runden auf 5
+  assert.equal(guessPoints(0.33, 1, 2, 3) % 5, 0);
+  for (const n of [2, 3, 4]) assert.match(section('draw', n, 'points'), /auf 5 Punkte gerundet/);
+});
+
+test('Regeltexte decken Randfälle der Wertung ab', () => {
+  // Korkenknall: Kleeblatt verdoppelt nur die Grundpunkte der Ziele
+  assert.match(section('kork', 3, 'points'), /doppelte Punkte für jedes Ziel \(Kombo und Pyramide zählen einfach\)/);
+  // Schätzeisen: außerhalb aller Toleranzen 0; „am nächsten“ meist nach Verhältnis
+  assert.equal(accuracyPoints({ a: 100 }, 1000), 0);
+  assert.match(section('estimate', 3, 'points'), /Zu weit daneben: 0/);
+  assert.equal(distance({ a: 100 }, 50), distance({ a: 100 }, 200));
+  assert.match(section('estimate', 3, 'points'), /Ist 100 richtig, liegen 50 und 200 gleich weit daneben/);
+  assert.ok(!text('estimate', 1).includes('Verhältnis'), 'allein kein Nächster-Bonus');
+  // Zeitgefühl: +1 nur mit mindestens zwei gültigen Zeiten
+  assert.equal(scoreTimes(10, { a: 10 }).order[0].best, false);
+  assert.equal(scoreTimes(10, { a: 10, b: Number.NaN }).order[0].best, false);
+  assert.match(section('timing', 3, 'points'), /mindestens zwei eine Zeit gestoppt/);
+  // Stadt, Land, Knall: Lacher freiwillig
+  assert.match(section('slk', 3, 'points'), /kannst du .*Lacher/);
+  // Emoji-Orakel: gekürzt wird nur, wenn mehr als ~21 s übrig sind
+  assert.match(section('emoji', 3, 'special'), /höchstens noch rund 20 Sekunden/);
 });
 
 test('Zahlen in den Regeln stammen aus der Wertung', () => {
