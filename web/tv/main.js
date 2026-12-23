@@ -19,7 +19,7 @@ import { sound, setMusicHook } from './sound.js';
 import { audio } from './audio.js';
 import { MusicDirector, GAME_MOODS, MOODS } from './music.js';
 import { esc } from './dom.js';
-import { renderLobby, renderResults, renderFinale, stopScreenFx, drawQr, shortUrl, addrHtml, offlineTv } from './screens.js';
+import { renderLobby, renderResults, renderFinale, skipFinaleShow, stopScreenFx, drawQr, shortUrl, addrHtml, offlineTv } from './screens.js';
 import { markSitout, fitHead } from './stage.js';
 import { Mix, planMix, cleanMixOff, MIX_LABELS, mixWinners, mixSettings } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
@@ -141,7 +141,7 @@ const bgFireworks = new Fireworks(document.getElementById('bg-fireworks'), { int
 // Ergebnis, Ruhmeshalle, Galerie und Abstimmung haben viel Text direkt auf dem Tisch (Titel, Stempel, Namen) – dort
 // liefe es durch die Schrift; Lobby und Siegerehrung tragen ihren Text auf Papier, das das Feuerwerk verdeckt.
 function syncBgFireworks() {
-  const busy = state.mode === 'results'
+  const busy = state.mode === 'results' || (state.mode === 'finale' && state.finaleStage) // davor steht die Podest-Bühne
     || (state.mode === 'lobby' && (state.fame || votes.active || (state.page != null && galleryPages() > 0)));
   if (perf.eco || !state.season || busy) bgFireworks.stop();
   else bgFireworks.start();
@@ -619,7 +619,7 @@ function onMessage(device, msg) {
       if (msg.from != null && msg.from !== state.mode) return syncPlayer(seat);
       if (state.mode === 'results') continueFromResults();
       else if (state.mode === 'finale') {
-        if (Date.now() < (state.finaleReadyAt ?? 0)) return syncPlayer(seat);
+        if (finaleLocked()) return syncPlayer(seat);
         // Siegerehrung: „Weiterspielen“ (Wertung bleibt) oder „Neue Wertung starten“ (reset: true)
         if (msg.reset === true) {
           resetScores();
@@ -1441,24 +1441,55 @@ function showFinale() {
   bgFireworks.intensity = 0.5;
   render();
   syncAll();
-  const winnerAt = Number(screen.querySelector('.finale')?.dataset.winnerAt) || 0;
-  state.finaleReadyAt = Date.now() + winnerAt + FINALE_LOCK_MS; // vorher kein „Zurück zur Lobby“ (Doppeltipp)
+  const { winnerAt: w, certAt: c } = screen.querySelector('.finale')?.dataset ?? {};
+  const winnerAt = Number(w) || 0;
+  const certAt = Number(c) || 0; // > 0: erst kommt das Podest groß ins Bild (screens.js), dann die Urkunde
+  state.finaleStage = certAt > 0;
+  syncBgFireworks();
+  state.finaleSkipAt = Date.now() + FINALE_LOCK_MS; // vorher bleibt auch die Bühne (Doppeltipp)
+  state.finaleFlatAt = Date.now() + winnerAt + FINALE_LOCK_MS;
+  state.finaleReadyAt = Math.max(state.finaleFlatAt, certAt && Date.now() + certAt + FINALE_LOCK_MS); // vorher kein „Zurück zur Lobby“ (Doppeltipp)
   const timers = state.finaleTimers;
   if (afterMix && (state.mixPlayers?.size ?? 0) >= 2) {
     // Mix-Sieg: wer im Mix die meisten Abendpunkte geholt hat – nur Mitspieler des Mix
     const ids = mixWinners(room.players, state.mixStart, state.mixPlayers);
     const news = fame.recordMixWin(ids.map((id) => room.get(id)?.name).filter(Boolean));
-    if (news.length) timers.push(setTimeout(() => { if (state.mode === 'finale') toast(newsToast(news)); }, winnerAt + 2500));
+    if (news.length) timers.push(setTimeout(() => { if (state.mode === 'finale') toast(newsToast(news)); }, (certAt || winnerAt) + 2500));
   }
-  timers.push(setTimeout(() => {
-    if (state.mode !== 'finale') return;
-    state.finaleWinner = true;
-    syncMusic();
-    if (!audio.musicAudible) sound.fanfare(); // sonst spielt die Musik die Siegerfanfare
-    bgFireworks.intensity = 2.4;
-    for (let i = 0; i < 7; i++) timers.push(setTimeout(() => bgFireworks.launch(1920 * (0.12 + (i / 6) * 0.76), null, i % 2 ? 'willow' : null), i * 160));
-    if (state.season && !perf.eco) timers.push(setTimeout(() => sound.boom(), 500)); // Knall nur, wenn auch Feuerwerk steigt
-  }, winnerAt));
+  timers.push(setTimeout(finaleMoment, winnerAt));
+}
+
+/** Der Sieg steht fest: Fanfare und Salve. */
+function finaleMoment() {
+  if (state.mode !== 'finale' || state.finaleWinner) return;
+  state.finaleWinner = true;
+  syncMusic();
+  if (!audio.musicAudible) sound.fanfare(); // sonst spielt die Musik die Siegerfanfare
+  if (!state.finaleStage) finaleSalvo();
+  if (state.season && !perf.eco) state.finaleTimers.push(setTimeout(() => sound.boom(), 500)); // Knall nur, wenn auch Feuerwerk steigt
+}
+
+function finaleSalvo() {
+  bgFireworks.intensity = 2.4;
+  for (let i = 0; i < 7; i++) state.finaleTimers.push(setTimeout(() => bgFireworks.launch(1920 * (0.12 + (i / 6) * 0.76), null, i % 2 ? 'willow' : null), i * 160));
+}
+
+/** Die Podest-Bühne ist vorbei (Zeit um oder übersprungen) oder fiel aus ('flat'): ab jetzt gilt die Urkunde. */
+function onCert(why) {
+  if (state.mode !== 'finale' || !state.finaleStage) return;
+  state.finaleStage = false;
+  syncBgFireworks();
+  if (why === 'flat') return void (state.finaleReadyAt = state.finaleFlatAt);
+  state.finaleReadyAt = Date.now() + FINALE_LOCK_MS;
+  if (state.finaleWinner) finaleSalvo();
+  else finaleMoment();
+}
+
+/** „Weiter“ in der Siegerehrung noch gesperrt? Läuft davor die Podest-Bühne, geht es damit gleich zur Urkunde. */
+function finaleLocked() {
+  if (Date.now() >= (state.finaleReadyAt ?? 0)) return false;
+  if (Date.now() >= (state.finaleSkipAt ?? 0)) skipFinaleShow();
+  return true;
 }
 
 /** ranking: [{id, place, scoreLabel}] oder null (abgebrochen) */
@@ -1543,7 +1574,7 @@ function render() {
     else {
       if (lobby) renderLobby(screen, { room, phoneUrl: state.phoneUrl, popSeat, selection: state.selection, season: state.season, newYear: state.newYearsDay, wifi: state.wifi, played: state.booked ?? 0, pick: !!state.pick, gameOpts: state.gameOpts, playedGames: state.playedGames, portNote, restored: state.mode === 'lobby' ? restored : null });
       else if (state.mode === 'results') renderResults(screen, { room, gameDef: state.gameDef, results: state.results, mix: mixInfo(), highlights: state.highlights, phoneUrl: state.phoneUrl, played: state.booked ?? 0, solo: fame.soloResult });
-      else if (state.mode === 'finale') renderFinale(screen, { room, awards: state.awards, phoneUrl: state.phoneUrl, season: state.season, played: state.booked ?? 0 });
+      else if (state.mode === 'finale') renderFinale(screen, { room, awards: state.awards, phoneUrl: state.phoneUrl, season: state.season, played: state.booked ?? 0, onCert });
       renderRemote();
     }
   } catch (err) {
@@ -2255,7 +2286,7 @@ addEventListener('keydown', (e) => {
     }
   }
   else if (state.mode === 'results' && ok) continueFromResults();
-  else if (state.mode === 'finale' && ok) { if (now >= (state.finaleReadyAt ?? 0)) toLobby(); }
+  else if (state.mode === 'finale' && ok) { if (!finaleLocked()) toLobby(); }
   else if (state.mode === 'game' && ok && !state.shell?.pauseReasons.has('plan') && planJustEnded(now)) return; // OK galt noch dem Spielplan
   else if (state.mode === 'game' && state.shell?.inIntro && ok && !state.shell.pauseReasons.size) state.shell.skip();
   else if (state.mode === 'game' && state.shell) {

@@ -194,3 +194,18 @@ Am Fernseher zeichnet three.js die Bahnen; die Werte oben gelten für die 2D-Fas
   Hin- und Herspringen zwischen Spielen.
 - Ob der 30-FPS-Takt auf Stufe 3 gleichmäßig wirkt. Das hängt vom vsync des Panels ab: bei 50 Hz
   sind es eher 25 FPS.
+
+## Podest in 3D (`web/tv/podium/`)
+
+Ergebnis und Siegerehrung zeigen eine Papp-Bühne. Namen, Punkte und Zettel bleiben gewöhnlicher Text darüber.
+
+- **Aufwand:** höchstens rund 15 Netze und 4 000 Dreiecke (gemessen mit vier Spielern, samt Schatten), ein Lambert-Material, ein
+  Bild 1024 × 1024, eine Schattenkarte 1024, Sonne und ein Lichtkegel, 1280 × 720 mit Kantenglättung.
+- **Nur kurz:** Nach der Bewegung wandert das letzte Bild in eine gewöhnliche Leinwand, die Grafikfläche wird sofort
+  freigegeben. Es gibt also kein Dauer-Rendern und keine zwei 3D-Szenen zugleich.
+- **Laden:** three.js kommt beim Spielstart, der Aufbau läuft in Häppchen. Ist die Bühne nach 1,13 s (`LATE`) nicht
+  bereit, zeigt der Fernseher sofort das flache Podest, dessen Animation am selben Zeitpunkt einsetzt.
+- **Sparen:** Ab Stufe 1, im Sparmodus und bei reduzierter Bewegung gibt es gleich das fertige Bild und keine Bühne vor der
+  Urkunde; Stufe 3 bleibt flach. War die Bühne zweimal zu spät oder lief sie zäh (über 26 ms je Bild), gilt bis zum
+  Neustart nur noch das fertige Bild, nach vier Fehlversuchen 2D.
+- `?podest=2d` schaltet sie ab, `?podest=3d` (auch `?golf=3d`) erzwingt sie mit Software-Grafik und ohne enge Frist.

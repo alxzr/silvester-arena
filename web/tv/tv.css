@@ -888,6 +888,46 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 .mix-race b { flex: none; width: var(--ev-sum); text-align: right; font-family: var(--font-display); font-size: 42px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .mix-race .bar { position: absolute; left: 44px; right: 0; bottom: 0; height: 8px; background: var(--c); border: 2px solid var(--ink); transform-origin: 0 50%; transform: scaleX(var(--w, 0)); animation: bar-in 0.9s calc(var(--at) + 0.2s) var(--ease-out) both; }
 
+/* ---------- Podest in 3D (web/tv/podium/): Klasse d3 am Bildschirm. Kartons und Figuren malt die Leinwand, Namen und
+   Punkte bleiben Text: Die Spalten des 2D-Podests werden zu Pappschildern am Bühnenrand. Ohne d3 gilt alles wie oben. */
+.podium-3d { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.podium-3d canvas { display: block; width: 100%; height: 100%; animation: fade-in 0.3s both; }
+.podium-3d canvas + canvas, .replay .podium-3d canvas { animation: none; }
+.d3 .podium { align-items: stretch; }
+.d3 .pod, .d3 .solo-who { flex: 0 0 286px; width: 286px; max-width: none; gap: 0; justify-content: center; padding: 8px 12px 12px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-bottom: 10px solid var(--c); border-radius: var(--r-paper); box-shadow: var(--hard); transform-origin: 50% 0; opacity: 0; animation: none; transition: opacity 0.18s; }
+.d3 .pod.in, .d3 .solo-who.in { opacity: 1; }
+.d3 .pod-av, .d3 .pod-num, .d3 .solo-who .avatar { display: none; }
+.d3 .pod-who { margin: 0; opacity: 1; animation: none; }
+.d3 .pod .name { margin: 0; }
+.d3 .pod-block { height: auto !important; padding: 0; background: none; border: 0; box-shadow: none; animation: none; }
+.d3 .pod-block::before { display: none; }
+.d3 .pod .award { margin-top: 8px; animation: none; --stamp-rot: -2deg; }
+.d3 .pod.winner .pod-block { background: none; }
+.d3 .pod.winner { background: var(--paper-2); }
+.d3 .res-col-h { margin-left: 24px; padding: 2px 18px 4px; background: var(--card-dark); border: 3px solid var(--ink); color: var(--text); }
+.d3 .res-stamp { background: var(--paper); }
+.d3 .res-stage.alone { justify-content: flex-end; }
+.d3 .solo-stage { align-items: flex-end; }
+.d3 .solo-stage .solo-note { margin-bottom: 170px; }
+.d3 .solo-who { margin-left: 70px; }
+.d3 .solo-who .name { font-size: 44px; }
+.d3 .mix-line { color: var(--text); }
+
+/* Siegerehrung: dieselbe Bühne groß, bevor sich die Urkunde darüberlegt */
+.fin-show { position: absolute; inset: 0; z-index: 1; animation: show-out 0.35s 0.5s both; }
+.showing .fin-show { animation: none; }
+@keyframes show-out { to { opacity: 0; } }
+.fin-show .res-stage { left: 0; width: 1920px; top: 150px; bottom: 60px; }
+.fin-show .podium { gap: 28px; }
+.fin-show .pod { flex-basis: 372px; width: 372px; padding: 12px 14px 16px; }
+.fin-show .pod .name { max-width: 340px; font-size: 54px; }
+.fin-show .pod .name.long { font-size: 44px; }
+.fin-show .pod .award { font-size: 28px; white-space: nowrap; }
+.fs-head { position: absolute; left: 64px; top: 44px; padding: 20px 44px 16px; font-family: var(--font-display); font-size: 68px; font-weight: 800; line-height: 1; border: var(--ink-w) solid var(--ink); box-shadow: var(--hard); transform: rotate(-1deg); animation: fade-in 0.5s 0.1s both; }
+.showing .cert, .showing .finale-side { visibility: hidden; }
+.showing .cert, .showing .cert *, .showing .finale-side * { animation: none !important; }
+.fin-show ~ .cert, .fin-show ~ .finale-side { z-index: 2; }
+
 /* Neuaufbau derselben Ehrung (z. B. Handy verbindet neu): nichts erneut abspielen */
 .ceremony.replay *, .ceremony.replay *::before, .ceremony.replay *::after { animation-delay: 0s !important; animation-duration: 0s !important; }
 
