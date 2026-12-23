@@ -168,6 +168,25 @@ Am Fernseher zeichnet three.js die Bahnen; die Werte oben gelten für die 2D-Fas
   `?blei=2d` erzwingt 2D, `?blei=3d` erlaubt auch Software-WebGL.
 - Am Fernseher noch nicht gemessen.
 
+## Haubenalarm: Papp-Dioramen (`web/games/tiel/`)
+
+- **Kein 3D im Spiel:** Die Kulisse wird beim Spielstart einmal auf die eigene Ebene `.tiel-bg` gemalt, danach bleibt sie
+  unberührt. Die Tiefe rechnet `diorama.js` als Zentralperspektive; bei z = 0 gilt Bild = Logik, dort liegen alle
+  Landekanten (`e2e/tiel-kulisse.e2e.mjs` prüft das auf den Pixel). Es gibt keine Bilddateien.
+- **Malen beim Start:** 5–16 ms je Arena am Rechner (vorher 2–4 ms), einmalig.
+- **Je Bild** (4 Vögel, Staubsauger, Effekte; ungedrosselt, 1920 × 1080, Mittel des besten von 5 abwechselnden Läufen):
+
+  | Arena | Zeichenzeit vorher → nachher | Aufrufe vorher → nachher |
+  |---|---|---|
+  | Wohnzimmer | 1,41 → 1,42 ms | 250 → 209 |
+  | Küche | 1,38 → 1,40 ms | 245 → 215 |
+  | Balkon | 1,59 → 1,53 ms | 304 → 240 |
+  | Voliere | 1,50 → 1,48 ms | 268 → 226 |
+
+  Die Unterschiede liegen im Rauschen. Dass die Konturen nichts kosten, liegt an zusammengefassten Sprites: Füße stecken im
+  Körper, Halstuch, Schnabel und Hut im Kopf; Wäsche, Düse und Sprechblasen werden nur noch gestempelt.
+- Am Fernseher noch nicht gemessen.
+
 ## WebView (`android-tv/.../MainActivity.kt`)
 
 - `LAYER_TYPE_HARDWARE` ist entfernt (`LAYER_TYPE_NONE`). Die zusätzliche Ebene bedeutet eine

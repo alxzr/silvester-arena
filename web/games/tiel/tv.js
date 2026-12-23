@@ -3,12 +3,13 @@ import { icon } from '../../shared/icons.js';
 import { plural } from '../kit/plural.js';
 import { TielGame, BIRD_SCALE, W, H, GROUND, DURATIONS, MELODY_LENGTHS, WHISTLE_POINTS, ITEMS, POWER, COB_SEEDS, ARENAS, ARENA_IDS, BOTS, makeMelody, growMelody, matchMelody, melodyMs, resolveArena, botCount } from './logic.js';
 import { SOLO_RECORD } from '../kit/howto.js';
-import { drawBird, drawItem, drawSay, shadowPath, Fx, WindowFireworks, NOTE_COLORS, POWER_COLORS } from './render.js';
+import { drawBird, drawItem, drawSay, shadowPath, Fx, NOTE_COLORS, POWER_COLORS } from './render.js';
 import { noteSvg, drawNote } from './notes.js';
 import { TagCache, drawNameTag, SCENE_TOP, INK } from '../kit/bits.js';
 import { stageHeadHtml, StageHead } from '../../tv/stage.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
-import { paintArena, ArenaFx } from './scenes.js';
+import { paintArena } from './rooms.js';
+import { ArenaFx, WindowFireworks } from './scenes.js';
 import { topOf } from '../../core/highlights.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
@@ -654,10 +655,18 @@ class TielTv {
     const env = !on ? 0 : since < 0.06 ? since / 0.06 : since > NOTE_ON - 0.08 ? (NOTE_ON - since) / 0.08 : 1;
     const b = { x: 236, y: 404, facing: 1, vx: 0, vy: 0, ground: true, stun: 0, happy: on ? 1 : 0.4, eat: 0, walk: 0, flap: 0, whistle: on, beak: 7 * env };
     drawBird(g, b, this.byId[this.singer].color, t, { variant: this.look[this.singer]?.variant ?? 0, scale: 2.35, hat: this.season });
-    g.fillStyle='#9894ac';
-    g.fillRect(351,215,8,189);
-    g.fillRect(322,398,66,8);
-    g.beginPath(); g.ellipse(355,202,18,26,-.45,0,Math.PI*2); g.fill();
+    // Mikrofon mit Tintenkontur
+    g.beginPath();
+    g.rect(351, 215, 8, 185);
+    g.rect(322, 396, 66, 8);
+    g.moveTo(371, 194);
+    g.ellipse(355, 202, 18, 26, -0.45, 0, Math.PI * 2);
+    g.strokeStyle = INK;
+    g.lineWidth = 7;
+    g.lineJoin = 'round';
+    g.stroke();
+    g.fillStyle = '#9894ac';
+    g.fill();
     g.fillStyle='#302847';
     for (let i=0;i<5;i++) g.fillRect(341,192+i*5,27,2);
     // Note des klingenden Tons in seiner Form und Farbe (wie die Taste)

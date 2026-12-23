@@ -1,735 +1,37 @@
-// Haubenalarm – Kulissen der Arenen. Je Arena eine statische Ebene (einmal gemalt) und eine schlanke
-// Effekt-Ebene pro Frame (Schaukel, Wäscheleine, Wassertropfen, Staubsauger, Silvester-Feuerwerk).
-import { W, H, GROUND, ARENAS, VAC_WARN } from './logic.js';
-import { paintRoom, seeded, roundRect, perch, clock } from './render.js';
-import { flat } from './flat.js';
-import { SCENE_TOP } from '../kit/bits.js';
+// Haubenalarm – bewegliche Teile der Arenen, pro Bild gezeichnet: Schaukel, Wäscheleine, Wassertropfen,
+// Staubsauger, neugieriger Gast und Silvester-Feuerwerk. Die festen Kulissen malt rooms.js einmal beim Start;
+// alles hier sitzt auf denselben Koordinaten. Starre Teile sind Sprites (einmal gemalt, dann nur gestempelt).
+import { W, GROUND, VAC_WARN } from './logic.js';
+import { roundRect, makeCanvas } from './render.js';
+import { seeded } from './seeded.js';
+import { BALCONY_SKY, ROOM_WINDOW, SOFA_EDGE } from './rooms.js';
+import { LIP, LIP_H, shade } from './diorama.js';
+import { SCENE_TOP, INK } from '../kit/bits.js';
 
-const FLOOR_Y = GROUND + 18;
-
-/**
- * Statischer Hintergrund der Arena. top = Höhe der Kulisse über dem Spielfeld (y < 0, siehe SCENE_TOP in
- * kit/bits.js): Wand bzw. Himmel reichen bis dorthin, Lampenkabel hängen von der Oberkante.
- */
-export function paintArena(g, arenaId, { season = false, top = 0 } = {}) {
-  if (arenaId === 'kitchen') return paintKitchen(g, season, top);
-  if (arenaId === 'balcony') return paintBalcony(g, season, top);
-  if (arenaId === 'aviary') return paintAviary(g, season, top);
-  return paintRoom(g, { season, top });
+/** Starres Teil in lokalen Koordinaten [x0, y0, x1, y1], einmal gemalt. */
+const props = new Map();
+function prop(g, key, [x0, y0, x1, y1], paint) {
+  let c = props.get(key);
+  if (!c) {
+    const res = 1; // Canvas nie feiner als 1920 × 992
+    c = makeCanvas(Math.ceil((x1 - x0) * res), Math.ceil((y1 - y0) * res));
+    const pg = c.getContext('2d');
+    pg.scale(res, res);
+    pg.translate(-x0, -y0);
+    pg.lineJoin = 'round';
+    paint(pg);
+    props.set(key, c);
+  }
+  g.drawImage(c, x0, y0, x1 - x0, y1 - y0);
 }
 
-// ---- gemeinsame Bausteine ----------------------------------------------------------------------
-
-function garland(g) {
-  g.lineWidth = 3;
-  g.strokeStyle = 'rgba(255,255,255,0.35)';
-  g.beginPath();
-  g.moveTo(0, 12);
-  g.quadraticCurveTo(480, 70, 960, 12);
-  g.quadraticCurveTo(1440, 70, 1920, 12);
+/** Tintenkontur um den aktuellen Pfad, dann Füllung. */
+function inked(g, fill, w = 4) {
+  g.strokeStyle = INK;
+  g.lineWidth = w * 2;
   g.stroke();
-  const cols = ['#ff5f8a', '#ffd34d', '#5fd0ff', '#7be35a', '#c58bff'];
-  for (let i = 0; i < 24; i++) {
-    const t = (i + 0.5) / 24;
-    const half = t < 0.5 ? t * 2 : (t - 0.5) * 2;
-    const px = t * 1920;
-    const py = 12 + 4 * half * (1 - half) * 29;
-    g.fillStyle = cols[i % cols.length];
-    g.beginPath();
-    g.moveTo(px - 12, py);
-    g.lineTo(px + 12, py);
-    g.lineTo(px, py + 24);
-    g.fill();
-  }
-}
-
-function glowAt(g, x, y, r, rgb, a) {
-  g.fillStyle = flat(`rgba(${rgb}, ${a})`, `rgba(${rgb}, 0)`);
-  g.fillRect(x - r, y - r, r * 2, r * 2);
-}
-
-function nightSky(g, x, y, w, h, r, stars = 40) {
-  g.fillStyle = flat('#081033', '#223a7c');
-  g.fillRect(x, y, w, h);
-  g.fillStyle = '#ffffff';
-  for (let i = 0; i < stars; i++) {
-    g.globalAlpha = 0.3 + r() * 0.7;
-    g.fillRect(x + r() * w, y + r() * h * 0.7, 2, 2);
-  }
-  g.globalAlpha = 1;
-}
-
-function skyline(g, x0, x1, base, r, { min = 50, max = 160, color = '#0a0f24', lit = 0.28 } = {}) {
-  let x = x0;
-  while (x < x1) {
-    const w = 34 + r() * 60;
-    const h = min + r() * (max - min);
-    g.fillStyle = color;
-    g.fillRect(x, base - h, w + 1, h);
-    g.fillStyle = '#ffd77a';
-    for (let wy = base - h + 12; wy < base - 10; wy += 18) for (let wx = x + 7; wx < x + w - 9; wx += 13) if (r() < lit) g.fillRect(wx, wy, 6, 8);
-    x += w;
-  }
-}
-
-function shelfBoard(g, x1, x2, y, { color = '#a8733f', dark = '#6e4524', brackets = true } = {}) {
-  if (brackets) {
-    g.fillStyle = '#3d3448';
-    for (const bx of [x1 + 40, x2 - 52]) {
-      g.beginPath();
-      g.moveTo(bx, y + 14);
-      g.lineTo(bx + 12, y + 14);
-      g.lineTo(bx + 12, y + 70);
-      g.closePath();
-      g.fill();
-    }
-  }
-  g.fillStyle = 'rgba(0,0,0,0.28)';
-  g.fillRect(x1 + 6, y + 12, x2 - x1, 10);
-  g.fillStyle = flat(color, dark);
-  roundRect(g, x1, y - 4, x2 - x1, 18, 4);
-  g.fill();
-  // Landekante wie bei den Stangen: dunkle Unterseite, helle Oberkante
-  g.fillStyle = 'rgba(40,20,8,0.4)';
-  g.fillRect(x1 + 4, y + 9, x2 - x1 - 8, 5);
-  g.fillStyle = 'rgba(255,232,196,0.8)';
-  g.fillRect(x1 + 6, y - 4, x2 - x1 - 12, 3);
-}
-
-function jar(g, x, y, w, h, fill, lid = '#c94a4a') {
-  g.fillStyle = 'rgba(200,230,255,0.25)';
-  roundRect(g, x, y - h, w, h, 6);
-  g.fill();
   g.fillStyle = fill;
-  roundRect(g, x + 3, y - h * 0.68, w - 6, h * 0.68 - 2, 4);
   g.fill();
-  g.fillStyle = lid;
-  roundRect(g, x - 2, y - h - 8, w + 4, 10, 3);
-  g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.35)';
-  g.fillRect(x + 5, y - h + 6, 4, h - 14);
-}
-
-function pot(g, x, y, w, h, color, leaves = '#4f9a4a') {
-  g.fillStyle = leaves;
-  for (let i = -2; i <= 2; i++) {
-    g.beginPath();
-    g.ellipse(x + w / 2 + i * w * 0.16, y - h - 12 + Math.abs(i) * 5, 7, 18, i * 0.35, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.fillStyle = color;
-  g.beginPath();
-  g.moveTo(x, y - h);
-  g.lineTo(x + w, y - h);
-  g.lineTo(x + w * 0.86, y);
-  g.lineTo(x + w * 0.14, y);
-  g.fill();
-  g.fillStyle = 'rgba(0,0,0,0.18)';
-  g.fillRect(x, y - h, w, 6);
-}
-
-// ---- Küche -------------------------------------------------------------------------------------
-
-function paintKitchen(g, season, top = 0) {
-  const r = seeded(9031);
-  const [table, bowl, counter, shelfL, shelfM, shelfR] = ARENAS.kitchen.perches;
-  // Wand: dunkles Petrol mit feinen Kacheln
-  g.fillStyle = flat('#1d3442', '#13222d');
-  g.fillRect(0, -top, W, H + top);
-  // Fliesenspiegel hinter der Arbeitsplatte
-  g.fillStyle = '#25485a';
-  g.fillRect(1210, 380, 640, counter.y - 380);
-  g.strokeStyle = 'rgba(255,255,255,0.09)';
-  g.lineWidth = 2;
-  for (let y = 380; y < counter.y; y += 34) {
-    g.beginPath();
-    g.moveTo(1210, y);
-    g.lineTo(1850, y);
-    g.stroke();
-    for (let x = 1210 + ((y / 34) % 2 ? 0 : 34); x < 1850; x += 68) {
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x, Math.min(counter.y, y + 34));
-      g.stroke();
-    }
-  }
-  if (season) garland(g);
-
-  // Fenster mit Nachthimmel
-  const fx = 520;
-  const fy = 90;
-  const fw = 250;
-  const fh = 190;
-  g.save();
-  g.beginPath();
-  g.rect(fx, fy, fw, fh);
-  g.clip();
-  nightSky(g, fx, fy, fw, fh, r, 28);
-  skyline(g, fx, fx + fw, fy + fh, r, { min: 40, max: 110 });
-  g.restore();
-  g.strokeStyle = '#e8e0cc';
-  g.lineWidth = 14;
-  g.strokeRect(fx, fy, fw, fh);
-  g.lineWidth = 8;
-  g.beginPath();
-  g.moveTo(fx + fw / 2, fy);
-  g.lineTo(fx + fw / 2, fy + fh);
-  g.stroke();
-  // Kurzer Scheibengardine (rot-weiß kariert)
-  for (let x = fx; x < fx + fw; x += 25) {
-    g.fillStyle = (x / 25) % 2 ? '#c8384a' : '#efe7dc';
-    g.fillRect(x, fy, 25, 42);
-  }
-  g.fillStyle = 'rgba(0,0,0,0.2)';
-  for (let x = fx; x < fx + fw; x += 50) g.fillRect(x, fy + 21, 25, 21);
-
-  // Wanduhr
-  clock(g, 1000, 190);
-  // Hängeschränke über der Spüle
-  for (let i = 0; i < 2; i++) {
-    const x = 1225 + i * 160;
-    g.fillStyle = 'rgba(0,0,0,0.3)';
-    g.fillRect(x + 8, 108, 150, 190);
-    g.fillStyle = '#7d5a3c';
-    g.fillRect(x, 100, 150, 190);
-    g.fillStyle = '#946c49';
-    roundRect(g, x + 10, 110, 130, 170, 6);
-    g.fill();
-    g.fillStyle = '#d9c7a0';
-    g.fillRect(x + (i ? 20 : 116), 250, 6, 22);
-  }
-
-  // Hängelampe über dem Tisch
-  g.strokeStyle = '#2a2a33';
-  g.lineWidth = 4;
-  g.beginPath();
-  g.moveTo(330, -top);
-  g.lineTo(330, 150);
-  g.stroke();
-  g.fillStyle = '#d65a3a';
-  g.beginPath();
-  g.moveTo(290, 190);
-  g.quadraticCurveTo(330, 120, 370, 190);
-  g.closePath();
-  g.fill();
-  g.fillStyle = '#ffe6a6';
-  g.beginPath();
-  g.ellipse(330, 190, 40, 8, 0, 0, Math.PI * 2);
-  g.fill();
-
-  // Herd mit Backofenfenster (unter dem mittleren Regal)
-  g.fillStyle = '#d6d2cc';
-  roundRect(g, 860, 600, 300, FLOOR_Y - 600, 8);
-  g.fill();
-  g.fillStyle = '#2b2a30';
-  roundRect(g, 890, 650, 240, 110, 10);
-  g.fill();
-  g.fillStyle = 'rgba(255,150,60,0.35)';
-  roundRect(g, 900, 660, 220, 90, 8);
-  g.fill();
-  g.fillStyle = '#8a8792';
-  g.fillRect(890, 628, 240, 8);
-  for (let i = 0; i < 4; i++) {
-    g.fillStyle = '#4a4752';
-    g.beginPath();
-    g.arc(905 + i * 70 + 35, 614, 8, 0, Math.PI * 2);
-    g.fill();
-  }
-
-  // Unterschränke unter der Arbeitsplatte
-  g.fillStyle = '#7d5a3c';
-  g.fillRect(counter.x1 + 10, counter.y + 20, counter.x2 - counter.x1 - 20, FLOOR_Y - counter.y - 20);
-  for (let x = counter.x1 + 16; x < counter.x2 - 30; x += 138) {
-    g.fillStyle = '#946c49';
-    roundRect(g, x, counter.y + 30, 128, FLOOR_Y - counter.y - 42, 6);
-    g.fill();
-    g.fillStyle = '#d9c7a0';
-    g.fillRect(x + 54, counter.y + 46, 20, 6);
-  }
-
-  // Wasserhahn (Schwanenhals) über der Spüle
-  const d = ARENAS.kitchen.drips[0];
-  g.strokeStyle = '#c9d2dc';
-  g.lineCap = 'round';
-  g.lineWidth = 14;
-  g.beginPath();
-  g.moveTo(d.x + 70, counter.y - 4);
-  g.lineTo(d.x + 70, d.y - 50);
-  g.quadraticCurveTo(d.x + 70, d.y - 96, d.x + 30, d.y - 96);
-  g.quadraticCurveTo(d.x, d.y - 96, d.x, d.y - 46);
-  g.lineTo(d.x, d.y - 6);
-  g.stroke();
-  g.strokeStyle = 'rgba(255,255,255,0.6)';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(d.x + 66, counter.y - 10);
-  g.lineTo(d.x + 66, d.y - 50);
-  g.stroke();
-  g.fillStyle = '#9aa6b4';
-  roundRect(g, d.x + 50, counter.y - 16, 46, 14, 4);
-  g.fill();
-  g.fillStyle = '#e0e6ee';
-  g.fillRect(d.x + 84, d.y - 20, 30, 10);
-  g.lineCap = 'butt';
-
-  // Arbeitsplatte mit Spülbecken
-  g.fillStyle = 'rgba(0,0,0,0.3)';
-  g.fillRect(counter.x1 + 6, counter.y + 14, counter.x2 - counter.x1, 12);
-  g.fillStyle = flat('#e4ddd2', '#9d968c');
-  roundRect(g, counter.x1, counter.y - 4, counter.x2 - counter.x1, 26, 4);
-  g.fill();
-  g.fillStyle = '#7d8794';
-  roundRect(g, d.x - 70, counter.y - 3, 140, 8, 3);
-  g.fill();
-
-  // Tisch mit karierter Decke
-  g.fillStyle = '#5a3a22';
-  for (const lx of [table.x1 + 40, table.x2 - 62]) g.fillRect(lx, table.y + 20, 22, FLOOR_Y - table.y - 20);
-  g.fillRect(table.x1 + 40, table.y + 120, table.x2 - table.x1 - 80, 12);
-  g.fillStyle = flat('#c0864c', '#7b4d29');
-  roundRect(g, table.x1, table.y - 4, table.x2 - table.x1, 20, 5);
-  g.fill();
-  for (let x = table.x1 + 20; x < table.x2 - 20; x += 30) {
-    g.fillStyle = (x / 30) % 2 < 1 ? '#c8384a' : '#efe7dc';
-    g.beginPath();
-    g.moveTo(x, table.y + 14);
-    g.lineTo(x + 30, table.y + 14);
-    g.lineTo(x + 28, table.y + 52);
-    g.lineTo(x + 2, table.y + 52);
-    g.fill();
-  }
-  g.fillStyle = 'rgba(0,0,0,0.15)';
-  g.fillRect(table.x1 + 20, table.y + 33, table.x2 - table.x1 - 40, 19);
-
-  // Obstschale (eigene Stange)
-  const bx = (bowl.x1 + bowl.x2) / 2;
-  // Früchte als Haufen – Oberkante = Stangenhöhe
-  const fruits = [
-    [-56, 8, 22, '#d23b3b'], [-24, 2, 24, '#7cc242'], [10, 4, 24, '#d23b3b'], [44, 8, 22, '#f2a33a'], [-6, -10, 18, '#8a4bc2'], [24, -8, 16, '#8a4bc2'],
-  ];
-  for (const [fxo, fyo, fr, c] of fruits) {
-    g.fillStyle = c;
-    g.beginPath();
-    g.arc(bx + fxo, bowl.y + 24 + fyo, fr, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.3)';
-    g.beginPath();
-    g.arc(bx + fxo - fr * 0.35, bowl.y + 24 + fyo - fr * 0.35, fr * 0.3, 0, Math.PI * 2);
-    g.fill();
-  }
-  // Banane
-  g.strokeStyle = '#f4d64a';
-  g.lineWidth = 14;
-  g.lineCap = 'round';
-  g.beginPath();
-  g.arc(bx, bowl.y - 40, 64, Math.PI * 0.28, Math.PI * 0.72);
-  g.stroke();
-  g.lineCap = 'butt';
-  g.fillStyle = flat('#5fa8d8', '#2c5f8a');
-  g.beginPath();
-  g.moveTo(bowl.x1 - 6, bowl.y + 24);
-  g.lineTo(bowl.x2 + 6, bowl.y + 24);
-  g.quadraticCurveTo(bowl.x2 - 10, table.y - 4, bx + 30, table.y - 4);
-  g.lineTo(bx - 30, table.y - 4);
-  g.quadraticCurveTo(bowl.x1 + 10, table.y - 4, bowl.x1 - 6, bowl.y + 24);
-  g.fill();
-  g.fillStyle = '#9fd4f5';
-  g.beginPath();
-  g.ellipse(bx, bowl.y + 24, (bowl.x2 - bowl.x1) / 2 + 6, 7, 0, 0, Math.PI * 2);
-  g.fill();
-
-  // Regale mit Gläsern
-  shelfBoard(g, shelfL.x1, shelfL.x2, shelfL.y);
-  jar(g, shelfL.x1 + 14, shelfL.y - 4, 40, 64, '#e8cf8a');
-  jar(g, shelfL.x1 + 62, shelfL.y - 4, 32, 48, '#c97b3a', '#4a8ac9');
-  shelfBoard(g, shelfM.x1, shelfM.x2, shelfM.y);
-  pot(g, shelfM.x2 - 74, shelfM.y - 4, 56, 44, '#c86a3c');
-  jar(g, shelfM.x1 + 14, shelfM.y - 4, 36, 56, '#f0f0e8', '#d6a43a');
-  shelfBoard(g, shelfR.x1, shelfR.x2, shelfR.y);
-  jar(g, shelfR.x2 - 56, shelfR.y - 4, 40, 70, '#7a4a2a', '#c94a4a');
-  jar(g, shelfR.x2 - 100, shelfR.y - 4, 34, 46, '#e8cf8a', '#4aa05a');
-  // Kochlöffel an der Wand
-  g.strokeStyle = '#b07a46';
-  g.lineWidth = 8;
-  g.lineCap = 'round';
-  for (const [x, a] of [[1290, -0.15], [1330, 0], [1370, 0.15]]) {
-    g.beginPath();
-    g.moveTo(x, 420);
-    g.lineTo(x + Math.sin(a) * 90, 510);
-    g.stroke();
-  }
-  g.lineCap = 'butt';
-
-  // Warmes Lampenlicht
-  glowAt(g, 330, 230, 640, '255, 200, 120', 0.2);
-  // Fliesenboden (Schachbrett)
-  g.fillStyle = '#3d3340';
-  g.fillRect(0, GROUND, W, H - GROUND);
-  for (let y = FLOOR_Y; y < H; y += 46) for (let x = ((y - FLOOR_Y) / 46) % 2 ? 0 : 46; x < W; x += 92) {
-    g.fillStyle = '#e6ddd0';
-    g.fillRect(x, y, 46, 46);
-  }
-  g.fillStyle = 'rgba(30,20,40,0.35)';
-  g.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
-  // Fußleiste = Lauffläche
-  floorEdge(g, '#6b4b33', '#4a3221');
-}
-
-function floorEdge(g, top, bottom) {
-  g.fillStyle = flat(top, bottom);
-  g.fillRect(0, GROUND - 4, W, FLOOR_Y - GROUND + 10);
-  g.fillStyle = 'rgba(255,240,210,0.25)';
-  g.fillRect(0, GROUND - 3, W, 3);
-}
-
-// ---- Balkon bei Nacht ---------------------------------------------------------------------------
-
-/** Ausschnitt des Himmels (für das Feuerwerk im Silvester-Modus). */
-export const BALCONY_SKY = { x: 0, y: 60, w: W, h: 380 };
-
-function paintBalcony(g, season, top = 0) {
-  const r = seeded(5150);
-  const [boxL, boxR, line, shelfL, shelfR, house] = ARENAS.balcony.perches;
-  g.fillStyle = flat('#060b26', '#1a2a66', '#4a3a7a');
-  g.fillRect(0, -top, W, H + top);
-  for (let i = 0; i < 160; i++) {
-    g.globalAlpha = 0.25 + r() * 0.75;
-    g.fillStyle = '#fff';
-    const s = r() < 0.12 ? 3 : 2;
-    g.fillRect(r() * W, r() * 460, s, s);
-  }
-  g.globalAlpha = 1;
-  // Mond mit Hof
-  glowAt(g, 1640, 150, 180, '255, 244, 200', 0.18);
-  g.fillStyle = '#fff4c8';
-  g.beginPath();
-  g.arc(1640, 150, 52, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = 'rgba(200,190,150,0.45)';
-  for (const [x, y, rr] of [[-14, -10, 10], [16, 14, 8], [6, -24, 5]]) {
-    g.beginPath();
-    g.arc(1640 + x, 150 + y, rr, 0, Math.PI * 2);
-    g.fill();
-  }
-  // Stadt: zwei Reihen Silhouetten
-  skyline(g, 0, W, 700, r, { min: 120, max: 300, color: '#141a3e', lit: 0.12 });
-  skyline(g, 0, W, 740, r, { min: 60, max: 190, color: '#0b0f26', lit: 0.3 });
-  // Fernsehturm
-  g.fillStyle = '#141a3e';
-  g.fillRect(1180, 300, 12, 400);
-  g.beginPath();
-  g.arc(1186, 360, 26, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#ff5f6d';
-  g.fillRect(1183, 290, 6, 10);
-
-  // Hauswand links und rechts (Balkon-Nische), darüber die Platte des Balkons im Stock darüber
-  for (const [x, w] of [[0, 70], [W - 70, 70]]) {
-    g.fillStyle = flat('#3a2c44', '#2a2034');
-    g.fillRect(x, -top, w, GROUND + top);
-  }
-  if (top > 0) {
-    g.fillStyle = '#2a2034';
-    g.fillRect(0, -top, W, top);
-    g.fillStyle = '#3a2c44';
-    g.fillRect(0, -14, W, 14);
-    g.fillStyle = '#1b1630';
-    g.fillRect(0, -3, W, 3);
-  }
-  // Markise oben
-  for (let x = 0; x < W; x += 80) {
-    g.fillStyle = (x / 80) % 2 ? '#e8e0d0' : '#c8384a';
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x + 80, 0);
-    g.lineTo(x + 80, 46);
-    g.quadraticCurveTo(x + 40, 66, x, 46);
-    g.fill();
-  }
-  g.fillStyle = 'rgba(0,0,0,0.25)';
-  g.fillRect(0, 0, W, 10);
-  // Lichterkette unter der Markise
-  g.strokeStyle = 'rgba(30,20,30,0.8)';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(70, 70);
-  for (let i = 1; i <= 6; i++) g.quadraticCurveTo(70 + (i - 0.5) * 297, 110, 70 + i * 297, 70);
-  g.stroke();
-  const bulbs = season ? ['#ff5f8a', '#ffd34d', '#5fd0ff', '#7be35a', '#c58bff'] : ['#ffd77a'];
-  for (let i = 0; i < 36; i++) {
-    const t = (i + 0.5) / 36;
-    const seg = t * 6;
-    const f = seg - Math.floor(seg);
-    const x = 70 + t * 1782;
-    const y = 70 + 4 * f * (1 - f) * 20 + 6;
-    glowAt(g, x, y, 22, '255, 220, 140', 0.35);
-    g.fillStyle = bulbs[i % bulbs.length];
-    g.beginPath();
-    g.ellipse(x, y, 5, 7, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-
-  // Vogelhaus hängt an Ketten von der Markise
-  const hx = (house.x1 + house.x2) / 2;
-  g.strokeStyle = '#8c8c9c';
-  g.lineWidth = 3;
-  g.setLineDash([6, 4]);
-  for (const cx of [house.x1 + 24, house.x2 - 24]) {
-    g.beginPath();
-    g.moveTo(cx, 50);
-    g.lineTo(cx, house.y - 4);
-    g.stroke();
-  }
-  g.setLineDash([]);
-  g.fillStyle = '#c99a5a';
-  g.fillRect(hx - 70, house.y + 14, 140, 100);
-  g.fillStyle = '#2a1a12';
-  g.beginPath();
-  g.arc(hx, house.y + 58, 20, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#7b5a3a';
-  g.fillRect(hx - 4, house.y + 84, 8, 22);
-  g.fillRect(hx - 22, house.y + 90, 44, 6);
-  perch(g, house.x1, house.x2, house.y, r, 20);
-
-  // Kräuterregale an den Hauswänden
-  for (const s of [shelfL, shelfR]) {
-    shelfBoard(g, s.x1, s.x2, s.y, { color: '#8f6a4a', dark: '#5a3e28' });
-    pot(g, s.x1 + 14, s.y - 4, 46, 38, '#c86a3c', '#5aa04a');
-    pot(g, s.x2 - 62, s.y - 4, 48, 40, '#b85a34', '#6ab25a');
-  }
-
-  // Wäscheleinen-Pfosten (die Leine selbst federt und wird live gezeichnet)
-  for (const px of [line.x1 - 18, line.x2 + 18]) {
-    g.fillStyle = '#6d6a7a';
-    g.fillRect(px - 7, line.y - 30, 14, FLOOR_Y - line.y + 30);
-    g.fillStyle = '#8d8a9a';
-    g.fillRect(px - 20, line.y - 36, 40, 10);
-  }
-
-  // Geländer
-  const railY = 640;
-  g.fillStyle = '#2c2440';
-  for (let x = 20; x < W; x += 46) g.fillRect(x, railY, 8, FLOOR_Y - railY);
-  g.fillStyle = '#3e3456';
-  g.fillRect(0, railY - 14, W, 16);
-  g.fillStyle = 'rgba(255,255,255,0.12)';
-  g.fillRect(0, railY - 14, W, 3);
-  // Blumenkästen am Geländer
-  for (const b of [boxL, boxR]) {
-    const flowers = ['#ff6f91', '#ffd34d', '#ffffff', '#c58bff'];
-    for (let i = 0; i < 14; i++) {
-      const x = b.x1 + 16 + (i / 13) * (b.x2 - b.x1 - 32);
-      g.strokeStyle = '#3f8a3a';
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(x, b.y + 4);
-      g.lineTo(x + (r() - 0.5) * 10, b.y - 12 - r() * 10);
-      g.stroke();
-    }
-    for (let i = 0; i < 12; i++) {
-      const x = b.x1 + 24 + r() * (b.x2 - b.x1 - 48);
-      const y = b.y - 14 - r() * 10;
-      g.fillStyle = flowers[i % flowers.length];
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * Math.PI * 2;
-        g.beginPath();
-        g.arc(x + Math.cos(a) * 5, y + Math.sin(a) * 5, 4, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.fillStyle = '#ffcf3a';
-      g.beginPath();
-      g.arc(x, y, 3, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = flat('#d0703e', '#8a4224');
-    roundRect(g, b.x1, b.y - 2, b.x2 - b.x1, 56, 6);
-    g.fill();
-    g.fillStyle = 'rgba(255,230,200,0.3)';
-    g.fillRect(b.x1 + 6, b.y - 1, b.x2 - b.x1 - 12, 4);
-    g.fillStyle = '#4a3428';
-    g.fillRect(b.x1 + 8, b.y - 4, b.x2 - b.x1 - 16, 5);
-  }
-  // Holzdielen
-  g.fillStyle = '#6a4a35';
-  g.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
-  g.strokeStyle = 'rgba(0,0,0,0.3)';
-  g.lineWidth = 2;
-  for (let y = FLOOR_Y + 22; y < H; y += 22) {
-    g.beginPath();
-    g.moveTo(0, y);
-    g.lineTo(W, y);
-    g.stroke();
-  }
-  for (let i = 0; i < 40; i++) {
-    const y = FLOOR_Y + Math.floor(r() * 4) * 22;
-    const x = r() * W;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x, y + 22);
-    g.stroke();
-  }
-  floorEdge(g, '#8a6448', '#5a3e2a');
-  // Mondlicht von rechts
-  glowAt(g, 1640, 150, 900, '160, 170, 255', 0.08);
-}
-
-// ---- Voliere -----------------------------------------------------------------------------------
-
-function paintAviary(g, season, top = 0) {
-  const r = seeded(7711);
-  const perches = ARENAS.aviary.perches;
-  // Abendhimmel hinter dem Gitter
-  g.fillStyle = flat('#20244f', '#5a3a6a', '#c0705a');
-  g.fillRect(0, -top, W, H + top);
-  // Ferne Bäume
-  for (let i = 0; i < 26; i++) {
-    const x = r() * W;
-    const y = 560 + r() * 120;
-    g.fillStyle = r() < 0.5 ? '#2a3a3a' : '#22302f';
-    g.beginPath();
-    g.ellipse(x, y, 80 + r() * 90, 120 + r() * 80, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.fillStyle = '#1e2a2a';
-  g.fillRect(0, 640, W, GROUND - 640);
-  if (season) garland(g);
-  // Volierengitter
-  g.strokeStyle = 'rgba(210,215,230,0.13)';
-  g.lineWidth = 2;
-  for (let x = 0; x < W; x += 36) {
-    g.beginPath();
-    g.moveTo(x, -top);
-    g.lineTo(x, GROUND);
-    g.stroke();
-  }
-  for (let y = -36 * Math.floor(top / 36); y < GROUND; y += 36) {
-    g.beginPath();
-    g.moveTo(0, y);
-    g.lineTo(W, y);
-    g.stroke();
-  }
-  // Rahmenbalken
-  g.fillStyle = '#4a3326';
-  for (const x of [0, W - 26]) g.fillRect(x, -top, 26, GROUND + top);
-  // Querbalken (trägt Schaukel und Wimpel); reicht die Bühne höher, schließt oben ein zweiter Balken ab
-  g.fillRect(0, 0, W, 22);
-  if (top > 0) g.fillRect(0, -top, W, 22);
-  g.fillStyle = 'rgba(255,220,180,0.15)';
-  g.fillRect(0, 20, W, 3);
-  if (top > 0) g.fillRect(0, 20 - top, W, 3);
-  // Schaukelgestell oben
-  const sw = ARENAS.aviary.swings[0];
-  g.fillStyle = '#6a4a35';
-  roundRect(g, sw.px - 60, sw.py - 18, 120, 22, 8);
-  g.fill();
-  g.fillStyle = '#c9c9d6';
-  g.beginPath();
-  g.arc(sw.px, sw.py, 9, 0, Math.PI * 2);
-  g.fill();
-
-  // Zwei Kletterbäume (Stämme), Äste zu den Stangen
-  const trunk = (x, top) => {
-    g.fillStyle = flat('#4a3020', '#7a5236', '#4a3020');
-    g.beginPath();
-    g.moveTo(x - 34, FLOOR_Y);
-    g.quadraticCurveTo(x - 20, (top + FLOOR_Y) / 2, x - 16, top);
-    g.lineTo(x + 16, top);
-    g.quadraticCurveTo(x + 20, (top + FLOOR_Y) / 2, x + 34, FLOOR_Y);
-    g.fill();
-    g.strokeStyle = 'rgba(30,18,10,0.45)';
-    g.lineWidth = 3;
-    for (let y = top + 30; y < FLOOR_Y - 20; y += 40 + r() * 30) {
-      g.beginPath();
-      g.moveTo(x - 10 + r() * 6, y);
-      g.quadraticCurveTo(x + 4, y + 14, x + r() * 10, y + 30);
-      g.stroke();
-    }
-  };
-  trunk(445, 250);
-  trunk(1475, 250);
-  // Äste: vom Stamm zur Stange – dunkler und matter als die Stangen (Hintergrund, kein Landeplatz)
-  g.strokeStyle = '#3f2a1d';
-  g.lineCap = 'round';
-  for (const p of perches) {
-    const tx = p.x2 < 960 ? 445 : 1475;
-    const ex = Math.abs(p.x1 - tx) < Math.abs(p.x2 - tx) ? p.x1 + 20 : p.x2 - 20;
-    const inside = tx > p.x1 && tx < p.x2;
-    if (inside) continue;
-    g.lineWidth = 14;
-    g.beginPath();
-    g.moveTo(tx, p.y + 50);
-    g.quadraticCurveTo((tx + ex) / 2, p.y + 30, ex, p.y + 8);
-    g.stroke();
-  }
-  g.lineCap = 'butt';
-  // Baumkronen-Blätter (hinter den Ästen, oben): nur zwei zurückhaltende Grüntöne
-  for (const cx of [445, 1475]) {
-    for (let i = 0; i < 18; i++) {
-      g.fillStyle = i % 2 ? '#2a5636' : '#31603d';
-      g.beginPath();
-      g.ellipse(cx + (r() - 0.5) * 360, 150 + r() * 90, 50 + r() * 30, 34 + r() * 16, r(), 0, Math.PI * 2);
-      g.fill();
-    }
-  }
-  // Stangen als Äste mit Blattbüscheln an den Enden (gedämpft, damit Vögel und Körner vorne bleiben)
-  for (const p of perches) {
-    perch(g, p.x1, p.x2, p.y, r, 20);
-    for (const ex of [p.x1, p.x2]) {
-      for (let k = 0; k < 4; k++) {
-        g.fillStyle = k % 2 ? '#3b7a44' : '#336b3c';
-        g.beginPath();
-        g.ellipse(ex + (ex === p.x1 ? -8 : 8) + (r() - 0.5) * 20, p.y + 14 + (r() - 0.5) * 16, 16, 8, (ex === p.x1 ? -0.6 : 0.6) + (r() - 0.5), 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-  }
-  // Hängende Kolbenhirse als Deko
-  for (const [x, y] of [[300, 120], [1660, 140]]) {
-    g.strokeStyle = '#b59a6a';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(x, 22);
-    g.lineTo(x, y);
-    g.stroke();
-    for (let i = 0; i < 30; i++) {
-      g.fillStyle = i % 3 ? '#e8cf8a' : '#c9a75a';
-      g.beginPath();
-      g.arc(x + (r() - 0.5) * 18, y + r() * 70, 4, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
-  // Boden: Sand und Gras, Badeschale
-  g.fillStyle = flat('#c9a46a', '#8a6a3a');
-  g.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
-  for (let i = 0; i < 700; i++) {
-    g.fillStyle = r() < 0.5 ? 'rgba(110,80,40,0.35)' : 'rgba(255,240,200,0.3)';
-    g.fillRect(r() * W, FLOOR_Y + 6 + r() * (H - FLOOR_Y), 2, 2);
-  }
-  g.strokeStyle = '#4f8a3a';
-  g.lineWidth = 3;
-  for (let i = 0; i < 90; i++) {
-    const x = r() * W;
-    g.beginPath();
-    g.moveTo(x, FLOOR_Y + 4);
-    g.lineTo(x + (r() - 0.5) * 12, FLOOR_Y - 12 - r() * 14);
-    g.stroke();
-  }
-  // Badeschale
-  g.fillStyle = '#8a8a9a';
-  g.beginPath();
-  g.ellipse(1130, FLOOR_Y + 30, 90, 20, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#6ab8e8';
-  g.beginPath();
-  g.ellipse(1130, FLOOR_Y + 26, 74, 13, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.4)';
-  g.beginPath();
-  g.ellipse(1110, FLOOR_Y + 22, 24, 4, 0, 0, Math.PI * 2);
-  g.fill();
-  floorEdge(g, '#9a7a4a', '#6a5030');
-  glowAt(g, 960, 700, 1000, '255, 160, 110', 0.08);
 }
 
 // ---- Effekt-Ebene pro Frame ---------------------------------------------------------------------
@@ -777,17 +79,18 @@ export class ArenaFx {
       g.translate(x, GROUND - 230);
       g.scale(1 + 0.06 * blink, 1 + 0.06 * blink);
       g.fillStyle = '#ffd34d';
+      g.lineJoin = 'round';
       g.beginPath();
       g.moveTo(0, -70);
       g.lineTo(72, 56);
       g.lineTo(-72, 56);
       g.closePath();
       g.fill();
-      g.strokeStyle = '#1b1b1f';
+      g.strokeStyle = INK;
       g.lineWidth = 6;
       g.stroke();
-      g.fillStyle = '#1b1b1f';
-      g.font = '900 72px "Segoe UI", Roboto, sans-serif';
+      g.fillStyle = INK;
+      g.font = "800 72px 'Bricolage Grotesque', 'Nunito', sans-serif";
       g.textAlign = 'center';
       g.fillText('!', 0, 44);
       g.restore();
@@ -817,183 +120,222 @@ export class ArenaFx {
 /** Saugdüse mit Rohr, Ursprung = Bodenmitte der Düse, schaut nach rechts. */
 function drawNozzle(g, t, active) {
   // Rohr nach hinten oben aus dem Bild
-  g.strokeStyle = '#3e4052';
-  g.lineWidth = 18;
   g.lineCap = 'round';
   g.beginPath();
   g.moveTo(-20, -50);
   g.quadraticCurveTo(-200, -200, -330, -900);
-  g.stroke();
-  g.strokeStyle = 'rgba(255,255,255,0.14)';
-  g.lineWidth = 4;
-  g.beginPath();
-  g.moveTo(-24, -58);
-  g.quadraticCurveTo(-204, -208, -338, -900);
-  g.stroke();
+  for (const [c, w] of [[INK, 23], ['#4d5068', 15]]) {
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    g.stroke();
+  }
   g.lineCap = 'butt';
-  // Düse
-  g.fillStyle = flat('#e2483e', '#8e1f1a');
-  roundRect(g, -110, -58, 220, 52, 16);
-  g.fill();
-  g.fillStyle = '#2a2a33';
-  g.fillRect(-104, -10, 208, 12);
-  g.fillStyle = '#ffd34d';
-  g.fillRect(-90, -44, 120, 8);
   // Bürstenkante wackelt
   g.fillStyle = '#c9c9d6';
   for (let i = 0; i < 10; i++) g.fillRect(-100 + i * 21, 0, 6, 4 + (active ? Math.abs(Math.sin(t * 30 + i)) * 4 : 0));
+  prop(g, 'nozzle', [-114, -70, 114, 3], (p) => {
+    roundRect(p, -44, -66, 56, 26, 8);
+    inked(p, '#4d5068');
+    roundRect(p, -110, -54, 220, 52, 16);
+    inked(p, '#C4392F');
+    p.save();
+    p.clip();
+    p.fillStyle = '#E8594E';
+    p.fillRect(-110, -54, 220, 12);
+    p.fillStyle = '#ffd34d';
+    p.fillRect(-90, -34, 120, 8);
+    p.fillStyle = '#2a2a33';
+    p.fillRect(-110, -13, 220, 12);
+    p.restore();
+  });
 }
 
 function roomFx(g, t) {
-  for (const x of [720, 1200]) {
-    const sway = 6 * Math.sin(t * 1.6 + x);
-    g.fillStyle = '#c6466a66';
+  // Vorhang: Die äußere Bahn bewegt sich im Luftzug (hängt an der Stange, x = Bildkoordinaten der Kulisse)
+  for (const x of [662, 1258]) {
+    const s = x < 960 ? 1 : -1;
+    const sway = 5 * Math.sin(t * 1.6 + x);
     g.beginPath();
-    g.moveTo(x - 12, 30);
-    g.quadraticCurveTo(x + 20, 215, x + sway - 12, 348);
-    g.lineTo(x + sway + 12, 348);
-    g.quadraticCurveTo(x + 32, 215, x + 12, 30);
+    g.moveTo(x + 8 * s, 44);
+    g.lineTo(x + 28 * s, 44);
+    g.quadraticCurveTo(x + 13 * s, 200, x + sway + 22 * s, 332);
+    g.quadraticCurveTo(x + sway + 10 * s, 341, x + sway - 2 * s, 332);
+    g.quadraticCurveTo(x - 4 * s, 200, x + 8 * s, 44);
+    g.fillStyle = '#9c4461';
     g.fill();
   }
-  // Neugieriger Gast im Hintergrund. Alle Spielfiguren bleiben davor.
+  // Neugieriger Gast hinter dem Sofa: taucht genau an der Oberkante der Lehne auf
   const rise = Math.max(0, Math.sin(t * 0.53) - 0.64) / 0.36;
+  if (!(rise > 0)) return;
+  const e = SOFA_EDGE;
   g.save();
-  g.translate(530, 756);
-  g.fillStyle = '#42233b';
-  g.fillRect(-168, -58, 336, 92);
-  if (rise > 0) {
-    g.save();
-    g.beginPath();
-    g.rect(-160, -190, 320, 139);
-    g.clip();
-    g.translate(0, -6 - rise * 120);
-    g.fillStyle = '#b57345';
-    g.beginPath();
-    g.moveTo(-44, -56);
-    g.lineTo(-14, -32);
-    g.lineTo(14, -32);
-    g.lineTo(44, -56);
-    g.lineTo(40, 0);
-    g.quadraticCurveTo(0, 65, -40, 0);
-    g.fill();
-    for (const dir of [-1, 1]) {
-      g.fillStyle = '#f6d886';
-      g.beginPath();
-      g.ellipse(17 * dir, -9, 10, 7, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#18122c';
-      g.beginPath();
-      g.ellipse(17 * dir + Math.sin(t * 3) * 4, -10, 3, 6, 0, 0, Math.PI * 2);
-      g.fill();
+  g.beginPath();
+  g.rect(e.x - e.half, e.y - 140, e.half * 2, 140);
+  g.clip();
+  g.translate(e.x - 40, e.y + 66 - rise * 112);
+  prop(g, 'guest', [-54, -68, 54, 62], (p) => {
+    p.beginPath();
+    p.moveTo(-44, -56);
+    p.lineTo(-14, -34);
+    p.quadraticCurveTo(0, -38, 14, -34);
+    p.lineTo(44, -56);
+    p.quadraticCurveTo(48, -20, 40, 2);
+    p.lineTo(44, 60);
+    p.lineTo(-44, 60);
+    p.lineTo(-40, 2);
+    p.quadraticCurveTo(-48, -20, -44, -56);
+    p.closePath();
+    inked(p, '#9a633f');
+    p.fillStyle = '#6e3f38';
+    for (const d of [-1, 1]) {
+      p.beginPath();
+      p.moveTo(38 * d, -46);
+      p.lineTo(20 * d, -33);
+      p.lineTo(37 * d, -26);
+      p.fill();
     }
-    g.fillStyle = '#553239';
-    g.beginPath();
-    g.moveTo(-7, 1);
-    g.lineTo(7, 1);
-    g.lineTo(0, 8);
-    g.fill();
-    g.restore();
+    p.beginPath();
+    p.moveTo(-6, 4);
+    p.lineTo(6, 4);
+    p.lineTo(0, 11);
+    p.closePath();
+    inked(p, '#553239', 1);
+    for (const d of [-1, 1]) for (const y of [8, 15]) {
+      p.beginPath();
+      p.moveTo(14 * d, y);
+      p.lineTo(40 * d, y + (y - 11) * 1.4);
+      p.lineWidth = 2;
+      p.stroke();
+    }
+    for (const d of [-1, 1]) {
+      p.beginPath();
+      p.ellipse(17 * d, -9, 10, 8, 0, 0, Math.PI * 2);
+      inked(p, '#f6d886', 1.5);
+    }
+  });
+  g.fillStyle = '#18122c';
+  g.beginPath();
+  for (const dir of [-1, 1]) {
+    const x = 17 * dir + Math.sin(t * 3) * 4;
+    g.moveTo(x + 3, -9);
+    g.ellipse(x, -9, 3, 6, 0, 0, Math.PI * 2);
   }
-  g.fillStyle = '#663753';
-  g.fillRect(-168, -59, 336, 15);
-  for (const x of [-176, 138]) g.fillRect(x, -62, 38, 96);
+  g.fill();
   g.restore();
 }
 
+/** Schaukel: Sitzfläche liegt waagerecht genau auf p.y (dort landet die Logik), von p.x1 bis p.x2. */
 function drawSwing(g, p) {
   const s = p.swing;
   const cx = (p.x1 + p.x2) / 2;
-  g.strokeStyle = '#b59a6a';
-  g.lineWidth = 5;
-  g.setLineDash([7, 5]);
   g.beginPath();
-  g.moveTo(s.px - 6, s.py);
+  g.moveTo(s.px - 8, s.py);
   g.lineTo(p.x1 + 14, p.y);
-  g.moveTo(s.px + 6, s.py);
+  g.moveTo(s.px + 8, s.py);
   g.lineTo(p.x2 - 14, p.y);
+  g.strokeStyle = INK;
+  g.lineWidth = 9;
   g.stroke();
-  g.setLineDash([]);
+  g.strokeStyle = '#C3A76E';
+  g.lineWidth = 4;
+  g.stroke();
   g.save();
   g.translate(cx, p.y);
-  g.rotate(p.angle * 0.15); // Sitzfläche bleibt fast waagerecht (so wird auch gelandet)
-  g.fillStyle = 'rgba(0,0,0,0.25)';
-  roundRect(g, -s.half + 4, 8, s.half * 2, 18, 8);
-  g.fill();
-  g.fillStyle = flat('#e0a860', '#8a5a30');
-  roundRect(g, -s.half, -2, s.half * 2, 20, 8);
-  g.fill();
-  // bunte Perlen an den Seilenden
-  for (const [dx, c] of [[-s.half + 14, '#ff5f8a'], [s.half - 14, '#5fd0ff']]) {
-    g.fillStyle = c;
-    g.beginPath();
-    g.arc(dx, -10, 8, 0, Math.PI * 2);
-    g.fill();
-  }
+  prop(g, `swing${s.half}`, [-s.half - 8, -24, s.half + 8, 34], (c) => {
+    c.beginPath();
+    c.rect(-s.half, 0, s.half * 2, 24);
+    inked(c, '#B98347', 5);
+    c.fillStyle = shade('#B98347', -0.35);
+    c.fillRect(-s.half, 17, s.half * 2, 7);
+    c.fillStyle = LIP;
+    c.fillRect(-s.half, 0, s.half * 2, LIP_H);
+    // bunte Perlen an den Seilenden
+    for (const [dx, col] of [[-s.half + 14, '#ff5f8a'], [s.half - 14, '#5fd0ff']]) {
+      c.beginPath();
+      c.arc(dx, -12, 7, 0, Math.PI * 2);
+      inked(c, col, 3);
+    }
+  });
   g.restore();
 }
 
+const CLOTHES = [[0.12, '#d95f7f', 'sock'], [0.3, '#4fa9cf', 'shirt'], [0.52, '#d9b445', 'towel'], [0.72, '#69b04f', 'sock'], [0.88, '#a077cf', 'shirt']];
 function drawLine(g, p, game, t) {
-  // Durchhängen an der Stelle, wo jemand abgefedert ist (gedämpfte Schwingung)
+  // Durchhängen an der Stelle, wo jemand abgefedert ist (gedämpfte Schwingung). In Ruhe ist die Leine
+  // straff und liegt genau auf p.y – der Landekante.
   const k = p.sag > 0 ? p.sag / 0.35 : 0;
-  const depth = 46 * k * Math.cos((1 - k) * 14);
-  const sx = Math.max(p.x1 + 40, Math.min(p.x2 - 40, p.sagX || (p.x1 + p.x2) / 2));
-  // Vögel, die auf der Leine stehen, drücken sie leicht runter
-  let stand = 0;
-  let standX = sx;
-  for (const b of game.birds) if (b.on === p) {
-    stand = 8;
-    standX = b.x;
-  }
-  const mx = stand && !k ? standX : sx;
-  const dy = depth + stand;
-  const yAt = (x) => p.y + 6 * Math.sin(((x - p.x1) / (p.x2 - p.x1)) * Math.PI) + dy * Math.max(0, 1 - Math.abs(x - mx) / 260);
-  g.strokeStyle = '#e8e8f0';
-  g.lineWidth = 3;
-  g.beginPath();
-  for (let x = p.x1 - 18; x <= p.x2 + 18; x += 20) {
-    const y = x < p.x1 || x > p.x2 ? p.y - 30 + 30 * (x < p.x1 ? (x - p.x1 + 18) / 18 : (p.x2 + 18 - x) / 18) : yAt(x);
-    if (x === p.x1 - 18) g.moveTo(x, y);
-    else g.lineTo(x, y);
-  }
-  g.stroke();
-  // Wäsche
-  const clothes = [[0.12, '#ff6f91', 'sock'], [0.3, '#5fd0ff', 'shirt'], [0.52, '#ffd34d', 'towel'], [0.72, '#7be35a', 'sock'], [0.88, '#c58bff', 'shirt']];
-  for (const [f, c, kind] of clothes) {
-    const x = p.x1 + f * (p.x2 - p.x1);
-    const y = yAt(x);
-    const sway = Math.sin(t * 1.8 + f * 9) * 0.06;
-    g.save();
-    g.translate(x, y);
-    g.rotate(sway);
-    g.fillStyle = c;
-    if (kind === 'sock') {
-      g.fillRect(-10, 4, 20, 46);
-      g.beginPath();
-      g.ellipse(4, 50, 16, 10, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.5)';
-      g.fillRect(-10, 4, 20, 8);
-    } else if (kind === 'shirt') {
-      g.beginPath();
-      g.moveTo(-30, 4);
-      g.lineTo(30, 4);
-      g.lineTo(44, 24);
-      g.lineTo(30, 30);
-      g.lineTo(28, 66);
-      g.lineTo(-28, 66);
-      g.lineTo(-30, 30);
-      g.lineTo(-44, 24);
-      g.closePath();
-      g.fill();
-    } else {
-      g.fillRect(-34, 4, 68, 56);
-      g.fillStyle = 'rgba(255,255,255,0.45)';
-      g.fillRect(-34, 46, 68, 6);
+  const dy = 46 * k * Math.cos((1 - k) * 14);
+  const mx = Math.max(p.x1 + 40, Math.min(p.x2 - 40, p.sagX || (p.x1 + p.x2) / 2));
+  const yAt = (x) => p.y + dy * Math.max(0, 1 - Math.abs(x - mx) / 260);
+  // Die schrägen Enden an den Pfosten gehören zur Kulisse (rooms.js)
+  if (Math.abs(dy) < 0.5) {
+    g.fillStyle = INK;
+    g.fillRect(p.x1, p.y - 4, p.x2 - p.x1, 12);
+    g.fillStyle = LIP;
+    g.fillRect(p.x1, p.y, p.x2 - p.x1, 5);
+  } else {
+    g.beginPath();
+    g.moveTo(p.x1, p.y + 2);
+    for (let x = p.x1 + 20; x < p.x2; x += 20) g.lineTo(x, yAt(x) + 2);
+    g.lineTo(p.x2, p.y + 2);
+    for (const [c, w] of [[INK, 12], [LIP, 5]]) {
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.stroke();
     }
-    g.fillStyle = '#c9a26a';
-    g.fillRect(-14, -4, 6, 12);
-    g.fillRect(8, -4, 6, 12);
-    g.restore();
+  }
+  // Wäsche samt Klammern
+  for (const [f, c, kind] of CLOTHES) {
+    const x = Math.round(p.x1 + f * (p.x2 - p.x1));
+    const step = Math.round(Math.sin(t * 1.8 + f * 9) * SWAY);
+    g.translate(x, yAt(x));
+    prop(g, kind + c + step, GARMENT[kind], (q) => {
+      q.rotate((step / SWAY) * 0.06);
+      garment(q, kind, c);
+    });
+    g.translate(-x, -yAt(x));
+  }
+}
+
+/** Wäsche schwingt in festen Stellungen (je 2 · SWAY + 1 Sprites): kleiner als ein Pixel je Schritt, ohne Drehen beim Stempeln. */
+const SWAY = 6;
+const GARMENT = { sock: [-19, -7, 27, 69], shirt: [-49, -8, 49, 77], towel: [-41, -8, 41, 73] };
+function garment(g, kind, c) {
+  g.translate(0, 4); // Oberkante unter der Leine
+  g.beginPath();
+  if (kind === 'sock') {
+    g.moveTo(-11, 4);
+    g.lineTo(11, 4);
+    g.lineTo(11, 42);
+    g.quadraticCurveTo(28, 48, 20, 60);
+    g.lineTo(-4, 60);
+    g.quadraticCurveTo(-13, 56, -11, 4);
+  } else if (kind === 'shirt') {
+    g.moveTo(-30, 4);
+    g.lineTo(-10, 4);
+    g.quadraticCurveTo(0, 14, 10, 4);
+    g.lineTo(30, 4);
+    g.lineTo(44, 24);
+    g.lineTo(30, 32);
+    g.lineTo(28, 68);
+    g.lineTo(-28, 68);
+    g.lineTo(-30, 32);
+    g.lineTo(-44, 24);
+  } else g.rect(-34, 4, 68, 60);
+  g.closePath();
+  inked(g, c, 3);
+  g.save();
+  g.clip();
+  g.fillStyle = shade(c, -0.25); // Schattenseite rechts
+  g.fillRect(kind === 'sock' ? 5 : 16, 0, 60, 80);
+  g.fillStyle = shade(c, 0.6);
+  if (kind === 'sock') g.fillRect(-14, 14, 28, 7);
+  else if (kind === 'towel') g.fillRect(-34, 46, 68, 7);
+  g.restore();
+  for (const x of [-15, 8]) {
+    g.beginPath();
+    g.rect(x, -4, 7, 15);
+    inked(g, '#b98347', 1.5);
   }
 }
 
@@ -1061,8 +403,10 @@ class SkyFireworks {
     const rk = [];
     for (const r of this.rockets) {
       r.y += r.vy * dt;
-      g.fillStyle = '#ffe9a8';
-      g.fillRect(r.x - 2, r.y, 4, 10);
+      if (!a.solid(r.x, r.y)) {
+        g.fillStyle = '#ffe9a8';
+        g.fillRect(r.x - 2, r.y, 4, 10);
+      }
       if (r.y <= r.top) {
         const n = 34;
         for (let i = 0; i < n; i++) {
@@ -1093,9 +437,62 @@ class SkyFireworks {
         g.fillStyle = p.c;
         g.beginPath();
       }
-      g.rect(p.x - 3.5, p.y - 3.5, 7, 7);
+      if (!a.solid(p.x, p.y)) g.rect(p.x - 3.5, p.y - 3.5, 7, 7); // hinter Häusern und Regalen verdeckt
     }
     if (key) g.fill();
+    g.globalAlpha = 1;
+    this.parts = keep;
+  }
+}
+
+/** Mini-Feuerwerk im Fenster (Silvester-Modus), sehr sparsam. */
+export class WindowFireworks {
+  constructor() {
+    this.parts = [];
+    this.next = 1;
+    this.rnd = seeded(2027); // nicht Math.random (Zufallsquelle der Spiellogik)
+  }
+
+  draw(g, dt) {
+    const v = ROOM_WINDOW;
+    this.next -= dt;
+    if (this.next <= 0) {
+      const r = this.rnd;
+      this.next = 1.2 + r() * 2.2;
+      const x = v.x + 40 + r() * (v.w - 80);
+      const y = v.y + 26 + r() * (v.h * 0.42);
+      const c = ['#ff5f8a', '#ffd34d', '#5fd0ff', '#7be35a', '#c58bff'][Math.floor(r() * 5)];
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2;
+        this.parts.push({ x, y, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70, life: 1.3, c });
+      }
+    }
+    g.save();
+    g.beginPath();
+    g.rect(v.x, v.y, v.w, v.h);
+    g.clip();
+    const keep = [];
+    let key = null;
+    for (const p of this.parts) {
+      p.life -= dt;
+      if (p.life <= 0) continue;
+      keep.push(p);
+      p.vy += 40 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      // Funken einer Rakete haben dieselbe Farbe und Restzeit → ein Pfad je Rakete
+      const k = `${p.c}|${Math.min(1, p.life)}`;
+      if (k !== key) {
+        if (key) g.fill();
+        key = k;
+        g.globalAlpha = Math.min(1, p.life);
+        g.fillStyle = p.c;
+        g.beginPath();
+      }
+      if (!v.bars.some((q) => p.x > q.x - 1 && p.x < q.x + q.w + 1 && p.y > q.y - 1 && p.y < q.y + q.h + 1)) g.rect(p.x - 1.5, p.y - 1.5, 3, 3); // hinter den Sprossen
+    }
+    if (key) g.fill();
+    g.restore();
     g.globalAlpha = 1;
     this.parts = keep;
   }
