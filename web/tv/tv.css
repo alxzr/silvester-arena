@@ -154,13 +154,12 @@ h2 { font-size: 44px; font-weight: 800; }
 .qr-pair .cap { font-size: 28px; font-weight: 800; line-height: 1.2; margin-top: 10px; }
 .qr-pair .cap.any { overflow-wrap: anywhere; } /* WLAN-Name ohne Leerzeichen, der auch klein nicht passt */
 
-/* Ankommen: großer Zettel links, Ansage rechts, Polaroids darunter */
+/* Ankommen: großer Zettel links, Ansage rechts, darunter die Papp-Bühne mit den Figuren */
 .lobby.arrive .join-card { left: 72px; top: 36px; width: 640px; }
-/* Rechte Spalte beim Ankommen (screens.js renderLobby): leer → erste Person → voll besetzt. Ansage und Plätze im Fluss
-   (24 px zwischen den Gruppen, kein leeres Band); die Plätze stehen in jeder Stufe waagerecht gleich (4 → 3 → 4 ohne
-   Rutschen), nur ihre Höhe folgt der Stufe. Statuszeile immer unten. */
-.lobby-call { position: absolute; left: 820px; right: 72px; top: 28px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
-.lobby-call > .slots { align-self: stretch; margin-top: 30px; } /* mit dem Spaltenabstand 16–24 px bis Nadel und Leitungs-Schild */
+/* Rechte Spalte beim Ankommen (screens.js renderLobby): leer → erste Person → voll besetzt. Oben die Ansage, die Bühne füllt
+   den Rest bis über die Statuszeile – Rampe und Plätze stehen damit in jeder Stufe gleich, auch senkrecht. */
+.lobby-call { position: absolute; left: 820px; right: 56px; top: 28px; bottom: 154px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.lobby-call > .slots { flex: 1; min-height: 0; align-self: stretch; margin-top: 6px; } /* mit dem Spaltenabstand 20 px */
 .lobby-call .call-title { display: flex; align-items: center; gap: 0 18px; font-size: var(--tv-q); font-weight: 800; line-height: 1; letter-spacing: -0.02em; text-wrap: balance; }
 .lobby-call.call-empty .call-title { display: block; font-size: var(--tv-answer); line-height: 0.95; letter-spacing: -0.03em; }
 .lobby-call .call-star { flex: none; display: inline-grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: var(--accent); border: 3px solid var(--ink); box-shadow: var(--hard-sm); }
@@ -174,11 +173,7 @@ h2 { font-size: 44px; font-weight: 800; }
 /* Netzwerkhilfe: eigene Zeile */
 .lobby-call .call-help { font-size: var(--tv-hint); line-height: 1.3; color: var(--muted); }
 .lobby.arrive .join-card .hint-2 { display: none; }
-.lobby.arrive .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px; }
-/* Voll besetzt: Überschrift und Gesichter vorn (größere Fotos), darunter klein der Weg zurück mit der einen Adresse */
-.lobby-call.call-full > .slots { margin-top: 30px; }
-.lobby-call.call-full .slot.polaroid .photo { height: 214px; }
-.lobby-call .call-rejoin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 18px; font-size: var(--tv-hint); line-height: 1.25; }
+.lobby-call .call-rejoin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: var(--tv-hint); line-height: 1.25; }
 .lobby-call .call-rejoin .call-step { font-size: inherit; font-weight: 700; }
 .lobby-call .url-line { font-family: var(--font-display); font-weight: 800; white-space: nowrap; max-width: 100%; } /* zu lang → fitJoin verkleinert */
 .lobby.arrive .status-line { position: absolute; left: 820px; bottom: 34px; max-width: 1028px; }
@@ -194,28 +189,67 @@ h2 { font-size: 44px; font-weight: 800; }
 /* Zwei QR-Codes + Hinweis (bis drei Zeilen): kleinere Codes, damit der Zettel nicht in die Abendwertung ragt */
 .lobby.choose.port-note .qr-pair .qr { width: 160px; height: 160px; }
 
-/* Polaroids */
-.slot.polaroid { min-width: 0; transform: rotate(var(--tilt, 0deg)); }
-.slot.polaroid .photo { aspect-ratio: auto; height: 170px; }
-.slot.polaroid .slot-txt { min-width: 0; }
-.slot.polaroid .name { font-size: 46px; padding: 0 4px; }
-.slot.polaroid .name.long { font-size: 36px; }
-/* Freier Platz: Kontur + kleine Platznummer */
-.slot.polaroid.empty .photo { font-size: var(--tv-line); }
-.slot-no { display: grid; place-items: center; width: 1.6em; height: 1.6em; border: 3px solid currentColor; border-radius: 50%; line-height: 1; }
-.slot.polaroid.empty .name { font-size: 36px; }
-.slot.polaroid > .pin { z-index: 3; }
-.slot.leader { background: var(--paper-2); }
-.slot.leader > .pin { left: 30%; } /* Platz fürs Leitungs-Schild rechts oben */
-/* Leitung: Stern und Wort */
-.slot-lead { position: absolute; right: -16px; top: -22px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 2px 14px 4px 8px; background: var(--accent); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-pill); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1.1; white-space: nowrap; transform: rotate(4deg); }
-.slot-lead .ico { width: 30px; height: 30px; }
-.slot.offline .photo { opacity: 0.4; }
-.slot-off { position: absolute; left: 50%; top: 92px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; padding: 2px 14px 4px; background: var(--paper); color: var(--stamp-red); border: 3px solid var(--stamp-red); border-radius: 6px; font-family: var(--font-display); font-size: 26px; font-weight: 800; text-transform: uppercase; transform: translateX(-50%) rotate(-6deg); white-space: nowrap; }
-.slot.pop { animation: seat-in 0.32s var(--ease-pop) both; } /* nur das neue Foto wird kurz angeheftet */
-@keyframes seat-in { 0% { transform: translateY(-80px) rotate(-12deg) scale(0.8); opacity: 0; } 100% { transform: rotate(var(--tilt, 0deg)); opacity: 1; } }
+/* Pappaufsteller (web/tv/standee.js): ausgeschnittene Figur oder gemalte Scheibe am Stiel, steht unten auf */
+.standee { position: relative; display: block; }
+.standee > .avatar { display: block; }
+.standee.sd-drawn > .avatar { position: absolute; left: 13%; bottom: 17%; }
+.standee .sd-stick { position: absolute; left: 50%; bottom: 0; width: 15%; height: 30%; margin-left: -7.5%; background: #C99A5B; border: var(--ink-w) solid var(--ink); border-bottom: 0; }
 
-/* Auswählen: links kleiner Zettel + Abendwertung, rechts Polaroids, Plakat, Spiele-Sticker */
+/* Papp-Bühne: Rückwand mit Volant und Vorhang, vorn die Rampe mit den Namensschildern */
+.slots.stage { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 14px; background: var(--card-dark); border: var(--ink-w) solid var(--ink); box-shadow: var(--hard); }
+.slots.stage > i { position: absolute; }
+.st-valance { left: 0; right: 0; top: 0; height: 30px; background: radial-gradient(circle at 50% 0, var(--stamp-red) 24px, var(--ink) 25px 28px, transparent 29px) 50% 0 / 62px 30px repeat-x; }
+.st-bunting { position: absolute; left: 14px; right: 14px; top: 34px; }
+.st-curtain { top: 0; bottom: 70px; width: 44px; background: repeating-linear-gradient(90deg, var(--stamp-red) 0 18px, #B9332E 18px 22px); }
+.st-curtain.l { left: 0; border-right: var(--ink-w) solid var(--ink); clip-path: polygon(0 0, 100% 0, 62% 58%, 86% 100%, 0 100%); }
+.st-curtain.r { right: 0; border-left: var(--ink-w) solid var(--ink); clip-path: polygon(0 0, 100% 0, 100% 100%, 14% 100%, 38% 58%); }
+.st-floor { left: 0; right: 0; bottom: 0; height: 74px; background: #A8763C; border-top: 16px solid #C99A5B; box-shadow: 0 -4px 0 var(--ink); }
+
+/* Plätze: Figur (.photo), davor das Namensschild (.sign) */
+.slot { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.slot .photo { position: relative; flex: none; transform-origin: 50% 100%; }
+.slot .sign { position: relative; max-width: 100%; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--hard-sm); transform: rotate(var(--tilt, 0deg)); }
+.slot .name { font-family: var(--font-hand); font-size: 44px; line-height: 1; text-align: center; color: var(--c, var(--ink)); -webkit-text-stroke: 1px var(--ink); white-space: nowrap; }
+.slot .name.long { font-size: 36px; }
+.slot.leader .sign { background: var(--paper-2); }
+.slots.stage .photo { margin-bottom: -12px; }
+.slots.stage .sign { display: grid; place-items: center; min-width: 150px; height: 54px; margin-bottom: 8px; padding: 0 14px 4px; }
+/* Freier Platz: Umriss einer Figur + kleine Platznummer */
+.photo.free { color: var(--faint); }
+.photo.free svg { display: block; width: 100%; height: auto; }
+.photo.free path { fill: rgba(29, 26, 58, 0.5); stroke: currentColor; stroke-width: 5; stroke-dasharray: 15 11; stroke-linejoin: round; }
+.slot-no { position: absolute; left: 50%; top: 46%; display: grid; place-items: center; width: 1.6em; height: 1.6em; margin: -0.8em; border: 3px solid currentColor; border-radius: 50%; font-family: var(--font-display); font-size: var(--tv-line); font-weight: 800; line-height: 1; }
+.slot.empty .sign { background: var(--card-dark); border-color: var(--card-dark-line); box-shadow: none; }
+.slot.empty .name { font-size: 34px; color: var(--muted); -webkit-text-stroke: 0; }
+/* Leitung: Stern und Wort, am Namensschild */
+.slot-lead { position: absolute; right: -20px; top: -44px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 2px 14px 4px 8px; background: var(--accent); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-pill); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1.1; white-space: nowrap; transform: rotate(4deg); }
+.slot-lead .ico { width: 30px; height: 30px; }
+/* Getrennt oder Pause: Figur blass, davor ein Schild */
+.slot.offline .photo { opacity: 0.48; }
+.slot-off { position: absolute; left: 50%; bottom: 104px; z-index: 3; display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: 244px; padding: 4px 14px 6px; background: var(--paper); color: var(--stamp-red); border: 3px solid var(--stamp-red); border-radius: 6px; font-family: var(--font-display); font-size: 25px; font-weight: 800; line-height: 1.05; text-transform: uppercase; transform: translateX(-50%) rotate(-4deg); }
+.slot-off .ico { flex: none; }
+
+/* Bewegung: hereinspringen, neue Figur, ab und zu ein Hüpfer – jeweils einmal, sonst steht alles still */
+.sd-cheer { position: absolute; left: 0; top: 0; background: none; }
+.slot .photo > .standee:not(:last-child) { opacity: 0; } /* unter der jubelnden Fassung */
+.slot.pop .photo { animation: jump-in 0.95s var(--ease-out) var(--since, 0ms) both; }
+.slot.pop .sign { animation: sign-in 0.35s var(--ease-pop) calc(var(--since, 0ms) + 0.45s) both; }
+.slot.swap .photo, .slot.hop .photo { animation: hop 0.8s var(--ease-out); }
+.slot.sway .photo { animation: sway 1.4s ease-in-out; }
+@keyframes jump-in {
+  0% { transform: scale(0.6, 0.35); opacity: 0; }
+  12% { opacity: 1; }
+  38% { transform: translateY(-14%) scale(0.95, 1.06); }
+  56% { transform: translateY(0) scale(1.08, 0.9); }
+  74% { transform: translateY(-6%) scale(0.99, 1.02); }
+  88% { transform: translateY(0) scale(1.03, 0.97); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes sign-in { from { transform: rotate(var(--tilt, 0deg)) scale(0.6); opacity: 0; } }
+@keyframes hop { 0%, 100% { transform: none; } 18% { transform: scale(1.05, 0.93); } 48% { transform: translateY(-9%) scale(0.98, 1.03); } 76% { transform: scale(1.04, 0.96); } }
+@keyframes sway { 0%, 100% { transform: none; } 25% { transform: rotate(-4deg); } 60% { transform: rotate(4deg); } 82% { transform: rotate(-1.5deg); } }
+
+/* Auswählen: links kleiner Zettel + Abendwertung, rechts die Figuren auf einem Brett, Plakat, Spiele-Sticker */
 .lobby.choose .join-card { left: 56px; top: 16px; width: 450px; padding: 22px 28px 20px; }
 .lobby.choose .join-card .join-kicker { font-size: var(--tv-line); margin-bottom: 14px; }
 .lobby.choose .join-card .qr-frame { padding: 8px; }
@@ -229,16 +263,17 @@ h2 { font-size: 44px; font-weight: 800; }
 .lobby.choose .join-card .hint-2 { display: none; }
 .lobby.choose .qr-pair .qr { width: 170px; }
 .lobby.choose .qr-pair .step, .lobby.choose .qr-pair .cap { font-size: 26px; }
-.lobby.choose .slots { position: absolute; left: 580px; right: 56px; top: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; }
-.lobby.choose .slot.polaroid { flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; }
-.lobby.choose .slot.polaroid .photo { flex: none; width: 104px; height: 104px; }
-.lobby.choose .slot.polaroid .slot-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-.lobby.choose .slot.polaroid .name { max-width: 100%; text-align: left; font-size: 34px; }
-.lobby.choose .slot.polaroid .name.long { font-size: 28px; }
-.lobby.choose .slot.polaroid.empty .photo { font-size: 28px; }
-.lobby.choose .slot.polaroid.empty .name { font-size: 30px; }
-.lobby.choose .slot-off { position: static; padding: 0 8px 2px; font-size: 20px; transform: rotate(-2deg); } /* unter dem Namen, nie darüber */
-.lobby.choose .slot-off .ico { width: 24px; height: 24px; }
+.slots.shelf { position: absolute; left: 580px; right: 56px; top: -14px; height: 162px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; }
+.shelf .plank { position: absolute; left: -8px; right: -8px; bottom: 0; height: 24px; background: #C99A5B; border: 3px solid var(--ink); box-shadow: var(--hard-sm); }
+.shelf .slot { flex-direction: row; align-items: flex-end; justify-content: flex-start; padding-bottom: 19px; }
+.shelf .sign { flex: 0 1 auto; min-width: 0; margin: 0 0 12px -10px; padding: 6px 12px 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.shelf .slot .name { font-size: 36px; text-align: left; }
+.shelf .slot .name.long { font-size: 28px; }
+.shelf .slot.empty .name { font-size: 30px; }
+.shelf .slot-no { font-size: 26px; }
+.shelf .slot-lead { left: 6px; right: auto; top: -42px; font-size: 24px; }
+.shelf .slot-off { position: static; gap: 6px; padding: 0 6px 2px; font-size: 20px; transform: none; white-space: nowrap; } /* unter dem Namen, nie darüber */
+.shelf .slot-off .ico { width: 24px; height: 24px; }
 .lobby.choose .status-line { position: absolute; left: 580px; right: 56px; bottom: 26px; }
 
 /* Plakat des angesehenen Spiels */
@@ -1197,6 +1232,31 @@ body.eco .react-bubble { animation: react-still 2.2s linear both; will-change: o
 #midnight-text .names i { font-style: normal; opacity: 0.7; }
 /* Feier: Textblock etwas höher, damit die Namen über der Stadt stehen */
 #midnight.celebrate #midnight-text { top: -64px; }
+/* Eure Figuren auf zwei Dächern links und rechts (web/tv/midnight-crew.js); die Namen stehen dann am Dach statt im Text */
+#midnight.has-crew .names { display: none; }
+#midnight.celebrate.has-crew #midnight-text { top: -96px; }
+.crew { position: absolute; inset: 0; pointer-events: none; animation: fade-in 0.8s both; }
+.cr-roof { position: absolute; bottom: 0; width: 690px; height: 112px; background: #171B40; border-top: 22px solid #3B4478; box-shadow: 0 0 0 5px var(--ink); }
+.cr-roof.l { left: -10px; }
+.cr-roof.r { right: -10px; }
+.cr-roof i { position: absolute; bottom: 0; width: 7px; height: 64px; background: #0E1130; }
+.cr-roof i:nth-child(1) { left: 34px; }
+.cr-roof i:nth-child(2) { left: 50%; }
+.cr-roof i:nth-child(3) { right: 34px; }
+.cr-spot { position: absolute; bottom: 0; width: 270px; height: 0; margin-left: -135px; }
+.cr-fig { position: absolute; left: 0; bottom: 102px; transform-origin: 50% 100%; }
+.cr-joy { position: absolute; left: 0; top: 0; opacity: 0; will-change: opacity; } /* schon gezeichnet, damit um null nichts nachlädt */
+.cr-arm { position: absolute; right: -50px; bottom: 4px; width: 150px; opacity: 0; transform: translateY(70px) rotate(50deg); transform-origin: 23% 94%; }
+.cr-prop { position: absolute; left: 35px; bottom: 100px; width: 200px; }
+.cr-name { position: absolute; left: -20px; right: -20px; bottom: 38px; font-family: var(--font-hand); font-size: 40px; line-height: 1.1; text-align: center; color: var(--paper); opacity: 0.85; white-space: nowrap; }
+.celebrate .cr-up { opacity: 0; }
+.celebrate .cr-joy { opacity: 1; }
+.celebrate .cr-arm { opacity: 1; transform: none; transition: transform 0.5s var(--ease-pop) 0.15s, opacity 0.1s 0.15s; }
+.celebrate .cr-fig { animation: cr-hop 1.5s ease-in-out infinite; }
+@keyframes cr-hop { 0%, 46%, 100% { transform: none; } 8% { transform: scale(1.04, 0.95); } 24% { transform: translateY(-26px) scale(0.98, 1.03) rotate(-1.5deg); } 40% { transform: scale(1.03, 0.97); } }
+body.eco .crew, body.eco .crew .cr-fig { animation: none; }
+body.eco .cr-arm { transition: none; }
+@media (prefers-reduced-motion: reduce) { .crew, .crew .cr-fig { animation: none !important; } .cr-arm { transition: none !important; } }
 
 /* ---------- Debug, Grafik-Stufe, Sparmodus ---------- */
 /* Diagnose: deutlich vom Spiel abgesetzt (eigener Rahmen, Titelzeile), kleiner und in der Ecke – kein Knopf liegt darunter */
@@ -1207,7 +1267,7 @@ body.eco .react-bubble { animation: react-still 2.2s linear both; will-change: o
 body.dim #app { opacity: 0.25; }
 body.eco #bg-fireworks { visibility: hidden; }
 body.eco .rs-player .dots i { animation: none; opacity: 0.6; }
-body.eco .slot.pop, body.eco .lobby .gp, body.eco .poster, body.eco .rs-player.done .rs-ok, body.eco .chip.got, body.eco .rr-crown, body.eco .pod .award, body.eco .award-card { animation-duration: 0.01s !important; }
+body.eco .slot .photo, body.eco .slot .sign, body.eco .lobby .gp, body.eco .poster, body.eco .rs-player.done .rs-ok, body.eco .chip.got, body.eco .rr-crown, body.eco .pod .award, body.eco .award-card { animation-duration: 0.01s !important; }
 
 
 /* ---------- Mitternacht: Lichtscheine der Skyline (main.js, im Sparmodus aus) ---------- */
@@ -1227,6 +1287,8 @@ body.eco .slot.pop, body.eco .lobby .gp, body.eco .poster, body.eco .rs-player.d
 .standings .st-rule, .evening .st-rule { position: absolute; left: 30px; right: 30px; bottom: 14px; font-family: var(--font-hand); font-size: 28px; line-height: 1.1; color: var(--muted-paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .evening { position: relative; padding-bottom: 60px; }
 .standings { padding-bottom: 56px; }
+
+@media (prefers-reduced-motion: reduce) { .slot .photo, .slot .sign { animation: none !important; } }
 
 /* ---- Aussetzen: wie getrennt (blass), aber ruhiger Stempel in Tusche statt Rot ---- */
 .slot.sitout .slot-off { color: var(--ink); border-color: var(--ink); }
