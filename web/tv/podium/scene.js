@@ -2,7 +2,7 @@
 // Bewegung ist eine reine Funktion der Zeit (plan.js): Jedes Bild lässt sich einzeln zeichnen, nichts läuft auseinander.
 import * as T from '../../vendor/three.module.min.js';
 import { Mesher, rgb } from './mesh.js';
-import { EDGE, FRONT, PAPER, SHEET, circle, frontScale, paintSheet } from './paint.js';
+import { EDGE, FRONT, PAPER, SHEET, circle, frontScale, paintEntry, paintSheet } from './paint.js';
 import { BOX_D, BOX_W, CONFETTI, FLIGHT, LAND, SCALE, boxPose, cameraMove, crownPose, sizes, standPose } from './plan.js';
 
 export const FRONT_Z = BOX_D / 2; // Vorderseite der Kartons: hier ist eine Einheit ein Bühnen-px
@@ -67,7 +67,7 @@ export class PodiumScene {
 
   // ---------- Aufbau in Häppchen: dazwischen kommen Ton, Uhr und Übergang dran (view.js) ----------
   steps() {
-    return [() => this.paint(), () => this.buildStage(), () => this.buildCast(), () => this.buildConfetti()];
+    return [() => this.paint(), ...this.order.map((e, i) => () => this.paintEntry(e, i)), () => this.buildStage(), () => this.buildCast(), () => this.buildConfetti()];
   }
 
   lights() {
@@ -89,7 +89,14 @@ export class PodiumScene {
     const { figure, heights } = sizes(this.order, this.frame);
     this.figure = figure;
     this.heights = heights;
-    this.cutouts = paintSheet(this.sheet.getContext('2d', { willReadFrequently: true }), this.order, heights, { solo: this.solo, season: this.season });
+    this.cutouts = [];
+    paintSheet(this.sheet.getContext('2d', { willReadFrequently: true }));
+    this.map.needsUpdate = true;
+  }
+
+  // Je Figur ein Häppchen: Malen und Ausschneiden kosten auf schwachen Fernsehern spürbar Zeit
+  paintEntry(e, i) {
+    this.cutouts[i] = paintEntry(this.sheet.getContext('2d'), i, e, this.heights[i], { solo: this.solo, season: this.season });
     this.map.needsUpdate = true;
   }
 

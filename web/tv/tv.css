@@ -805,7 +805,8 @@ body.has-stage #toast.show { transform: rotate(1.5deg); }
 @keyframes who-in { from { opacity: 0; transform: translateY(40px) scale(0.7); } to { opacity: 1; transform: none; } }
 .pod-av { position: relative; display: inline-flex; }
 .pod .name { grid-row: 2; justify-self: center; align-self: start; max-width: 286px; margin-top: 14px; padding: 6px 18px 4px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-bottom: 8px solid var(--c); border-radius: 4px; animation: fade-in 0.4s both; animation-delay: calc(var(--d) + 0.3s); font-family: var(--font-display); font-size: 42px; font-weight: 800; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
-.pod .name.long { font-size: 34px; }
+/* Lange Namen nutzen den Abstand zum Nachbarn mit, damit sie nicht mitten im Wort umbrechen */
+.pod .name.long { max-width: 304px; margin-inline: -9px; padding-inline: 7px; font-size: 34px; }
 /* Spaltenkopf „Dieses Spiel“ (links) – Gegenstück zu „Gesamt heute“ rechts */
 .res-col-h { align-self: flex-start; margin: 0 0 auto 24px; font-family: var(--font-display); font-size: 36px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); animation: fade-in 0.5s 0.2s both; }
 .pod-block {

@@ -25,10 +25,18 @@ export function traceOutline(alpha, w, h) {
   const cut = (a, b) => (127.5 - a) / (b - a);
   const next = new Map();
   for (let y = -1; y < h; y++) {
+    // Ecken von Feld zu Feld weiterreichen; gleichförmige Felder (fast alle) kosten so nur zwei Blicke ins Bild
+    let tl = 0;
+    let bl = 0;
     for (let x = -1; x < w; x++) {
-      const kind = (at(x, y) > 127) + (at(x + 1, y) > 127) * 2 + (at(x + 1, y + 1) > 127) * 4 + (at(x, y + 1) > 127) * 8;
+      const tr = at(x + 1, y) > 127 ? 1 : 0;
+      const br = at(x + 1, y + 1) > 127 ? 1 : 0;
+      const kind = tl + tr * 2 + br * 4 + bl * 8;
+      tl = tr;
+      bl = br;
+      if (kind === 0 || kind === 15) continue;
       const edge = { T: top(x + 1, y + 1), B: top(x + 1, y + 2), L: left(x + 1, y + 1), R: left(x + 2, y + 1) }; // um 1 verschoben: nie negativ
-      for (const [from, to] of PATHS[kind] ?? []) next.set(edge[from], edge[to]);
+      for (const [from, to] of PATHS[kind]) next.set(edge[from], edge[to]);
     }
   }
   const point = (key) => {

@@ -200,13 +200,8 @@ function paintCrownCell(g, i, e) {
   return { poly, map, y: FOOT - seat.y - 2 + (seat.behind ? 16 : 0), behind: seat.behind };
 }
 
-/**
- * Alles auf ein Blatt. order: Einträge des Podests (mood: siehe MOODS), heights: Kartonhöhen, solo: allein gespielt (Stern statt
- * Platzziffer, keine Krone), season: Partyhut für alle ohne eigene Kopfbedeckung.
- * @param {CanvasRenderingContext2D} g
- * @returns {{poly:number[][], map:(x:number,y:number)=>number[], crown:object|null}[]} je Eintrag, was auszuschneiden ist
- */
-export function paintSheet(g, order, heights, { solo = false, season = false } = {}) {
+/** Untergrund des gemeinsamen Blatts: Karton, Papier, Schnittkante. */
+export function paintSheet(g) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = CARDBOARD;
   g.fillRect(0, 0, SHEET, SHEET);
@@ -222,10 +217,17 @@ export function paintSheet(g, order, heights, { solo = false, season = false } =
   fibres(g, 60, 192, rnd, 90, 'rgba(60, 40, 90, 0.05)', 'rgba(255, 255, 255, 0.2)');
   g.restore();
   paintEdge(g);
-  return order.map((e, i) => {
-    paintFront(g, i, e, heights[i], solo);
-    const { mood } = e;
-    if (e.win && !solo) return { ...paintFigureCell(g, i, e, { mood, hat: 'krone', bare: true }), crown: paintCrownCell(g, i, e) };
-    return { ...paintFigureCell(g, i, e, { mood, hat: season && !solo && !hasOwnHat(e) ? 'party' : undefined }), crown: null };
-  });
+}
+
+/**
+ * Karton-Vorderseite und Pappfigur des i-ten Eintrags aufs Blatt. e: Eintrag des Podests (mood: siehe MOODS), h: Kartonhöhe,
+ * solo: allein gespielt (Stern statt Platzziffer, keine Krone), season: Partyhut für alle ohne eigene Kopfbedeckung.
+ * @param {CanvasRenderingContext2D} g
+ * @returns {{poly:number[][], map:(x:number,y:number)=>number[], crown:object|null}} was auszuschneiden ist
+ */
+export function paintEntry(g, i, e, h, { solo = false, season = false } = {}) {
+  paintFront(g, i, e, h, solo);
+  const { mood } = e;
+  if (e.win && !solo) return { ...paintFigureCell(g, i, e, { mood, hat: 'krone', bare: true }), crown: paintCrownCell(g, i, e) };
+  return { ...paintFigureCell(g, i, e, { mood, hat: season && !solo && !hasOwnHat(e) ? 'party' : undefined }), crown: null };
 }
