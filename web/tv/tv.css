@@ -271,7 +271,7 @@ h2 { font-size: 44px; font-weight: 800; }
 .shelf .slot .name.long { font-size: 28px; }
 .shelf .slot.empty .name { font-size: 30px; }
 .shelf .slot-no { font-size: 26px; }
-.shelf .slot-lead { right: -12px; top: -42px; font-size: 24px; }
+.shelf .slot-lead { left: 6px; right: auto; top: -42px; font-size: 24px; }
 .shelf .slot-off { position: static; gap: 6px; padding: 0 6px 2px; font-size: 20px; transform: none; white-space: nowrap; } /* unter dem Namen, nie darüber */
 .shelf .slot-off .ico { width: 24px; height: 24px; }
 .lobby.choose .status-line { position: absolute; left: 580px; right: 56px; bottom: 26px; }
