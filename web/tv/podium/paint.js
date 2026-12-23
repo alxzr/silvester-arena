@@ -1,60 +1,23 @@
-// Was auf die Pappe gedruckt ist: ein gemeinsames Bild (1024 × 1024) mit Gesichtern, Körpern, Hüten, Kartonfronten,
-// Wellpappe-Kante und Papierfaser. Umrisse der Figuren stehen hier, weil Schere (mesh.js) und Pinsel dieselben brauchen.
-import { darken, hash, hasOwnHat, lighten, paintAvatar } from '../../shared/avatar-art.js';
+// Was auf die Pappe gedruckt ist: ein gemeinsames Bild (1024 × 1024) mit Figuren, Kronen, Kartonfronten,
+// Wellpappe-Kante und Papierfaser. Die Umrisse der Figuren liest outline.js aus dem gemalten Bild ab.
+import { crownSeat, hasOwnHat, paintStandee } from '../../shared/avatar-art.js';
+import { FRAMES, hatLayer, paintPiece } from '../../shared/figures.js';
+import { simplify, traceOutline } from './outline.js';
 import { BOX_W } from './plan.js';
 
 export const SHEET = 1024;
 const INK = '#1B1630';
 const CARDBOARD = '#C99A5B';
 const SPLIT = 256;
-export const FACE = (i) => [i * SPLIT, 0, 256, 256];
-export const BODY = (i) => [i * SPLIT, 256, 256, 256];
-export const HAT = (i) => [i * SPLIT, 512, 192, 192];
+const FIGURE = (i) => [i * SPLIT, 0, 256, 512];
+const CROWN = (i) => [i * SPLIT, 512, 192, 192];
 export const FRONT = (i) => [i * SPLIT, 704, 256, 256];
-// Zwischen den Hüten ist Platz für glatte Pappe und weißes Papier (Eckfarbe färbt es ein)
+// Zwischen den Kronen ist Platz für glatte Pappe und weißes Papier (Eckfarbe färbt es ein)
 export const KRAFT = [196, 516, 56, 184];
 export const PAPER = [452, 516, 56, 184];
 export const EDGE = [0, 970, 1024, 40]; // läuft waagerecht nahtlos um
 
-// ---------- Umrisse (Einheiten, y nach oben, gegen den Uhrzeigersinn) ----------
-/** Weiche geschlossene Linie durch Stützpunkte. */
-function smooth(points, n = 6) {
-  const out = [];
-  const l = points.length;
-  for (let i = 0; i < l; i++) {
-    const [p0, p1, p2, p3] = [-1, 0, 1, 2].map((k) => points[(i + k + l) % l]);
-    if (p1[2]) out.push([p1[0], p1[1]]); // [x, y, 1]: Ecke, gerade weiter
-    if (p1[2] && p2[2]) continue;
-    for (let k = p1[2] ? 1 : 0; k < n; k++) {
-      const t = k / n;
-      const at = (d) => 0.5 * (2 * p1[d] + (p2[d] - p0[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t * t + (3 * p1[d] - p0[d] - 3 * p2[d] + p3[d]) * t * t * t);
-      out.push([at(0), at(1)]);
-    }
-  }
-  return out;
-}
 export const circle = (r, n = 44) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r]);
-
-/** Körper: Kegel mit runden Schultern; wer gewinnt, reißt die Arme hoch. */
-export const BODY_SHAPE = {
-  other: smooth([[-66, 0, 1], [66, 0, 1], [60, 34], [54, 70], [38, 96], [0, 104], [-38, 96], [-54, 70], [-60, 34]]),
-  win: smooth([[-70, 0, 1], [70, 0, 1], [62, 38], [60, 66], [84, 92], [104, 134], [120, 160], [111, 181], [91, 176], [78, 146], [52, 112], [0, 112],
-    [-52, 112], [-78, 146], [-91, 176], [-111, 181], [-120, 160], [-104, 134], [-84, 92], [-60, 66], [-62, 38]]),
-};
-/** Kopf: Mitte über dem Fuß und Halbmesser. */
-export const HEAD = { other: { y: 138, r: 66 }, win: { y: 160, r: 80 } };
-export const FACE_R = 80; // so groß ist jedes Gesicht gemalt, auch das der kleineren Köpfe
-const crown = [[8, 56], [56, 56], [56, 46], [59, 18], [45, 29], [32, 10], [19, 29], [5, 18], [8, 46]];
-export const CROWN_SHAPE = crown.map(([x, y]) => [(x - 32) * 2, (56 - y) * 2]);
-const hat = [[-31, 0], ...Array.from({ length: 7 }, (_, i) => [-20 + i * (40 / 6), -6 + Math.abs(i - 3) * 0.8]), [31, 0], [7, 72]];
-export const HAT_SHAPE = [...hat, ...Array.from({ length: 9 }, (_, i) => [Math.cos(-0.7 + (i / 8) * (Math.PI + 1.4)) * 11, 82 + Math.sin(-0.7 + (i / 8) * (Math.PI + 1.4)) * 11]), [-7, 72]];
-
-/** Figurenmaß → Stelle im Bildfeld. */
-const fit = { body: { s: 1, x: 128, y: 218 }, head: { s: 1.5, x: 128, y: 128 }, crown: { s: 1.6, x: 96, y: 170 }, hat: { s: 1.75, x: 96, y: 176 } };
-export const mapping = (kind, cell, scale = 1) => {
-  const f = fit[kind];
-  return (x, y) => [cell[0] + f.x + x * f.s * scale, cell[1] + f.y - y * f.s * scale];
-};
 
 // ---------- Malen ----------
 function inCell(g, [x, y, w, h], fn) {
@@ -65,12 +28,6 @@ function inCell(g, [x, y, w, h], fn) {
   g.translate(x, y);
   fn();
   g.restore();
-}
-
-function outline(g, poly, map) {
-  g.beginPath();
-  poly.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](...map(x, y)));
-  g.closePath();
 }
 
 /** Eigener Zufall: Pappe sieht bei jedem Aufbau gleich aus. */
@@ -175,109 +132,76 @@ function paintStar(g, x, y, r, color) {
   g.fill();
 }
 
-function paintFaceCell(g, i, e, solo) {
-  const f = document.createElement('canvas');
-  f.width = f.height = 192;
-  // Krone und Partyhut sitzen als eigene Pappteile auf dem Kopf; nur ein selbst gewählter Hut gehört ins Bild
-  paintAvatar(f.getContext('2d'), e, 192, (e.win && !solo) || !hasOwnHat(e) ? { hat: 'ohne' } : {});
-  inCell(g, FACE(i), () => {
-    g.fillStyle = INK;
-    g.fillRect(0, 0, 256, 256);
-    const disc = (r) => { g.beginPath(); g.arc(128, 128, r, 0, Math.PI * 2); };
-    const R = FACE_R * fit.head.s;
-    disc(R - 5);
-    g.fillStyle = e.color;
-    g.fill();
-    disc(R - 17);
-    g.fillStyle = '#fffdf7';
-    g.fill();
-    g.clip();
-    g.drawImage(f, 128 - R + 17, 128 - R + 17, 2 * (R - 17), 2 * (R - 17));
-  });
-  f.width = f.height = 1;
+// ---------- Pappfiguren ----------
+const { x: X0, y: Y0, w: VIEW_W, h: VIEW_H } = FRAMES.cutout;
+const FOOT = 198; // hier steht die Figur auf (Figurenmaß, y nach unten)
+const FINE = 0.45; // so genau folgt die Schere dem Rand
+const PLAIN = [[-80, 0], [80, 0], [76, 60], [62, 130], [30, 170], [-30, 170], [-62, 130], [-76, 60]]; // falls sich das Bild nicht auslesen lässt
+
+/** Umriss eines Bildes in Einheiten (y nach oben, gegen den Uhrzeigersinn). paint(g) malt w × h Bildpunkte, back rechnet zurück. */
+function cutAround(w, h, paint, back) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  paint(g);
+  const data = g.getImageData(0, 0, w, h)?.data;
+  const poly = data && traceOutline((x, y) => data[(y * w + x) * 4 + 3], w, h);
+  c.width = c.height = 1;
+  return poly ? simplify(poly.map(back), FINE).reverse() : null;
 }
 
-function paintBody(g, i, e) {
-  const cell = BODY(i);
-  const map = mapping('body', [0, 0]);
+/** Ausschnitt [links, rechts, unten, oben] so groß wie möglich ins Feld setzen: { s, map } mit Stelle im gemeinsamen Bild. */
+function place(poly, [cx, cy, w, h]) {
+  const xs = poly.map((p) => p[0]);
+  const ys = poly.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const s = Math.min((w - 8) / (x1 - x0), (h - 8) / (y1 - y0));
+  const [ox, oy] = [w / 2 - ((x0 + x1) / 2) * s, h / 2 + ((y0 + y1) / 2) * s];
+  return { s, ox, oy, map: (x, y) => [cx + ox + x * s, cy + oy - y * s] };
+}
+
+/** Figur samt Hut: Einheiten um die Fußmitte, wie überall auf dem Podest y nach oben. */
+function paintFigureCell(g, i, e, o) {
+  const poly = cutAround(VIEW_W, VIEW_H, (c) => paintStandee(c, e, VIEW_W, o), ([x, y]) => [x + X0 - 100, FOOT - y - Y0]) ?? PLAIN;
+  const cell = FIGURE(i);
+  const { s, ox, oy, map } = place(poly, cell);
   inCell(g, cell, () => {
-    g.fillStyle = INK;
-    g.fillRect(0, 0, 256, 256);
-    const poly = BODY_SHAPE[e.win ? 'win' : 'other'];
-    outline(g, poly, map);
-    g.save();
-    g.clip();
-    g.fillStyle = e.color;
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = darken(e.color, 0.24); // Pulli-Bund
-    g.fillRect(0, map(0, 13)[1], 256, 40);
-    g.fillStyle = lighten(e.color, 0.45);
-    for (let k = 0; k < 3; k++) { // drei Knöpfe, je Person etwas anders
-      g.beginPath();
-      g.arc(128, map(0, 32 + k * 19)[1], 4.5 + (hash(String(e.name ?? '')) % 2), 0, Math.PI * 2);
-      g.fill();
-    }
-    if (e.win) { // Hände
-      g.fillStyle = '#fff4dc';
-      for (const x of [-105, 105]) {
-        g.beginPath();
-        g.arc(...map(x, 166), 17, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-    outline(g, poly, map);
-    g.strokeStyle = INK;
-    g.lineWidth = 9;
-    g.lineJoin = 'round';
-    g.stroke();
-    g.restore();
+    g.fillStyle = INK; // reicht über den Rand hinaus: keine hellen Säume an der Schnittkante
+    g.fillRect(0, 0, cell[2], cell[3]);
+    g.translate(ox + (X0 - 100) * s, oy - (FOOT - Y0) * s);
+    paintStandee(g, e, VIEW_W * s, o);
   });
-}
-
-function paintHat(g, i, e) {
-  inCell(g, HAT(i), () => {
-    const kind = e.win ? 'crown' : 'hat';
-    const map = mapping(kind, [0, 0]);
-    g.fillStyle = INK;
-    g.fillRect(0, 0, 192, 192);
-    const poly = e.win ? CROWN_SHAPE : HAT_SHAPE;
-    g.save();
-    outline(g, poly, map);
-    g.clip();
-    const band = (y0, y1, color) => { g.fillStyle = color; g.fillRect(0, map(0, y1)[1], 192, map(0, y0)[1] - map(0, y1)[1]); };
-    if (e.win) {
-      band(-4, 100, '#F2C14E');
-      band(-4, 20, '#E8473F');
-      g.fillStyle = INK;
-      g.fillRect(0, map(0, 22)[1], 192, 6);
-      g.beginPath();
-      g.arc(...map(0, 44), 11, 0, Math.PI * 2);
-      g.fillStyle = '#FFF4DC';
-      g.fill();
-      g.lineWidth = 5;
-      g.strokeStyle = INK;
-      g.stroke();
-    } else {
-      band(-10, 100, e.color);
-      band(14, 30, '#ffffff');
-      band(46, 60, '#ffffff');
-      band(-10, 6, '#ffd34d');
-      band(72, 100, '#ffd34d');
-    }
-    outline(g, poly, map);
-    g.lineWidth = 9;
-    g.lineJoin = 'round';
-    g.strokeStyle = INK;
-    g.stroke();
-    g.restore();
-  });
+  return { poly, map };
 }
 
 /**
- * Alles auf ein Blatt. order: Einträge des Podests, heights: Kartonhöhen, solo: allein gespielt (Stern statt Platzziffer).
- * @param {CanvasRenderingContext2D} g
+ * Krone als eigenes Pappteil: Einheiten um die Mitte ihres unteren Rands, schon in der Größe für diesen Kopf. Hinter den Augen
+ * (Frosch) sitzt sie etwas höher, sonst verschwindet sie hinter dem Papierrand der Figur.
  */
-export function paintSheet(g, order, heights, { solo = false } = {}) {
+function paintCrownCell(g, i, e) {
+  const seat = crownSeat(e);
+  const crown = hatLayer('krone', e.color, { y: -2, s: seat.s });
+  const W = 140;
+  const poly = cutAround(W, W, (c) => {
+    c.translate(W / 2 - 100, 100);
+    paintPiece(c, crown);
+  }, ([x, y]) => [x - W / 2, 100 - y]) ?? [[-50, -10], [50, -10], [50, 50], [-50, 50]];
+  const cell = CROWN(i);
+  const { s, ox, oy, map } = place(poly, cell);
+  inCell(g, cell, () => {
+    g.fillStyle = INK;
+    g.fillRect(0, 0, cell[2], cell[3]);
+    g.translate(ox, oy);
+    g.scale(s, s);
+    g.translate(-100, 0);
+    paintPiece(g, crown);
+  });
+  return { poly, map, y: FOOT - seat.y - 2 + (seat.behind ? 16 : 0), behind: seat.behind };
+}
+
+/** Untergrund des gemeinsamen Blatts: Karton, Papier, Schnittkante. */
+export function paintSheet(g) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = CARDBOARD;
   g.fillRect(0, 0, SHEET, SHEET);
@@ -293,10 +217,17 @@ export function paintSheet(g, order, heights, { solo = false } = {}) {
   fibres(g, 60, 192, rnd, 90, 'rgba(60, 40, 90, 0.05)', 'rgba(255, 255, 255, 0.2)');
   g.restore();
   paintEdge(g);
-  order.forEach((e, i) => {
-    paintFaceCell(g, i, e, solo);
-    paintBody(g, i, e);
-    paintHat(g, i, e);
-    paintFront(g, i, e, heights[i], solo);
-  });
+}
+
+/**
+ * Karton-Vorderseite und Pappfigur des i-ten Eintrags aufs Blatt. e: Eintrag des Podests (mood: siehe MOODS), h: Kartonhöhe,
+ * solo: allein gespielt (Stern statt Platzziffer, keine Krone), season: Partyhut für alle ohne eigene Kopfbedeckung.
+ * @param {CanvasRenderingContext2D} g
+ * @returns {{poly:number[][], map:(x:number,y:number)=>number[], crown:object|null}} was auszuschneiden ist
+ */
+export function paintEntry(g, i, e, h, { solo = false, season = false } = {}) {
+  paintFront(g, i, e, h, solo);
+  const { mood } = e;
+  if (e.win && !solo) return { ...paintFigureCell(g, i, e, { mood, hat: 'krone', bare: true }), crown: paintCrownCell(g, i, e) };
+  return { ...paintFigureCell(g, i, e, { mood, hat: season && !solo && !hasOwnHat(e) ? 'party' : undefined }), crown: null };
 }

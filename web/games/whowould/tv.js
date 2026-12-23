@@ -55,7 +55,7 @@ const tail = (r) => r.t.replace(/^…\s*/, '');
 
 class WhoWouldTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Wer von uns …?', answerMs: 25000, revealMs: 8500, className: 'whowould', used: 'whowould', usedKey: (r) => r.t });
+    super(ctx, { title: 'Wer von uns …?', answerMs: 25000, revealMs: 8500, className: 'whowould', used: 'whowould', usedKey: (r) => r.t, moodHats: ['ohne'] });
     this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.whowould.rounds ? ctx.options.rounds : 10; // Party-Mix „Kurz“: weniger
     this.spicy = ctx.options.spice !== 'mild';
     this.picked = {};
@@ -126,7 +126,7 @@ class WhoWouldTv extends RoundGame {
       const blocks = Array.from({ length: n }, (_, k) => `<i class="ww-vote" style="--d:${(at[p.id] + k * STEP).toFixed(2)}s"></i>`).join('');
       const cls = `${top.includes(p.id) ? 'top' : ''} ${king === p.id ? 'king' : ''}`;
       return `<div class="ww-stand ${cls}" style="--c:${p.color};--i:${i}">
-          <div class="ww-who">${king === p.id ? `<span class="ww-crown">${icon('crown')}</span>` : ''}${avatarHtml(p, top.includes(p.id) ? 158 : 112, king === p.id ? { festive: false, hat: 'ohne' } : {})}</div>
+          <div class="ww-who" data-mood-for="${esc(p.id)}">${king === p.id ? `<span class="ww-crown">${icon('crown')}</span>` : ''}${avatarHtml(p, top.includes(p.id) ? 158 : 112, king === p.id ? { festive: false, hat: 'ohne' } : {})}</div>
           <div class="ww-stack${n ? '' : ' empty'}">${blocks}</div>
           <div class="ww-base" style="--d:${(at[p.id] + n * STEP).toFixed(2)}s"><b class="tnum">${n}</b> ${n === 1 ? 'Stimme' : 'Stimmen'}</div>
           <div class="ww-name">${esc(p.name)}</div>
@@ -167,6 +167,11 @@ class WhoWouldTv extends RoundGame {
       <div class="ww-head" style="--d:${late.toFixed(2)}s">${headline}</div>
       <div class="ww-bars n${this.players.length}" style="--late:${late.toFixed(2)}s">${stands}</div>`;
     return { gains, html, lines, revealDelayMs };
+  }
+
+  /** Ohne Mehrheit lag niemand daneben. */
+  revealMood(id) {
+    return Object.keys(this.result?.gains ?? {}).length ? super.revealMood(id) : 'normal';
   }
 
   highlights() {

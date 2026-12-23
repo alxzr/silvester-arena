@@ -76,12 +76,29 @@ function strokeLayers(strokes = []) {
   });
 }
 
+/** Schultern im Pulli (Spielerfarbe) mit Kragen; unten offen, der Rahmen schneidet ab. */
+export const shoulders = (playerColor) => [
+  { d: 'M22 214C24 172 60 160 100 160C140 160 176 172 178 214Z', f: playerColor, s: INK, w: 6 },
+  { d: 'M74 163Q100 184 126 163', f: null, s: shade(playerColor, 0.35), w: 6 },
+];
+
+/** Kopfbedeckung als Ebene; der Haaransatz liegt bei (100, y). */
+export const hatLayer = (hat, playerColor, { y, s }) => ({ g: HAT_ART[hat](playerColor), x: 100, y: y + 2, s });
+
+/** Wo ein Hut auf dieser Figur sitzt: { y, s: Maßstab, behind: hinter den Augen (Frosch) }. */
+export function hatSeat(fig) {
+  const def = FIGURE_ART[fig.id] ?? FIGURE_ART.fuchs;
+  const art = fig.kind === 'mensch' ? human(fig.human) : def.make(def.colors[0]);
+  return { ...art.hat, behind: !!art.hatBehind };
+}
+
 /**
  * Figur als Liste von Ebenen (von hinten nach vorn) auf einem Feld von 200 × 200; Hüte ragen oben heraus.
  * @param {object} fig geprüfte Figur (sanitizeFigure) @param {string} playerColor @param {string} [mood] siehe MOODS
- * @param {{hat?:string, strokes?:any[]}} [o] hat ersetzt die Kopfbedeckung (Krone, Partyhut), strokes liegen auf der Figur
+ * @param {{hat?:string, bare?:boolean, strokes?:any[]}} [o] hat ersetzt die Kopfbedeckung (Krone, Partyhut), strokes liegen auf der
+ *   Figur; bare: alles ist für den Hut hergerichtet, er selbst fehlt aber (auf dem Podest fällt die Krone als eigenes Teil herunter)
  */
-export function buildFigure(fig, playerColor, mood = 'normal', { hat = fig.hat, strokes } = {}) {
+export function buildFigure(fig, playerColor, mood = 'normal', { hat = fig.hat, bare = false, strokes } = {}) {
   const person = fig.kind === 'mensch';
   const def = FIGURE_ART[fig.id] ?? FIGURE_ART.fuchs;
   const color = def.colors[fig.color] ?? def.colors[0];
@@ -89,10 +106,7 @@ export function buildFigure(fig, playerColor, mood = 'normal', { hat = fig.hat, 
   const headset = hat === 'kopfhoerer';
   const onHead = hat !== 'ohne' && !headset; // Hut auf dem Scheitel
 
-  const body = art.noBody ? [] : [
-    { d: 'M22 214C24 172 60 160 100 160C140 160 176 172 178 214Z', f: playerColor, s: INK, w: 6 },
-    { d: 'M74 163Q100 184 126 163', f: null, s: shade(playerColor, 0.35), w: 6 },
-  ];
+  const body = art.noBody ? [] : shoulders(playerColor);
   // Kopfhörer brauchen mehr Platz, wenn Haare oder Tuch über den Ohren liegen
   const ear = { tuch: 58, afro: 60 }[art.hairHat] ?? 53;
   const fit = person ? [ear, 106, HAIR_TOP[art.hairHat], 49] : FIT[def.id];
@@ -100,7 +114,7 @@ export function buildFigure(fig, playerColor, mood = 'normal', { hat = fig.hat, 
   const phones = headset ? headphones(fit, playerColor) : null;
   const seat = (hat === 'bluete' && art.kranz) || art.hat;
   let headwear = phones?.band ?? [];
-  if (onHead) headwear = [{ g: HAT_ART[hat](playerColor), x: 100, y: seat.y + 2, s: seat.s }];
+  if (onHead) headwear = bare ? [] : [hatLayer(hat, playerColor, seat)];
   const behind = art.hatBehind && seat === art.hat; // Frosch: Die Augen sitzen vor dem Hut
 
   const face = { ...art.face, third: art.face.third && !onHead }; // das dritte Auge verschwindet unter dem Hut
@@ -159,6 +173,7 @@ function paintLayer(g, o, path) {
     g.fillStyle = o.f;
     g.fill(path, o.d.includes('ZM') ? 'evenodd' : 'nonzero'); // Pfad mit Loch (Kopftuch): innen frei lassen
   }
+  o.art?.(g); // eigenes Bild auf dieser Fläche (selbst Gemaltes)
   if (o.s) {
     g.strokeStyle = o.s;
     g.lineWidth = o.w;
@@ -207,26 +222,47 @@ function paintRing(g, layers, color) {
 }
 
 /**
+ * Ebenen als ausgeschnittene Pappfigur malen, S breit, Ausschnitt FRAMES.cutout. Unten gerade abgeschnitten, da steht sie auf.
+ * @param {CanvasRenderingContext2D} g @param {object[]} layers @param {number} S
+ */
+export function paintCutout(g, layers, S) {
+  const view = FRAMES.cutout;
+  g.save();
+  g.scale(S / view.w, S / view.w);
+  g.translate(-view.x, -view.y);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.beginPath();
+  g.rect(view.x, view.y, view.w, 198 - view.y);
+  g.clip();
+  eachPath(g, layers, outline(INK, 26));
+  eachPath(g, layers, outline(CREAM, 17));
+  eachPath(g, layers, paintLayer);
+  g.restore();
+}
+
+/** Ein einzelnes Pappteil (Krone) ohne Papierrand, in den Maßen des Kontexts. */
+export function paintPiece(g, layer) {
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  eachPath(g, [layer], paintLayer);
+}
+
+/**
  * Figur malen. Das Bild ist S breit und S · FRAMES[frame].h / FRAMES[frame].w hoch.
  * @param {CanvasRenderingContext2D} g @param {object} fig @param {string} color Spielerfarbe @param {number} S Bildbreite
- * @param {{mood?:string, frame?:'ring'|'cutout'|'none'|'disc', hat?:string, strokes?:any[]}} [o]
+ * @param {{mood?:string, frame?:'ring'|'cutout'|'none'|'disc', hat?:string, bare?:boolean, strokes?:any[]}} [o]
  */
-export function paintFigure(g, fig, color, S, { mood = 'normal', frame = 'ring', hat = fig.hat, strokes } = {}) {
-  const layers = buildFigure(fig, color, mood, { hat, strokes });
+export function paintFigure(g, fig, color, S, { mood = 'normal', frame = 'ring', hat = fig.hat, bare, strokes } = {}) {
+  const layers = buildFigure(fig, color, mood, { hat, bare, strokes });
+  if (frame === 'cutout') return void paintCutout(g, layers, S);
   const view = FRAMES[frame === 'disc' && hat !== 'ohne' && hat !== 'kopfhoerer' ? 'discHat' : frame] ?? FRAMES.ring;
   g.save();
   g.scale(S / view.w, S / view.w);
   g.translate(-view.x, -view.y);
   g.lineJoin = 'round';
   g.lineCap = 'round';
-  if (frame === 'cutout') {
-    g.beginPath();
-    g.rect(view.x, view.y, view.w, 198 - view.y); // unten gerade abgeschnitten, da steht die Figur auf
-    g.clip();
-    eachPath(g, layers, outline(INK, 26));
-    eachPath(g, layers, outline(CREAM, 17));
-    eachPath(g, layers, paintLayer);
-  } else if (frame === 'ring') paintRing(g, layers, color);
+  if (frame === 'ring') paintRing(g, layers, color);
   else {
     if (frame === 'disc') {
       g.fillStyle = tint(color, 0.62);

@@ -13,8 +13,10 @@ export const MOVE = 1300; // Kamerafahrt zum Sieger, beginnt kurz vor seinem Auf
 export const BOX_W = 250;
 export const BOX_D = 180;
 const BOX_H = { 1: 232, 2: 168, 3: 122, 4: 92 };
-/** Figur vom Fuß bis zur Kronen- bzw. Hutspitze. */
-export const FIGURE = { win: 322, other: 250 };
+/** Pappfiguren: Vergrößerung gegenüber dem Figurenmaß (200 breit) … */
+export const SCALE = { win: 1.26, other: 1.04 };
+/** … und damit die Höhe vom Fuß bis zur Kronen- bzw. Hutspitze. */
+export const FIGURE = { win: 322, other: 264 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 

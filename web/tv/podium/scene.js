@@ -1,10 +1,9 @@
 // Die Papp-Bühne: Boden mit Schnittkante, Rückwand mit Papierfächern und Sternen, Kartons, Aufsteller, Konfetti.
 // Bewegung ist eine reine Funktion der Zeit (plan.js): Jedes Bild lässt sich einzeln zeichnen, nichts läuft auseinander.
 import * as T from '../../vendor/three.module.min.js';
-import { hasOwnHat } from '../../shared/avatar-art.js';
 import { Mesher, rgb } from './mesh.js';
-import { BODY, BODY_SHAPE, CROWN_SHAPE, EDGE, FACE, FACE_R, FRONT, HAT, HAT_SHAPE, HEAD, PAPER, SHEET, circle, frontScale, mapping, paintSheet } from './paint.js';
-import { BOX_D, BOX_W, CONFETTI, FLIGHT, LAND, boxPose, cameraMove, crownPose, sizes, standPose } from './plan.js';
+import { EDGE, FRONT, PAPER, SHEET, circle, frontScale, paintEntry, paintSheet } from './paint.js';
+import { BOX_D, BOX_W, CONFETTI, FLIGHT, LAND, SCALE, boxPose, cameraMove, crownPose, sizes, standPose } from './plan.js';
 
 export const FRONT_Z = BOX_D / 2; // Vorderseite der Kartons: hier ist eine Einheit ein Bühnen-px
 const STAGE_FRONT = FRONT_Z + 175;
@@ -13,6 +12,8 @@ const FOV = 27;
 const PITCH = 0.15;
 const DROP = 1250; // Fallhöhe, beginnt über dem Bild
 const WHITE = rgb('#ffffff');
+const HEAD_Y = 104; // Kopfmitte über dem Fuß (Figurenmaß)
+const THICK = 12; // Pappe der Figuren
 
 const LOOKS = {
   season: { wall: '#1D2C66', ray: '#24377C', floor: '#4C66B4', apron: '#16224F', wing: '#A83732', halo: ['#EDF1FB', '#C6D2EC'], back: '#101a44', fans: [['#F2C14E', '#D9A232'], ['#DDE6F7', '#B4C3E4'], ['#D8514A', '#B23A36'], ['#F2C14E', '#FFF1CC']], bits: ['#F2C14E', '#FFF4DC', '#E8473F'] },
@@ -66,7 +67,7 @@ export class PodiumScene {
 
   // ---------- Aufbau in Häppchen: dazwischen kommen Ton, Uhr und Übergang dran (view.js) ----------
   steps() {
-    return [() => this.paint(), () => this.buildStage(), () => this.buildCast(), () => this.buildConfetti()];
+    return [() => this.paint(), ...this.order.map((e, i) => () => this.paintEntry(e, i)), () => this.buildStage(), () => this.buildCast(), () => this.buildConfetti()];
   }
 
   lights() {
@@ -88,7 +89,14 @@ export class PodiumScene {
     const { figure, heights } = sizes(this.order, this.frame);
     this.figure = figure;
     this.heights = heights;
-    paintSheet(this.sheet.getContext('2d', { willReadFrequently: true }), this.order, heights, { solo: this.solo });
+    this.cutouts = [];
+    paintSheet(this.sheet.getContext('2d', { willReadFrequently: true }));
+    this.map.needsUpdate = true;
+  }
+
+  // Je Figur ein Häppchen: Malen und Ausschneiden kosten auf schwachen Fernsehern spürbar Zeit
+  paintEntry(e, i) {
+    this.cutouts[i] = paintEntry(this.sheet.getContext('2d'), i, e, this.heights[i], { solo: this.solo, season: this.season });
     this.map.needsUpdate = true;
   }
 
@@ -156,7 +164,7 @@ export class PodiumScene {
   /** Kopfmitte im Endbild (Bühnen-px, ungefähr). */
   headPx(i) {
     const { frame, figure } = this;
-    const y = this.heights[i] + 12 + HEAD[this.order[i].win ? 'win' : 'other'].y * figure;
+    const y = this.heights[i] + 12 + HEAD_Y * SCALE[this.order[i].win ? 'win' : 'other'] * figure;
     return this.project(this.colX(i), y, 0).map((v, k) => (k ? Math.max(v, frame.top) : v));
   }
 
@@ -269,25 +277,22 @@ export class PodiumScene {
       box.position.set(this.colX(i), 0, 0);
       box.rotation.y = [0.035, -0.02, 0.04, -0.045][i];
 
-      // Aufsteller: Körper, davor der Kopf als zweite Lage Pappe, dahinter eine Stütze
+      // Aufsteller: die ausgeschnittene Figur in einer Leiste aus Wellpappe; die Krone ist ein eigenes Teil davor (Frosch: dahinter)
       const figure = new T.Group();
       const f = new Mesher();
-      const head = HEAD[kind];
-      f.cutout(BODY_SHAPE[kind], -5, 10, { map: mapping('body', BODY(i)) });
-      f.place(0, head.y, 0, [0, 0, 0], () => f.cutout(circle(head.r), 5, 11, { map: mapping('head', FACE(i), FACE_R / head.r) }));
-      f.box(112, 9, 46, 0, 0, 0, { front: WHITE, side: WHITE, top: WHITE, edge: WHITE });
-      const cap = head.y + head.r * (e.win ? 0.86 : 0.72);
-      if (!e.win && this.season && !this.solo && !hasOwnHat(e)) {
-        f.place(head.r * 0.42, cap, 0, [0, 0, -0.34], () => f.cutout(HAT_SHAPE, 17, 8, { map: mapping('hat', HAT(i)) }));
-      }
+      const { poly, map, crown: top } = this.cutouts[i];
+      const k = SCALE[kind];
+      const grown = (points) => points.map(([x, y]) => [x * k, y * k]);
+      f.cutout(grown(poly), -THICK / 2, THICK, { map: (x, y) => map(x / k, y / k) });
+      f.box(150 * k, 10, 46, 0, 0, 0, { front: WHITE, side: WHITE, top: WHITE, edge: WHITE });
       figure.add(this.mesh(f));
       figure.scale.setScalar(this.figure);
       let crown = null;
-      if (e.win && !this.solo) {
+      if (top) {
         const c = new Mesher();
-        c.cutout(CROWN_SHAPE, 17, 9, { map: mapping('crown', HAT(i)) });
+        c.cutout(grown(top.poly), top.behind ? -THICK / 2 - 10 : THICK / 2 + 1, 9, { map: (x, y) => top.map(x / k, y / k) });
         crown = this.mesh(c);
-        crown.userData.y = cap;
+        crown.userData.y = top.y * k;
         figure.add(crown);
       }
       this.root.add(box, figure);

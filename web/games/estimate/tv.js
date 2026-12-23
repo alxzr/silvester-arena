@@ -42,7 +42,7 @@ export default {
 class EstimateTv extends RoundGame {
   constructor(ctx) {
     const seconds = [25, 40].includes(ctx.options.time) ? ctx.options.time : 40;
-    super(ctx, { title: 'Schätzeisen', answerMs: seconds * 1000, revealMs: 7500, className: 'estimate', used: 'estimate', usedKey: (q) => q.q });
+    super(ctx, { title: 'Schätzeisen', answerMs: seconds * 1000, revealMs: 7500, className: 'estimate', used: 'estimate', usedKey: (q) => q.q, moodHats: ['krone'] });
     this.count = [5, 8, 12].includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.estimate.rounds ? ctx.options.rounds : 8; // Party-Mix „Kurz“: weniger
   }
 
@@ -167,7 +167,7 @@ class EstimateTv extends RoundGame {
     for (const [i, o] of order.entries()) {
       if (!groups.has(o.guess)) {
         const delta = absolute ? o.guess - q.a : o.guess > 0 ? Math.log10(o.guess / q.a) : -Infinity;
-        groups.set(o.guess, { delta, faces: [], best: o.closest, value: fmt(o.guess, q.year), k: order.length - 1 - i });
+        groups.set(o.guess, { delta, faces: [], best: o.closest, points: o.points, value: fmt(o.guess, q.year), k: order.length - 1 - i });
       }
       groups.get(o.guess).faces.push(this.byId[o.id]);
     }
@@ -206,7 +206,7 @@ class EstimateTv extends RoundGame {
         <circle cx="${f.anchor}" cy="${height}" r="6"/></svg>
         <div class="est-flag${f.best ? ' best' : ''}" style="${style};left:${f.x}px;bottom:${height}px">
           ${f.best && isDrawn(f.faces[0]) ? `<span class="est-crown">${icon('crown')}</span>` : ''}
-          <div class="est-faces">${f.faces.map((p) => avatarHtml(p, 64, f.best ? { hat: 'krone' } : {})).join('')}</div>
+          <div class="est-faces">${f.faces.map((p) => avatarHtml(p, 64, { mood: this.faceMood(p.id, f.points), ...(f.best ? { hat: 'krone' } : {}) })).join('')}</div>
           <span class="v${f.value.length > 15 ? ' xlong' : f.value.length > 9 ? ' long' : ''}">${f.value}</span></div>`;
     }).join('');
     const count = flags.some((f) => f.row) ? 2 : 1;

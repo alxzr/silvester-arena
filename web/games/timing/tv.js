@@ -6,6 +6,7 @@ import { scoreTimes, planRounds, fmtSec, precisionLabel, applyFactor, FINAL_FACT
 import { lowestOf } from '../../core/highlights.js';
 import { icon } from '../../shared/icons.js';
 import { avatarHtml } from '../../tv/avatar.js';
+import { esc } from '../../tv/dom.js';
 import { MIX_SHORT } from '../../core/mix.js';
 import { SOLO_RECORD } from '../kit/howto.js';
 
@@ -511,7 +512,7 @@ function dialHtml(marks, at, step, goal) {
     const dx = 290 * Math.sin(offset);
     const dy = 290 * Math.cos(offset) - 200;
     return `<div class="tm-hand ${m.best ? 'best' : ''}" style="--a:${m.a.toFixed(1)}deg;--offset:${(m.face - m.a).toFixed(1)}deg;--line:${Math.hypot(dx, dy).toFixed(1)}px;--turn:${Math.atan2(dx, dy).toFixed(3)}rad;--c:${m.p.color};--hd:${(at + k * step).toFixed(2)}s">
-        <i></i><span class="tm-pin"><span class="tm-hav">${avatarHtml(m.p, 64)}</span></span></div>`;
+        <i></i><span class="tm-pin"><span class="tm-hav" data-mood-for="${esc(m.p.id)}">${avatarHtml(m.p, 64)}</span></span></div>`;
   }).join('');
   // Skalen-Enden mittig unter dem Zifferblatt – an den Anschlägen (±135°) sitzen die Avatare früher/später Stopps
   return `<div class="tm-dial">
