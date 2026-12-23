@@ -114,6 +114,18 @@ test('Stadt, Land, Knall: drei Handys, Knall, Reconnect, Abstimmung, Spieler geh
   assert.ok(!(await tv.locator('.slk-board').textContent()).includes(A[0]));
   await tv.waitForTimeout(500);
   await shot(tv, 'slk-2-knall');
+  // Nach gut 1,2 s ist die Tafel wieder frei: Verdunkelung, Stern, Wort und Name sind durchsichtig
+  const left = await tv.evaluate(() => {
+    const boom = document.querySelector('.slk-boom');
+    if (!boom) return [];
+    const parts = ['.slk-boom-burst', '.slk-boom-word', '.slk-boom-who', '.slk-boom-flash'].map((s) => boom.querySelector(s));
+    const anims = boom.getAnimations({ subtree: true });
+    for (const a of anims) { a.pause(); a.currentTime = 1260; }
+    const out = [...parts.map((el) => getComputedStyle(el).opacity), getComputedStyle(boom, '::before').opacity].map(Number);
+    for (const a of anims) a.play();
+    return out;
+  });
+  assert.ok(left.every((o) => o < 0.05), `Knall verdeckt die Tafel noch: ${left}`);
   await ben.waitForSelector('.slk-pknall:not([hidden])');
   assert.match(await ben.locator('.slk-pknall').textContent(), /Anna/);
   assert.match(await ben.locator('.slk-go').textContent(), /Abgeben \(1 leer\)/);

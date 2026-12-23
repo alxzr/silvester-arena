@@ -1,6 +1,7 @@
 // Flunkerfakten – Kulisse „Detektivbüro“: gestreifte Tapete, Schreibtischlampe mit Lichtkegel,
 // Schreibtisch mit zwei Stempeln und Zetteln WAHR / GELOGEN. Dazu Detektor und Einsatz-Zeichen.
 import { piece, sceneSvg, INK, PAPER } from '../kit/collage.js';
+import { scrapsHtml } from '../kit/scraps.js';
 
 const WALL = '#26392F';
 const WALL_STRIPE = '#2B4135';
@@ -47,6 +48,29 @@ export function officeScene() {
   return sceneSvg(`<defs>${stripes}</defs><rect width="1920" height="992" fill="${WALL}"/><rect width="1920" height="700" fill="url(#fib-wall)"/>${cone}${notes}${desk}${lamp}${props}`, 'fib-scene');
 }
 
+/**
+ * Der große Stempel der Auflösung samt Schatten, Papierfetzen und Staub (Ablauf: .fib-tool in tv.css, Aufschlag bei `at` s).
+ * Schräg von oben gesehen: Holzklotz, gedrechselter Griff. Nur das Kissen (.fib-pad) verrät die Farbe, und zwar erst ab `at`.
+ */
+export function stampToolHtml(truth, at) {
+  return `<div class="fib-punch" aria-hidden="true">
+    <div class="fib-toolshade"></div>
+    ${scrapsHtml({ bits: 9, dust: 3, rx: 390, ry: 170, fall: 130, size: 36, puff: 230, at, colors: [PAPER, '#D9B26A', '#F3E3B5'] })}
+    <div class="fib-tool"><svg viewBox="0 0 560 360" focusable="false">
+      <path d="M22 238L62 152H498L538 238V332a12 12 0 0 1-12 12H34a12 12 0 0 1-12-12z" fill="#A8713F" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M25 238L64 155H496L535 238z" fill="#C98F55"/>
+      <path d="M22 238H538" stroke="${INK}" stroke-width="5"/>
+      <path d="M96 176H250M330 176H462M70 216H190M380 212H490M60 266H230M300 270H500M60 296H380" stroke="#8A5A34" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+      <ellipse cx="280" cy="198" rx="92" ry="30" fill="#5A3720" stroke="${INK}" stroke-width="6"/>
+      <path d="M236 196C250 150 246 120 232 88H328C314 120 310 150 324 196A44 14 0 0 1 236 196z" fill="#3A2F28" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
+      <ellipse cx="280" cy="66" rx="92" ry="58" fill="#3A2F28" stroke="${INK}" stroke-width="6"/>
+      <ellipse cx="250" cy="44" rx="34" ry="15" fill="${PAPER}" opacity=".35"/>
+      <path d="M262 112C268 136 266 160 260 184" stroke="${PAPER}" stroke-width="7" stroke-linecap="round" fill="none" opacity=".25"/>
+      <rect x="26" y="322" width="508" height="22" rx="8" fill="#2A211B" stroke="${INK}" stroke-width="5"/>
+    </svg><i class="fib-pad ${truth ? 'true' : 'false'}"></i></div>
+  </div>`;
+}
+
 /** Lügendetektor: Skala mit neutraler Nadel und Papierstreifen mit Kurve (nur CSS-Transform). */
 export function detectorHtml() {
   const ticks = Array.from({ length: 11 }, (_, i) => {
@@ -65,8 +89,8 @@ export function detectorHtml() {
     <div class="fib-dlabel">Detektor<span class="fib-lamp"></span><span class="fib-lamp"></span></div>
     <div class="fib-gauge">
       <svg viewBox="0 0 300 180">
-        <path d="M30 160 A120 120 0 0 1 150 40" stroke="${GREEN}" stroke-width="18" fill="none"/>
-        <path d="M150 40 A120 120 0 0 1 270 160" stroke="${RED}" stroke-width="18" fill="none"/>
+        <path d="M35.9 122.9 A120 120 0 0 1 150 40" stroke="${GREEN}" stroke-width="18" fill="none"/>
+        <path d="M150 40 A120 120 0 0 1 264.1 122.9" stroke="${RED}" stroke-width="18" fill="none"/>
         <g stroke="${INK}" stroke-width="4" stroke-linecap="round">${ticks}</g>
         <text x="8" y="177" fill="${GREEN}" font-family="'Bricolage Grotesque',sans-serif" font-size="23" font-weight="800">WAHR</text>
         <text x="292" y="177" text-anchor="end" fill="${RED}" font-family="'Bricolage Grotesque',sans-serif" font-size="23" font-weight="800">GELOGEN</text>

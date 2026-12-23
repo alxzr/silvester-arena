@@ -41,21 +41,50 @@
 /* Auflösung: Akte oben, Stempel knallt drauf, Erklärung als Notiz, Ergebnis als Karteikarten */
 .rounds.fib .rounds-reveal { gap: 30px; }
 .rounds.fib[data-phase="reveal"] .fib-props { opacity: 0; transition: opacity var(--t-slow); }
-.fib-verdict { animation: rp-in 0.45s both; }
+.fib-verdict { position: relative; z-index: 2; animation: rp-in 0.45s both; }
 /* Gleiche linke Kante wie die Akte der Frage (Mappe 1200 + Abstand 44 + Detektor 430 = 1674 px, Innenabstand 64):
    Beim Rundenende springt die Behauptung nicht zur Seite, nur nach oben. */
 .fib-card.small { width: 1674px; min-height: 230px; padding: 30px 600px 34px 64px; gap: 14px; box-shadow: 0 0 0 12px var(--manila), 0 0 0 16px var(--ink), 12px 14px 0 16px var(--shadow-ink); --fib-tilt: 0deg; transform: rotate(var(--fib-tilt)); }
 .fib-card.small::after { display: none; }
 .fib-card.small .fib-q { font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1.12; text-wrap: balance; }
 .fib-card.small.long .fib-q { font-size: 42px; }
-.fib-stamp { position: absolute; right: 44px; top: 50%; margin-top: -70px; height: 140px; display: grid; place-items: center; padding: 0 30px; border: 12px solid currentColor; border-radius: 20px; font-family: var(--font-display); font-size: 76px; font-weight: 800; letter-spacing: 0.06em; transform: rotate(-6deg); animation: fib-stamp 0.26s var(--ease-in) both; }
+/* Stempelfeld: freie Fläche rechts neben der Behauptung; Abdruck, Stempel und Fetzen teilen sich seine Mitte */
+.fib-ink, .fib-punch { position: absolute; right: 20px; top: 0; bottom: 0; width: 560px; }
+.fib-ink { display: grid; place-items: center; }
+.fib-stamp { position: relative; height: 140px; display: grid; place-items: center; padding: 0 30px; border: 12px solid currentColor; border-radius: 20px; font-family: var(--font-display); font-size: 76px; font-weight: 800; letter-spacing: 0.06em; transform: rotate(-6deg); animation: fib-inked 0.1s var(--hit) both; }
 .fib-stamp span { display: block; }
 .fib-stamp::after { content: ''; position: absolute; inset: 6px; border: 3px solid currentColor; border-radius: 9px; opacity: 0.5; }
 .fib-stamp.true { color: var(--true); }
 .fib-stamp.false { color: var(--false); }
-@keyframes fib-stamp { 0% { opacity: 0; transform: rotate(-6deg) scale(1.1); } 70% { opacity: 1; transform: rotate(-6deg) scale(0.92); } 100% { opacity: 1; transform: rotate(-6deg) scale(1); } }
-.fib-verdict .fib-card { animation: fib-thump 0.36s 0.84s ease-out both; }
-@keyframes fib-thump { 0%, 100% { transform: rotate(var(--fib-tilt)) translateY(0) scale(1); } 35% { transform: rotate(var(--fib-tilt)) translateY(10px) scale(0.985); } }
+@keyframes fib-inked { 0% { opacity: 0; } 1%, 100% { opacity: 1; } }
+/* Der Stempel saust von rechts oben heran, sitzt kurz fest und hebt wieder ab. Bis zum Aufschlag sieht er für WAHR und
+   GELOGEN gleich aus, erst danach zeigt sein Kissen Farbe. */
+.fib-punch { --dust: 150, 118, 74; pointer-events: none; }
+.fib-tool, .fib-toolshade { position: absolute; left: 0; opacity: 0; }
+.fib-tool { top: 50%; width: 560px; height: 360px; margin-top: -264px; transform-origin: 50% 74%; animation: fib-tool 1s calc(var(--hit) - 0.43s) both; }
+.fib-tool svg { display: block; width: 100%; height: 100%; }
+.fib-pad { position: absolute; left: 24px; bottom: 6px; width: 512px; height: 26px; border: 5px solid var(--ink); border-radius: 0 0 10px 10px; opacity: 0; animation: fib-inked 0.1s var(--hit) both; }
+.fib-pad.true { background: #2F9E62; }
+.fib-pad.false { background: #E8473F; }
+.fib-toolshade { top: 50%; width: 560px; height: 190px; margin-top: -84px; background: var(--shadow-ink); border-radius: 18px; animation: fib-toolshade 1s calc(var(--hit) - 0.43s) both; }
+@keyframes fib-tool {
+  0% { opacity: 0; transform: translate(460px, -330px) rotate(30deg) scale(1.5); animation-timing-function: ease-out; }
+  10% { opacity: 1; }
+  24% { opacity: 1; transform: translate(70px, -150px) rotate(12deg) scale(1.35); animation-timing-function: cubic-bezier(0.7, 0, 1, 0.7); }
+  43% { opacity: 1; transform: rotate(-6deg) scale(1); }
+  47% { transform: translateY(8px) rotate(-6deg) scale(0.985); }
+  55% { opacity: 1; transform: rotate(-6deg); animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.6); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(330px, -400px) rotate(24deg) scale(1.35); }
+}
+@keyframes fib-toolshade {
+  0% { opacity: 0; transform: translate(120px, 60px) rotate(8deg) scale(1.15); }
+  24% { opacity: 0.18; transform: translate(50px, 50px) rotate(4deg) scale(1.08); }
+  43%, 55% { opacity: 0.45; transform: translate(10px, 12px) rotate(-6deg); }
+  80%, 100% { opacity: 0; transform: translate(80px, 70px) rotate(4deg) scale(1.1); }
+}
+.fib-verdict .fib-card { animation: fib-thump 0.42s var(--hit) ease-out both; }
+@keyframes fib-thump { 0%, 100% { transform: rotate(var(--fib-tilt)) translateY(0) scale(1); } 22% { transform: rotate(0.7deg) translateY(16px) scale(0.982); } 60% { transform: rotate(-0.15deg) translateY(-3px) scale(1.002); } }
 .fib-x { width: 1674px; min-height: 120px; align-content: center; padding: 10px 30px 14px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 36px; font-weight: 700; line-height: 1.25; text-wrap: balance; animation: rp-in 0.5s both; }
 .fib-x b { font-family: var(--font-display); font-weight: 800; font-size: 36px; margin-right: 6px; }
 .fib-x b.yes { color: var(--true); }
@@ -97,9 +126,11 @@
 .fib-bet.sure { color: #B4431A; }
 .fib-fast { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 0 10px 2px 4px; background: var(--tape); border: 3px solid var(--ink); border-radius: var(--r-pill); font-size: 28px; font-weight: 800; transform: rotate(3deg); }
 body.eco .fib-strip svg, body.eco .fib-verdict .fib-card, body.eco .fib-stamp, body.eco .fib-x { animation: none !important; }
+body.eco .fib-punch { display: none; }
 /* Auflösung mit freier Rampe (kit/rounds.js revealLayout 'cards'): der gewonnene Platz geht an Karten und Abstände */
 .rounds.fib[data-layout="reveal-cards"] .rounds-reveal { gap: 40px; }
 .rounds.fib[data-layout="reveal-cards"] .fib-rows .rr { min-height: 214px; row-gap: 14px; padding-top: 30px; }
 @media (prefers-reduced-motion: reduce) {
   .fib-strip svg, .fib-verdict .fib-card, .fib-stamp, .fib-x { animation: none !important; }
+  .fib-punch { display: none; }
 }

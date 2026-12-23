@@ -168,6 +168,16 @@ Am Fernseher zeichnet three.js die Bahnen; die Werte oben gelten für die 2D-Fas
   `?blei=2d` erzwingt 2D, `?blei=3d` erlaubt auch Software-WebGL.
 - Am Fernseher noch nicht gemessen.
 
+## Pointen in 2D (Flunkerfakten, Stadt, Land, Knall, Emoji-Orakel)
+
+- **Nur `transform` und `opacity`:** Der Stempel, der Knall, Papierfetzen und Staub (`web/games/kit/scraps.js`) laufen je einmal
+  und verschwinden dann. Stempel: 9 Fetzen und 3 Staubwolken, Knall: 16 und 5. Weiche Kanten sind Verläufe, keine Filter.
+- **Glaskugel:** vier stehende SVG-Schichten hinter den Emojis. Zwei davon (Nebel) drehen sich dauerhaft gegeneinander und
+  bleiben so ohne Maske im Glas. Gerastert wird nur einmal.
+- **Sparen:** Ab Stufe 1, im Sparmodus und bei reduzierter Bewegung steht der Endzustand sofort da, ohne Fetzen, Staub und
+  Nebelbewegung. Das Knall-Schild steht dann 1,2 s klein über dem Buchstaben.
+- Am Fernseher noch nicht gemessen.
+
 ## WebView (`android-tv/.../MainActivity.kt`)
 
 - `LAYER_TYPE_HARDWARE` ist entfernt (`LAYER_TYPE_NONE`). Die zusätzliche Ebene bedeutet eine

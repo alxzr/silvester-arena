@@ -15,12 +15,15 @@ import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
 import { icon } from '../../shared/icons.js';
 import { slkQuotes } from '../../core/keepsakes.js';
+import { scrapsHtml, calm } from '../kit/scraps.js';
 import { rememberQuotes } from '../../tv/keepsakes.js';
 
 const ROUNDS = [3, 4, 5];
 const TIMES = [45, 60];
 const DRUM_MS = 2600; // so lange rollt die Trommel
 const STAMP_STEP = 0.6; // s zwischen zwei Stempeln
+const BOOM_MS = 1900; // so lange läuft der Knall; Kategorien und Buchstabe sind schon nach gut 1,2 s wieder frei
+const BOOM_CALM_MS = 1200; // ohne Bewegung: stehendes Schild
 const REASON = { empty: 'leer', article: 'nur ein Artikel', letter: 'falscher Buchstabe' };
 const KEY = (s) => s;
 
@@ -237,6 +240,7 @@ class SlkTv extends RoundGame {
     const g = this.round.g;
     g.knaller = id;
     this.stats.knall[id] = (this.stats.knall[id] ?? 0) + 1;
+    this.ctx.sound.pop?.();
     this.ctx.sound.boom?.();
     if (phase !== 'answer' || this.phase !== 'answer') return; // war ohnehin der Letzte
     this.deadline = Math.min(this.deadline, this.ctx.now() + KNALL_MS);
@@ -250,9 +254,10 @@ class SlkTv extends RoundGame {
     if (fuse) fuse.querySelector('.slk-fuse-who').innerHTML = this.fuseWho(this.round);
     const boom = document.createElement('div');
     boom.className = 'slk-boom';
-    boom.innerHTML = `<span class="slk-boom-burst">${BURST}</span><span class="slk-boom-word">KNALL!</span><span class="slk-boom-who">${avatarHtml(this.byId[id], 96)}<span>${this.name(id)}</span></span>`;
+    boom.innerHTML = `<span class="slk-boom-flash"></span>${scrapsHtml({ bits: 16, dust: 5, rx: 820, ry: 330, fall: 330, size: 46, puff: 460, at: 0.06, dur: 1.75, colors: ['#E8473F', '#FFF4DC', '#FFD34D', '#E8473F', '#FF9EC4'] })}<span class="slk-boom-burst">${BURST}</span><span class="slk-boom-word">KNALL!</span><span class="slk-boom-who">${avatarHtml(this.byId[id], 96)}<span>${this.name(id)}</span></span>`;
     this.refs.main.append(boom);
-    this.ctx.after(1900, () => boom.remove());
+    this.refs.main.querySelector('.slk-board')?.classList.add('jolt');
+    this.ctx.after(calm() ? BOOM_CALM_MS : BOOM_MS, () => boom.remove());
     this.renderTimer(this.deadline - this.ctx.now());
     this.syncEveryone();
   }
@@ -412,8 +417,8 @@ class SlkTv extends RoundGame {
 
   fuseHtml(r) {
     return `<div class="slk-fuse" style="--burn:1"><span class="slk-fuse-who">${this.fuseWho(r)}</span>
-      <span class="slk-rope"><i></i><span class="slk-spark"><b class="slk-fuse-secs" hidden></b></span></span>
-      <span class="slk-cracker"><i></i></span></div>`;
+      <span class="slk-rope"><i></i><span class="slk-spark">${SPARKS}<b class="slk-fuse-secs" hidden></b></span></span>
+      <span class="slk-cracker" aria-hidden="true">${CRACKER}</span></div>`;
   }
 
   promptHtml(r) {
@@ -545,6 +550,24 @@ class SlkTv extends RoundGame {
 function tagText(funny) {
   return funny ? `${icon('party')}Party` : 'Klassiker';
 }
+
+/** Funken, die von der brennenden Lunte wegspringen (Richtung je Funke, der Rest ist CSS). */
+const SPARKS = [[-46, -30], [-20, -50], [16, -44], [-54, 6], [-30, 38], [12, 34]].map(([x, y], i) => `<i style="--x:${x}px;--y:${y}px;--d:${(-0.17 * i).toFixed(2)}s"></i>`).join('');
+
+/** Papierböller: rote Rolle mit Banderole, gefaltete Enden, links die Lunte. */
+const CRACKER = `<svg viewBox="0 0 270 130" focusable="false">
+    <path d="M58 12H240a16 53 0 0 1 0 106H58z" transform="translate(6 8)" fill="#0E0C22"/>
+    <path d="M58 12H240a16 53 0 0 1 0 106H58z" fill="#E8473F" stroke="#1B1630" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M60 94H250a16 53 0 0 1-10 22H60z" fill="#B8322B"/>
+    <path d="M78 26H226" stroke="#FFF4DC" stroke-width="7" stroke-linecap="round" opacity=".55"/>
+    <path d="M88 12h122a16 53 0 0 1 0 106H88a16 53 0 0 0 0-106z" fill="#FFF4DC" stroke="#1B1630" stroke-width="4"/>
+    <path d="M100 26h118M100 104h118" stroke="#FFD34D" stroke-width="7"/>
+    <text x="162" y="77" text-anchor="middle" font-family="'Bricolage Grotesque',sans-serif" font-size="32" font-weight="800" fill="#B8322B">KNALL</text>
+    <ellipse cx="58" cy="65" rx="16" ry="53" fill="#B8322B" stroke="#1B1630" stroke-width="5"/>
+    <ellipse cx="58" cy="65" rx="7" ry="26" fill="#1B1630"/>
+    <path d="M0 45C24 44 36 52 56 65" stroke="#1B1630" stroke-width="16" stroke-linecap="round" fill="none"/>
+    <path d="M0 45C24 44 36 52 56 65" stroke="#D9B27A" stroke-width="9" stroke-linecap="round" fill="none"/>
+  </svg>`;
 
 /** Papier-Stern für den Knall (flach, harte Tinte). */
 const BURST = (() => {

@@ -51,6 +51,12 @@ test('Flunkerfakten: Tipps mit Einsatz, Reconnect, Stempel, persönliches Ergebn
   await shot(anna, 'fib-phone-sent');
   await tv.waitForSelector('.rs-player.done');
   await shot(tv, 'fib-1-prompt');
+  // Detektor: WAHR und GELOGEN stehen frei unter dem farbigen Bogen
+  const gap = await tv.locator('.fib-gauge svg').evaluate((svg) => {
+    const arcs = [...svg.querySelectorAll('path')].map((p) => { const b = p.getBBox(); return b.y + b.height + 9; }); // 9 = halbe Strichbreite
+    return Math.min(...[...svg.querySelectorAll('text')].map((t) => t.getBBox().y)) - Math.max(...arcs);
+  });
+  assert.ok(gap >= 8, `Abstand Bogen–Schrift: ${gap}`);
 
   // Ben lädt mitten in der Runde neu → bekommt die Eingabe wieder
   await ben.waitForSelector('.fib-btn');
@@ -61,6 +67,21 @@ test('Flunkerfakten: Tipps mit Einsatz, Reconnect, Stempel, persönliches Ergebn
   // Auflösung: Stempel, Erklärung, Zeilen
   await tv.waitForSelector('.fib-stamp', { timeout: 6000 });
   const truth = await tv.locator('.fib-stamp').evaluate((el) => el.classList.contains('true'));
+  // Bis zum Aufschlag verrät nichts die Lösung: Abdruck und farbiges Kissen erscheinen erst mit ihm, die Erklärung danach
+  const seen = await tv.evaluate(() => {
+    const anims = document.querySelector('.fib-verdict').parentElement.getAnimations({ subtree: true });
+    const at = (sel) => anims.find((a) => a.effect.target.matches(sel));
+    const hit = at('.fib-stamp').effect.getComputedTiming().delay;
+    const was = [];
+    for (const t of [0, hit - 200, hit - 1, hit + 60]) {
+      for (const a of anims) { a.pause(); a.currentTime = t; }
+      was.push(['.fib-stamp', '.fib-pad', '.fib-x', '.fib-tool'].map((sel) => Number(getComputedStyle(document.querySelector(sel)).opacity)));
+    }
+    for (const a of anims) a.play();
+    return was;
+  });
+  for (const [ink, pad, text] of seen.slice(0, 3)) assert.deepEqual([ink, pad, text], [0, 0, 0], JSON.stringify(seen));
+  assert.deepEqual(seen[3], [1, 1, 0, 1], 'beim Aufschlag: Abdruck und Kissen da, Stempel sitzt');
   await tv.waitForSelector('.fib-rows .rr >> nth=1');
   await tv.waitForTimeout(2600);
   await shot(tv, 'fib-2-reveal');
