@@ -5,7 +5,7 @@ import { PORTAL_R, moverState, windAccel } from '../physics.js';
 import { PORTAL_COLORS } from '../render.js';
 import { X, Z, ball, box, capsule, flatDisc, lathe, merge, starGeometry, tube } from './geometry.js';
 import { arrows } from './field.js';
-import { glow, painted, paintedWood } from './materials.js';
+import { coat, glow, lacquered, paintedWood } from './materials.js';
 import { TAU, boundsOf } from './shapes.js';
 import { beamTexture, blobTexture, flagTexture, swirlTexture } from './textures.js';
 
@@ -14,10 +14,15 @@ const INK = '#1b1630';
 const RUBBER = '#22242f';
 const IRON = '#5b607a';
 const KICK_S = 0.4;
+// Glanz (dritter Wert je Teil, siehe merge)
+const METAL = 0.95;
+const STEEL = 0.75;
+const GLASS = 0.6;
+const PAINT = 0.4; // Lack
 
 // ---------- Bumper ----------
 /** Gummiring am Fuß: genau der Radius, an dem der Ball abprallt. */
-const tire = (r) => [new T.TorusGeometry(r - 7, 7, 10, 32).rotateX(Math.PI / 2).translate(0, 11, 0), RUBBER];
+const tire = (r) => [new T.TorusGeometry(r - 7, 7, 10, 32).rotateX(Math.PI / 2).translate(0, 11, 0), RUBBER, 0.35];
 
 /** Fass, r = Bauch, h = Höhe; Bretter kommen aus der Holztextur. */
 export function barrelParts(r, h) {
@@ -29,7 +34,7 @@ export function barrelParts(r, h) {
 }
 
 function clockParts(r, season) {
-  const parts = [[tube(r, r, 24, 0, 0, 0, 32), '#8a2f3c'], [tube(r * 0.9, r * 0.86, 5, 0, 23, 0, 32), '#fff4dc']];
+  const parts = [[tube(r, r, 24, 0, 0, 0, 32), '#8a2f3c', PAINT], [tube(r * 0.9, r * 0.86, 5, 0, 23, 0, 32), '#fff4dc']];
   for (let k = 0; k < 12; k++) parts.push([box(k % 3 ? 2 : 3.4, 1.4, r * 0.16, 0, 28, -r * 0.7).rotateY((k / 12) * TAU), INK]);
   // Saison: fünf vor zwölf · sonst zehn nach zehn
   const [h, m] = season ? [0.05, TAU / 12] : [TAU / 6, -TAU / 6];
@@ -40,27 +45,27 @@ function clockParts(r, season) {
 
 /** look → Körper; r ist immer der Radius aus der Physik. */
 const BUMPERS = {
-  star: (r) => [[tube(r, r, 24, 0, 0, 0, 32), '#2d2c66'], [tube(r * 1.0, r * 0.94, 3, 0, 23.6, 0, 32), '#4a489a'], [starGeometry(r * 0.92, 5).translate(0, 28, 0), GOLD]],
+  star: (r) => [[tube(r, r, 24, 0, 0, 0, 32), '#2d2c66', PAINT], [tube(r * 1.0, r * 0.94, 3, 0, 23.6, 0, 32), '#4a489a', PAINT], [starGeometry(r * 0.92, 5).translate(0, 28, 0), GOLD, METAL]],
   bottle: (r, season) => [
-    [lathe([[0, 0], [r * 0.94, 0], [r, 4], [r, 36], [r * 0.9, 46], [r * 0.45, 60], [r * 0.36, 66], [r * 0.36, 78], [0, 78]], 28), '#2c7a4c'],
+    [lathe([[0, 0], [r * 0.94, 0], [r, 4], [r, 36], [r * 0.9, 46], [r * 0.45, 60], [r * 0.36, 66], [r * 0.36, 78], [0, 78]], 28), '#2c7a4c', GLASS],
     [new T.CylinderGeometry(r + 0.5, r + 0.5, 20, 28, 1, true).translate(0, 21, 0), season ? '#f7e3b0' : '#fff4dc'],
-    [new T.CylinderGeometry(r + 0.8, r + 0.8, 5, 28, 1, true).translate(0, 21, 0), season ? '#d8a02a' : '#b9432f'],
-    [tube(r * 0.42, r * 0.38, 15, 0, 66, 0, 18), season ? GOLD : '#b9874f'],
-    [ball(r * 0.36, 0, 82, 0, 14, 8), season ? '#ffd977' : '#d9a86a'],
+    [new T.CylinderGeometry(r + 0.8, r + 0.8, 5, 28, 1, true).translate(0, 21, 0), season ? '#d8a02a' : '#b9432f', PAINT],
+    [tube(r * 0.42, r * 0.38, 15, 0, 66, 0, 18), season ? GOLD : '#b9874f', season ? METAL : 0],
+    [ball(r * 0.36, 0, 82, 0, 14, 8), season ? '#ffd977' : '#d9a86a', season ? METAL : 0],
   ],
   clock: clockParts,
   barrel: (r) => [...barrelParts(r * 0.84, 50), tire(r)],
   cork: (r) => [
     [lathe([[0, 0], [r * 0.7, 0], [r * 0.74, 4], [r * 0.7, 26], [r * 0.86, 32], [r * 0.9, 44], [r * 0.78, 51], [r * 0.4, 54], [0, 55]], 22), (x, y, z) => (Math.sin(x * 1.3 + y * 0.7) * Math.sin(z * 1.1 - y * 0.5) > 0.55 ? '#a8743f' : '#dcb07a')],
-    [new T.TorusGeometry(r * 0.73, 1.8, 6, 24).rotateX(Math.PI / 2).translate(0, 29, 0), GOLD],
+    [new T.TorusGeometry(r * 0.73, 1.8, 6, 24).rotateX(Math.PI / 2).translate(0, 29, 0), GOLD, METAL],
     tire(r),
   ],
   cracker: (r, season) => (season
     // Böller mit Goldbanderole und Zündschnur
     ? [
       [tube(r * 0.72, r * 0.72, 46, 0, 0, 0, 24), '#e8473f'],
-      [new T.CylinderGeometry(r * 0.74, r * 0.74, 7, 24, 1, true).translate(0, 36, 0), GOLD],
-      [flatDisc(r * 0.5, 20).translate(0, 46.6, 0), GOLD],
+      [new T.CylinderGeometry(r * 0.74, r * 0.74, 7, 24, 1, true).translate(0, 36, 0), GOLD, METAL],
+      [flatDisc(r * 0.5, 20).translate(0, 46.6, 0), GOLD, METAL],
       [new T.TorusGeometry(9, 1.5, 6, 12, Math.PI * 0.9).translate(9, 46, 0), '#e5d3a8'],
       [ball(4.4, 18, 48, 0, 8, 6), [6, 3.4, 0.9]],
       tire(r),
@@ -71,7 +76,7 @@ const BUMPERS = {
       [lathe([[r * 0.84, 20], [r * 0.9, 25], [r * 0.76, 38], [r * 0.42, 48], [0, 51]], 26), (x, y, z) => {
         const a = Math.atan2(z, x);
         return Math.hypot(x, z) < r * 0.2 || (Math.abs(Math.sin(a * 2.5)) < 0.42 && y > 28 && y < 44) ? '#fff4dc' : '#e8473f';
-      }],
+      }, PAINT],
       tire(r),
     ]),
 };
@@ -90,7 +95,7 @@ function buildBumpers(s) {
   for (const list of groups.values()) {
     const look = list[0].look ?? 'star';
     const g = merge(BUMPERS[look](list[0].r, s.season));
-    const mesh = s.instances(g, WOODEN.includes(look) ? paintedWood(s.pool) : painted(s.pool), list.length);
+    const mesh = s.instances(g, WOODEN.includes(look) ? paintedWood(s.pool) : lacquered(s.pool), list.length);
     list.forEach((b, i) => {
       const it = { b, mesh, i, hitAt: -9 };
       it.pose = (sx, sy) => mesh.setMatrixAt(i, s.matrix(X(b.x), s.height(b.x, b.y), Z(b.y), 0, sx, sy));
@@ -127,11 +132,11 @@ function buildSpinners(s) {
     const g = merge([
       // Halbdicke 7 wie SPINNER_HALF in der Physik
       [capsule(sp.len, 7, 15).translate(0, 4, 0), (x) => (Math.abs(x) > sp.len * 0.36 ? '#e8473f' : wood)],
-      [tube(11, 11, 27, 0, 0, 0, 18), IRON],
-      [tube(12.5, 9, 6, 0, 24, 0, 18), GOLD],
-      [ball(5, 0, 32, 0, 12, 8), '#ffd977'],
+      [tube(11, 11, 27, 0, 0, 0, 18), IRON, STEEL],
+      [tube(12.5, 9, 6, 0, 24, 0, 18), GOLD, METAL],
+      [ball(5, 0, 32, 0, 12, 8), '#ffd977', METAL],
     ]);
-    const o = s.mesh(g, painted(s.pool), { moves: true });
+    const o = s.mesh(g, lacquered(s.pool), { moves: true });
     o.position.set(X(sp.x), s.height(sp.x, sp.y), Z(sp.y));
     s.anim((t, time) => { o.rotation.y = -((sp.phase ?? 0) + sp.speed * time); });
   }
@@ -141,20 +146,20 @@ function buildSpinners(s) {
 /** Gewichte; der größte Umfang liegt auf Höhe des Balls und misst genau r. */
 const WEIGHTS = {
   bell: (r) => [
-    [lathe([[0, 66], [r * 0.3, 65], [r * 0.5, 58], [r * 0.56, 40], [r * 0.68, 24], [r * 0.9, 12], [r, 6], [r * 0.96, 3], [r * 0.8, 7], [0, 12]], 32), '#f0b43a'],
-    [new T.TorusGeometry(r * 0.72, 1.8, 6, 32).rotateX(Math.PI / 2).translate(0, 20, 0), '#a8701a'],
-    [ball(r * 0.22, 0, 5, 0, 12, 8), '#8a5a14'],
+    [lathe([[0, 66], [r * 0.3, 65], [r * 0.5, 58], [r * 0.56, 40], [r * 0.68, 24], [r * 0.9, 12], [r, 6], [r * 0.96, 3], [r * 0.8, 7], [0, 12]].reverse(), 32), '#f0b43a', METAL],
+    [new T.TorusGeometry(r * 0.72, 1.8, 6, 32).rotateX(Math.PI / 2).translate(0, 20, 0), '#a8701a', METAL],
+    [ball(r * 0.22, 0, 5, 0, 12, 8), '#8a5a14', STEEL],
   ],
   rocket: (r) => [
-    [lathe([[0, 3], [r * 0.7, 3], [r, 9], [r, 44], [r * 0.82, 58], [r * 0.45, 70], [0, 76]], 28), '#e8473f'],
+    [lathe([[0, 3], [r * 0.7, 3], [r, 9], [r, 44], [r * 0.82, 58], [r * 0.45, 70], [0, 76]], 28), '#e8473f', PAINT],
     [new T.CylinderGeometry(r + 0.6, r + 0.6, 9, 28, 1, true).translate(0, 30, 0), '#fff4dc'],
-    [new T.CylinderGeometry(r + 0.8, r + 0.8, 3, 28, 1, true).translate(0, 18, 0), GOLD],
-    ...[0, 1, 2, 3].map((k) => [box(2.4, 26, r * 0.5, 0, 0, r * 0.75).rotateY((k * Math.PI) / 2 + 0.4), GOLD]),
+    [new T.CylinderGeometry(r + 0.8, r + 0.8, 3, 28, 1, true).translate(0, 18, 0), GOLD, METAL],
+    ...[0, 1, 2, 3].map((k) => [box(2.4, 26, r * 0.5, 0, 0, r * 0.75).rotateY((k * Math.PI) / 2 + 0.4), GOLD, METAL]),
   ],
   weight: (r) => [
-    [lathe([[0, 2], [r * 0.7, 2], [r, 8], [r, 24], [r * 0.8, 42], [r * 0.4, 52], [0, 54]], 28), '#4d5168'],
+    [lathe([[0, 2], [r * 0.7, 2], [r, 8], [r, 24], [r * 0.8, 42], [r * 0.4, 52], [0, 54]], 28), '#4d5168', STEEL],
     [new T.CylinderGeometry(r + 0.6, r + 0.6, 7, 28, 1, true).translate(0, 16, 0), '#ffd23f'],
-    [tube(6, 6, 14, 0, 52, 0, 10), '#8a8fa8'],
+    [tube(6, 6, 14, 0, 52, 0, 10), '#8a8fa8', STEEL],
   ],
 };
 
@@ -164,7 +169,7 @@ const weightOf = (m, season) => (m.look === 'rocket' && !season ? 'weight' : m.l
 const ARM_Y = 118;
 function buildPendulum(s, m) {
   const y0 = s.height(m.x, m.y);
-  const post = s.mesh(merge([[tube(13, 9, ARM_Y + 24, 0, -20, 0, 14), IRON], [ball(9, 0, ARM_Y + 6, 0, 12, 8), GOLD]]), painted(s.pool));
+  const post = s.mesh(merge([[tube(13, 9, ARM_Y + 24, 0, -20, 0, 14), IRON, STEEL], [ball(9, 0, ARM_Y + 6, 0, 12, 8), GOLD, METAL]]), lacquered(s.pool));
   post.position.set(X(m.x), y0, Z(m.y) - 13);
   const look = weightOf(m, s.season);
   const hang = WEIGHTS[look](m.r).map(([g, c]) => [g.translate(0, 0, m.len), c]);
@@ -172,8 +177,8 @@ function buildPendulum(s, m) {
   const arm = s.mesh(merge([
     ...hang,
     [box(8, 9, m.len + 22, 0, ARM_Y - 8, m.len / 2 - 5), '#c98b4e'],
-    [tube(2, 2, ARM_Y - top - 6, 0, top - 2, m.len, 8), IRON],
-  ]), painted(s.pool), { moves: true });
+    [tube(2, 2, ARM_Y - top - 6, 0, top - 2, m.len, 8), IRON, STEEL],
+  ]), lacquered(s.pool), { moves: true });
   arm.position.set(X(m.x), y0, Z(m.y));
   s.anim((t, time) => { arm.rotation.y = moverState(m, time).angle; });
   // Schwingbereich auf dem Boden
@@ -191,14 +196,14 @@ const SLIDERS = {
   tram(len, r) {
     const l = len + 2 * r;
     const parts = [
-      [capsule(len, r, 34, { round: 12 }).translate(0, 4, 0), (x, y) => (y < 14 ? '#c23a34' : '#ffd23f')],
+      [capsule(len, r, 34, { round: 12 }).translate(0, 4, 0), (x, y) => (y < 14 ? '#c23a34' : '#ffd23f'), PAINT],
       [capsule(len - 8, r - 3, 7, { round: 9 }).translate(0, 38, 0), '#fff4dc'],
       [box(26, 5, r * 1.1, 0, 45, 0), '#8a8fa8'],
     ];
     for (const side of [-1, 1]) {
       const n = Math.floor((l - 40) / 34);
       for (let i = 0; i < n; i++) parts.push([box(24, 13, 1.4, (i - (n - 1) / 2) * 34, 19, side * (r + 0.2)), [2.6, 1.9, 0.9]]);
-      parts.push([box(1.4, 13, r * 1.2, side * (l / 2 + 0.2), 19, 0), '#9fd0f0'], [ball(3.4, side * (l / 2), 11, 0, 8, 6), [4, 3, 1.4]]);
+      parts.push([box(1.4, 13, r * 1.2, side * (l / 2 + 0.2), 19, 0), '#9fd0f0', GLASS], [ball(3.4, side * (l / 2), 11, 0, 8, 6), [4, 3, 1.4]]);
     }
     return parts;
   },
@@ -220,7 +225,7 @@ const ROLLING = ['barrel'];
 function buildSlider(s, m) {
   const r = (m.w ?? 22) / 2;
   const rolls = ROLLING.includes(m.look);
-  const inner = s.mesh(merge(SLIDERS[m.look](m.len, r)), WOODEN.includes(m.look) ? paintedWood(s.pool) : painted(s.pool), { moves: true });
+  const inner = s.mesh(merge(SLIDERS[m.look](m.len, r)), WOODEN.includes(m.look) ? paintedWood(s.pool) : lacquered(s.pool), { moves: true });
   const dir = Math.atan2(m.b[1] - m.a[1], m.b[0] - m.a[0]);
   const total = Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1]);
   const y0 = s.height(m.a[0], m.a[1]);
@@ -242,8 +247,8 @@ function buildSlider(s, m) {
     // Schienen quer über die ganze Bahn
     const b = boundsOf(s.areas[0]);
     const parts = [];
-    for (const k of [-0.32, 0.32]) parts.push([box(5, 1.2, b.y1 - b.y0, X(mid[0] + m.len * k), 0.6, Z((b.y0 + b.y1) / 2)), '#aab0c8']);
-    s.mesh(merge(parts), painted(s.pool), { cast: false });
+    for (const k of [-0.32, 0.32]) parts.push([box(5, 1.2, b.y1 - b.y0, X(mid[0] + m.len * k), 0.6, Z((b.y0 + b.y1) / 2)), '#aab0c8', STEEL]);
+    s.mesh(merge(parts), lacquered(s.pool), { cast: false });
   }
 }
 
@@ -263,17 +268,17 @@ function buildPortals(s) {
   for (const { x, y, r, i } of ends) {
     const color = PORTAL_COLORS[i % PORTAL_COLORS.length];
     const y0 = s.height(x, y);
-    const put = (g, c) => parts.push([g.translate(X(x), y0, Z(y)), c]);
+    const put = (g, c, shine) => parts.push([g.translate(X(x), y0, Z(y)), c, shine]);
     put(new T.CylinderGeometry(r, r, 30, 28, 3, true).translate(0, -15, 0), (px, py) => (s.season ? (py > y0 - 8 ? '#a8452e' : '#5a2418') : py > y0 - 8 ? '#aeb4cc' : '#4d5168'));
     const n = 24;
     for (let k = 0; k < n; k++) {
       const notch = i % 2 === 1 && k % 6 < 2;
       put(new T.RingGeometry(r + 1, r + 9, 2, 1, (k / n) * TAU, TAU / n).rotateX(-Math.PI / 2).translate(0, 2.2, 0), notch ? '#fff4dc' : color);
       // Einfassung: Backsteine (Winter) bzw. Blech
-      put(new T.RingGeometry(r + 9, r + 16, 2, 1, (k / n) * TAU, TAU / n).rotateX(-Math.PI / 2).translate(0, 1.5, 0), s.season ? (k % 2 ? '#a8452e' : '#c9674a') : k % 2 ? '#8a8fa8' : '#a7adc4');
+      put(new T.RingGeometry(r + 9, r + 16, 2, 1, (k / n) * TAU, TAU / n).rotateX(-Math.PI / 2).translate(0, 1.5, 0), s.season ? (k % 2 ? '#a8452e' : '#c9674a') : k % 2 ? '#8a8fa8' : '#a7adc4', s.season ? 0 : STEEL);
     }
   }
-  s.mesh(merge(parts), painted(s.pool), { cast: false });
+  s.mesh(merge(parts), lacquered(s.pool), { cast: false });
 
   const spin = s.instances(new T.CircleGeometry(1, 28).rotateX(-Math.PI / 2), s.pool.get('Wirbel', () => new T.MeshBasicMaterial({ map: swirlTexture(s.pool) })), ends.length, { cast: false, recv: false });
   const beam = s.instances(new T.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0), glow(s.pool, 'Lichtsäule', { map: beamTexture(s.pool), opacity: 0.42, side: T.DoubleSide }), ends.length, { cast: false, recv: false });
@@ -340,12 +345,12 @@ function fan(s, zone, b, gust) {
   const base = s.mesh(merge([
     [box(r * 1.3, 6, 34, 0, -30), '#3a3d55'],
     [box(9, hub + 24, 9, 0, -26, -6), '#4a4e6a'],
-    [new T.TorusGeometry(r + 3, 3, 6, 28).translate(0, hub, 0), '#c9cde4'],
+    [new T.TorusGeometry(r + 3, 3, 6, 28).translate(0, hub, 0), '#c9cde4', STEEL],
     [ball(6, 0, hub, 3, 10, 8), '#e8473f'],
-  ]), painted(s.pool));
+  ]), lacquered(s.pool));
   base.position.set(X(x), 0, Z(y));
   base.rotation.y = turn;
-  const blades = s.mesh(merge([0, 1, 2, 3].map((k) => [box(r * 0.42, r * 0.92, 2, 0, 3).rotateY(0.5).rotateZ((k * Math.PI) / 2), k % 2 ? '#fff4dc' : '#ffd23f'])), painted(s.pool), { cast: false });
+  const blades = s.mesh(merge([0, 1, 2, 3].map((k) => [box(r * 0.42, r * 0.92, 2, 0, 3).rotateY(0.5).rotateZ((k * Math.PI) / 2), k % 2 ? '#fff4dc' : '#ffd23f'])), lacquered(s.pool), { cast: false });
   blades.position.set(X(x), hub, Z(y));
   blades.rotation.order = 'YXZ';
   blades.rotation.y = turn;
@@ -360,9 +365,9 @@ function fan(s, zone, b, gust) {
 function buildFlag(s) {
   const [hx, hy] = s.course.hole;
   const y0 = s.height(hx, hy);
-  s.mesh(merge([[tube(1.9, 1.7, 150, 0, -41, 0, 8), '#f4f6fb'], [ball(4.4, 0, 111, 0, 12, 8), GOLD]]).translate(X(hx), y0, Z(hy)), painted(s.pool));
+  s.mesh(merge([[tube(1.9, 1.7, 150, 0, -41, 0, 8), '#f4f6fb'], [ball(4.4, 0, 111, 0, 12, 8), GOLD, METAL]]).translate(X(hx), y0, Z(hy)), lacquered(s.pool));
   const cloth = new T.PlaneGeometry(82, 52, 12, 3).translate(41, 0, 0);
-  const m = s.pool.add(new T.MeshLambertMaterial({ map: flagTexture(s.pool, s.no), side: T.DoubleSide, emissive: '#5a1410' }));
+  const m = s.pool.add(coat(s.pool, { map: flagTexture(s.pool, s.no), side: T.DoubleSide, emissive: '#5a1410' }));
   const o = s.mesh(cloth, m);
   o.position.set(X(hx) + 1, y0 + 82, Z(hy));
   const rest = cloth.attributes.position.array.slice();

@@ -9,6 +9,10 @@
 //   Stufe 3  ½ Auflösung und 30-FPS-Takt (die Logik rechnet weiter in festen Schritten → gleich schnell)
 // Hochgestuft wird nur zwischen zwei Spielen und höchstens eine Stufe; scheitert eine Stufe direkt nach
 // dem Hochstufen wieder, bleibt sie für dieses Gerät gesperrt (kein Hin-und-her-Flattern).
+// Kür (extras): Ein Spiel, das über die volle Grafik hinaus noch etwas Schöneres zeigen kann (Minigolf in 3D), meldet das
+// mit wantExtras(true). Hält das Gerät damit die Bildrate nicht (rund 8 s lang unter 90 %), fällt zuerst die Kür weg und erst
+// danach eine Stufe. Zurück kommt sie nur zwischen zwei Spielen; nach dem zweiten Fehlschlag bleibt sie bis zum
+// nächsten App-Update aus – so springt nichts hin und her.
 // Die Stufe wird je Gerät/Viewport im localStorage gemerkt und verfällt mit einem App-Update (build).
 //
 // Spiele fragen: perf.level, perf.scale, perf.eco, perf.particles(n), perf.resolution() / sizeCanvas().
@@ -25,6 +29,9 @@ export const MAX_LEVEL = LEVELS.length - 1;
 // Schwellen relativ zur Bildwiederholrate (requestAnimationFrame läuft im Takt des Ausgangs: 60, 50, 30 Hz …)
 export const DOWN_RATIO = 0.7; // abstufen unter 70 % (60 Hz: 42 FPS)
 export const UP_RATIO = 0.93; // hochstufen ab 93 % (60 Hz: ~56 FPS)
+export const EXTRAS_RATIO = 0.9; // die Kür muss fast voll flüssig laufen (60 Hz: 54 FPS), sonst lohnt sie nicht
+export const EXTRAS_MS = 5000; // so lange muss das Messfenster am Stück darunter liegen
+export const EXTRAS_TRIES = 2;
 export const DEFAULT_REFRESH = 60;
 export const DOWN_FPS = DEFAULT_REFRESH * DOWN_RATIO; // bei 60 Hz
 export const UP_FPS = DEFAULT_REFRESH * UP_RATIO; // bei 60 Hz
@@ -52,6 +59,9 @@ export class PerfGovernor {
     this.listeners = new Set();
     this.level = 0;
     this.floor = 0; // beste erlaubte Stufe (nach gescheitertem Hochstufen)
+    this.extras = true; // Kür erlaubt? (gilt nur auf Stufe 0)
+    this.extrasUsed = false; // … und zeigt das laufende Spiel gerade welche?
+    this.extrasFailed = 0;
     this.build = null;
     this.storedBuild = null;
     this.upgradedTo = null; // gerade hochgestuft → scheitert diese Stufe im nächsten Spiel, wird sie gesperrt
@@ -114,6 +124,7 @@ export class PerfGovernor {
   // ---- Messung (aus der Spiel-Schleife) ----
   resetWindow() {
     this.win = []; // Zeitstempel gezeichneter Bilder im Fenster
+    this.extrasSlow = null; // seit wann es mit Kür zäh läuft
   }
 
   resetGame(t) {
@@ -134,7 +145,8 @@ export class PerfGovernor {
     this.resetWindow();
     // diese Stufe hat ein ganzes Spiel gehalten (nur wenn lange genug gespielt) → keine Sperre mehr
     if (this.upgradedTo === this.level && g.time >= UP_MIN_MS) this.upgradedTo = null;
-    if (!this.auto || this.level === 0) return;
+    if (this.auto && this.level === 0) return void this.retryExtras(g);
+    if (!this.auto) return;
     const target = this.level - 1;
     if (target < this.floor || g.time < UP_MIN_MS) return;
     const fps = (g.frames * 1000) / g.time;
@@ -144,6 +156,24 @@ export class PerfGovernor {
     if (!smooth) return;
     this.upgradedTo = target;
     this.setLevel(target);
+  }
+
+  /** Spiel mit Kür beginnt (true) oder endet (false). */
+  wantExtras(on) {
+    this.extrasUsed = on;
+    this.resetWindow();
+  }
+
+  dropExtras() {
+    this.extras = false;
+    this.extrasFailed++;
+    this.save();
+  }
+
+  /** Lief ein ganzes Spiel ohne Kür rund, darf sie noch einmal zeigen, ob sie geht. */
+  retryExtras(g) {
+    if (this.extras || this.extrasFailed >= EXTRAS_TRIES || g.time < UP_MIN_MS) return;
+    this.extras = (g.frames * 1000) / g.time >= this.upFps;
   }
 
   /** Jeder requestAnimationFrame-Takt (auch übersprungene Bilder im 30-FPS-Takt). */
@@ -172,6 +202,16 @@ export class PerfGovernor {
     const span = t - w[0];
     if (span > 0) this.fpsNow = ((w.length - 1) * 1000) / span;
     if (!this.auto || this.level >= MAX_LEVEL || span < WINDOW_MS) return;
+    if (this.extrasUsed && this.extras && this.level === 0) {
+      if (this.fpsNow >= Math.min(this.refresh, 60) * EXTRAS_RATIO) return void (this.extrasSlow = null);
+      // ein einzelner Hänger (Bahnwechsel) steckt nur ein Fenster lang in der Messung – der zählt nicht
+      if (this.extrasSlow === null) this.extrasSlow = t;
+      if (t - this.extrasSlow < EXTRAS_MS) return;
+      this.dropExtras();
+      this.resetWindow();
+      this.resetGame(t);
+      return;
+    }
     if (this.fpsNow < this.downFps) {
       // gerade erst hochgestuft und schon wieder zu langsam → diese Stufe künftig auslassen
       if (this.upgradedTo === this.level) this.floor = this.level + 1;
@@ -204,6 +244,8 @@ export class PerfGovernor {
     this.build = build;
     if (this.auto && this.storedBuild != null && this.storedBuild !== build) {
       this.floor = 0;
+      this.extras = true;
+      this.extrasFailed = 0;
       this.upgradedTo = null;
       this.storedBuild = build;
       this.setLevel(0);
@@ -218,6 +260,8 @@ export class PerfGovernor {
       if (!s || s.device !== this.device) return;
       this.level = clampLevel(s.level);
       this.floor = clampLevel(s.floor ?? 0);
+      this.extrasFailed = s.extrasFailed ?? 0;
+      this.extras = this.extrasFailed < EXTRAS_TRIES;
       this.storedBuild = s.build ?? null;
     } catch {
       /* Standardwerte */
@@ -227,7 +271,7 @@ export class PerfGovernor {
   save() {
     if (!this.auto) return;
     try {
-      this.storage?.setItem(STORE_KEY, JSON.stringify({ device: this.device, build: this.storedBuild ?? null, level: this.level, floor: this.floor }));
+      this.storage?.setItem(STORE_KEY, JSON.stringify({ device: this.device, build: this.storedBuild ?? null, level: this.level, floor: this.floor, extrasFailed: this.extrasFailed }));
     } catch {
       /* nur Sitzung */
     }

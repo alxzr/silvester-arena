@@ -3,15 +3,18 @@ import * as T from '../../../vendor/three.module.min.js';
 import { seeded } from '../render.js';
 import { TAU } from './shapes.js';
 
-/** @param {[number, number]|null} repeat Wiederholungen je Feldeinheit (UV = Feldkoordinaten) bzw. je UV-Einheit */
-function paint(pool, key, w, h, draw, repeat = null) {
+/**
+ * @param {[number, number]|null} repeat Wiederholungen je Feldeinheit (UV = Feldkoordinaten) bzw. je UV-Einheit
+ * @param {{data?:boolean}} [o] data: Zahlen statt Farben (Relief)
+ */
+function paint(pool, key, w, h, draw, repeat = null, { data = false } = {}) {
   return pool.get(`textur ${key}`, () => {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     draw(c.getContext('2d'), w, h, seeded(key.length * 7 + 3));
     const t = new T.CanvasTexture(c);
-    t.colorSpace = T.SRGBColorSpace;
+    if (!data) t.colorSpace = T.SRGBColorSpace;
     t.anisotropy = 4;
     if (repeat) {
       t.wrapS = t.wrapT = T.RepeatWrapping;
@@ -26,6 +29,117 @@ export function scrolling(pool, texture) {
   const t = pool.add(texture.clone());
   t.needsUpdate = true;
   return t;
+}
+
+// ---------- Relief ----------
+// Höhenbilder für Bodenflächen. Je nach Grafikstufe kippt der Shader damit die Normalen (reliefTexture) oder das Relief
+// wird fest in die Farbe gemalt (emboss) – das geht, weil die Sonne auf allen Bahnen gleich steht, und kostet nichts.
+/** Weiches, nahtlos wiederholbares Rauschen 0…1. */
+function clouds(n, cells, r) {
+  const out = new Float32Array(n * n);
+  let total = 0;
+  for (let c = cells, a = 1; c <= n / 4 && a > 0.1; c *= 2, a *= 0.45) {
+    const grid = Float32Array.from({ length: c * c }, () => r());
+    total += a;
+    const at = Array.from({ length: n }, (_, i) => {
+      const f = (i / n) * c;
+      const k = Math.floor(f);
+      const t = f - k;
+      return [k, (k + 1) % c, t * t * (3 - 2 * t)];
+    });
+    for (let y = 0; y < n; y++) {
+      const [y0, y1, v] = at[y];
+      for (let x = 0; x < n; x++) {
+        const [x0, x1, u] = at[x];
+        const top = grid[y0 * c + x0] * (1 - u) + grid[y0 * c + x1] * u;
+        const low = grid[y1 * c + x0] * (1 - u) + grid[y1 * c + x1] * u;
+        out[y * n + x] += a * (top * (1 - v) + low * v);
+      }
+    }
+  }
+  return out.map((q) => q / total);
+}
+
+const COBBLE = 32; // Pixel je Pflasterstein bei 512er-Kachel
+/** Höhe an jedem Pixel, Zeile 0 oben; die Werte sind Pixelhöhen (Neigung 1 = 45°). */
+const RELIEFS = {
+  schnee: { size: 256, heights: (n, r) => clouds(n, 6, r).map((q) => q * 26) },
+  wellen: { size: 128, heights: (n, r) => clouds(n, 9, r).map((q) => q * 12) },
+  pflaster: {
+    size: 512,
+    heights: (n) => {
+      const out = new Float32Array(n * n);
+      for (let y = 0; y < n; y++) {
+        const row = Math.floor(y / COBBLE);
+        for (let x = 0; x < n; x++) {
+          const dx = ((x - (row % 2) * 16 + n) % COBBLE) - 16;
+          const dy = (y % COBBLE) - 16;
+          out[y * n + x] = 9 * Math.sqrt(Math.max(0, 1 - (dx * dx) / 225 - (dy * dy) / 196));
+        }
+      }
+      return out;
+    },
+  },
+  platten: {
+    size: 512,
+    heights: (n, r) => {
+      const out = clouds(n, 24, r).map((q) => q * 5);
+      for (const [x0, y0, w, h] of slabs('keller')) {
+        const [a, b, c, d] = [x0, y0, x0 + w, y0 + h].map((q) => Math.round(q / 2));
+        for (let y = b; y < d; y++) for (let x = a; x < c; x++) out[y * n + x] += 2.4 * Math.min(1, Math.min(x - a, c - 1 - x, y - b, d - 1 - y) / 4);
+      }
+      return out;
+    },
+  },
+};
+export const RELIEF_NAMES = Object.keys(RELIEFS);
+
+/** Neigungen [nach rechts, nach unten] je Pixel. */
+function slopes(name) {
+  const { size: n, heights } = RELIEFS[name];
+  const h = heights(n, seeded(name.length * 13 + 1));
+  const out = new Float32Array(n * n * 2);
+  for (let y = 0; y < n; y++) {
+    const [up, down] = [((y + n - 1) % n) * n, ((y + 1) % n) * n];
+    for (let x = 0; x < n; x++) {
+      const i = (y * n + x) * 2;
+      out[i] = (h[y * n + ((x + 1) % n)] - h[y * n + ((x + n - 1) % n)]) / 2;
+      out[i + 1] = (h[down + x] - h[up + x]) / 2;
+    }
+  }
+  return { n, out };
+}
+
+/** Karte für den Shader: Rot/Grün = Neigung der Normale nach x/y im Feld. */
+export function reliefTexture(pool, { name, tile, scroll }) {
+  const t = paint(pool, `relief ${name} ${tile}`, RELIEFS[name].size, RELIEFS[name].size, (g, w, h) => {
+    const { out } = slopes(name);
+    const img = g.getImageData(0, 0, w, h);
+    for (let i = 0; i < w * h; i++) {
+      img.data[i * 4] = 127.5 - 127.5 * out[i * 2];
+      img.data[i * 4 + 1] = 127.5 + 127.5 * out[i * 2 + 1]; // Bildzeilen laufen gegen y im Feld
+      img.data[i * 4 + 2] = img.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }, [1 / tile, 1 / tile], { data: true });
+  return scroll ? scrolling(pool, t) : t;
+}
+
+const SUN = [-1, 0.29]; // woher das Licht über den Boden streicht (siehe Sun.aim), gemessen an seiner Höhe
+/** Relief als Licht und Schatten in die fertige Farbe malen. */
+function emboss(g, w, h, name, depth) {
+  const { n, out } = slopes(name);
+  const img = g.getImageData(0, 0, w, h);
+  const step = n / w;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (Math.floor(y * step) * n + Math.floor(x * step)) * 2;
+      const k = Math.max(0.35, Math.min(1.7, 1 + depth * (-out[i] * SUN[0] + out[i + 1] * SUN[1])));
+      const p = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) img.data[p + c] *= k;
+    }
+  }
+  g.putImageData(img, 0, 0);
 }
 
 function blades(g, w, h, r, n, dark, light) {
@@ -92,8 +206,9 @@ export const woodTexture = (pool) => paint(pool, 'holz', 1024, 128, (g, w, h, r)
   }
 }, [1, 1]);
 
+export const COBBLE_TILE = 360;
 /** Kopfsteinpflaster; snowy: mit Schneeflecken. */
-export const cobbleTexture = (pool, snowy) => paint(pool, `pflaster ${snowy}`, 512, 512, (g, w, h, r) => {
+export const cobbleTexture = (pool, snowy, relief) => paint(pool, `pflaster ${snowy} ${relief}`, 512, 512, (g, w, h, r) => {
   g.fillStyle = snowy ? '#7d86a8' : '#4b4658';
   g.fillRect(0, 0, w, h);
   for (let y = 0, row = 0; y < h; y += 32, row++) {
@@ -113,42 +228,61 @@ export const cobbleTexture = (pool, snowy) => paint(pool, `pflaster ${snowy}`, 5
       }
     }
   }
+  if (relief) emboss(g, w, h, relief, 0.2);
   if (snowy) for (let i = 0; i < 26; i++) blot(g, w, h, r() * w, r() * h, 40 + r() * 50, '228,236,255', 0.7);
-}, [1 / 360, 1 / 360]);
+}, [1 / COBBLE_TILE, 1 / COBBLE_TILE]);
 
-/** Unregelmäßige Steinplatten (Keller) bzw. kühle Gehwegplatten (Stadt). */
-export const slabTexture = (pool, kind) => paint(pool, `platten ${kind}`, 1024, 1024, (g, w, h, r) => {
+export const SLAB_TILE = 700;
+/** Platten einer Kachel als [x, y, Breite, Höhe]: im Keller unregelmäßig, in der Stadt ein Raster. */
+function slabs(kind) {
+  const r = seeded(29);
+  const out = [];
+  let y = 0;
+  for (const h of kind === 'keller' ? [170, 128, 214, 150, 190, 172] : Array(8).fill(128)) {
+    for (let x = 0; x < 1024;) {
+      let w = kind === 'keller' ? 120 + r() * 170 : 128;
+      if (1024 - x - w < 110) w = 1024 - x;
+      out.push([x, y, w, h]);
+      x += w;
+    }
+    y += h;
+  }
+  return out;
+}
+
+/** Unregelmäßige Steinplatten (Keller) bzw. kühle Gehwegplatten (Stadt, auch verschneit). */
+export const slabTexture = (pool, kind, relief) => paint(pool, `platten ${kind} ${relief}`, 1024, 1024, (g, w, h, r) => {
   const city = kind !== 'keller';
-  const snowy = kind === 'stadtschnee';
   g.fillStyle = city ? '#1f2136' : '#20150f';
   g.fillRect(0, 0, w, h);
-  let y = 0;
-  for (const rh of city ? [128, 128, 128, 128, 128, 128, 128, 128] : [170, 128, 214, 150, 190, 172]) {
-    let x = 0;
-    while (x < w) {
-      let q = city ? 128 : 120 + r() * 170;
-      if (w - x - q < 110) q = w - x;
-      g.fillStyle = city ? `hsl(${228 + r() * 12},${16 + r() * 6}%,${27 + r() * 7}%)` : `hsl(${22 + r() * 12},${17 + r() * 8}%,${24 + r() * 8}%)`;
-      const [x0, y0, x1, y1] = [x + 3, y + 3, x + q - 3, y + rh - 3];
+  for (const [x, y, q, rh] of slabs(kind)) {
+    g.fillStyle = city ? `hsl(${228 + r() * 12},${16 + r() * 6}%,${27 + r() * 7}%)` : `hsl(${22 + r() * 12},${17 + r() * 8}%,${24 + r() * 8}%)`;
+    const [x0, y0, x1, y1] = [x + 3, y + 3, x + q - 3, y + rh - 3];
+    g.beginPath();
+    g.moveTo(x0 + 6, y0);
+    g.arcTo(x1, y0, x1, y1, 9);
+    g.arcTo(x1, y1, x0, y1, 9);
+    g.arcTo(x0, y1, x0, y0, 9);
+    g.arcTo(x0, y0, x1, y0, 9);
+    g.fill();
+    for (let k = 0; k < (city ? 8 : 30); k++) {
+      g.fillStyle = r() < 0.5 ? 'rgba(255,226,190,0.05)' : 'rgba(0,0,0,0.12)';
       g.beginPath();
-      g.moveTo(x0 + 6, y0);
-      g.arcTo(x1, y0, x1, y1, 9);
-      g.arcTo(x1, y1, x0, y1, 9);
-      g.arcTo(x0, y1, x0, y0, 9);
-      g.arcTo(x0, y0, x1, y0, 9);
+      g.ellipse(x + 10 + r() * (q - 20), y + 8 + r() * (rh - 16), 4 + r() * 16, 3 + r() * 7, r() * 3, 0, TAU);
       g.fill();
-      for (let k = 0; k < (city ? 8 : 30); k++) {
-        g.fillStyle = r() < 0.5 ? 'rgba(255,226,190,0.05)' : 'rgba(0,0,0,0.12)';
-        g.beginPath();
-        g.ellipse(x + 10 + r() * (q - 20), y + 8 + r() * (rh - 16), 4 + r() * 16, 3 + r() * 7, r() * 3, 0, TAU);
-        g.fill();
-      }
-      x += q;
     }
-    y += rh;
   }
-  if (snowy) for (let i = 0; i < 34; i++) blot(g, w, h, r() * w, r() * h, 50 + r() * 90, '222,230,255', 0.6);
-}, [1 / 700, 1 / 700]);
+  if (kind === 'stadtschnee') for (let i = 0; i < 34; i++) blot(g, w, h, r() * w, r() * h, 50 + r() * 90, '222,230,255', 0.6);
+  if (relief) emboss(g, w, h, relief, 0.2);
+}, [1 / SLAB_TILE, 1 / SLAB_TILE]);
+
+export const FIELD_TILE = 460;
+/** Verschneites Gelände: einfarbig mit sanften Mulden. */
+export const snowfieldTexture = (pool, color, relief) => paint(pool, `schneefeld ${color} ${relief}`, 256, 256, (g, w, h) => {
+  g.fillStyle = color;
+  g.fillRect(0, 0, w, h);
+  emboss(g, w, h, relief, 0.17);
+}, [1 / FIELD_TILE, 1 / FIELD_TILE]);
 
 /** Wiese bei Nacht (bläulich dunkel, damit sich der Rasen der Bahn abhebt). */
 export const meadowTexture = (pool, base, dark, light) => paint(pool, `wiese ${base}`, 512, 512, (g, w, h, r) => {
@@ -169,6 +303,14 @@ export const concreteTexture = (pool) => paint(pool, 'beton', 512, 512, (g, w, h
     g.fillRect(0, k, w, 4);
   }
 }, [1 / 520, 1 / 520]);
+
+export const WAVE_TILE = 190;
+/** Wasser mit gemalten Wellen (wo der Shader keine zeichnet). */
+export const waterTexture = (pool, color, relief) => paint(pool, `wasser ${color}`, 128, 128, (g, w, h) => {
+  g.fillStyle = color;
+  g.fillRect(0, 0, w, h);
+  emboss(g, w, h, relief, 0.32);
+}, [1 / WAVE_TILE, 1 / WAVE_TILE]);
 
 export const iceTexture = (pool) => paint(pool, 'eis', 1024, 1024, (g, w, h, r) => {
   g.fillStyle = '#b2d9ec';
@@ -354,6 +496,26 @@ export const swirlTexture = (pool) => paint(pool, 'wirbel', 256, 256, (g, w) => 
     }
   }
 });
+
+/** Himmel für Spiegelungen, rundum: Mondlicht, helle Wolkenbänder über der Rückseite der Bahn, warme Laternen am Rand. */
+export const skyTexture = (pool) => {
+  const t = paint(pool, 'himmel', 256, 128, (g, w, h) => {
+    // oben hell, am Horizont dunkel, unten Widerschein vom Boden: dieser Wechsel macht aus Farbe Metall
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    for (const [k, c] of [[0, '#8fa2dc'], [0.28, '#5667a6'], [0.46, '#1a2248'], [0.54, '#0c1024'], [0.62, '#39456f'], [1, '#262e52']]) sky.addColorStop(k, c);
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+    const spot = (u, v, s, rgb, alpha) => blot(g, w, h * 4, u * w, v * h, s, rgb, alpha);
+    // Wolken hinter der Bahn (u = 0,25): die spiegelt alles, was flach liegt
+    for (const [u, v, s, a] of [[0.17, 0.2, 20, 0.5], [0.25, 0.27, 16, 0.55], [0.33, 0.17, 18, 0.5], [0.22, 0.36, 9, 0.35], [0.3, 0.38, 10, 0.3]]) spot(u, v, s, '206,220,255', a);
+    // Mond bzw. Sonne (dort steht das Licht der Szene) und warme Laternen, auch vorn bei der Kamera (u = 0,75)
+    spot(0.955, 0.25, 16, '255,250,238', 1);
+    spot(0.955, 0.25, 9, '255,255,255', 1);
+    for (const [u, v, s] of [[0.08, 0.42, 8], [0.42, 0.43, 8], [0.6, 0.33, 11], [0.7, 0.4, 7], [0.82, 0.3, 10]]) spot(u, v, s, '255,204,140', 1);
+  });
+  t.mapping = T.EquirectangularReflectionMapping;
+  return t;
+};
 
 /** Weicher runder Fleck: Ballschatten, Lichtschein, Flocken, Windfahnen. */
 export const blobTexture = (pool) => paint(pool, 'fleck', 128, 128, (g) => {

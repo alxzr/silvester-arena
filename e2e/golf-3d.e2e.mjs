@@ -87,11 +87,58 @@ test('ohne WebGL spielt sich alles in 2D, three.js wird nie geladen', async () =
   }
 });
 
-test('Speicher: renderer.info.memory wächst über 96 Bahnwechsel nicht und ist am Ende leer', async (t) => {
+test('Absenkung: vom Glanz über „mittel“ nach „leicht“, nie während ein Ball rollt oder jemand zielt', async (t) => {
+  if (!webgl) return t.skip('dieses Chromium hat kein WebGL 2');
+  const page = await browser.newPage();
+  await page.goto(`${server.base}/licenses.html?golf=3d`);
+  const r = await page.evaluate(async () => {
+    const { View3d } = await import('/games/golf/3d/view.js');
+    const { COURSES } = await import('/games/golf/courses.js');
+    const { makeBall } = await import('/games/golf/physics.js');
+    const host = document.createElement('div');
+    const overlay = document.createElement('div');
+    document.body.append(host, overlay);
+    let pauses = 0;
+    const wants = [];
+    const perf = { eco: false, level: 0, extras: true, scale: 1, resolution: () => 0.17, particles: (n) => n, pause: () => pauses++, wantExtras: (on) => wants.push(on) };
+    let lost = 0;
+    const view = new View3d({ host, overlay, players: [{ id: 'a', name: 'Anna', color: '#ff5f8a' }], season: true, perf, isEco: () => false, onLost: () => lost++, standard: 'glanz' });
+    view.setCourse(COURSES[3], 4);
+    const ball = makeBall(COURSES[3].tee);
+    let clock = 0;
+    const seen = [];
+    const draw = (what, aim = null) => {
+      clock += 0.05;
+      view.draw({ balls: [{ id: 'a', ball, active: true, waiting: false }], time: clock, aim, playing: true, calm: false }, clock, 1920, 992);
+      seen.push(`${what}: ${view.quality.name}, ${host.querySelectorAll('canvas').length} Fläche, ${pauses} Pausen`);
+    };
+    draw('Start');
+    ball.moving = true;
+    perf.extras = false;
+    draw('rollt');
+    draw('rollt weiter');
+    ball.moving = false;
+    draw('zielt', { angle: 0, power: 0.5 });
+    draw('ruht');
+    Object.assign(perf, { level: 1, eco: true });
+    draw('Sparstufe');
+    view.dispose();
+    return { seen, lost, wants, left: host.children.length + overlay.children.length };
+  });
+  assert.deepEqual(r.seen, [
+    'Start: glanz, 1 Fläche, 0 Pausen', 'rollt: glanz, 1 Fläche, 1 Pausen', 'rollt weiter: glanz, 1 Fläche, 2 Pausen', 'zielt: glanz, 1 Fläche, 3 Pausen',
+    'ruht: mittel, 1 Fläche, 3 Pausen', 'Sparstufe: leicht, 1 Fläche, 3 Pausen',
+  ]);
+  assert.deepEqual([r.lost, r.left], [0, 0]);
+  assert.deepEqual(r.wants, [true, false]);
+  await page.close();
+});
+
+for (const standard of ['mittel', 'fasthoch', 'hoch']) test(`Speicher („${standard}“): renderer.info.memory wächst über 96 Bahnwechsel nicht und ist am Ende leer`, async (t) => {
   if (!webgl) return t.skip('dieses Chromium hat kein WebGL 2');
   const page = await browser.newPage();
   await page.goto(`${server.base}/licenses.html?golf=3d`); // irgendeine Seite vom selben Server
-  const r = await page.evaluate(async () => {
+  const r = await page.evaluate(async (standard) => {
     const { View3d } = await import('/games/golf/3d/view.js');
     const { COURSES } = await import('/games/golf/courses.js');
     const { makeBall } = await import('/games/golf/physics.js');
@@ -102,7 +149,7 @@ test('Speicher: renderer.info.memory wächst über 96 Bahnwechsel nicht und ist 
     const players = ['#ff5f8a', '#2ED3E6', '#B38CFF', '#ffd34d'].map((color, i) => ({ id: `p${i}`, name: `P${i}`, color }));
     let lost = 0;
     let sweep = [];
-    const view = new View3d({ host, overlay, players, season: true, perf, isEco: () => false, onLost: () => lost++ });
+    const view = new View3d({ host, overlay, players, season: true, perf, isEco: () => false, onLost: () => lost++, standard });
     let clock = 0;
     const laps = [];
     for (let lap = 0; lap < 4; lap++) {
@@ -119,12 +166,13 @@ test('Speicher: renderer.info.memory wächst über 96 Bahnwechsel nicht und ist 
     const { renderer } = view;
     view.dispose();
     return { laps, end: { ...renderer.info.memory }, lost, left: host.children.length + overlay.children.length, gone: renderer.getContext().isContextLost() };
-  });
+  }, standard);
   t.diagnostic(`Geometrien/Texturen/Programme je Bahn: ${r.laps[3].join(' ')}`);
   assert.deepEqual(r.laps[2], r.laps[1], 'dritte Runde wie die zweite');
   assert.deepEqual(r.laps[3], r.laps[1], 'vierte Runde wie die zweite');
   assert.equal(r.end.geometries, 0);
-  assert.equal(r.end.textures, 0);
+  // „hoch“: three.js zählt eine Hilfstextur seiner Umgebungskarte nicht ab; sie wächst nicht mit und geht mit dem Kontext weg
+  assert.equal(r.end.textures, standard === 'hoch' ? 1 : 0);
   assert.equal(r.left, 0);
   assert.equal(r.lost, 0, 'eigenes Schließen ist kein Kontextverlust');
   assert.equal(r.gone, true, 'Kontext ist zurückgegeben');

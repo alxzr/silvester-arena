@@ -19,12 +19,12 @@ before(async () => {
   // Texturen malen auf Leinwände; für den Szenenbau genügt eine, die alles annimmt
   realDocument = globalThis.document;
   const g = new Proxy({}, {
-    get: (_, k) => (/Gradient$/.test(k) ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 10 }) : () => {}),
+    get: (_, k) => (/Gradient$/.test(k) ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => {}),
     set: () => true,
   });
   globalThis.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => g }) };
   D = {};
-  for (const m of ['field', 'obstacles', 'scene', 'pool', 'shapes', 'support', 'worlds', 'labels']) Object.assign(D, await import(`../web/games/golf/3d/${m}.js`));
+  for (const m of ['materials', 'textures', 'field', 'obstacles', 'scene', 'pool', 'shapes', 'support', 'worlds', 'labels', 'shadows']) Object.assign(D, await import(`../web/games/golf/3d/${m}.js`));
   D.T = await import('../web/vendor/three.module.min.js');
 });
 after(() => {
@@ -54,10 +54,10 @@ function build(course, no, season, quality, pool, sun) {
   return s;
 }
 
-test('alle 24 Bahnen × beide Fassungen × beide Stufen lassen sich bauen; Loch, Fahne und Abschlag sind im Bild', () => {
+test('alle 24 Bahnen × beide Fassungen × alle Stufen lassen sich bauen; Loch, Fahne und Abschlag sind im Bild', () => {
   for (const quality of Object.values(D.QUALITY)) {
     for (const season of [true, false]) {
-      const pool = new D.Pool();
+      const pool = new D.Pool(quality);
       const sun = new D.Sun(quality.shadow);
       COURSES.forEach((c, i) => {
         const tag = `${c.name} (${season ? 'Winter' : 'ganzjährig'}, ${quality.name})`;
@@ -85,6 +85,25 @@ test('alle 24 Bahnen × beide Fassungen × beide Stufen lassen sich bauen; Loch,
   }
 });
 
+test('Glanz und Relief: nur wo die Stufe es hergibt, sonst ist das Relief in die Farbe gemalt', () => {
+  const kinds = { mittel: 'MeshLambertMaterial', glanz: 'MeshPhongMaterial', fasthoch: 'MeshPhongMaterial', hoch: 'MeshStandardMaterial' };
+  for (const [name, type] of Object.entries(kinds)) {
+    const pool = new D.Pool(D.QUALITY[name]);
+    const ball = D.coat(pool, { color: '#ff0000', gloss: 0.6 });
+    assert.equal(ball.type, type, name);
+    const matt = D.coat(pool, { color: '#ff0000' });
+    assert.equal(matt.type, name === 'hoch' ? type : 'MeshLambertMaterial');
+    for (const step of [1, 2]) {
+      let baked = '';
+      const m = D.coat(pool, { map: (relief) => { baked = relief; return null; }, plain: '#00ff00', relief: { name: 'schnee', tile: 100, depth: 1, step } });
+      const real = D.QUALITY[name].relief >= step;
+      assert.equal(!!m.normalMap, real, `${name}, Relief ${step}`);
+      assert.equal(baked, real ? null : 'schnee');
+    }
+  }
+  assert.equal(D.PATCHED, true, 'Schattenfilter greift in dieser three.js-Fassung');
+});
+
 test('Rasen liegt genau dort, wo in der Physik weder Wasser noch Loch noch Kamin ist', () => {
   for (const c of COURSES) {
     const areas = D.wallParts(c).rings;
@@ -105,8 +124,11 @@ test('Rasen liegt genau dort, wo in der Physik weder Wasser noch Loch noch Kamin
 });
 
 test('Freigabe: Der Vorrat wächst über viele Bahnwechsel nicht, und jede Geometrie gehört ihm', () => {
-  const pool = new D.Pool();
-  const quality = D.QUALITY.mittel;
+  for (const quality of [D.QUALITY.mittel, D.QUALITY.fasthoch, D.QUALITY.hoch]) staysClean(quality);
+});
+
+function staysClean(quality) {
+  const pool = new D.Pool(quality);
   const sun = new D.Sun(quality.shadow);
   const sizes = [];
   let live = 0;
@@ -121,7 +143,7 @@ test('Freigabe: Der Vorrat wächst über viele Bahnwechsel nicht, und jede Geome
       pool.sweep();
       old = s;
       s.root.traverse((o) => {
-        for (const v of [o.geometry, o.material, o.material?.map]) {
+        for (const v of [o.geometry, o.material, o.material?.map, o.material?.normalMap, o.material?.envMap]) {
           if (!v) continue;
           assert.ok(v instanceof BufferGeometry || v instanceof Material || v instanceof Texture);
           assert.ok([...pool.items.values()].some((e) => e.value === v), `${c.name}: ${v.type ?? 'Textur'} (${o.type}) ist nicht im Vorrat und bliebe liegen`);
@@ -138,7 +160,7 @@ test('Freigabe: Der Vorrat wächst über viele Bahnwechsel nicht, und jede Geome
   old.dispose();
   pool.dispose();
   assert.equal(live, 0, 'nach dem Ende ist alles freigegeben');
-});
+}
 
 test('Rückfall auf 2D: ohne WebGL, bei ?golf=2d und nach zwei verlorenen Kontexten; Stufe folgt dem Sparmodus', () => {
   const doc = globalThis.document;
@@ -152,9 +174,18 @@ test('Rückfall auf 2D: ohne WebGL, bei ?golf=2d und nach zwei verlorenen Kontex
   assert.equal(D.wish('?golf=quatsch'), null);
 
   const perf = (o) => ({ eco: false, level: 0, scale: 1, resolution: () => 1, ...o });
-  assert.equal(D.qualityFor(perf()).name, 'mittel');
+  assert.equal(D.qualityFor(perf()), D.QUALITY[D.STANDARD]);
   assert.equal(D.qualityFor(perf({ level: 1, eco: true })).name, 'leicht');
   assert.equal(D.qualityFor(perf(), true).name, 'leicht');
+  // Absenkung: vom Standard über „mittel“ nach „leicht“, wie auch immer der Schalter steht
+  assert.ok(D.QUALITY[D.STANDARD] && D.STANDARD !== 'leicht');
+  assert.equal(D.qualityFor(perf({ extras: true })), D.QUALITY[D.STANDARD]);
+  for (const name of ['mittel', 'glanz', 'fasthoch', 'hoch']) {
+    assert.equal(D.qualityFor(perf({ extras: true }), false, name).name, name);
+    assert.equal(D.qualityFor(perf({ extras: false }), false, name).name, 'mittel');
+    assert.equal(D.qualityFor(perf({ extras: true, level: 1, eco: true }), false, name).name, 'leicht');
+  }
+  for (const [name, q] of Object.entries(D.QUALITY)) assert.equal(q.name, name);
   assert.equal(D.renderWidth(D.QUALITY.mittel, perf(), 1920), 1280);
   assert.equal(D.renderWidth(D.QUALITY.leicht, perf(), 1920), 960);
   assert.ok(D.renderWidth(D.QUALITY.leicht, perf({ scale: 0.5 }), 1920) < 960);

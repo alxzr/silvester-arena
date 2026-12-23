@@ -3,10 +3,10 @@
 import * as T from '../../../vendor/three.module.min.js';
 import { BEAM, HOLE_R } from '../physics.js';
 import { Builder, X, Z, box, capsule, faceUp, flatDisc, merge, snowLump, sweep } from './geometry.js';
-import { decal, matte, painted } from './materials.js';
+import { coat, decal, lacquered, matte, painted } from './materials.js';
 import { boundsOf, circle, clipHalf, edgeDist, inside, offset, pieces, wallParts, zoneParts } from './shapes.js';
 import {
-  BELT_TILE, beltTexture, boostTexture, feltTexture, iceTexture, plankTexture, sandTexture, scrolling, snowTexture, tileTexture, woodTexture,
+  BELT_TILE, WAVE_TILE, beltTexture, boostTexture, feltTexture, iceTexture, plankTexture, sandTexture, scrolling, snowTexture, tileTexture, waterTexture, woodTexture,
 } from './textures.js';
 
 export const RAIL_H = 19; // Höhe der Bande
@@ -14,8 +14,13 @@ export const RAIL_W = 25; // Breite der äußeren Bande (nach außen, die Spielk
 const DROP = 74; // Höhenunterschied einer Rampe (Zone mit look 'slope')
 const RAMP_STEPS = 22;
 
+// Undurchsichtiges von vorn nach hinten zeichnen: Was Bälle, Banden und Rasen verdecken, rechnet die Grafikkarte dann
+// gar nicht erst aus. Das Gelände liegt unter allem und kommt deshalb zuletzt.
+export const BELOW = { lawn: 1, ground: 2 };
+
 const DOUBLE = { side: T.DoubleSide };
 const WHITE = '#fff4dc';
+export const DRIFT = { name: 'schnee', tile: 170, depth: 0.6, step: 2 }; // Schneewehen und Sand
 
 // ---------- Höhe des Bodens ----------
 /** Lage der Rampe einer Bahn: Richtung n (bergab) und ihr Anfang/Ende entlang n. null = Bahn ist eben. */
@@ -90,7 +95,7 @@ const ZONES = {
   ice(s, zone, lift) {
     const map = s.season ? iceTexture(s.pool) : tileTexture(s.pool);
     const parts = zoneParts(s.course, zone);
-    const m = matte(s.pool, `Eis ${s.season}`, () => ({ map, color: s.season ? '#d9ecfa' : '#ffffff', ...DOUBLE }));
+    const m = matte(s.pool, `Eis ${s.season}`, () => ({ map, color: s.season ? '#d9ecfa' : '#ffffff', gloss: 0.6, mirror: s.season ? 1.1 : 0.45, relief: { name: 'wellen', tile: 420, depth: 0.12, step: 1 }, ...DOUBLE }));
     s.mesh(surface(s, parts, s.cutouts, lift), m, { cast: false });
     curb(s, parts, s.season ? '#f2f8ff' : '#7e8db0', 2.2, true);
   },
@@ -116,8 +121,8 @@ const ZONES = {
       g.polygon(offset(poly, -14), cup ? [rim(14)] : [], put(5));
     }
     const m = s.season
-      ? matte(s.pool, 'Wehe', () => ({ map: snowTexture(s.pool), ...DOUBLE }))
-      : matte(s.pool, 'Sand', () => ({ map: sandTexture(s.pool), ...DOUBLE }));
+      ? matte(s.pool, 'Wehe', () => ({ map: snowTexture(s.pool), relief: DRIFT, ...DOUBLE }))
+      : matte(s.pool, 'Sand', () => ({ map: sandTexture(s.pool), relief: DRIFT, ...DOUBLE }));
     s.mesh(faceUp(g.build()), m, { cast: false });
   },
 
@@ -127,7 +132,13 @@ const ZONES = {
     for (const poly of parts) sweep(walls, poly, [[0, 0.5], [0, -26]], s.height);
     s.mesh(walls.build(), matte(s.pool, `Becken ${s.season}`, () => ({ color: s.season ? '#9fd0e6' : '#7d8aa0', ...DOUBLE })), { cast: false });
     s.mesh(surface(s, parts, [], -26), matte(s.pool, 'Grund', () => ({ color: '#062a45', ...DOUBLE })), { cast: false });
-    s.mesh(surface(s, parts, [], -8), matte(s.pool, 'Wasser', () => ({ color: '#1f8fd0', transparent: true, opacity: 0.8, ...DOUBLE })), { cast: false });
+    const water = matte(s.pool, 'Wasser', () => ({
+      map: (baked) => baked && waterTexture(s.pool, '#1f8fd0', baked), plain: '#1f8fd0', transparent: true, opacity: 0.8,
+      gloss: 0.8, mirror: 1.8, relief: { name: 'wellen', tile: WAVE_TILE, depth: 0.36, step: 1, scroll: true }, ...DOUBLE,
+    }));
+    s.mesh(surface(s, parts, [], -8), water, { cast: false });
+    const waves = water.normalMap ?? water.map;
+    s.anim((t) => { waves.offset.set((t * 0.05) % 1, (t * 0.032) % 1); });
     curb(s, parts, s.season ? '#f4faff' : '#b9b4a6', 3.2);
     glints(s, parts);
   },
@@ -135,7 +146,7 @@ const ZONES = {
   boost(s, zone, lift) {
     if (zone.look === 'slope') return arrows(s, zone, { color: '#d9ffd2', step: 88, pulse: () => 0.5 });
     const map = scrolling(s.pool, boostTexture(s.pool));
-    s.mesh(surface(s, zoneParts(s.course, zone), s.cutouts, lift, alongUv(zone, 130)), s.pool.add(new T.MeshLambertMaterial({ map, emissive: '#4a2c00', ...DOUBLE })), { cast: false });
+    s.mesh(surface(s, zoneParts(s.course, zone), s.cutouts, lift, alongUv(zone, 130)), s.pool.add(coat(s.pool, { map, emissive: '#4a2c00', ...DOUBLE })), { cast: false });
     edging(s, zone, '#2a1c4a');
     s.anim((t) => { map.offset.x = -((t * 1.1) % 1); });
     return undefined;
@@ -143,7 +154,7 @@ const ZONES = {
 
   belt(s, zone, lift) {
     const map = scrolling(s.pool, beltTexture(s.pool));
-    s.mesh(surface(s, zoneParts(s.course, zone), s.cutouts, lift, alongUv(zone, BELT_TILE)), s.pool.add(new T.MeshLambertMaterial({ map, ...DOUBLE })), { cast: false });
+    s.mesh(surface(s, zoneParts(s.course, zone), s.cutouts, lift, alongUv(zone, BELT_TILE)), s.pool.add(coat(s.pool, { map, ...DOUBLE })), { cast: false });
     edging(s, zone, '#a7adc4');
     // Spielzeit statt Bilduhr: das Band steht mit der Physik still und läuft genau so schnell, wie es den Ball zieht
     s.anim((t, time) => { map.offset.x = -(((time * zone.speed) / BELT_TILE) % 1); });
@@ -248,9 +259,9 @@ function cup(s) {
   const parts = [
     [new T.CylinderGeometry(HOLE_R, HOLE_R, 44, 36, 1, true).translate(0, -22.2, 0), (x, py) => (py > -8 ? '#8f9aa8' : '#2b333d')],
     [flatDisc(HOLE_R, 28).translate(0, -40, 0), '#04070a'],
-    [new T.TorusGeometry(HOLE_R + 0.8, 1.5, 6, 40).rotateX(Math.PI / 2).translate(0, 0.4, 0), [1.6, 1.6, 1.6]],
+    [new T.TorusGeometry(HOLE_R + 0.8, 1.5, 6, 40).rotateX(Math.PI / 2).translate(0, 0.4, 0), [1.6, 1.6, 1.6], 0.5],
   ];
-  s.mesh(merge(parts).translate(X(hx), y, Z(hy)), painted(s.pool), { cast: false });
+  s.mesh(merge(parts).translate(X(hx), y, Z(hy)), lacquered(s.pool), { cast: false });
 }
 
 function tee(s) {
@@ -361,7 +372,7 @@ function decks(s) {
 export function buildField(s) {
   const { course } = s;
   const felt = matte(s.pool, 'Rasen', () => ({ map: feltTexture(s.pool), ...DOUBLE }));
-  s.mesh(surface(s, s.areas, s.cutouts, 0), felt, { cast: false });
+  s.mesh(surface(s, s.areas, s.cutouts, 0), felt, { cast: false, order: BELOW.lawn });
   (course.zones ?? []).forEach((z, i) => ZONES[z.type](s, z, 0.6 + i * 0.12));
   decks(s);
   contactShade(s);

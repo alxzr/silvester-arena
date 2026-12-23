@@ -7,7 +7,8 @@ import { BALL_VIEW_R } from './actors.js';
 import { placeTag } from './labels.js';
 import { Pool } from './pool.js';
 import { GolfScene, Sun } from './scene.js';
-import { openSurface, qualityFor, renderWidth } from './support.js';
+import './shadows.js';
+import { STANDARD, openSurface, qualityFor, renderWidth } from './support.js';
 
 const MARGIN = { top: 26, bottom: 92, side: 44 }; // unten steht das Bahnschild
 const FOLLOW_AFTER_S = 1.2; // so lange bleibt die Kamera nach dem Einlochen am Loch
@@ -15,14 +16,20 @@ const FOLLOW_AFTER_S = 1.2; // so lange bleibt die Kamera nach dem Einlochen am 
 export class View3d {
   /**
    * @param {{host:HTMLElement, overlay:HTMLElement, players:{id:string,name:string,color:string}[], season:boolean,
-   *   perf:object, isEco:()=>boolean, onLost:()=>void}} o  host: Ebene fürs Bild, overlay: Ebene für die Schilder
+   *   perf:object, isEco:()=>boolean, onLost:()=>void, standard?:string}} o  host: Ebene fürs Bild, overlay: Ebene für die
+   *   Schilder, standard: Grafikstufe, solange nichts sparen will (Vorgabe STANDARD; die Mess-App setzt sie selbst)
    */
   constructor(o) {
-    Object.assign(this, o);
+    Object.assign(this, { standard: STANDARD, ...o });
     this.labels = {};
     this.images = {};
     this.trail = [];
-    this.openRenderer(qualityFor(this.perf, this.isEco()));
+    this.openRenderer(this.wantedQuality());
+    this.perf.wantExtras?.(this.standard !== 'mittel'); // mehr als „mittel“ ist Kür: fällt zuerst weg
+  }
+
+  wantedQuality() {
+    return qualityFor(this.perf, this.isEco(), this.standard);
   }
 
   // ---------- WebGL-Fläche ----------
@@ -39,11 +46,11 @@ export class View3d {
     this.canvas.addEventListener('webglcontextlost', this.lost);
     const r = (this.renderer = new T.WebGLRenderer({ ...surface, antialias: quality.aa }));
     r.shadowMap.enabled = true;
-    r.shadowMap.type = T.PCFSoftShadowMap;
+    r.shadowMap.type = T.PCFShadowMap; // mit eigenem Weichzeichner, siehe shadows.js
     r.shadowMap.autoUpdate = quality.live;
     r.toneMapping = T.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.12;
-    this.pool = new Pool();
+    this.pool = new Pool(quality);
     this.sun = new Sun(quality.shadow);
     this.host.append(this.canvas);
   }
@@ -61,6 +68,7 @@ export class View3d {
   }
 
   dispose() {
+    this.perf.wantExtras?.(false);
     this.closeRenderer();
     for (const l of Object.values(this.labels)) l.root.remove();
     this.plate?.remove();
@@ -68,10 +76,15 @@ export class View3d {
     this.plate = null;
   }
 
-  /** Sparmodus oder Automatik haben umgeschaltet: neue Fläche (Kantenglättung steht beim Anlegen fest), Bahn neu bauen. */
-  matchQuality() {
-    const q = qualityFor(this.perf, this.isEco());
+  /**
+   * Sparmodus oder Automatik haben umgeschaltet: neue Fläche (Kantenglättung steht beim Anlegen fest), Bahn neu bauen.
+   * Das hält das Bild kurz an – deshalb nie, solange ein Ball rollt oder fällt oder jemand zielt. Die Automatik misst
+   * so lange nicht weiter, sonst stufte sie wegen der alten Stufe gleich noch einmal ab.
+   */
+  matchQuality(busy) {
+    const q = this.wantedQuality();
     if (q === this.quality) return;
+    if (busy) return void this.perf.pause?.();
     this.closeRenderer();
     this.openRenderer(q);
     if (this.course) this.setCourse(this.course, this.no);
@@ -133,7 +146,7 @@ export class View3d {
    * @param {number} t Bilduhr in s @param {number} W @param {number} H Bühne in px
    */
   draw(state, t, W, H) {
-    this.matchQuality();
+    this.matchQuality(!!state.aim || state.balls.some((o) => o.ball.moving) || this.sinkingAt(t));
     const dt = Math.max(0, Math.min(0.1, t - (this.clock ?? t)));
     this.clock = t;
     this.calm = state.calm;
@@ -147,11 +160,16 @@ export class View3d {
     const b = cur?.ball;
     const rolling = !!b?.moving;
     this.track(b, rolling, state, t);
-    const late = this.sinking && t - this.sinking.t0 < FOLLOW_AFTER_S;
+    const late = this.sinkingAt(t);
     const target = rolling ? [b.x, b.y] : late && !state.aim ? this.course.hole : null;
     s.update({ ...state, trail: this.trail, sinking: this.sinking, target }, t, dt);
     this.renderer.render(s.root, s.camera);
     this.drawLabels(state, dt, W, H);
+  }
+
+  /** Läuft das Einlochen (samt Blick aufs Loch) gerade noch? */
+  sinkingAt(t) {
+    return !!this.sinking && t - this.sinking.t0 < FOLLOW_AFTER_S;
   }
 
   track(b, rolling, state, t) {

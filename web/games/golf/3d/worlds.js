@@ -12,26 +12,34 @@
 //   props         [Requisite, Anzahl, Abstand (1 = berühren sich fast), Bereich im Feld]
 import * as T from '../../../vendor/three.module.min.js';
 import { Builder, X, Z } from './geometry.js';
-import { RAIL_H } from './field.js';
+import { BELOW, DRIFT, RAIL_H } from './field.js';
 import { glow, matte } from './materials.js';
+import { seeded } from '../render.js';
 import { edgeDist, inside, offset } from './shapes.js';
 import { PROPS, VARIANTS, propMesh } from './props.js';
-import { blobTexture, cobbleTexture, concreteTexture, meadowTexture, plankTexture, slabTexture, snowTexture } from './textures.js';
+import {
+  COBBLE_TILE, FIELD_TILE, SLAB_TILE, blobTexture, cobbleTexture, concreteTexture, meadowTexture, plankTexture, skyTexture, slabTexture, snowTexture, snowfieldTexture,
+} from './textures.js';
 
-const plain = (color) => (s) => matte(s.pool, `Gelände ${color}`, () => ({ color }));
-const covered = (key, map) => (s) => matte(s.pool, `Gelände ${key}`, () => ({ map: map(s.pool) }));
-const snowBed = (s) => matte(s.pool, 'Wehe', () => ({ map: snowTexture(s.pool), side: T.DoubleSide }));
+/** Gelände mit Textur; map(pool, baked) malt das Relief mit hinein, wenn es nicht der Shader zeichnet. */
+const covered = (key, map, relief) => (s) => matte(s.pool, `Gelände ${key}`, () => ({ map: (baked) => map(s.pool, baked), relief, vertexColors: true }));
+const snowfield = (color) => (s) => matte(s.pool, `Gelände ${color}`, () => ({
+  map: (baked) => baked && snowfieldTexture(s.pool, color, baked), plain: color, relief: { name: 'schnee', tile: FIELD_TILE, depth: 0.5, step: 2 }, vertexColors: true,
+}));
+const COBBLES = { name: 'pflaster', tile: COBBLE_TILE, depth: 0.55, step: 2 };
+const FLAGSTONES = { name: 'platten', tile: SLAB_TILE, depth: 0.6, step: 2 };
+const snowBed = (s) => matte(s.pool, 'Wehe', () => ({ map: snowTexture(s.pool), relief: DRIFT, side: T.DoubleSide }));
 const plankBed = (s) => matte(s.pool, 'Planken', () => ({ map: plankTexture(s.pool), side: T.DoubleSide }));
 const hedgeBed = (s) => matte(s.pool, 'Hecke', () => ({ map: meadowTexture(s.pool, '#3f8a55', '10,50,30', '170,230,150'), side: T.DoubleSide }));
 
 const WIDE = [-520, -900, 2120, 1240]; // ganze Umgebung
 const BACK = [-250, -420, 1850, 110]; // hinter der Bahn
-const NIGHT = { hemi: ['#a9bcff', '#2c3768', 0.62], sun: ['#ffe9cf', 2.15], light: 'lamp' };
+const NIGHT = { hemi: ['#a9bcff', '#2c3768', 0.7], sun: ['#ffe9cf', 2.15], light: 'lamp' };
 const WINTER = { ...NIGHT, sky: '#141d45', fog: '#1b2755', railSnow: true, flakes: true, bed: snowBed };
 const SUMMER = { ...NIGHT, hemi: ['#b4c6ff', '#2c4a52', 0.85], sun: ['#ffe6c4', 2.2], bed: hedgeBed };
 const CELLAR = {
   sky: '#170d0a', fog: '#170d0a', hemi: ['#ffd9ae', '#2a150c', 0.75], sun: ['#ffe2ba', 2.1],
-  ground: covered('Keller', (p) => slabTexture(p, 'keller')), bed: plankBed, light: 'candle', flicker: true,
+  ground: covered('Keller', (p, baked) => slabTexture(p, 'keller', baked), FLAGSTONES), bed: plankBed, light: 'candle', flicker: true,
   props: [['barrel', 22, 1.05, WIDE], ['crate', 14, 1.05, WIDE]],
 };
 const HALL = {
@@ -43,15 +51,15 @@ const CITY = { ...NIGHT, sky: '#12132b', fog: '#1a1b3a', light: 'lamp', bed: hed
 /** Index = course.world (siehe WORLDS in courses.js). */
 export const WORLDS_3D = [
   { // Schneegarten / Garten bei Nacht
-    season: { ...WINTER, ground: plain('#90a5dc'), hills: true, props: [['fir', 46, 0.86, WIDE], ['rock', 9, 1, WIDE], ['snowman', 3, 1.2, [0, -60, 1600, 1050]]] },
+    season: { ...WINTER, ground: snowfield('#90a5dc'), hills: true, props: [['fir', 46, 0.86, WIDE], ['rock', 9, 1, WIDE], ['snowman', 3, 1.2, [0, -60, 1600, 1050]]] },
     neutral: { ...SUMMER, sky: '#101c33', fog: '#15283f', ground: covered('Garten', (p) => meadowTexture(p, '#2c5560', '14,36,52', '110,170,150')), hills: true, props: [['tree', 30, 0.95, WIDE], ['flowers', 26, 1, [-300, -200, 1900, 1150]], ['rock', 5, 1, WIDE]] },
   },
   { // Winterdorf / Dorfplatz
-    season: { ...WINTER, ground: covered('Pflaster', (p) => cobbleTexture(p, true)), bulbs: true, props: [['house', 6, 0.95, [-150, -160, 1750, 110]], ['house', 14, 1, WIDE], ['fir', 12, 1, WIDE]] },
-    neutral: { ...SUMMER, sky: '#1a1838', fog: '#242046', ground: covered('Dorfplatz', (p) => cobbleTexture(p, false)), bulbs: true, props: [['house', 6, 0.95, [-150, -160, 1750, 110]], ['house', 12, 1, WIDE], ['tree', 14, 1, WIDE]] },
+    season: { ...WINTER, ground: covered('Pflaster', (p, baked) => cobbleTexture(p, true, baked), COBBLES), bulbs: true, props: [['house', 6, 0.95, [-150, -160, 1750, 110]], ['house', 14, 1, WIDE], ['fir', 12, 1, WIDE]] },
+    neutral: { ...SUMMER, sky: '#1a1838', fog: '#242046', ground: covered('Dorfplatz', (p, baked) => cobbleTexture(p, false, baked), COBBLES), bulbs: true, props: [['house', 6, 0.95, [-150, -160, 1750, 110]], ['house', 12, 1, WIDE], ['tree', 14, 1, WIDE]] },
   },
   { // Bergsee
-    season: { ...WINTER, ground: plain('#86a6d8'), hills: true, props: [['rock', 18, 1, WIDE], ['fir', 34, 0.86, WIDE]] },
+    season: { ...WINTER, ground: snowfield('#86a6d8'), hills: true, props: [['rock', 18, 1, WIDE], ['fir', 34, 0.86, WIDE]] },
     neutral: { ...SUMMER, sky: '#122544', fog: '#1b3558', ground: covered('Ufer', (p) => meadowTexture(p, '#3f6678', '20,44,70', '150,190,190')), hills: true, props: [['rock', 20, 1, WIDE], ['fir', 34, 0.86, WIDE]] },
   },
   { // Stadt bei Nacht
@@ -82,15 +90,33 @@ function terrain(s) {
   };
 }
 
-function ground(s) {
-  const [nx, ny] = s.world.hills ? [84, 64] : [1, 1];
+/**
+ * Gelände. Der Lichtkegel jeder Laterne ist in die Eckfarben gerechnet (kostet beim Zeichnen nichts); die Laternen, die
+ * auf dieser Stufe wirklich leuchten, sind ausgenommen.
+ * @param {T.Vector3[]} painted Lichter, die nur gemalt sind
+ */
+function ground(s, painted) {
+  const [nx, ny] = [84, 64];
+  const warm = new T.Color(LAMP.color).lerp(new T.Color('#ffffff'), 0.25); // hell beleuchtet wirkt es weniger satt
+  const lit = (x, y, z) => {
+    let q = 0;
+    for (const p of painted) {
+      const up = p.y - y;
+      const d2 = (p.x - x) ** 2 + (p.z - z) ** 2 + up * up;
+      const fade = Math.max(0, 1 - (d2 / LAMP.reach ** 2) ** 2);
+      q += ((LAMP.power / d2) * fade * fade * up) / Math.sqrt(d2);
+    }
+    const k = Math.min(4, q / 1.9); // 1,9: so hell ist der Boden ohne Laterne etwa
+    return [1 + warm.r * k, 1 + warm.g * k, 1 + warm.b * k];
+  };
   const [x0, y0, w, h] = [-1100, -1700, 3800, 3400];
   const g = new Builder();
   for (let j = 0; j <= ny; j++) {
     for (let i = 0; i <= nx; i++) {
       const x = x0 + (w * i) / nx;
       const y = y0 + (h * j) / ny;
-      g.vertex(X(x), s.hill(x, y), Z(y), x, y);
+      const up = s.hill(x, y);
+      g.vertex(X(x), up, Z(y), x, y, lit(X(x), up, Z(y)));
     }
   }
   for (let j = 0; j < ny; j++) {
@@ -99,13 +125,14 @@ function ground(s) {
       g.quad(a, a + nx + 1, a + nx + 2, a + 1);
     }
   }
-  s.mesh(g.build(), s.world.ground(s), { cast: false });
+  s.mesh(g.build(), s.world.ground(s), { cast: false, order: BELOW.ground });
 }
 
 function lights(s) {
   const { sky, fog, hemi, sun } = s.world;
   s.root.background = new T.Color(sky);
   s.root.fog = new T.Fog(fog, 1900, 3900);
+  if (s.quality.physical) s.root.environment = skyTexture(s.pool);
   s.root.add(new T.HemisphereLight(hemi[0], hemi[1], hemi[2]));
   s.sun.aim(X((s.box.x0 + s.box.x1) / 2), Z((s.box.y0 + s.box.y1) / 2), sun[0], sun[1]);
   s.root.add(s.sun.light, s.sun.light.target);
@@ -167,10 +194,14 @@ function place(s, items) {
   }
 }
 
-/** Lichtscheine an allen Laternen; wirklich leuchten nur so viele, wie die Grafikstufe erlaubt. */
+const LAMP = { color: '#ff9d45', power: 60000, reach: 700 };
+/**
+ * Lichtscheine an allen Laternen; wirklich leuchten nur so viele, wie die Grafikstufe erlaubt.
+ * @returns {T.Vector3[]} die Lichter der übrigen
+ */
 function lampLight(s, items) {
   const lamps = items.filter((it) => PROPS[it.kind].light);
-  if (!lamps.length) return;
+  if (!lamps.length) return [];
   const g = new T.BufferGeometry();
   const spots = lamps.map((it) => new T.Vector3(X(it.x), s.hill(it.x, it.y) + PROPS[it.kind].light, Z(it.y)));
   g.setFromPoints(spots);
@@ -181,12 +212,13 @@ function lampLight(s, items) {
   const mid = [(s.box.x0 + s.box.x1) / 2, (s.box.y0 + s.box.y1) / 2];
   const order = lamps.map((it, i) => ({ i, d: Math.hypot(it.x - mid[0], it.y - mid[1]) })).sort((a, b) => a.d - b.d);
   for (let k = 0; k < s.quality.lights; k++) {
-    const power = 60000;
-    const l = new T.PointLight('#ff9d45', order[k] ? power : 0, 700, 2); // Anzahl bleibt je Stufe gleich (sonst übersetzt three.js neu)
+    const { power } = LAMP;
+    const l = new T.PointLight(LAMP.color, order[k] ? power : 0, LAMP.reach, 2); // Anzahl bleibt je Stufe gleich (sonst übersetzt three.js neu)
     if (order[k]) l.position.copy(spots[order[k].i]);
     s.root.add(l);
     if (s.world.flicker) s.anim((t) => { l.intensity = power * (1 + 0.07 * Math.sin(t * 11) + 0.05 * Math.sin(t * 17)); });
   }
+  return order.slice(s.quality.lights).map(({ i }) => spots[i]);
 }
 
 /** Lichterkette auf der inneren Kante der Bande samt farbigem Schein. */
@@ -217,7 +249,7 @@ function bulbs(s) {
 
 function snowfall(s) {
   const n = s.quality.flakes;
-  const r = s.rnd;
+  const r = seeded(s.no + 7); // eigener Zufall: die Flockenzahl der Stufe soll nichts anderes verschieben
   const pos = new Float32Array(n * 3);
   const flakes = Array.from({ length: n }, () => [r(), r(), r(), 0.5 + r()]);
   const g = s.pool.add(new T.BufferGeometry());
@@ -242,10 +274,9 @@ export function buildWorld(s) {
   lights(s);
   s.hill = terrain(s);
   s.free = (x, y, rad, h) => isFree(s, x, y, rad, h);
-  ground(s);
   const items = scatter(s);
   place(s, items);
-  lampLight(s, items);
+  ground(s, lampLight(s, items));
   if (s.world.bulbs) bulbs(s);
   if (s.world.flakes) snowfall(s);
   s.world.extra?.(s);

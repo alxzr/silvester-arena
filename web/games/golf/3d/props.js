@@ -3,7 +3,7 @@
 import * as T from '../../../vendor/three.module.min.js';
 import { seeded } from '../render.js';
 import { Builder, ball, box, lathe, merge, rgb, tube } from './geometry.js';
-import { painted, paintedFacets, paintedWood } from './materials.js';
+import { lacquered, painted, paintedFacets, paintedWood } from './materials.js';
 import { barrelParts } from './obstacles.js';
 import { TAU } from './shapes.js';
 
@@ -128,7 +128,7 @@ const crate = (v) => {
     for (let j = 0; j < 3; j++) {
       const wine = (i * 3 + j + v) % 4 === 0;
       const [x, z] = [-39 + i * 26, -24 + j * 24];
-      parts.push([lathe([[0, 6], [10, 6], [10.5, 40], [4, 54], [3.6, 70], [0, 70]], 10).translate(x, 0, z), wine ? '#6d1f30' : '#2c6b48'], [tube(4.6, 4.6, 15, x, 57, z, 8), '#f0c04a']);
+      parts.push([lathe([[0, 6], [10, 6], [10.5, 40], [4, 54], [3.6, 70], [0, 70]], 10).translate(x, 0, z), wine ? '#6d1f30' : '#2c6b48', 0.6], [tube(4.6, 4.6, 15, x, 57, z, 8), '#f0c04a', 0.9]);
     }
   }
   return parts;
@@ -193,7 +193,7 @@ const lamp = (v, winter) => [
 ];
 
 const candle = () => [
-  [lathe([[0, 0], [22, 0], [24, 5], [20, 6], [0, 6]], 20), '#c39243'],
+  [lathe([[0, 0], [22, 0], [24, 5], [20, 6], [0, 6]], 20), '#c39243', 0.9],
   [tube(10, 9, 32, 0, 6, 0, 16), [1.5, 1.15, 0.7]],
   [lathe([[0, 38], [3.4, 43], [2.4, 50], [0, 58]], 10), [8, 5, 1.8]],
 ];
@@ -205,14 +205,14 @@ export const PROPS = {
   house: { rad: 118, h: 190, parts: house, facing: true },
   tower: { rad: 92, h: 235, parts: tower, facing: true },
   barrel: { rad: 46, h: 92, parts: () => barrelParts(44, 92), material: paintedWood },
-  crate: { rad: 60, h: 66, parts: crate },
+  crate: { rad: 60, h: 66, parts: crate, material: lacquered },
   chest: { rad: 58, h: 100, parts: chest },
   reel: { rad: 54, h: 92, parts: reel },
   bench: { rad: 96, h: 92, parts: bench, facing: true },
   flowers: { rad: 30, h: 26, parts: flowers, shadow: false },
   snowman: { rad: 30, h: 112, parts: snowman, facing: true },
   lamp: { rad: 24, h: 98, parts: lamp, shadow: false, facing: true, light: 78 },
-  candle: { rad: 24, h: 58, parts: candle, shadow: false, light: 50 },
+  candle: { rad: 24, h: 58, parts: candle, shadow: false, light: 50, material: lacquered },
 };
 export const VARIANTS = 3;
 

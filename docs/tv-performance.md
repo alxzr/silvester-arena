@@ -107,11 +107,30 @@ Was die Messung zeigt:
 
 Am Fernseher zeichnet three.js die Bahnen; die Werte oben gelten für die 2D-Fassung, die als Rückfall bleibt.
 
-- Zwei Grafikstufen (`3d/support.js`): **mittel** (1280 × 720, Kantenglättung, laufende Schatten, ein Laternenlicht,
-  200 Flocken) ist Standard, **leicht** (960 × 540, ohne Kantenglättung, feste Schatten, kein Laternenlicht) gilt im
-  Sparmodus und sobald `perf.js` abstuft. Umgeschaltet wird auch mitten in der Bahn.
-- Gemessen mit dem Prototyp auf einem Philips-TV (Mali-G57, 2 GB, WebView 159, 1080p60): mittel 59–60 FPS bei rund
-  7 ms JavaScript je Bild, leicht 60 FPS. Die fertige Fassung ist auf dem Gerät noch nicht gemessen.
+- Grafikstufen (`3d/support.js`, Tabelle `QUALITY`):
+
+  | Stufe | Zeigt | Shader-Aufwand* |
+  |---|---|---|
+  | `leicht` | 960 × 540, ohne Kantenglättung, feste Schatten, kein Laternenlicht | – |
+  | `mittel` | 1280 × 720, Kantenglättung, laufende Schatten, eine echte Laterne; Relief und übrige Laternen aufgemalt | 1 |
+  | `glanz` | dazu Glanzlicht und Spiegelung auf Ball, Eis, Wasser, Metall, Lack und Flaschen | rund 1,05 |
+  | `fasthoch` | dazu echtes Relief auf Gelände und Wehen, zweite echte Laterne, 250 Flocken | rund 1,2 |
+  | `hoch` | volle Materialrechnung (Rauheit, Umgebungslicht) auf allen Flächen | rund 2,5–3 |
+
+  *Zeit je Bild mit Software-WebGL im Verhältnis zu `mittel`, vier Bahnen. Das ordnet nur den Rechenaufwand je Pixel
+  ein; Bildraten am Fernseher lassen sich daraus nicht ableiten.
+- **Standard** ist die Konstante `STANDARD` in `3d/support.js`, zurzeit `mittel`, bis die Stufen am Gerät gemessen sind
+  (Mess-App „Golf-3D-Test 2“).
+- **Absenkung:** Alles über `mittel` ist „Kür“ (`perf.extras`). Bleibt die Bildrate rund 8 s lang unter 90 %, fällt zuerst
+  die Kür weg, erst danach greifen die Stufen oben (→ `leicht`). Zurück kommt sie nur zwischen zwei Spielen und höchstens
+  einmal; danach bleibt sie bis zum nächsten App-Update aus. Ein Wechsel legt die WebGL-Fläche neu an und hält das Bild
+  kurz an, deshalb wartet er, bis kein Ball rollt und niemand zielt.
+- **Warum das wenig kostet:** Die Sonne steht auf allen Bahnen gleich, also lassen sich Relief und Laternenschein in Texturen
+  und Eckfarben rechnen. Der Schattenfilter braucht 9 statt 16 Zugriffe (`3d/shadows.js`). Rasen und Gelände werden nach
+  allem gezeichnet, was sie verdeckt. Glanz rechnen nur kleine Flächen.
+- Gemessen mit dem Prototyp auf einem Philips-TV (Mali-G57, 2 GB, WebView 159, 1080p60): voll (1920 × 1080) 14–25 FPS,
+  hoch 46–49, mittel 59–60 bei rund 7 ms JavaScript je Bild, leicht 60. Die fertige Fassung ist auf dem Gerät noch nicht
+  gemessen.
 - Budget je Bahn (`renderer.info`, ohne/mit Schattenpass): der Prototyp lag bei 41–62 / 61–102 Zeichenaufrufen und
   52–79 / 75–140 Tsd. Dreiecken; die 24 Bahnen liegen bei 29–59 / 39–71 und 18–61 / 29–104 Tsd.
 - **Rückfall auf 2D** (`games/golf/render.js`): kein WebGL 2, nur Software-WebGL, Fehler beim Zeichnen oder verlorener

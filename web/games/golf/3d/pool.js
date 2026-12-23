@@ -5,7 +5,9 @@
 // Holt sich make() selbst etwas aus dem Vorrat (Material → Textur), bleibt das so lange liegen wie sein Nutzer.
 // So bleibt Gemeinsames samt fertig übersetztem Shader liegen, der Rest geht sofort weg.
 export class Pool {
-  constructor() {
+  /** @param {object} quality Grafikstufe (support.js); nach ihr richten sich alle Materialien aus diesem Vorrat */
+  constructor(quality = {}) {
+    this.quality = quality;
     this.items = new Map();
     this.generation = 0;
     this.serial = 0;

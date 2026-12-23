@@ -2,7 +2,7 @@
 // Merken je Gerät, Verfall nach App-Update – mit künstlicher Uhr (Bild-Zeitstempel in ms).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PerfGovernor, sizeCanvas, refreshFromIntervals, measuredRefresh, STORE_KEY, WINDOW_MS, UP_MIN_MS } from '../web/tv/perf.js';
+import { PerfGovernor, sizeCanvas, refreshFromIntervals, measuredRefresh, STORE_KEY, WINDOW_MS, UP_MIN_MS, EXTRAS_MS, EXTRAS_TRIES } from '../web/tv/perf.js';
 import { GameClock, GameShell } from '../web/core/shell.js';
 
 function memStorage(init = {}) {
@@ -339,4 +339,63 @@ test('selbst gemessene Rate gilt mindestens als 50 Hz (ausgelasteter Browser ist
   assert.equal(measuredRefresh(60), 60);
   assert.equal(measuredRefresh(120), 120);
   assert.equal(measuredRefresh(null), null);
+});
+
+test('Kür: fällt vor der ersten Stufe weg, kommt einmal zwischen zwei Spielen wieder und bleibt nach dem zweiten Fehlschlag aus', () => {
+  const storage = memStorage();
+  const p = governor({ storage });
+  const c = { t: 0 };
+  const levels = [];
+  p.onChange((l) => levels.push(l));
+  const game = (ms, fps) => {
+    p.beginGame(c.t);
+    p.wantExtras(true);
+    play(p, c, ms, fps);
+  };
+  p.setBuild('a');
+  game(WINDOW_MS + EXTRAS_MS - 300, 50);
+  assert.equal(p.extras, true, 'erst nach dem Messfenster und EXTRAS_MS');
+  play(p, c, 600, 50);
+  assert.equal(p.extras, false, '50 FPS sind für die Kür zu wenig');
+  assert.equal(p.level, 0, '… für die volle Grafik ohne Kür aber nicht');
+  play(p, c, UP_MIN_MS + 1000, 60);
+  assert.equal(p.extras, false, 'nie mitten im Spiel zurück');
+  p.endGame();
+  assert.equal(p.extras, true, 'zweiter Versuch');
+  game(WINDOW_MS + EXTRAS_MS + 300, 48);
+  assert.equal(p.extras, false);
+  assert.equal(p.extrasFailed, EXTRAS_TRIES);
+  for (let i = 0; i < 3; i++) {
+    play(p, c, UP_MIN_MS + 1000, 60);
+    p.endGame();
+    assert.equal(p.extras, false, 'jetzt ist Schluss');
+    p.beginGame(c.t);
+  }
+  assert.deepEqual(levels, []);
+  play(p, c, WINDOW_MS + 300, 30);
+  assert.equal(p.level, 1, 'auch ohne Kür zu langsam: dann die Stufe');
+
+  const again = governor({ storage });
+  assert.equal(again.extras, false, 'gemerkt je Gerät');
+  again.setBuild('b');
+  assert.equal(again.extras, true, 'nach einem App-Update neu versuchen');
+});
+
+test('Kür: kurzer Hänger beim Bahnwechsel oder Pause zählt nicht; Spiele ohne Kür berührt das nicht', () => {
+  const p = governor();
+  const c = { t: 0 };
+  p.beginGame(0);
+  p.wantExtras(true);
+  for (let i = 0; i < 4; i++) {
+    play(p, c, 8000, 60);
+    play(p, c, 700, 12); // Bahn bauen
+  }
+  play(p, c, WINDOW_MS + 500, 50);
+  p.pause(); // View3d wartet mit dem Umschalten auf das Ende des Schlags
+  play(p, c, WINDOW_MS + 500, 50);
+  assert.equal(p.extras, true);
+  p.wantExtras(false);
+  play(p, c, 20_000, 50);
+  assert.equal(p.extras, true);
+  assert.equal(p.level, 0);
 });

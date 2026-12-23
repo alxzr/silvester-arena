@@ -75,14 +75,16 @@ export function faceUp(g) {
 
 /**
  * Mehrere Körper zu einem Netz mit Eckfarben verschmelzen (ein Zeichenaufruf statt vieler).
- * @param {[T.BufferGeometry, string|number[]|((x:number,y:number,z:number,ny:number)=>string|number[])][]} parts
+ * @param {[T.BufferGeometry, string|number[]|((x:number,y:number,z:number,ny:number)=>string|number[]), number?][]} parts
+ *   dritter Wert: Glanz 0…1 (bis 0,6 Lack oder Glas, darüber Metall) – sichtbar nur mit lacquered()
  */
 export function merge(parts) {
   const pos = [];
   const nor = [];
   const uv = [];
   const col = [];
-  for (const [source, color] of parts) {
+  const gloss = [];
+  for (const [source, color, shine = 0] of parts) {
     const g = source.index ? source.toNonIndexed() : source;
     const { position: p, normal: n, uv: u } = g.attributes;
     const fixed = typeof color === 'function' ? null : rgb(color);
@@ -91,6 +93,7 @@ export function merge(parts) {
       nor.push(n.getX(i), n.getY(i), n.getZ(i));
       uv.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0);
       col.push(...(fixed ?? rgb(color(p.getX(i), p.getY(i), p.getZ(i), n.getY(i)))));
+      gloss.push(shine);
     }
   }
   const g = new T.BufferGeometry();
@@ -98,6 +101,7 @@ export function merge(parts) {
   g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  if (gloss.some((q) => q > 0)) g.setAttribute('gloss', new T.Float32BufferAttribute(gloss, 1));
   return g;
 }
 
@@ -105,6 +109,7 @@ export function merge(parts) {
 export const box = (w, h, d, x = 0, y = 0, z = 0) => new T.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 export const tube = (r0, r1, h, x = 0, y = 0, z = 0, n = 16) => new T.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z);
 export const ball = (r, x = 0, y = 0, z = 0, w = 14, h = 10) => new T.SphereGeometry(r, w, h).translate(x, y, z);
+/** Drehkörper. Profil [[Radius, Höhe], …] von unten nach oben – umgekehrt zeigen die Normalen nach innen (Schattenstreifen). */
 export const lathe = (profile, n = 28) => new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), n);
 export const flatRing = (r0, r1, n = 40) => new T.RingGeometry(r0, r1, n).rotateX(-Math.PI / 2);
 export const flatDisc = (r, n = 32) => new T.CircleGeometry(r, n).rotateX(-Math.PI / 2);

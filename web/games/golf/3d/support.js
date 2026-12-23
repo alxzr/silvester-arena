@@ -1,15 +1,27 @@
 // Kann und soll dieses Gerät Minigolf in 3D zeigen? Bewusst ohne three.js: Wer nur 2D kann, lädt es gar nicht erst.
 //
-// Grafikstufen (gemessen auf einem Philips-TV mit Mali-G57): „mittel“ hält 60 Bilder pro Sekunde, „leicht“ ist die
-// Rückfallstufe für den Sparmodus und die Absenkung durch web/tv/perf.js.
+// Grafikstufen, von leicht nach schön (gemessen auf einem Philips-TV mit Mali-G57: „mittel“ hält 60 Bilder pro Sekunde).
+//   width, aa, shadow, live   Bildbreite, Kantenglättung, Größe der Schattenkarte, Schatten jedes Bild neu
+//   lights, flakes            Laternen, die wirklich leuchten, und Schneeflocken
+//   gloss                     Glanz und Spiegelung auf Ball, Eis, Wasser, Metall, Lack und Flaschen
+//   relief                    vom Shader gezeichnetes Relief: 0 keins (dann in die Farbe gemalt), 1 nur Glänzendes, 2 auch Gelände und Wehen
+//   physical                  volle Materialrechnung mit Rauheit und Umgebungslicht auf allen Flächen
 export const QUALITY = {
-  mittel: { name: 'mittel', width: 1280, aa: true, shadow: 1024, live: true, lights: 1, flakes: 200 },
-  leicht: { name: 'leicht', width: 960, aa: false, shadow: 1024, live: false, lights: 0, flakes: 0 },
+  leicht: { name: 'leicht', width: 960, aa: false, shadow: 1024, live: false, lights: 0, flakes: 0, gloss: false, relief: 0, physical: false },
+  mittel: { name: 'mittel', width: 1280, aa: true, shadow: 1024, live: true, lights: 1, flakes: 200, gloss: false, relief: 0, physical: false },
+  glanz: { name: 'glanz', width: 1280, aa: true, shadow: 1024, live: true, lights: 1, flakes: 200, gloss: true, relief: 1, physical: false },
+  fasthoch: { name: 'fasthoch', width: 1280, aa: true, shadow: 1024, live: true, lights: 2, flakes: 250, gloss: true, relief: 2, physical: false },
+  hoch: { name: 'hoch', width: 1280, aa: true, shadow: 1024, live: true, lights: 2, flakes: 250, gloss: true, relief: 2, physical: true },
 };
 
+/** DER Schalter für den Standard im Spiel: mittel, glanz, fasthoch oder hoch. Schafft der Fernseher ihn nicht,
+ *  geht es über „mittel“ nach „leicht“ (siehe perf.extras in web/tv/perf.js). */
+export const STANDARD = 'mittel';
+
 /** Grafikstufe zur aktuellen Lage der Automatik (perf: PerfGovernor); eco: Sparmodus der Spielleitung. */
-export function qualityFor(perf, eco = false) {
-  return perf.eco || perf.level > 0 || eco ? QUALITY.leicht : QUALITY.mittel;
+export function qualityFor(perf, eco = false, standard = STANDARD) {
+  if (perf.eco || perf.level > 0 || eco) return QUALITY.leicht;
+  return perf.extras === false ? QUALITY.mittel : QUALITY[standard];
 }
 
 /** Breite des 3D-Bildes: nie mehr als die Stufe erlaubt und nie mehr, als der Bildschirm zeigt. */

@@ -4,7 +4,7 @@ import * as T from '../../../vendor/three.module.min.js';
 import { BALL_R, HOLE_R } from '../physics.js';
 import { AIM_DOTS, aimLength } from '../render.js';
 import { Strip, X, Z } from './geometry.js';
-import { decal, matte } from './materials.js';
+import { coat, decal, matte } from './materials.js';
 import { TAU } from './shapes.js';
 import { ballTexture, blobTexture } from './textures.js';
 
@@ -32,7 +32,7 @@ class Ball {
     this.spin = new T.Quaternion().setFromEuler(new T.Euler(0.5, 0.4, 0.9 + slot));
     const g = s.pool.get('Ball', () => new T.SphereGeometry(BALL_VIEW_R, 32, 22));
     // immer „durchsichtig“ angelegt: so wechselt der Ball zwischen blass und voll ohne neuen Shader
-    this.material = s.pool.add(new T.MeshLambertMaterial({ map: ballTexture(s.pool, color), transparent: true, emissive: color, emissiveIntensity: 0.12 }));
+    this.material = s.pool.add(coat(s.pool, { map: ballTexture(s.pool, color), transparent: true, emissive: color, emissiveIntensity: 0.12, gloss: 0.6 }));
     this.mesh = new T.Mesh(g, this.material);
     this.mesh.receiveShadow = true;
     // hinter einem Hindernis scheint der Ball durch
