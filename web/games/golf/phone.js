@@ -1,14 +1,14 @@
-// Minigolf – Handy-Ansichten (Zielpad: in Schlagrichtung ziehen). Bastel-Optik: Filz-Pad im Holzrahmen,
-// Zustände als Papierkarten/Stempel. Stile: web/games/golf/phone.css (alles unter .golf-ph).
+// Minigolf – Handy-Ansichten (Zielpad: in Schlagrichtung ziehen). Rasen, Ball und Pfeil sehen aus wie auf der Bahn am
+// Fernseher, sind aber gemalt (2D). Zustände als Papierkarten/Stempel. Stile: web/games/golf/phone.css (alles unter .golf-ph).
 import { esc, h, countdown } from '../../phone/ui.js';
 import { badge } from '../../shared/art.js';
 
 const HELP = 'Irgendwo antippen und <b>in Schlagrichtung ziehen</b> – je weiter, desto fester. Loslassen = Schlag';
+const DEMO_ARROW = 'M64 75 L135 33 L129 27 L163 22 L142 50 L140 42 L67 81 Z';
 // Erklärung beim ersten Zug: zeigt genau die echte Geste – Finger setzt den Ball, Ziehrichtung = Schlagrichtung
 const DEMO = `<div class="gp-demo"><svg viewBox="0 0 200 116" aria-hidden="true">
-    <path class="trail" d="M52 86 L150 30"/>
-    <path class="tip" d="M162 23 L141 26 L153 42 Z"/>
-    <circle class="ring" cx="52" cy="86" r="17"/><circle class="ball" cx="52" cy="86" r="11"/>
+    <path class="edge" d="${DEMO_ARROW}"/><path class="arrow" d="${DEMO_ARROW}"/>
+    <circle class="ring" cx="52" cy="86" r="18"/><circle class="dot" cx="52" cy="86" r="11"/><path class="band" d="M43 89 L61 83"/>
     <g class="finger"><path class="skin" d="M42 86 a10 10 0 0 1 20 0 v34 h-20 z"/><path class="nail" d="M46 85 a6 6 0 0 1 12 0"/></g>
   </svg><p>Finger auflegen, <b>dorthin ziehen, wohin der Ball soll</b>, loslassen. Je weiter, desto fester.</p></div>`;
 // Richtung + Stärke über dem Finger (der Finger verdeckt Pfeilspitze und Ring, die Ecke oben links ist weit weg)
@@ -42,7 +42,31 @@ const matchOf = (key) => String(key ?? '').split(':')[0];
 // Partie, in der diese Person schon einmal geschlagen oder vorgezielt hat → keine Erklärung mehr
 let taught = null;
 const TAU = Math.PI * 2;
+const MIN_POWER = 0.04; // weniger ist kein Schlag (und hat noch keine Richtung)
 const INK = '#1B1630';
+
+/** Rasen wie am Fernseher (dort feltTexture): eine kleine Kachel, einmal gemalt, dann Hintergrundbild. */
+let lawn = null;
+function lawnUrl() {
+  if (lawn !== null) return lawn;
+  const c = document.createElement('canvas');
+  const n = (c.width = c.height = 192);
+  const g = c.getContext('2d');
+  g.fillStyle = '#2A9657';
+  g.fillRect(0, 0, n, n);
+  let seed = 7; // fester Streuwert: jedes Handy bekommt denselben Rasen
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2600; i++) {
+    const [x, y, tilt, len] = [next() * n, next() * n, (next() - 0.5) * 3, 1.5 + next() * 2.5];
+    g.strokeStyle = i % 2 ? `rgba(6, 58, 28, ${0.1 + next() * 0.2})` : `rgba(150, 240, 160, ${0.05 + next() * 0.13})`;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + tilt, y - len);
+    g.stroke();
+  }
+  try { lawn = c.toDataURL(); } catch { lawn = ''; }
+  return lawn;
+}
 
 /** Kopfzeile des Spiels: Bahn, Par, Schlag, Gesamt (mit Stand zu Par). */
 function stats(d, aiming) {
@@ -147,7 +171,7 @@ function prepPad(padEl, key0) {
   };
   const pad = makePad(padEl, {
     onRelease(s, cancel) {
-      if (!cancel && s && s.power >= 0.04) {
+      if (!cancel && s && s.power >= MIN_POWER) {
         prepared = { key, ...s };
         taught = matchOf(key);
         navigator.vibrate?.(15);
@@ -265,7 +289,7 @@ function aimView(el, d, api) {
       }
     },
     onRelease(s, cancel) {
-      if (!cancel && s && s.power >= 0.04) return shoot(s);
+      if (!cancel && s && s.power >= MIN_POWER) return shoot(s);
       // Abgebrochen: liegt noch ein vorbereiteter Schlag an, gilt wieder der
       if (applyPrep()) return;
       pad.reset();
@@ -313,6 +337,7 @@ function makePad(pad, opts = {}) {
   const tipDir = tipEl?.querySelector('.gp-dir');
   const tipVal = tipEl?.lastElementChild;
   const myColor = getComputedStyle(document.documentElement).getPropertyValue('--me').trim() || '#FF7A3D';
+  if (lawnUrl()) pad.style.backgroundImage = `url(${lawnUrl()})`;
   let start = null;
   let cur = null;
   let pointer = null;
@@ -357,7 +382,7 @@ function makePad(pad, opts = {}) {
     if (!live) return;
     tipEl.style.setProperty('--pc', powerColor(s.power));
     tipVal.textContent = `${Math.round(s.power * 100)} %`;
-    tipDir.hidden = s.power < 0.04; // ohne Kraft keine Richtung
+    tipDir.hidden = s.power < MIN_POWER; // ohne Kraft keine Richtung
     tipDir.style.transform = `rotate(${s.angle.toFixed(3)}rad)`;
     const tw = tipEl.offsetWidth || 110;
     const th = tipEl.offsetHeight || 44;
@@ -401,51 +426,77 @@ function makePad(pad, opts = {}) {
       g.stroke();
     }
 
-    // Schlagpfeil – zeigt in Schlagrichtung, bleibt innerhalb des Pads
-    let len = 80 + s.power * Math.min(w, hgt) * 0.3;
-    const room = (v, lo, hi) => (v > 0 ? hi : v < 0 ? lo : Infinity);
+    if (s.power >= MIN_POWER) paintArrow(s, sx, sy, w, hgt);
+    paintBall(sx, sy);
+  }
+
+  /** Schlagpfeil wie am Fernseher: weiß, Rand in eigener Farbe und Tinte, dahinter Punkte. Bleibt innerhalb des Pads. */
+  function paintArrow(s, sx, sy, w, hgt) {
     const cx = Math.cos(s.angle);
     const cy = Math.sin(s.angle);
-    const maxX = cx ? Math.abs((room(cx, 28, w - 28) - sx) / cx) : Infinity;
-    const maxY = cy ? Math.abs((room(cy, 28, hgt - 28) - sy) / cy) : Infinity;
-    len = Math.max(40, Math.min(len, maxX, maxY));
-    g.fillStyle = '#FFF4DC';
+    const room = (v, at, max) => (v ? Math.abs(((v > 0 ? max - 28 : 28) - at) / v) : Infinity);
+    const free = Math.min(room(cx, sx, w), room(cy, sy, hgt));
+    const len = Math.max(56, Math.min(80 + s.power * Math.min(w, hgt) * 0.3, free));
+    g.save();
+    g.translate(sx, sy);
+    g.rotate(s.angle);
     g.beginPath();
-    for (let dd = 76; dd < len - 18; dd += 20) {
-      const r = 3.5 + 2.5 * (dd / len);
-      g.moveTo(sx + cx * dd + r, sy + cy * dd);
-      g.arc(sx + cx * dd, sy + cy * dd, r, 0, TAU);
-    }
-    g.fill();
-    const ex = sx + cx * len;
-    const ey = sy + cy * len;
-    g.beginPath();
-    g.moveTo(ex + cx * 8, ey + cy * 8);
-    g.lineTo(ex + Math.cos(s.angle + 2.5) * 22, ey + Math.sin(s.angle + 2.5) * 22);
-    g.lineTo(ex + Math.cos(s.angle - 2.5) * 22, ey + Math.sin(s.angle - 2.5) * 22);
+    g.moveTo(30, -4);
+    g.lineTo(len - 18, -6);
+    g.lineTo(len - 18, -15);
+    g.lineTo(len + 8, 0);
+    g.lineTo(len - 18, 15);
+    g.lineTo(len - 18, 6);
+    g.lineTo(30, 4);
     g.closePath();
     g.lineJoin = 'round';
-    g.lineWidth = 6;
-    g.strokeStyle = INK;
-    g.stroke();
-    g.fillStyle = '#FFF4DC';
-    g.fill();
-
-    // Ball am Startpunkt: harter Schatten, Tintenrand, Ring in Spielerfarbe
-    g.fillStyle = 'rgba(12, 10, 32, 0.5)';
-    g.beginPath();
-    g.arc(sx + 4, sy + 6, 26, 0, TAU);
-    g.fill();
-    for (const [r, c] of [[26, INK], [23, myColor], [18, INK], [16, '#FFFDF5']]) {
-      g.fillStyle = c;
-      g.beginPath();
-      g.arc(sx, sy, r, 0, TAU);
-      g.fill();
+    for (const [width, color] of [[11, INK], [6, myColor]]) {
+      g.lineWidth = width;
+      g.strokeStyle = color;
+      g.stroke();
     }
     g.fillStyle = '#FFFFFF';
-    g.beginPath();
-    g.ellipse(sx - 5, sy - 6, 4.5, 3, -0.6, 0, TAU);
     g.fill();
+    for (let k = 0; k < 4 && len + 26 + k * 15 < free + 20; k++) {
+      g.fillStyle = `rgba(255, 255, 255, ${0.85 - k * 0.18})`;
+      g.beginPath();
+      g.arc(len + 26 + k * 15, 0, 3.4, 0, TAU);
+      g.fill();
+    }
+    g.restore();
+  }
+
+  /** Ball in eigener Farbe mit weißem Streifen; Licht von links oben, weicher Schatten nach rechts unten. */
+  function paintBall(x, y) {
+    const R = 23;
+    const round = (cx, cy, r0, r1, stops) => {
+      const c = g.createRadialGradient(cx, cy, r0, cx, cy, r1);
+      stops.forEach(([at, color]) => c.addColorStop(at, color));
+      return c;
+    };
+    const disc = (cx, cy, r, fill) => {
+      g.fillStyle = fill;
+      g.beginPath();
+      g.arc(cx, cy, r, 0, TAU);
+      g.fill();
+    };
+    disc(x + 7, y + 9, R + 8, round(x + 7, y + 9, R * 0.5, R + 8, [[0, 'rgba(0, 18, 10, 0.6)'], [1, 'rgba(0, 18, 10, 0)']]));
+    disc(x, y, R + 2.5, INK);
+    disc(x, y, R, myColor);
+    g.save();
+    g.beginPath();
+    g.arc(x, y, R, 0, TAU);
+    g.clip();
+    g.translate(x, y);
+    g.rotate(-0.35);
+    g.strokeStyle = '#FFFDF4';
+    g.lineWidth = 9;
+    g.beginPath();
+    g.ellipse(0, -5, R * 1.02, 9, 0, 0, Math.PI); // Streifen wölbt sich mit der Kugel
+    g.stroke();
+    g.restore();
+    disc(x, y, R, round(x - 7, y - 9, 4, R * 1.5, [[0, 'rgba(255, 255, 255, 0.35)'], [0.4, 'rgba(255, 255, 255, 0)'], [1, 'rgba(12, 8, 44, 0.55)']]));
+    disc(x - 8, y - 10, 6, round(x - 8, y - 10, 0, 6, [[0, 'rgba(255, 255, 255, 0.95)'], [1, 'rgba(255, 255, 255, 0)']]));
   }
 
   const local = (e) => {

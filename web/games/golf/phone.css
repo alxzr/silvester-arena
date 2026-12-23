@@ -20,8 +20,20 @@
 .golf-ph .gp-stats .s span { display: block; font-size: var(--ph-label); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .golf-ph .gp-stats .s.now b { color: var(--accent); }
 
-/* Ball in Spielerfarbe (klein, als Kennzeichen) */
-.golf-ph .ball { flex: none; display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: #FFFDF5; border: 3px solid var(--ink); box-shadow: 0 0 0 4px var(--c, var(--me)), 0 0 0 6px var(--ink); }
+/* Ball in Spielerfarbe mit weißem Streifen, wie auf der Bahn (klein, als Kennzeichen) */
+.golf-ph .ball {
+  flex: none;
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 26%),
+    radial-gradient(circle at 38% 34%, rgba(12, 8, 44, 0) 45%, rgba(12, 8, 44, 0.45) 100%),
+    linear-gradient(160deg, transparent 42%, #FFFDF4 42%, #FFFDF4 62%, transparent 62%),
+    var(--c, var(--me));
+  border: 3px solid var(--ink);
+}
 
 /* „Du bist dran!“ auf Klebeband in eigener Farbe + Zeit-Kapsel */
 .golf-ph .gp-turn {
@@ -36,25 +48,25 @@
   box-shadow: var(--hard);
   transform: rotate(-1deg);
 }
-.golf-ph .gp-turn .ball { --c: var(--paper); }
+.golf-ph .gp-turn .ball { width: 28px; height: 28px; margin: 0 3px; box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ink); }
 .golf-ph .gp-turn > b { flex: 1; font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1; }
 .golf-ph .gp-turn .time-capsule { font-size: 22px; }
 
-/* Zieh-Pad: Filz im Holzrahmen, größtes Element */
+/* Zieh-Pad: Rasen zwischen Holzbanden, größtes Element */
 .golf-ph .pad, .golf-ph .prepad {
   position: relative;
   flex: 1;
   min-height: 240px;
-  border: 10px solid #C98B4E;
+  border: 10px solid #B86F35;
+  border-color: #C98247 #B86F35 #A8622C;
   border-radius: 18px;
   outline: var(--ink-w) solid var(--ink);
   box-shadow: var(--hard-lg);
   touch-action: none;
   overflow: hidden;
-  background-color: #2F8F5B;
-  background-image: repeating-linear-gradient(90deg, transparent 0 44px, #2A8352 44px 88px);
+  background: #2A9657 0 0 / 128px; /* Rasenkachel malt phone.js */
 }
-.golf-ph .pad::before, .golf-ph .prepad::before { content: ''; position: absolute; inset: 0; border: 3px solid rgba(8, 30, 18, 0.35); border-radius: 8px; pointer-events: none; }
+.golf-ph .pad::before, .golf-ph .prepad::before { content: ''; position: absolute; inset: 0; border: 3px solid rgba(8, 30, 18, 0.35); border-radius: 8px; box-shadow: inset 5px 9px 14px rgba(4, 34, 18, 0.5); pointer-events: none; }
 .golf-ph .pad canvas, .golf-ph .prepad canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .golf-ph .pad .help, .golf-ph .prepad .help {
   position: absolute;
@@ -108,7 +120,7 @@
 .golf-ph .gp-card p { margin: 0; font-size: var(--ph-text); font-weight: 700; color: var(--muted-paper); }
 .golf-ph .gp-card .kicker { font-size: var(--ph-label); }
 .golf-ph .gp-card .stamp { font-size: 34px; }
-.golf-ph .gp-card .ball { width: 40px; height: 40px; border-width: 4px; box-shadow: 0 0 0 6px var(--c, var(--me)), 0 0 0 9px var(--ink); margin-bottom: 6px; }
+.golf-ph .gp-card .ball { width: 56px; height: 56px; border-width: 4px; margin-bottom: 6px; }
 .golf-ph .gp-other { border-color: var(--ink); box-shadow: var(--hard), inset 0 10px 0 var(--c, var(--accent)); }
 
 /* kleine Handys */
@@ -123,9 +135,10 @@
 /* Vorzielen, während andere dran sind: kompakte Karte oben, Pad darunter */
 .golf-ph.wait.pre .gp-card { flex: none; min-height: 0; margin: 0 4px; padding: 10px 14px; flex-direction: row; gap: 14px; }
 .golf-ph.wait.pre .gp-card p { display: none; }
-.golf-ph.wait.pre .gp-card .ball { width: 28px; height: 28px; margin: 0; }
+.golf-ph.wait.pre .gp-card .ball { width: 34px; height: 34px; margin: 0; }
 .golf-ph.wait.pre .gp-card h2 { font-size: var(--ph-q); }
-.golf-ph .prepad { min-height: 200px; border-color: #A87A48; background-color: #2A7A50; }
+.golf-ph .prepad { min-height: 200px; border-color: #A0673A #94592C #864F26; }
+.golf-ph .prepad::before { background: rgba(10, 24, 40, 0.22); }
 /* Knöpfe im Pad: Vorbereiteten Schlag ausführen / verwerfen */
 .golf-ph .gp-fire, .golf-ph .gp-clear {
   position: absolute;
@@ -147,7 +160,7 @@
 .golf-ph .gp-fire[hidden], .golf-ph .gp-clear[hidden] { display: none; }
 .golf-ph .gp-fire:active, .golf-ph .gp-clear:active { transform: translateY(2px); box-shadow: none; }
 
-/* Aktiver Zug: Rahmen im Filz in eigener Farbe (gleiche Farbe wie „Du bist dran!“) */
+/* Aktiver Zug: Rahmen im Rasen in eigener Farbe (gleiche Farbe wie „Du bist dran!“) */
 .golf-ph.aim .pad::before { border: 4px solid var(--me); }
 
 /* Vorzielen: Etikett auf dem Pad, damit niemand glaubt, er sei schon dran */
@@ -208,10 +221,11 @@
 }
 .golf-ph .gp-demo[hidden] { display: none; }
 .golf-ph .gp-demo svg { width: min(100%, 260px); height: auto; overflow: visible; }
-.golf-ph .gp-demo .trail { fill: none; stroke: var(--paper); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 2 11; }
-.golf-ph .gp-demo .tip { fill: var(--paper); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
-.golf-ph .gp-demo .ring { fill: none; stroke: var(--me); stroke-width: 5; }
-.golf-ph .gp-demo .ball { fill: #FFFDF5; stroke: var(--ink); stroke-width: 3; }
+.golf-ph .gp-demo .edge { fill: none; stroke: var(--ink); stroke-width: 9; stroke-linejoin: round; }
+.golf-ph .gp-demo .arrow { fill: #FFF; stroke: var(--me); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
+.golf-ph .gp-demo .ring { fill: none; stroke: var(--me); stroke-width: 4; }
+.golf-ph .gp-demo .dot { fill: var(--me); stroke: var(--ink); stroke-width: 3; }
+.golf-ph .gp-demo .band { fill: none; stroke: #FFFDF4; stroke-width: 4; }
 .golf-ph .gp-demo .finger { animation: gp-demo-drag 1.8s var(--ease-out, ease-out) 3 both; }
 .golf-ph .gp-demo .finger .skin { fill: #F3C9A4; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
 .golf-ph .gp-demo .finger .nail { fill: #FFF4EA; stroke: var(--ink); stroke-width: 2; }
@@ -242,6 +256,8 @@
 }
 /* sehr schmale Handys: Eck-Pille ohne Wort „Stärke“, damit „Schlag!“/„Verwerfen“ sie nicht überdecken */
 @media (max-width: 359px) {
+  .golf-ph .gp-stats .s span { letter-spacing: 0; }
+  .golf-ph .gp-turn { gap: 8px; padding-left: 10px; }
   .golf-ph .gp-power span { display: none; }
   .golf-ph .gp-fire { padding: 8px 18px 10px; }
   .golf-ph .gp-clear { padding: 6px 12px 8px; }
