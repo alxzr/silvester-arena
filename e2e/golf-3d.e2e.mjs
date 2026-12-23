@@ -134,6 +134,49 @@ test('Absenkung: vom Glanz über „mittel“ nach „leicht“, nie während ei
   await page.close();
 });
 
+test('Bahnwechsel: Laden läuft hinter der Ansage, die Bedenkzeit beginnt erst mit der sichtbaren Bahn; ohne 3D-Modul geht es in 2D', async (t) => {
+  if (!webgl) return t.skip('dieses Chromium hat kein WebGL 2');
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=on&golf=3d&debug=1', errors);
+  const late = (route) => setTimeout(() => route.continue(), 2500); // langsamer Fernseher
+  await tv.route('**/three.module.min.js', late);
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  await tv.waitForSelector('.slot.filled');
+  await startGame(anna, 'Minigolf', ['3 (kurz)', 'Leicht']);
+  await tv.waitForSelector('.golf-intro');
+  await tv.waitForTimeout(1500);
+  const state = () => tv.evaluate(() => {
+    const g = window.__arena.instance;
+    return { stage: g.stage, shown: g.shown, banner: !!document.querySelector('.golf-intro'), turn: g.turnDeadline ?? null };
+  });
+  assert.deepEqual(await state(), { stage: 'intro', shown: null, banner: true, turn: null });
+  await tv.waitForSelector('.golf-world.d3 canvas.gl', { timeout: 20000 });
+  assert.equal((await state()).stage, 'intro', 'Ansage bleibt noch über der fertigen Bahn stehen');
+  await anna.waitForSelector('.pad', { timeout: 20000 });
+  // Zählkarte: die nächste Bahn steht bereit, bevor sie aufgerufen wird
+  for (let i = 0; i < 12 && (await state()).stage !== 'card'; i++) {
+    await tv.evaluate(() => window.__arena.instance.onSkip());
+    await tv.waitForTimeout(150);
+  }
+  await tv.waitForFunction(() => window.__arena.instance.view3d.job?.done, null, { timeout: 20000 });
+  assert.equal((await state()).stage, 'card');
+  await tv.waitForFunction(() => window.__arena.instance.logic.holeIndex === 1 && window.__arena.instance.shown === '3d', null, { timeout: 20000 });
+  assert.equal(await tv.evaluate(() => window.__arena.instance.view3d.job), null);
+  assert.deepEqual(errors, []);
+  for (const page of [anna, tv]) await page.context().close();
+
+  // Modul lässt sich nicht laden → 2D, das Spiel läuft
+  const flat = await openTv(browser, server.base, '?season=on&golf=3d', []);
+  await flat.route('**/golf/3d/view.js', (route) => route.abort());
+  const ben = await openPhone(browser, server.base, 'Ben', []);
+  await flat.waitForSelector('.slot.filled');
+  await startGame(ben, 'Minigolf', ['3 (kurz)', 'Leicht']);
+  await ben.waitForSelector('.pad', { timeout: 20000 });
+  assert.equal(await flat.locator('canvas.gl').count(), 0);
+  assert.ok(await flat.evaluate(() => document.querySelector('.golf-world canvas.bg').width > 100 && !document.querySelector('.golf-world.soon')));
+  for (const page of [ben, flat]) await page.context().close();
+});
+
 for (const standard of ['mittel', 'fasthoch', 'hoch']) test(`Speicher („${standard}“): renderer.info.memory wächst über 96 Bahnwechsel nicht und ist am Ende leer`, async (t) => {
   if (!webgl) return t.skip('dieses Chromium hat kein WebGL 2');
   const page = await browser.newPage();
@@ -155,7 +198,12 @@ for (const standard of ['mittel', 'fasthoch', 'hoch']) test(`Speicher („${stan
     for (let lap = 0; lap < 4; lap++) {
       sweep = [];
       COURSES.forEach((c, i) => {
-        view.setCourse(c, i + 1);
+        // jede zweite Runde wie im Spiel: Schritt für Schritt vorbereiten, während die alte Bahn noch zu sehen ist
+        if (lap % 2) {
+          if (i % 5 === 4) view.prepare(COURSES[0], 1, 1920, 992); // abgebrochene Vorbereitung bleibt nicht liegen
+          while (!view.prepare(c, i + 1, 1920, 992));
+          view.show();
+        } else view.setCourse(c, i + 1);
         const balls = players.map((p, k) => ({ id: p.id, ball: makeBall(c.tee), active: k === 0, waiting: k > 0 }));
         for (let f = 0; f < 2; f++) view.draw({ balls, time: (clock += 0.1), aim: { angle: 0, power: 0.5 }, playing: true, calm: false }, clock, 1920, 992);
         const { geometries, textures } = view.renderer.info.memory;

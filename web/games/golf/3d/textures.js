@@ -92,7 +92,6 @@ const RELIEFS = {
     },
   },
 };
-export const RELIEF_NAMES = Object.keys(RELIEFS);
 
 /** Neigungen [nach rechts, nach unten] je Pixel. */
 function slopes(name) {

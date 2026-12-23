@@ -20,7 +20,9 @@ import { avatarHtml, avatarThumb } from '../../tv/avatar.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
 import { allowed as allowed3d, noteLoss, openSurface } from './3d/support.js';
 
-const INTRO_MS = 2200;
+const INTRO_MS = 2200; // zählt erst, wenn die Bahn zu sehen ist
+const LOAD_MAX_S = 6; // so lange wartet die Bahn-Ansage auf die 3D-Bühne, dann geht es auf dieser Bahn in 2D los
+const PREPARE_AFTER_MS = 900; // erst steht die Zählkarte, dann wird dahinter die nächste Bahn vorbereitet
 const CARD_MS = 6000;
 const TURN_MS = 60_000; // allein
 const TURN_MS_GROUP = 40_000; // ab zwei Spielern (wer nicht dran ist, zielt am Handy schon vor)
@@ -28,6 +30,12 @@ const UNLOCK_GRACE_MS = 15_000; // so lange wartet ein Zug auf ein gesperrtes Ha
 const LAST_WAIT_MS = 60_000; // sind alle anderen fertig, wird so lange gewartet (Überspringen hieße: Bahn vorbei)
 const STAGE_W = 1920;
 const STAGE_H = 992; // Bühne unter der 88-px-Kopfleiste (Fallback, gemessen wird die echte Größe)
+
+/** Physik-Ereignis → Klang; HARD_HIT: Aufpralltempo, ab dem es am lautesten klingt. */
+const KNOCKS = { wall: 'wall', bump: 'bump', mover: 'bump', kick: 'boing', rim: 'rim' };
+const HARD_HIT = 1100;
+/** Untergrund → Rollgeräusch (ROLL in web/tv/sound.js), sonst Rasen. */
+const ROLL_ON = { ice: 'eis', snow: 'schnee', belt: 'holz' };
 
 /** three.js und die 3D-Bühne kommen erst, wenn ein Gerät sie zeigen kann (und nie aufs Handy). */
 const load3d = () => import('./3d/view.js');
@@ -40,7 +48,7 @@ export default {
   id: 'golf',
   get title() { return season() ? 'Neujahrs-Minigolf' : 'Minigolf'; },
   mood: 'groove', // Musik: dezenter Groove
-  blurb: 'Zurückziehen, zielen, loslassen – wer braucht die wenigsten Schläge?',
+  blurb: 'Zielen, ziehen, loslassen – wer braucht die wenigsten Schläge?',
   howto: (n) => ({
     goal: n === 1 ? 'Loch auf jeder Bahn mit möglichst wenigen Schlägen ein.' : 'Wer insgesamt die wenigsten Schläge braucht, gewinnt.',
     play: [
@@ -116,6 +124,14 @@ class GolfTv {
     this.fx = [];
     this.confetti = [];
     this.images = {};
+    this.shown = null; // womit diese Bahn gezeigt wird: '2d' | '3d' | null (noch nicht zu sehen)
+    this.open3d(); // schon jetzt: Während der Regelkarte ist Zeit, three.js und die erste Bahn vorzubereiten
+    this.stopWarmup = ctx.loop(() => this.view3d && this.guard3d(() => this.view3d.prepare(this.logic.courses[0], 1, STAGE_W, STAGE_H)));
+  }
+
+  /** Die 3D-Bühne, falls sie diese Bahn zeigt. */
+  get d3() {
+    return this.shown === '3d' ? this.view3d : null;
   }
 
   get title() {
@@ -136,10 +152,12 @@ class GolfTv {
   }
 
   start() {
+    this.stopWarmup?.();
     this.buildDom();
     this.loadAvatars();
     this.ctx.loop((dt, now) => {
       this.update(dt);
+      this.rollSound();
       this.draw(now / 1000);
     });
     this.nextHole();
@@ -148,6 +166,8 @@ class GolfTv {
   destroy() {
     this.resizeObs?.disconnect();
     this.gone = true; // eine noch ladende 3D-Bühne wird gleich wieder verworfen
+    this.stopWarmup?.();
+    this.ctx.sound.roll?.();
     this.close3d();
   }
 
@@ -159,7 +179,7 @@ class GolfTv {
 
   /** Spielleitung: Intro/Karte überspringen bzw. Zug des aktuellen Spielers (+1 Schlag). */
   onSkip() {
-    if (this.stage === 'intro') return this.beginPlay();
+    if (this.stage === 'intro') return this.introWaits ? void (this.introSkipped = true) : this.beginPlay();
     if (this.stage === 'card') return this.nextHole();
     if (this.waitingFor) return this.giveUpWaiting(true);
     if (this.logic.phase === 'aim') this.timeoutTurn('wurde übersprungen');
@@ -195,16 +215,31 @@ class GolfTv {
   // ---- Ablauf ----
   nextHole() {
     this.refs.card.hidden = true;
+    this.cancelStage?.(); // Zählkarte übersprungen: ihr Timer darf nicht noch eine Bahn weiterschalten
+    this.cancelStage = null;
     if (!this.logic.nextHole()) {
       // score: Gesamtschläge (weniger ist besser) – für Rekorde in der Ruhmeshalle
       const ranking = this.logic.ranking().map((r) => ({ id: r.id, place: r.place, scoreLabel: `${r.score} Schläge`, score: r.score }));
       return this.ctx.finish(ranking, this.highlights());
     }
+    this.shown = null;
+    this.introSkipped = false;
     this.renderStatic();
     this.stage = 'intro';
     this.introBanner();
     this.renderHead();
     this.syncEveryone();
+    // Mit 3D bleibt die Ansage stehen, bis die Bahn wirklich zu sehen ist – vorher läuft keine Uhr
+    this.introWaits = !!(this.view3d || this.loading3d);
+    this.waitsSince = this.ctx.now() / 1000;
+    if (!this.introWaits) this.startIntro();
+  }
+
+  /** Die Bahn ist zu sehen: Ansage zu Ende zeigen, dann beginnt der erste Zug. */
+  startIntro() {
+    this.introWaits = false;
+    if (this.introSkipped) return this.beginPlay();
+    this.closeIntro?.();
     this.later(INTRO_MS, () => this.beginPlay());
   }
 
@@ -279,17 +314,11 @@ class GolfTv {
   update(dt) {
     const l = this.logic;
     const events = l.update(dt);
-    // Lochkante gestreift: leises Klacken, je Schlag nicht öfter als alle 0,15 s (fällt der Ball sofort, klingt nur das Einlochen)
-    if (events.includes('rim') && !events.includes('sunk') && l.time - (this.rimAt ?? -1) > 0.15) {
-      this.rimAt = l.time;
-      this.ctx.sound.tick();
-    }
     for (const e of events) {
       const ball = l.balls?.[this.sunkPlayer];
-      this.view3d?.event(e, this.sunkPlayer, ball, this.clock ?? 0);
-      if (e === 'wall') this.ctx.sound.wall();
-      if (e === 'bump' || e === 'mover') this.ctx.sound.bump();
-      if (e === 'kick') this.ctx.sound.boing();
+      this.d3?.event(e, this.sunkPlayer, ball, this.clock ?? 0);
+      // Lochkante: Fällt der Ball gleich hinein, klingt nur das Einlochen
+      if (e in KNOCKS && !(e === 'rim' && events.includes('sunk'))) this.knock(e, ball?.hit ?? 0);
       if (e === 'portal') this.ctx.sound.whistle();
       if (e === 'stopped' && ball?.moved) {
         ball.moved = false;
@@ -327,6 +356,30 @@ class GolfTv {
     }
   }
 
+  /** Aufprall hören: je härter, desto lauter. Kurz hintereinander zählt nur, was deutlich härter ist – sonst rattert es. */
+  knock(event, hit) {
+    const time = this.logic.time;
+    const strength = Math.min(1, Math.max(event === 'kick' ? 0.45 : 0, hit / HARD_HIT));
+    const last = this.knocked;
+    const gap = strength < 0.08 ? 0.4 : 0.1; // kaum Berührtes (der Ball liegt fast an) klackt nur selten
+    if (last && time - last.time < gap && strength < last.strength * 1.5) return;
+    this.knocked = { time, strength };
+    this.ctx.sound[KNOCKS[event]](strength);
+  }
+
+  /** Rollgeräusch des Balls am Zug – jedes Bild, damit es mit dem Ball, bei Pause und am Bahnende sicher endet. */
+  rollSound() {
+    const l = this.logic;
+    const b = l.currentBall;
+    const eco = document.body?.classList?.contains('eco');
+    if (this.ctx.paused || eco || this.stage !== 'play' || l.phase !== 'rolling' || !b?.moving || b.z !== 0) return this.ctx.sound.roll?.();
+    const zone = zoneAt(l.course, b.x, b.y);
+    let v = Math.hypot(b.vx, b.vy);
+    // Band: Wer mitfährt, rollt nicht, und wer davor an der Bande hängt, auch nicht
+    if (zone?.type === 'belt') v = Math.min(v, Math.hypot(b.vx - zone.dir[0] * zone.speed, b.vy - zone.dir[1] * zone.speed));
+    this.ctx.sound.roll?.(ROLL_ON[zone?.type] ?? 'rasen', (v - 25) / 900);
+  }
+
   onTurnChange() {
     const l = this.logic;
     // vor dem Bahnende melden – sonst käme der Hinweis erst auf der nächsten Bahn (mit deren Maximum)
@@ -361,7 +414,8 @@ class GolfTv {
     if (this.stage === 'card') return;
     this.stopWaiting();
     this.stage = 'card';
-    this.cardUntil = this.ctx.now() + CARD_MS;
+    this.cardSince = this.ctx.now();
+    this.cardUntil = this.cardSince + CARD_MS;
     this.renderCard();
     this.refs.card.hidden = false;
     this.cancelTurn?.();
@@ -504,7 +558,7 @@ class GolfTv {
       this.tagK = null;
       this.view3d?.redrawLabels();
     });
-    this.open3d();
+    this.view3d?.attach(this.refs.world, this.refs.tags);
   }
 
   // ---- 3D-Bühne (3d/view.js) – geht sie nicht oder verloren, zeichnet weiter die 2D-Bühne aus render.js ----
@@ -516,7 +570,7 @@ class GolfTv {
     load3d().then(({ View3d }) => {
       if (this.gone) return;
       this.view3d = new View3d({
-        host: this.refs.world, overlay: this.refs.tags, season: this.season, perf,
+        host: this.refs?.world, overlay: this.refs?.tags, season: this.season, perf,
         players: this.logic.players.map((p) => ({ id: p.id, name: p.name, color: this.colors[p.id] })),
         isEco: () => document.body.classList.contains('eco'),
         onLost: () => {
@@ -526,9 +580,6 @@ class GolfTv {
       });
       for (const [id, img] of Object.entries(this.images)) this.view3d.setImage(id, img);
       this.loading3d = false;
-      this.refs.world.classList.add('d3');
-      for (const c of [this.canvas, this.staticLayer]) c.width = c.height = 1; // Speicher der 2D-Ebenen freigeben
-      if (this.logic.course) this.renderStatic();
     }).catch((e) => this.drop3d(e));
   }
 
@@ -546,8 +597,20 @@ class GolfTv {
     if (this.gone) return;
     globalThis.console?.warn('Minigolf: weiter in 2D –', why);
     this.close3d();
-    this.refs.world.classList.remove('d3');
+    if (!this.refs) return; // noch vor dem ersten Bild
+    this.refs.world.classList.remove('d3', 'soon');
+    if (this.shown) this.shown = '2d';
     if (this.logic.course) this.paintStatic();
+  }
+
+  /** Bahn erstmals in 3D zeigen. */
+  enter3d() {
+    this.view3d.show();
+    this.refs.world.classList.remove('soon');
+    this.refs.world.classList.add('d3');
+    for (const c of [this.canvas, this.staticLayer]) c.width = c.height = 1; // Speicher der 2D-Ebenen freigeben
+    this.view = null;
+    this.shown = '3d';
   }
 
   /** Avatare als Bilder für die Fähnchen an den Bällen laden (einmal; bis dahin Anfangsbuchstabe). */
@@ -704,7 +767,10 @@ class GolfTv {
     b.style.setProperty('--fs', `${size}px`);
     this.clearBanners();
     this.refs.banners.appendChild(b);
-    this.ctx.after(INTRO_MS + 200, () => b.remove?.());
+    this.closeIntro = () => {
+      this.ctx.after(INTRO_MS - 140, () => b.classList?.add('bye'));
+      this.ctx.after(INTRO_MS + 200, () => b.remove?.());
+    };
   }
 
   clearBanners() {
@@ -746,23 +812,23 @@ class GolfTv {
   burst(x, y, color) {
     if (document.body?.classList?.contains('eco')) return;
     const cols = [color, '#FFD23F', '#FFF4DC', this.season ? '#F2C14E' : '#3FBF7F'];
-    if (this.view3d) return void this.view3d.burst(x, y, cols, this.clock ?? 0);
+    if (this.d3) return void this.d3.burst(x, y, cols, this.clock ?? 0);
     this.confetti = [...(this.confetti ?? []).filter((p) => this.clock - p.t0 < 1.1), ...makeConfetti(x, y, cols, this.clock ?? 0)].slice(-40);
   }
 
   /** Feldpunkt → Bühnen-px (in beiden Darstellungen); null, solange noch nichts gezeichnet ist. */
   place(x, y) {
-    if (this.view3d?.scene?.home) return this.view3d.place(x, y);
+    if (this.d3?.scene.home) return this.d3.place(x, y);
     const v = this.view;
     return v ? [x * v.s + v.ox, y * v.s + v.oy] : null;
   }
 
-  /** Neue Bahn aufbauen: als 3D-Szene oder als statische 2D-Ebenen (Kulisse + Bahn). */
+  /** Neue Bahn: 2D-Ebenen (Kulisse + Bahn) gleich malen; in 3D entsteht sie Schritt für Schritt in draw(). */
   renderStatic() {
     this.zoomPending = false;
     this.refs.world.classList?.remove('zoom');
-    if (this.view3d) this.guard3d(() => this.view3d.setCourse(this.logic.course, this.logic.holeIndex + 1));
-    else if (!this.loading3d) this.paintStatic();
+    if (this.view3d || this.loading3d) this.refs.world.classList?.add('soon'); // die alte Bahn verschwindet schon
+    else this.paintStatic();
     this.trails = {};
     this.fx = [];
     this.confetti = [];
@@ -853,13 +919,32 @@ class GolfTv {
     this.clock = t;
     const c = this.logic.course;
     if (!c) return;
-    if (this.view3d) return this.guard3d(() => this.draw3d(t));
-    if (this.loading3d && this.stage === 'intro') return; // unter der Bahn-Ansage kurz auf three.js warten
+    if (this.introWaits && this.shown) this.startIntro(); // das erste Bild der Bahn steht
+    // auf 3D warten – aber nicht ewig, und mitten in einer 2D-Bahn wird nicht mehr gewechselt
+    const wait = !this.shown && t - this.waitsSince < LOAD_MAX_S;
+    if (this.view3d && this.shown !== '2d' && (this.shown || wait)) return this.guard3d(() => this.draw3d(t));
+    if (this.loading3d && wait) return;
+    if (!this.shown) {
+      this.refs.world.classList.remove('soon', 'd3');
+      this.view = null;
+      this.shown = '2d';
+    }
     this.draw2d(t, c);
+    if (this.view3d) this.guard3d(() => this.prepareNext());
+  }
+
+  /** Hinter der Zählkarte die nächste Bahn vorbereiten. */
+  prepareNext() {
+    const i = this.logic.holeIndex + 1;
+    const next = this.logic.courses[i];
+    if (this.stage === 'card' && next && this.ctx.now() - this.cardSince > PREPARE_AFTER_MS) this.view3d.prepare(next, i + 1, ...this.stageSize());
   }
 
   draw3d(t) {
     const l = this.logic;
+    if (this.shown) this.prepareNext();
+    else if (!this.view3d.prepare(l.course, l.holeIndex + 1, ...this.stageSize())) return;
+    else this.enter3d();
     this.tickCapsule();
     const balls = l.players.map(({ id }) => ({
       id,

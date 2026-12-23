@@ -96,8 +96,6 @@ export const painted = (pool) => matte(pool, 'bemalt', () => ({ vertexColors: tr
 export const lacquered = (pool) => matte(pool, 'lackiert', () => ({ vertexColors: true, side: T.DoubleSide, gloss: 'vertex' }));
 /** Wie painted, aber mit Holzmaserung (Fässer, Kisten). */
 export const paintedWood = (pool) => matte(pool, 'bemaltes Holz', () => ({ vertexColors: true, map: woodTexture(pool), side: T.DoubleSide }));
-/** Kantig bemalt (Tannen, Felsen). */
-export const paintedFacets = (pool) => matte(pool, 'kantig', () => ({ vertexColors: true, flatShading: true, side: T.DoubleSide }));
 
 /** Unbeleuchtet und durchsichtig, liegt flach auf dem Boden (Schatten, Pfeile, Spur). */
 export const decal = (pool, key, options = {}) => pool.get(`auflage ${key}`, () => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, ...options }));

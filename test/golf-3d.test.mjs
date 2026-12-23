@@ -223,10 +223,15 @@ function staysClean(quality) {
 
 test('Rückfall auf 2D: ohne WebGL, bei ?golf=2d und nach zwei verlorenen Kontexten; Stufe folgt dem Sparmodus', () => {
   const doc = globalThis.document;
+  globalThis.WebGL2RenderingContext = class {}; // der Browser kennt WebGL 2, liefert aber keine Fläche
   globalThis.document = { createElement: () => ({ getContext: () => null }) };
   assert.equal(D.openSurface({ aa: true }), null);
   globalThis.document = { createElement: () => ({ getContext: () => { throw new Error('kaputter Treiber'); } }) };
   assert.equal(D.openSurface({ aa: true }), null);
+  globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
+  assert.ok(D.openSurface({ aa: true }));
+  delete globalThis.WebGL2RenderingContext;
+  assert.equal(D.openSurface({ aa: true }), null, 'alter Browser ganz ohne WebGL 2');
   globalThis.document = doc;
   assert.equal(D.wish('?golf=2d'), '2d');
   assert.equal(D.wish('?season=on&golf=3d'), '3d');

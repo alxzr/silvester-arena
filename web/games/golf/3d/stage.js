@@ -1,5 +1,6 @@
 // Bühnenbau: Werkzeug für die Kulissen. Eine Anordnung (sets.js) sagt nur, WAS WO steht – in Feldkoordinaten, ohne
-// Höhen und ohne three.js. raise() macht daraus Gelände, Wege, Wasser, Requisiten, Lichtscheine und Leben:
+// Höhen und ohne three.js. raise() macht daraus in Schritten (siehe GolfScene.build) Gelände, Wege, Wasser,
+// Requisiten, Lichtscheine und Leben:
 //   selten vorkommende Requisiten  → in ein gemeinsames Netz je Material gebacken (ein Zeichenaufruf)
 //   häufige (Tannen, Häuser …)     → Instanzen
 //   Wege, Plätze, Markierungen     → ein Netz, das sich ans Gelände schmiegt
@@ -285,15 +286,16 @@ export class Stage {
   }
 
   // ---------- Bauen ----------
-  raise() {
-    const { s } = this;
+  *raise() {
     this.ground();
-    s.hill = this.hill;
+    yield;
     this.props();
     this.actors();
+    yield;
     const rest = this.realLights();
     this.shine = this.painter(rest);
     this.groundMesh();
+    yield;
     this.flats();
     this.water();
     this.halos();

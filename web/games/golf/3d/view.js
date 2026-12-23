@@ -11,13 +11,14 @@ import './shadows.js';
 import { STANDARD, openSurface, qualityFor, renderWidth } from './support.js';
 
 const MARGIN = { top: 26, bottom: 92, side: 44 }; // unten steht das Bahnschild
+const COMPILE_FRAMES = 120; // länger wartet das Vorbereiten nicht auf fertige Shader
 const FOLLOW_AFTER_S = 1.2; // so lange bleibt die Kamera nach dem Einlochen am Loch
 
 export class View3d {
   /**
-   * @param {{host:HTMLElement, overlay:HTMLElement, players:{id:string,name:string,color:string}[], season:boolean,
+   * @param {{host?:HTMLElement, overlay?:HTMLElement, players:{id:string,name:string,color:string}[], season:boolean,
    *   perf:object, isEco:()=>boolean, onLost:()=>void, standard?:string}} o  host: Ebene fürs Bild, overlay: Ebene für die
-   *   Schilder, standard: Grafikstufe, solange nichts sparen will (Vorgabe STANDARD; die Mess-App setzt sie selbst)
+   *   Schilder (beide auch später per attach()), standard: Grafikstufe, solange nichts sparen will (Vorgabe STANDARD; die Mess-App setzt sie selbst)
    */
   constructor(o) {
     Object.assign(this, { standard: STANDARD, ...o });
@@ -26,6 +27,12 @@ export class View3d {
     this.trail = [];
     this.openRenderer(this.wantedQuality());
     this.perf.wantExtras?.(this.standard !== 'mittel'); // mehr als „mittel“ ist Kür: fällt zuerst weg
+  }
+
+  /** Bild und Schilder ins Dokument hängen. Vorbereiten lässt sich eine Bahn schon vorher. */
+  attach(host, overlay) {
+    Object.assign(this, { host, overlay });
+    host.append(this.canvas);
   }
 
   wantedQuality() {
@@ -52,10 +59,11 @@ export class View3d {
     r.toneMappingExposure = 1.12;
     this.pool = new Pool(quality);
     this.sun = new Sun(quality.shadow);
-    this.host.append(this.canvas);
+    this.host?.append(this.canvas);
   }
 
   closeRenderer() {
+    this.dropJob();
     this.scene?.dispose();
     this.scene = null;
     this.pool.dispose();
@@ -91,12 +99,93 @@ export class View3d {
   }
 
   // ---------- Bahn ----------
-  setCourse(course, no) {
-    this.course = course;
-    this.no = no;
-    const old = this.scene;
+  newScene(course, no, staged = false) {
     this.pool.begin();
-    this.scene = new GolfScene(course, { no, season: this.season, players: this.players, pool: this.pool, sun: this.sun, quality: this.quality });
+    return new GolfScene(course, { no, season: this.season, players: this.players, pool: this.pool, sun: this.sun, quality: this.quality, staged });
+  }
+
+  /** Bahn auf einen Schlag bauen und zeigen (hält das Bild an; im Spielfluss gibt es dafür prepare() und show()). */
+  setCourse(course, no) {
+    this.dropJob();
+    this.swap(this.newScene(course, no), course, no);
+  }
+
+  /**
+   * Bahn in kleinen Schritten vorbereiten: ein Aufruf je Bild, bis true zurückkommt. Solange liegen zwei Szenen im
+   * Speicher, show() räumt die alte weg. Ist eine andere Bahn zu sehen, muss danach im selben Bild draw() folgen
+   * (das Vorbereiten malt über die Fläche).
+   */
+  prepare(course, no, W, H) {
+    if (this.scene && this.course === course && this.no === no) return true;
+    if (this.job?.course !== course || this.job.no !== no) {
+      this.dropJob();
+      this.job = { course, no, scene: this.newScene(course, no, true), done: false };
+      this.job.steps = this.work(this.job.scene, W, H);
+    }
+    if (this.job.done) return true;
+    this.perf.pause?.(); // diese Bilder sagen nichts darüber, wie flüssig das Spiel läuft
+    this.job.done = this.job.steps.next().done;
+    return this.job.done;
+  }
+
+  /** Vorbereitete Bahn zeigen. */
+  show() {
+    const { scene, course, no } = this.job;
+    this.job = null;
+    scene.takeSun();
+    this.swap(scene, course, no);
+    this.perf.pause?.();
+  }
+
+  dropJob() {
+    this.job?.scene.dispose();
+    this.job = null;
+  }
+
+  /** Bauen, dann alles an die Grafikkarte geben, was sonst das erste Bild aufhielte: Texturen, Shader, Netze. */
+  *work(scene, W, H) {
+    yield* scene.build(this.players);
+    yield;
+    const r = this.renderer;
+    const things = [];
+    const textures = new Set();
+    scene.root.traverse((o) => {
+      if (!o.material) return;
+      things.push(o);
+      for (const key of ['map', 'normalMap', 'envMap']) if (o.material[key]) textures.add(o.material[key]);
+    });
+    for (const texture of textures) {
+      r.initTexture(texture);
+      yield;
+    }
+    const { programs } = r.info;
+    for (const o of things) {
+      const before = programs.length;
+      this.lit(scene, () => r.compile(o, scene.camera, scene.root));
+      if (programs.length > before) yield;
+    }
+    // übersetzt wird nebenher; nachfragen kostet nichts, benutzen hielte an
+    for (let k = 0; k < COMPILE_FRAMES && !programs.every((p) => p.isReady()); k++) yield;
+    scene.fit(W, H, MARGIN);
+    this.lit(scene, () => {
+      const view = r.getViewport(new T.Vector4());
+      r.setViewport(0, 0, 1, 1);
+      r.render(scene.root, scene.camera);
+      r.setViewport(view);
+      r.shadowMap.needsUpdate = true;
+    });
+  }
+
+  /** fn mit der Sonne in dieser Szene ausführen; danach scheint sie wieder auf die sichtbare Bahn. */
+  lit(scene, fn) {
+    scene.takeSun();
+    fn();
+    this.scene?.takeSun();
+  }
+
+  swap(scene, course, no) {
+    const old = this.scene;
+    Object.assign(this, { scene, course, no });
     old?.dispose();
     this.pool.sweep();
     this.renderer.renderLists.dispose();

@@ -43,9 +43,10 @@ export class GolfScene {
   /**
    * @param {object} course Bahn aus courses.js
    * @param {{no:number, season:boolean, players:{id:string,color:string}[], pool:import('./pool.js').Pool, sun:Sun,
-   *   quality:{live:boolean, lights:number, flakes:number}}} o
+   *   quality:{live:boolean, lights:number, flakes:number}, staged?:boolean}} o  staged: nicht auf einen Schlag bauen –
+   *   wer die Szene anlegt, geht selbst durch build() und ruft am Ende takeSun()
    */
-  constructor(course, { no, season, players, pool, sun, quality }) {
+  constructor(course, { no, season, players, pool, sun, quality, staged = false }) {
     Object.assign(this, { course, no, season, pool, sun, quality });
     this.root = new T.Scene();
     this.rnd = seeded(no * 53 + (course.world ?? 0) * 11 + 5);
@@ -58,14 +59,31 @@ export class GolfScene {
     this.animations = [];
     this.instanced = [];
     this.scratch = { m: new T.Matrix4(), q: new T.Quaternion(), p: new T.Vector3(), s: new T.Vector3(), up: new T.Vector3(0, 1, 0) };
-    buildWorld(this);
-    buildField(this);
-    this.kick = buildObstacles(this).kick;
-    this.actors = new Actors(this, players);
     this.camera = new T.PerspectiveCamera(30, 2, 100, 6000);
     this.follow = -0.2; // die Bahn stellt sich mit einer kurzen Anfahrt vor
     this.look = null;
     this.time = null;
+    if (staged) return;
+    for (const _ of this.build(players));
+    this.takeSun();
+  }
+
+  /** Alles bauen; jeder Schritt passt am Fernseher in wenige Bilder. */
+  *build(players) {
+    yield* buildWorld(this);
+    yield;
+    buildField(this);
+    yield;
+    this.kick = buildObstacles(this).kick;
+    this.actors = new Actors(this, players);
+  }
+
+  /** Die gemeinsame Sonne hierher holen und auf diese Bahn richten (sie scheint immer nur in einer Szene). */
+  takeSun() {
+    const { sun, box, root } = this;
+    if (sun.light.parent === root) return;
+    sun.aim(X((box.x0 + box.x1) / 2), Z((box.y0 + box.y1) / 2), ...this.world.sun);
+    root.add(sun.light, sun.light.target);
   }
 
   // ---------- Bauhilfen für field/obstacles/worlds ----------

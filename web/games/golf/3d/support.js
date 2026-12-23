@@ -1,6 +1,7 @@
 // Kann und soll dieses Gerät Minigolf in 3D zeigen? Bewusst ohne three.js: Wer nur 2D kann, lädt es gar nicht erst.
 //
-// Grafikstufen, von leicht nach schön (gemessen auf einem Philips-TV mit Mali-G57: „mittel“ hält 60 Bilder pro Sekunde).
+// Grafikstufen, von leicht nach schön (gemessen auf einem Philips-TV mit Mali-G57: Bis „fasthoch“ hält er 60 Bilder pro
+// Sekunde, „hoch“ schafft rund 40; siehe docs/tv-performance.md).
 //   width, aa, shadow, live   Bildbreite, Kantenglättung, Größe der Schattenkarte, Schatten jedes Bild neu
 //   lights, flakes            Laternen, die wirklich leuchten, und Schneeflocken
 //   gloss                     Glanz und Spiegelung auf Ball, Eis, Wasser, Metall, Lack und Flaschen
@@ -16,7 +17,7 @@ export const QUALITY = {
 
 /** DER Schalter für den Standard im Spiel: mittel, glanz, fasthoch oder hoch. Schafft der Fernseher ihn nicht,
  *  geht es über „mittel“ nach „leicht“ (siehe perf.extras in web/tv/perf.js). */
-export const STANDARD = 'mittel';
+export const STANDARD = 'fasthoch';
 
 /** Grafikstufe zur aktuellen Lage der Automatik (perf: PerfGovernor); eco: Sparmodus der Spielleitung. */
 export function qualityFor(perf, eco = false, standard = STANDARD) {
@@ -48,6 +49,7 @@ export const allowed = () => wish() !== '2d' && losses < 2;
  * @returns {{canvas:HTMLCanvasElement, context:WebGL2RenderingContext}|null}
  */
 export function openSurface({ aa }) {
+  if (!globalThis.WebGL2RenderingContext) return null;
   try {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('webgl2', {

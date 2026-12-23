@@ -69,13 +69,11 @@ export const WORLDS_3D = [
 export const worldLook = (course, season) => WORLDS_3D[course.world ?? 0][season ? 'season' : 'neutral'];
 
 function lights(s) {
-  const { sky, fog, hemi, sun } = s.world;
+  const { sky, fog, hemi } = s.world;
   s.root.background = new T.Color(sky);
   s.root.fog = new T.Fog(fog, 1900, 3900);
   if (s.quality.physical) s.root.environment = skyTexture(s.pool);
   s.root.add(new T.HemisphereLight(hemi[0], hemi[1], hemi[2]));
-  s.sun.aim(X((s.box.x0 + s.box.x1) / 2), Z((s.box.y0 + s.box.y1) / 2), sun[0], sun[1]);
-  s.root.add(s.sun.light, s.sun.light.target);
 }
 
 /** Lichterkette auf der inneren Kante der Bande samt farbigem Schein. */
@@ -127,12 +125,13 @@ function snowfall(s) {
   });
 }
 
-export function buildWorld(s) {
+export function* buildWorld(s) {
   lights(s);
   const stage = (s.stage = new Stage(s));
   stage.winter = s.season;
   SETS[s.course.world ?? 0](stage, NUMBER[s.course.name] ?? 0, s.season);
-  stage.raise();
+  yield;
+  yield* stage.raise();
   if (s.world.bulbs) bulbs(s);
   if (s.world.flakes) snowfall(s);
 }

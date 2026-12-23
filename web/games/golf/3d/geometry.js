@@ -141,7 +141,6 @@ export const ball = (r, x = 0, y = 0, z = 0, w = 14, h = 10) => new T.SphereGeom
 export const blob = (rx, ry, rz, x = 0, y = 0, z = 0, w = 10, h = 6) => new T.SphereGeometry(1, w, h).scale(rx, ry, rz).translate(x, y, z);
 /** Drehkörper. Profil [[Radius, Höhe], …] von unten nach oben – umgekehrt zeigen die Normalen nach innen (Schattenstreifen). */
 export const lathe = (profile, n = 28) => new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), n);
-export const flatRing = (r0, r1, n = 40) => new T.RingGeometry(r0, r1, n).rotateX(-Math.PI / 2);
 export const flatDisc = (r, n = 32) => new T.CircleGeometry(r, n).rotateX(-Math.PI / 2);
 
 /** Balken mit runden Enden wie in der Physik: Länge len zwischen den Mittelpunkten, Halbdicke r, liegt längs x. */

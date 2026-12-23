@@ -819,3 +819,120 @@ test('Golf-TV: Aussetzen am Zug kostet einen Schlag wie ein Zeitablauf, auch bei
   assert.match(g.toasts.join(' '), /\+1 Schlag/);
   assert.equal(g.error, null);
 });
+
+test('Golf-TV: Ton folgt der Physik – Härte, Untergrund, keine Kaskaden, Ruhe bei Pause, Aussetzen und Spielende', async () => {
+  globalThis.localStorage ??= undefined;
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/golf/tv.js')).default;
+  const heard = [];
+  const sound = Object.fromEntries(['wall', 'bump', 'boing', 'rim', 'roll'].map((k) => [k, (...a) => heard.push([k, ...a])]));
+  const online = { p1: true, p2: true };
+  const g = run(def, players(2), { holes: 3, level: 'easy' }, {
+    sound, connected: (id) => online[id],
+    patch: (game) => { for (const k of ['renderStatic', 'banner', 'showWait', 'renderHead', 'renderCard', 'ripple', 'draw']) game[k] = () => {}; },
+  });
+  const { game } = g;
+  const doc = globalThis.document;
+  globalThis.document = { ...doc, body: { classList: { contains: () => false } } };
+  const rolls = () => heard.filter(([k]) => k === 'roll').at(-1).slice(1);
+  try {
+    g.advance(3000, 10, () => game.update(0.01));
+    game.rollSound();
+    assert.deepEqual(rolls(), [], 'Ball liegt: still');
+    const l = game.logic;
+    const b = l.currentBall;
+    l.course.zones = undefined;
+    g.msg(l.current, { action: 'shoot', angle: 0, power: 0.6 });
+    game.rollSound();
+    assert.equal(rolls()[0], 'rasen');
+    assert.ok(rolls()[1] > 0);
+    const area = [[-1e4, -1e4], [1e4, -1e4], [1e4, 1e4], [-1e4, 1e4]];
+    for (const [type, name] of [['ice', 'eis'], ['snow', 'schnee'], ['belt', 'holz'], ['boost', 'rasen']]) {
+      l.course.zones = [{ type, poly: area, dir: [1, 0], speed: 200 }];
+      game.rollSound();
+      assert.equal(rolls()[0], name);
+    }
+    // auf dem Band mitfahrend oder davor hängend: kein Dauerton
+    l.course.zones = [{ type: 'belt', poly: area, dir: [1, 0], speed: 200 }];
+    for (const vx of [200, 0]) {
+      Object.assign(b, { vx, vy: 0 });
+      game.rollSound();
+      assert.ok(rolls()[1] <= 0, `Band, Balltempo ${vx}`);
+    }
+    Object.assign(b, { vx: 500, vy: 0 });
+    g.ctx.paused = true;
+    game.rollSound();
+    assert.deepEqual(rolls(), [], 'Pause');
+    g.ctx.paused = false;
+    game.rollSound();
+    assert.ok(rolls()[1] > 0);
+    globalThis.document.body.classList.contains = () => true;
+    game.rollSound();
+    assert.deepEqual(rolls(), [], 'Sparmodus');
+    globalThis.document.body.classList.contains = () => false;
+    game.stage = 'card';
+    game.rollSound();
+    assert.deepEqual(rolls(), [], 'Bahn vorbei');
+    game.stage = 'play';
+
+    // Stöße: hart lauter als sanft, dichtes Rattern wird ausgesiebt
+    heard.length = 0;
+    l.time = 100;
+    game.knock('wall', 1500);
+    l.time += 0.02;
+    game.knock('wall', 1200);
+    l.time += 1;
+    game.knock('wall', 200);
+    l.time += 0.05;
+    game.knock('rim', 900);
+    assert.deepEqual(heard.map(([k]) => k), ['wall', 'wall', 'rim'], 'nur, was deutlich härter ist, klingt sofort danach');
+    assert.equal(heard[0][1], 1);
+    assert.ok(heard[1][1] < 0.25);
+    heard.length = 0;
+    for (let i = 0; i < 100; i++) { l.time += 0.01; game.knock('wall', 30); }
+    assert.ok(heard.length <= 3, `anliegender Ball rattert (${heard.length})`);
+
+    heard.length = 0;
+    game.refs.scene = {};
+    game.destroy();
+    assert.deepEqual(rolls(), [], 'Spielende und Seitenwechsel');
+    assert.equal(g.error, null);
+  } finally {
+    globalThis.document = doc;
+  }
+});
+
+test('Golf-TV mit 3D: Ansage wartet auf die Bahn, erst danach laufen Ansage- und Zuguhr; Überspringen wird gemerkt', async () => {
+  for (const skip of [false, true]) {
+    const g = await golfTv(1);
+    const { game } = g;
+    // zweite Bahn: Die 3D-Bühne braucht noch
+    const shown = [];
+    game.view3d = { prepare: () => shown.length > 0, show() {}, draw() {}, dispose() {} };
+    game.enter3d = () => { game.shown = '3d'; };
+    game.stage = 'card';
+    game.nextHole();
+    const tick = (ms) => g.advance(ms, 20, () => game.draw(g.ctx.now() / 1000));
+    tick(4000);
+    assert.equal(game.stage, 'intro');
+    if (skip) game.onSkip();
+    assert.equal(game.stage, 'intro', 'nie losspielen, bevor die Bahn zu sehen ist');
+    shown.push(1);
+    tick(60);
+    assert.equal(game.stage, skip ? 'play' : 'intro');
+    tick(2300);
+    assert.equal(game.stage, 'play');
+    assert.ok(game.turnDeadline - g.ctx.now() > 57_000, 'Bedenkzeit beginnt erst jetzt');
+    // Kommt die 3D-Bühne gar nicht, geht es nach kurzer Zeit in 2D weiter
+    shown.length = 0;
+    game.draw2d = () => {};
+    game.stage = 'card';
+    game.nextHole();
+    tick(6200);
+    assert.equal(game.shown, '2d');
+    shown.push(1);
+    tick(2400);
+    assert.deepEqual([game.stage, game.shown], ['play', '2d'], 'mitten in der Bahn wird nicht gewechselt');
+    assert.equal(g.error, null);
+  }
+});
