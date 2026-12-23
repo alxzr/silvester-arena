@@ -9,7 +9,7 @@ import { shuffle } from '../../shared/util.js';
 import { seasonInfo, seasonPool, silvesterQuota, levelOf } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { lowestOf } from '../../core/highlights.js';
-import { tentScene, ballSvg } from './scene.js';
+import { tentScene, ballSvg, footSvg } from './scene.js';
 import { MIX_SHORT } from '../../core/mix.js';
 import { SOLO_RECORD } from '../kit/howto.js';
 
@@ -136,7 +136,7 @@ class EmojiTv extends RoundGame {
     return `<div class="emo-q" data-solution="${esc(p.a)}">
       ${this.hintHtml(p)}
       <div class="emo-ball">${ballSvg()}${this.emojiHtml(p)}</div>
-      <div class="emo-stand">${this.category(p)}</div>
+      <div class="emo-stand">${footSvg()}${this.category(p)}</div>
     </div>`;
   }
 
@@ -205,7 +205,7 @@ class EmojiTv extends RoundGame {
     const words = p.a.split(' ').length;
     const rowsAt = 0.5 + words * 0.12 + 0.3;
     const html = `
-      <div class="emo-reveal-top"><div class="emo-ball small">${ballSvg()}${this.emojiHtml(p)}</div>${this.category(p)}</div>
+      <div class="emo-reveal-top"><div class="emo-ball small">${footSvg()}${ballSvg()}${this.emojiHtml(p)}</div>${this.category(p)}</div>
       <div class="answer words${p.a.length > 22 ? ' long' : ''}">${this.words(p.a, 0.35)}</div>
       ${order.length ? `<div class="rr-list emo-rows" style="--rr-base:${rowsAt.toFixed(2)}s">${rows.join('')}</div>` : '<div class="note emo-none">Keiner hat’s erraten – das Orakel bleibt geheimnisvoll.</div>'}`;
     const revealDelayMs = order.length ? Math.round((rowsAt + (rows.length - 1) * ROW_STEP + 0.6) * 1000) : 0;

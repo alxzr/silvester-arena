@@ -18,6 +18,10 @@
 .emo-ball { position: relative; width: 540px; height: 540px; display: grid; place-items: center; flex: none; animation: emo-ball 0.7s var(--ease-pop) both; }
 @keyframes emo-ball { from { opacity: 0; transform: scale(0.6); } }
 .emo-glass { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Nebel hinter den Emoji: zwei stehende Bilder drehen sich langsam gegeneinander */
+.emo-glass.fog.a { animation: emo-fog 46s linear infinite; }
+.emo-glass.fog.b { animation: emo-fog 71s linear infinite reverse; }
+@keyframes emo-fog { to { transform: rotate(360deg); } }
 .emo-big { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 22px 12px; line-height: 1; font-size: 140px; max-width: 470px; }
 .emo-big.n2 { font-size: 198px; }
 .emo-big.n3 { font-size: 128px; }
@@ -28,7 +32,7 @@
 @keyframes emo-in { from { opacity: 0; transform: translateY(50px) scale(0.3); } }
 .emo-big svg { width: 100%; height: 100%; display: block; }
 .emo-stand { position: relative; z-index: 1; margin-top: -58px; width: 560px; height: 96px; display: grid; place-items: center; }
-.emo-stand::before { content: ''; position: absolute; inset: 14px 30px 0; background: var(--brass); border: var(--ink-w) solid var(--ink); border-radius: 18px 18px 8px 8px; box-shadow: var(--hard); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); }
+.emo-stand .emo-foot { position: absolute; left: 20px; top: -14px; width: 520px; height: 124px; }
 .emo-stand .emo-cat { position: relative; min-width: 360px; background: var(--paper); transform: rotate(-1.5deg); }
 
 /* Lückentext: Papierkacheln, aufgedeckte Buchstaben gold */
@@ -51,6 +55,7 @@
 .emoji .rounds-reveal { gap: 22px; }
 .emo-reveal-top { display: flex; align-items: center; gap: 28px; animation: rp-in 0.4s both; }
 .emo-ball.small { width: 300px; height: 300px; animation: none; }
+.emo-ball.small .emo-foot { position: absolute; left: 50px; bottom: -22px; width: 200px; height: 48px; }
 .emo-ball.small .emo-big { font-size: 74px; max-width: 250px; gap: 6px 8px; }
 .emo-ball.small .emo-big.n4 { font-size: 80px; max-width: 180px; }
 .emo-ball.small .emo-big.n5, .emo-ball.small .emo-big.n6 { font-size: 64px; max-width: 220px; }
@@ -72,7 +77,7 @@
 .emo-rows .rr.best { background: var(--paper-2); border-color: var(--ink); }
 /* Niemand hat’s erraten: eigener Zettel mit Tinte statt blassem Lila */
 .rounds-reveal .note.emo-none { padding: 8px 26px 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-weight: 800; transform: rotate(-1deg); }
-body.eco .emo-ball, body.eco .emo-big > span { animation: none; }
+body.eco .emo-ball, body.eco .emo-big > span, body.eco .emo-glass.fog { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .emo-ball, .emo-big > span { animation: none; }
+  .emo-ball, .emo-big > span, .emo-glass.fog { animation: none; }
 }

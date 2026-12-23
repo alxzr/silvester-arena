@@ -557,6 +557,21 @@ body.eco .rounds-hurry { transition: none; }
 .rounds-prompt > :nth-child(3) { animation-delay: 0.24s; }
 .rounds-prompt > :nth-child(4) { animation-delay: 0.36s; }
 @keyframes rp-in { from { opacity: 0; transform: translateY(40px); } }
+/* Papierfetzen und Staub einer Pointe (web/games/kit/scraps.js): einmal auseinander, dann weg */
+.kit-scraps { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.kit-scraps i, .kit-scraps b { position: absolute; left: 0; top: 0; display: block; opacity: 0; }
+.kit-scraps i { border: 3px solid var(--ink); border-radius: 2px 7px 3px 5px; animation: kit-scrap var(--dur) var(--at, 0s) both; }
+.kit-scraps b { border-radius: 50%; background: radial-gradient(closest-side, rgba(var(--dust, 244, 241, 230), 0.8), rgba(var(--dust, 244, 241, 230), 0.35) 55%, rgba(var(--dust, 244, 241, 230), 0)); animation: kit-dust var(--dur) var(--at, 0s) var(--ease-out) both; }
+@keyframes kit-scrap {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1); }
+  4% { opacity: 1; }
+  45% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 1.12), calc(var(--y) + var(--fall))) rotate(calc(var(--r) * 1.8)); }
+}
+@keyframes kit-dust { 0% { opacity: 0; transform: scale(0.3); } 12% { opacity: 0.8; } 45% { opacity: 0.5; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1.5); } }
+body.eco .kit-scraps { display: none; }
+@media (prefers-reduced-motion: reduce) { .kit-scraps { display: none; } }
 .rounds-prompt .q {
   position: relative;
   max-width: 1560px;

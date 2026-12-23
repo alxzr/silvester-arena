@@ -18,10 +18,10 @@
 .slk-tray { position: absolute; left: 14px; right: 14px; bottom: 136px; height: 34px; background: #7A4F2A; border: 4px solid var(--ink); border-radius: 6px; box-shadow: var(--hard-sm); }
 .slk-tray i { position: absolute; bottom: 22px; display: block; border: 3px solid var(--ink); }
 .slk-tray .chalk { width: 76px; height: 20px; border-radius: 6px; background: var(--chalk); }
-.slk-tray .chalk.w { right: 380px; transform: rotate(-4deg); }
-.slk-tray .chalk.y { right: 300px; width: 56px; background: #FFE27A; transform: rotate(3deg); }
+.slk-tray .chalk.w { right: 450px; transform: rotate(-4deg); }
+.slk-tray .chalk.y { right: 370px; width: 56px; background: #FFE27A; transform: rotate(3deg); }
 .slk-tray .chalk.p { left: 140px; width: 64px; background: #FF9EC4; transform: rotate(-2deg); }
-.slk-tray .sponge { right: 110px; width: 130px; height: 46px; border-radius: 10px; background: #F2C14E; box-shadow: inset 0 -14px 0 #5A3A22; }
+.slk-tray .sponge { left: 250px; width: 130px; height: 46px; border-radius: 10px; background: #F2C14E; box-shadow: inset 0 -14px 0 #5A3A22; }
 
 /* ---------- Trommel ---------- */
 .rounds.slk .rounds-intro { gap: 26px; }
@@ -74,22 +74,31 @@
 .slk-fuse-secs { position: absolute; left: -40px; bottom: 74px; display: grid; place-items: center; width: 80px; height: 80px; background: var(--stamp-red); color: var(--paper); border: 4px solid var(--ink); border-radius: 50%; box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .slk-fuse-secs[hidden] { display: none; }
 @keyframes slk-spark { from { transform: rotate(0) scale(0.9); } to { transform: rotate(30deg) scale(1.1); } }
-.slk-cracker { position: relative; flex: none; width: 150px; height: 70px; background: var(--stamp-red); border: 4px solid var(--ink); border-radius: 12px; box-shadow: var(--hard-sm); }
-.slk-cracker::before { content: ''; position: absolute; left: -16px; top: 6px; width: 22px; height: 50px; background: #B8322B; border: 4px solid var(--ink); border-radius: 6px; }
-.slk-cracker i { position: absolute; left: 44px; top: 0; bottom: 0; width: 40px; background: var(--paper); border-inline: 4px solid var(--ink); }
+.slk-spark i { position: absolute; left: -8px; top: 32px; width: 16px; height: 16px; border-radius: 50%; background: #FF8A3D; opacity: 0; animation: slk-fly 0.85s var(--d) linear infinite; }
+.slk-spark i:nth-child(even) { background: var(--chalk-y); }
+@keyframes slk-fly { 0% { opacity: 0; transform: translate(0, 0) scale(1.3); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(0.4); } }
+/* Der Böller liegt unten auf dem Tafelrahmen; beim Abstimmen kleiner, dort reicht die Tabelle weiter herunter */
+.slk-cracker { flex: none; width: 200px; height: 96px; margin: 12px -14px 0 -34px; transform-origin: 50% 80%; }
+.slk-board ~ .slk-fuse .slk-cracker { width: 330px; height: 159px; margin-top: 49px; }
+.slk-cracker svg { display: block; width: 100%; height: 100%; }
 .slk-fuse.hot .slk-cracker { animation: slk-shake 0.3s steps(2) infinite; }
 @keyframes slk-shake { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
 
 /* ---------- Knall ---------- */
 .slk-boom { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; }
-.slk-boom::before { content: ''; position: absolute; inset: 0; background: rgba(12, 10, 22, 0.62); animation: slk-dark 1.9s both; }
-.slk-boom-burst { position: absolute; width: 640px; height: 640px; animation: slk-burst 1.9s var(--ease-out) both; }
+.slk-boom::before { content: ''; position: absolute; inset: 0; background: rgba(12, 10, 22, 0.55); animation: slk-dark 1.9s both; }
+.slk-boom-flash { position: absolute; left: 50%; top: 50%; width: 900px; height: 900px; margin: -450px; border-radius: 50%; background: radial-gradient(closest-side, #FFF8E0, rgba(255, 226, 122, 0.75) 45%, rgba(255, 226, 122, 0)); animation: slk-flash 0.38s ease-out both; }
+.slk-boom-burst { position: absolute; width: 720px; height: 720px; animation: slk-burst 1.9s both; }
 .slk-boom-burst svg { width: 100%; height: 100%; }
-.slk-boom-word { position: relative; font-family: var(--font-display); font-size: 190px; font-weight: 800; line-height: 1; color: var(--paper); -webkit-text-stroke: 10px var(--ink); paint-order: stroke fill; letter-spacing: -0.02em; animation: slk-word 1.9s var(--ease-pop) both; }
-.slk-boom-who { position: absolute; top: calc(50% + 250px); display: flex; align-items: center; gap: 16px; padding: 6px 30px 6px 6px; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: var(--r-pill); box-shadow: var(--hard); font-family: var(--font-display); font-size: 48px; font-weight: 800; animation: slk-word 1.9s 0.1s var(--ease-pop) both; }
-@keyframes slk-dark { 0%, 100% { opacity: 0; } 12%, 80% { opacity: 1; } }
-@keyframes slk-burst { 0% { transform: scale(0.1) rotate(-30deg); opacity: 0; } 15% { transform: scale(1.05) rotate(0); opacity: 1; } 75% { transform: scale(1) rotate(8deg); opacity: 1; } 100% { transform: scale(1.3) rotate(12deg); opacity: 0; } }
-@keyframes slk-word { 0% { transform: scale(0.2); opacity: 0; } 18% { transform: scale(1.1); opacity: 1; } 75% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.05); opacity: 0; } }
+.slk-boom-word { position: relative; font-family: var(--font-display); font-size: 200px; font-weight: 800; line-height: 1; color: var(--paper); -webkit-text-stroke: 10px var(--ink); paint-order: stroke fill; letter-spacing: -0.02em; animation: slk-word 1.9s both; }
+.slk-boom-who { position: absolute; top: calc(50% + 230px); display: flex; align-items: center; gap: 16px; padding: 6px 30px 6px 6px; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: var(--r-pill); box-shadow: var(--hard); font-family: var(--font-display); font-size: 48px; font-weight: 800; animation: slk-word 1.9s both; }
+.slk-board.jolt { animation: slk-jolt 0.5s linear both; }
+/* Schild und Stern stehen nur bis gut 1,2 s: Danach ist die Tafel wieder frei, nur Fetzen und Kreidestaub sinken noch */
+@keyframes slk-dark { 0% { opacity: 0; } 4%, 40% { opacity: 1; } 62%, 100% { opacity: 0; } }
+@keyframes slk-flash { 0% { opacity: 1; transform: scale(0.2); } 35% { opacity: 1; transform: scale(1.3); } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes slk-burst { 0% { transform: scale(0.1) rotate(-30deg); opacity: 0; } 3% { opacity: 1; } 8% { transform: scale(1.18) rotate(4deg); } 14% { transform: scale(0.96) rotate(0); } 19% { transform: scale(1) rotate(1deg); } 54% { transform: scale(1.02) rotate(5deg); opacity: 1; } 66%, 100% { transform: scale(1.35) rotate(11deg); opacity: 0; } }
+@keyframes slk-word { 0%, 2% { transform: scale(0.2); opacity: 0; } 10% { transform: scale(1.2) rotate(-3deg); opacity: 1; } 16% { transform: scale(0.95) rotate(1deg); } 21% { transform: scale(1); } 54% { transform: scale(1); opacity: 1; } 66%, 100% { transform: scale(1.12); opacity: 0; } }
+@keyframes slk-jolt { 0%, 100% { transform: none; } 12% { transform: translate(-14px, 10px) rotate(-0.5deg); } 28% { transform: translate(12px, -8px) rotate(0.4deg); } 46% { transform: translate(-8px, 5px) rotate(-0.25deg); } 68% { transform: translate(4px, -2px); } }
 
 /* ---------- Abstimmung + Auflösung: Tafel-Tabelle ---------- */
 .rounds.slk .rounds-prompt, .rounds.slk .rounds-reveal { width: 100%; align-self: stretch; justify-content: flex-start; }
@@ -138,7 +147,19 @@
 .slk-gain { position: absolute; right: -18px; bottom: -24px; z-index: 2; display: grid; place-items: center; min-width: 78px; height: 62px; padding: 0 12px; background: var(--accent); border: 4px solid var(--ink); border-radius: var(--r-pill); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 34px; font-weight: 800; animation: gain-pop 0.4s var(--at, 0s) var(--ease-pop) both; }
 .rounds.slk .slk-late { position: absolute; left: 0; right: 0; bottom: 70px; font-family: var(--font-hand); font-size: 48px; color: var(--chalk-y); text-align: center; animation: rp-in 0.4s var(--at, 0s) both; }
 
+body.eco .slk-boom-burst, body.eco .slk-boom-word, body.eco .slk-boom-who, body.eco .slk-board.jolt,
 body.eco .slk-spark::before, body.eco .slk-fuse.hot .slk-cracker, body.eco .slk-strip, body.eco .slk-window,
 body.eco .slk-card, body.eco .slk-stamp.hit, body.eco .slk-tally, body.eco .slk-gain, body.eco .slk-cat, body.eco .slk-dots i.on, body.eco .slk-letter b { animation: none !important; }
 body.eco .slk-strip { transform: translateY(calc((var(--n) - 1) * -272px)); }
 body.eco .slk-rope > i, body.eco .slk-spark { transition: none; }
+body.eco .slk-boom::before, body.eco .slk-boom-flash, body.eco .slk-spark i { display: none; }
+/* Ohne Bewegung steht das Schild kurz klein über dem Buchstaben statt über den Kategorien */
+body.eco .slk-boom { transform: translate(-654px, -56px) scale(0.62); }
+@media (prefers-reduced-motion: reduce) {
+  .slk-boom-burst, .slk-boom-word, .slk-boom-who, .slk-board.jolt, .slk-spark::before, .slk-fuse.hot .slk-cracker, .slk-strip, .slk-window,
+  .slk-card, .slk-stamp.hit, .slk-tally, .slk-gain, .slk-cat, .slk-dots i.on, .slk-letter b { animation: none !important; }
+  .slk-boom::before, .slk-boom-flash, .slk-spark i { display: none; }
+  .slk-boom { transform: translate(-654px, -56px) scale(0.62); }
+  .slk-strip { transform: translateY(calc((var(--n) - 1) * -272px)); }
+  .slk-rope > i, .slk-spark { transition: none; }
+}

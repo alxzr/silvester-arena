@@ -8,13 +8,15 @@ import { esc } from '../../tv/dom.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { topOf } from '../../core/highlights.js';
 import { icon } from '../../shared/icons.js';
-import { officeScene, detectorHtml, BET_ICONS } from './scene.js';
+import { officeScene, detectorHtml, stampToolHtml, BET_ICONS } from './scene.js';
+import { calm } from '../kit/scraps.js';
 import { MIX_SHORT } from '../../core/mix.js';
 import { SOLO_RECORD } from '../kit/howto.js';
 
 const ROUNDS = [8, 12, 16];
 const TIMES = [15, 25];
-const STAMP_AT = 0.55; // s bis der Stempel aufschlägt
+const STAMP_AT = 0.55; // s: Takt der Auflösung (Erklärung und Karten folgen darauf)
+const HIT_AT = STAMP_AT + 0.18; // s bis der Stempel aufschlägt – bis dahin ist nichts von der Lösung zu sehen
 const KEY = (f) => f.s;
 
 export default {
@@ -118,15 +120,18 @@ class FibTv extends RoundGame {
     for (const o of order) lines[o.id] = `${o.ok ? 'Richtig' : 'Daneben'} · ${verdict(o.pick)} · ${BETS[o.bet].label}`;
     const rowsAt = STAMP_AT + 1.35;
     const html = `
-      <div class="fib-verdict">
+      <div class="fib-verdict" style="--hit:${HIT_AT.toFixed(2)}s">
         <div class="fib-card small${f.s.length > 120 ? ' long' : ''}">${this.category(f)}<div class="fib-q">${esc(f.s)}</div>
-          <div class="fib-stamp ${f.t ? 'true' : 'false'}" style="animation-delay:${STAMP_AT}s"><span>${verdict(f.t)}</span></div>
+          <div class="fib-ink"><div class="fib-stamp ${f.t ? 'true' : 'false'}"><span>${verdict(f.t)}</span></div></div>
         </div>
+        ${stampToolHtml(f.t, HIT_AT)}
       </div>
       <div class="fib-x" style="animation-delay:${(STAMP_AT + 0.6).toFixed(2)}s"><b class="${f.t ? 'yes' : 'no'}">${f.t ? 'Stimmt:' : 'In Wahrheit:'}</b> ${esc(f.x)}</div>
       <div class="rr-list fib-rows" style="--rr-base:${rowsAt.toFixed(2)}s">${rows.join('')}</div>`;
-    // Stempel-Knall genau beim Aufschlag
-    this.later(STAMP_AT * 1000 + 120, () => this.ctx.sound.hit?.());
+    // Stempel-Knall genau beim Aufschlag (ruhige Darstellung: der Abdruck steht sofort da), dann rieseln die Fetzen
+    const hitMs = calm() ? 0 : HIT_AT * 1000;
+    this.later(hitMs, () => this.ctx.sound.hit?.(1));
+    if (hitMs) this.later(hitMs + 130, () => this.ctx.sound.crunch?.());
     const revealDelayMs = Math.round((rowsAt + Math.max(0, rows.length - 1) * ROW_STEP + 0.6) * 1000);
     return { gains, html, lines, revealDelayMs };
   }

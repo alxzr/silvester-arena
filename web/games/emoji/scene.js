@@ -42,14 +42,48 @@ export function tentScene() {
   return sceneSvg(`<rect width="1920" height="992" fill="${NIGHT}"/>${wedges}${stars}${drapeL}${drapeR}${table}${valance}`, 'emo-scene');
 }
 
-/** Kristallkugel aus Papier (flach): Glas, Innenschimmer, Glanzsichel, Funkeln. */
+/**
+ * Glaskugel in Schichten, alle HINTER den Emoji (tv.js hängt sie danach an): Kugelkörper, zwei Nebelschichten, Glanz.
+ * Jede Schicht ist ein stehendes Bild, das einmal gerastert wird. Der Nebel zieht, weil sich seine beiden Schichten
+ * langsam gegeneinander drehen (nur transform); er bleibt dabei von selbst im runden Glas, ganz ohne Maske oder Filter.
+ * Glas und Nebel bleiben mitteldunkel, damit helle, lila und schwarze Emoji sich gleichermaßen abheben.
+ */
 export function ballSvg() {
-  return `<svg class="emo-glass" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+  const layer = (cls, body) => `<svg class="emo-glass ${cls}" viewBox="0 0 200 200" aria-hidden="true" focusable="false">${body}</svg>`;
+  const grad = (id, stops, at = '') => `<radialGradient id="${id}" ${at}>${stops.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</radialGradient>`;
+  // Nebelschwade: längliche weiche Wolke, außerhalb der Mitte
+  const wisp = (id, r, a, rx, ry, tilt = 0) => `<ellipse cx="${100 + r}" cy="100" rx="${rx}" ry="${ry}" fill="url(#${id})" transform="rotate(${a} 100 100) rotate(${tilt} ${100 + r} 100)"/>`;
+  const body = layer('body', `<defs>${grad('emo-core', [[0, '#7F5CCB'], [0.5, '#6D49BA'], [0.8, '#4F2F9A'], [0.95, '#321A70'], [1, '#22104F']], 'cx=".56" cy=".6" r=".56"')}</defs>
     <circle cx="103" cy="104" r="96" fill="#0E0C22"/>
-    <circle cx="100" cy="100" r="96" fill="#7D5BCB" stroke="${INK}" stroke-width="3"/>
-    <circle cx="112" cy="112" r="74" fill="#8C6BD6"/>
-    <circle cx="86" cy="118" r="50" fill="#9A7CDF" opacity=".8"/>
-    <path d="M20 69C32 32 70 12 102 13C62 23 42 39 28 70z" fill="${PAPER}" opacity=".85"/>
-    <circle cx="16" cy="84" r="5" fill="${PAPER}" opacity=".7"/>
+    <circle cx="100" cy="100" r="96" fill="url(#emo-core)" stroke="${INK}" stroke-width="3"/>`);
+  const fogA = layer('fog a', `<defs>${grad('emo-fog-a', [[0, '#D9C4FF', 0.36], [0.5, '#C3A6FF', 0.19], [1, '#D3BCFF', 0]])}</defs>
+    ${wisp('emo-fog-a', 56, 20, 26, 48)}${wisp('emo-fog-a', 60, 75, 20, 40, 14)}${wisp('emo-fog-a', 58, 190, 24, 52, -12)}${wisp('emo-fog-a', 30, 290, 30, 24)}`);
+  const fogB = layer('fog b', `<defs>${grad('emo-fog-b', [[0, '#7FD0FF', 0.34], [0.55, '#8FB8FF', 0.15], [1, '#8FB8FF', 0]])}${grad('emo-fog-c', [[0, '#FF8FDC', 0.36], [0.55, '#E88BFF', 0.16], [1, '#E88BFF', 0]])}</defs>
+    ${wisp('emo-fog-b', 52, 130, 30, 46, 10)}${wisp('emo-fog-c', 54, 320, 28, 50, -10)}${wisp('emo-fog-b', 62, 240, 18, 36)}`);
+  const shine = layer('shine', `<defs>
+      ${grad('emo-edge', [[0, '#fff', 0], [0.86, '#C9B4FF', 0], [0.95, '#CDBBFF', 0.5], [1, '#fff', 0.85]], 'cx=".5" cy=".5" r=".5"')}
+      <linearGradient id="emo-side" x1=".1" y1=".1" x2=".9" y2=".95"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity=".12"/><stop offset=".7" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient>
+      <mask id="emo-lit"><rect width="200" height="200" fill="url(#emo-side)"/></mask>
+      <linearGradient id="emo-gloss" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient>
+    </defs>
+    <circle cx="100" cy="100" r="94.5" fill="url(#emo-edge)" mask="url(#emo-lit)"/>
+    <path d="M14 78C24 40 58 12 98 9C62 20 37 42 24 80C21 87 12 86 14 78z" fill="url(#emo-gloss)"/>
+    <ellipse cx="14.5" cy="99" rx="4" ry="6.5" fill="#fff" opacity=".75"/>
+    <path d="M118 187C150 181 176 157 185 124C186 152 157 185 122 191C116 192 113 188 118 187z" fill="#E9DDFF" opacity=".55"/>
+    <path d="M138 15C153 20 166 30 175 43" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".5"/>`);
+  return `${body}${fogA}${fogB}${shine}`;
+}
+
+/** Goldener Fuß der Kugel: Schale, Wulst und Sockel; die Kugel liegt in der Schale. */
+export function footSvg() {
+  return `<svg class="emo-foot" viewBox="0 0 520 124" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="emo-gold"><stop offset="0" stop-color="#8F5F14"/><stop offset=".14" stop-color="#E0A93A"/><stop offset=".27" stop-color="#FFF0B4"/><stop offset=".42" stop-color="#EDBE52"/><stop offset=".72" stop-color="#C48A22"/><stop offset=".88" stop-color="#F2CB66"/><stop offset="1" stop-color="#8F5F14"/></linearGradient></defs>
+    <g stroke="${INK}" stroke-width="5" stroke-linejoin="round" fill="url(#emo-gold)">
+      <path d="M26 118C30 94 84 92 112 70H408C436 92 490 94 494 118z"/>
+      <path d="M92 8C150 50 370 50 428 8C436 40 410 66 380 74H140C110 66 84 40 92 8z"/>
+      <rect x="112" y="62" width="296" height="20" rx="10"/>
+    </g>
+    <path d="M106 26C160 60 360 60 414 26" stroke="#FFF0B4" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"/>
+    <path d="M44 108H476" stroke="#FFF0B4" stroke-width="4" stroke-linecap="round" opacity=".55"/>
   </svg>`;
 }
