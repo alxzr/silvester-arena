@@ -1843,6 +1843,11 @@ export function drawAim(g, bx, by, angle, power, color, t, u = 1, plate = null) 
     mx = bx + ca * Math.max(60 * u, len * 0.45) + nx * 58 * u;
     my = by + sa * Math.max(60 * u, len * 0.45) + ny * 58 * u;
   }
+  drawPlate(g, mx, my, power, u);
+}
+
+/** Stärketafel: Tinten-Pille mit Prozentzahl und dreifarbigem Balken, Mitte (mx, my). */
+export function drawPlate(g, mx, my, power, u = 1) {
   const w = PLATE_W * u;
   const h = PLATE_H * u;
   const px = mx - w / 2;
