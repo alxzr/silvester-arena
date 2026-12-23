@@ -102,7 +102,7 @@ Zum Aufklappen – oben der Fernseher, darunter die Handys. Neu erzeugen mit `np
 <p><img src="docs/screenshots/phone-golf.jpg" alt="Handy als Zielpad" width="200"></p>
 </details>
 <details><summary><b>🐦 Haubenalarm</b></summary><br>
-<img src="docs/screenshots/tv-tiel.jpg" alt="Sittiche fangen Hirse in der Küche" width="100%">
+<img src="docs/screenshots/tv-tiel.jpg" alt="Sittiche fangen Hirse" width="100%">
 <img src="docs/screenshots/tv-tiel-finale.jpg" alt="Pfeif-Finale" width="100%">
 <p><img src="docs/screenshots/phone-tiel.jpg" alt="Handy-Steuerung mit Pfeilen und HÜPF" width="200"> <img src="docs/screenshots/phone-tiel-finale.jpg" alt="Pfeif-Tasten" width="200"></p>
 </details>
