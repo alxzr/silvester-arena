@@ -309,18 +309,20 @@ test('Beitritt ohne Antwort des TV: kein Beitritt aufs Geratewohl, sondern Hinwe
 
 const AVATAR = JSON.stringify({ strokes: [{ c: '#1B1630', w: 0.022, p: [0.3, 0.3, 0.7, 0.3, 0.7, 0.7] }, { c: '#FF5FA2', w: 0.01, p: [0.35, 0.6, 0.65, 0.6] }], bg: null });
 
+/** Editor offen, Reiter „Malen“ mit leerem Blatt. */
 async function openEditor(p, tv) {
   await p.fill('#name', 'Ben');
   await p.click('#go');
   await p.waitForFunction(() => window.__phone.online);
   tv.view(LOBBY);
   await p.click('.avatar-nudge');
-  await p.waitForSelector('.avatar-board canvas');
+  await p.click('.av-kind [data-v="malen"]');
+  await p.click('.av-base [data-v="blank"]');
   await sleep(250);
 }
 /** Gemalte Pixel auf der Zeichenfläche (alles, was nicht Hintergrund ist). */
 const inked = (p) => p.evaluate(() => {
-  const c = document.querySelector('.avatar-board canvas');
+  const c = document.querySelector('.av-ink');
   const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
   const [r0, g0, b0] = [d[0], d[1], d[2]];
   let n = 0;
@@ -344,7 +346,7 @@ test('Avatar-Editor: Vorschau in Spielerleistengröße, Werkzeuge gruppiert, lee
     assert.equal(Math.round(pv.w), BAR_FACE, 'Breite wie in der Spielerleiste');
     assert.equal(Math.round(pv.h), BAR_FACE);
     await p.waitForFunction((drawn) => !!document.querySelector(drawn ? '.av-preview .av-drawn' : '.av-preview .av-face'), !!saved);
-    assert.equal((await p.locator('#save').innerText()).trim(), 'Fertig');
+    assert.equal((await p.locator('#save').innerText()).trim(), saved ? 'Fertig' : 'Figur nehmen');
     if (saved) assert.ok((await inked(p)).n > 20, 'vorhandenes Bild geladen');
     else assert.equal((await inked(p)).n, 0, 'leere Zeichnung');
     // Gruppen: Zeichnen (Pinsel, Radierer) im Stift-Reiter, Rückgängig und Löschen getrennt neben der Fläche
@@ -354,10 +356,10 @@ test('Avatar-Editor: Vorschau in Spielerleistengröße, Werkzeuge gruppiert, lee
     const undo = await rect(p, '#undo');
     const clear = await rect(p, '#clear');
     const board = await rect(p, '.avatar-board');
-    assert.ok(undo.right <= board.left && clear.left >= board.right, 'links und rechts der Fläche');
+    assert.ok(undo.right < board.left + board.w * 0.2 && clear.left > board.right - board.w * 0.2, 'links und rechts der Fläche');
     for (const r of [undo, clear]) assert.ok(r.w >= 44 && r.h >= 44, 'Tippfläche ≥ 44 px');
-    for (const tab of ['st', 'bg', 'pen']) {
-      await p.click(`.av-tabs [data-tab="${tab}"]`);
+    for (const tab of ['stickers', 'bg', 'pen']) {
+      await p.click(`.av-subs [data-v="${tab}"]`);
       assert.ok(await reachable(p, '#undo') && await reachable(p, '#clear'), `Rückgängig/Löschen im Reiter ${tab}`);
     }
     assert.deepEqual(errors, []);
@@ -371,14 +373,14 @@ test('Avatar-Editor: Zeichnung übersteht Größenwechsel (Tastatur zu, Drehen);
   const tv = await fakeTv();
   const p = await phone(errors, { size: [320, 568] });
   await openEditor(p, tv);
-  for (const tab of ['pen', 'st', 'bg']) {
-    await p.click(`.av-tabs [data-tab="${tab}"]`);
+  for (const tab of ['pen', 'stickers', 'bg']) {
+    await p.click(`.av-subs [data-v="${tab}"]`);
     assert.ok(await reachable(p, '#save'), `„Fertig“ erreichbar (${tab})`);
     const save = await rect(p, '#save');
     assert.ok(save.h >= 52 && save.h <= 60, `Haupttaste ${save.h} px`);
   }
-  await p.click('.av-tabs [data-tab="pen"]');
-  const c = await rect(p, '.avatar-board canvas');
+  await p.click('.av-subs [data-v="pen"]');
+  const c = await rect(p, '.av-ink');
   await p.mouse.move(c.x + c.w * 0.25, c.y + c.h * 0.4);
   await p.mouse.down();
   await p.mouse.move(c.x + c.w * 0.75, c.y + c.h * 0.6, { steps: 6 });
@@ -401,7 +403,8 @@ test('Avatar-Editor: Zeichnung übersteht Größenwechsel (Tastatur zu, Drehen);
   assert.deepEqual(Object.keys(av.strokes[0]).sort(), ['c', 'p', 'w'], 'Strich wie bisher {c, w, p}');
   assert.ok(av.strokes[0].p.every((v) => v >= 0 && v <= 1), 'Punkte normiert 0..1 (unabhängig von der Flächengröße)');
   const stored = JSON.parse(await p.evaluate(() => localStorage.getItem('sa.avatar')));
-  assert.deepEqual(Object.keys(stored).sort(), ['bg', 'strokes']);
+  assert.equal(stored.strokes.length, 1);
+  assert.ok('bg' in stored && !('fig' in stored), 'gemaltes Blatt wie bisher gespeichert');
   assert.deepEqual(errors, []);
   tv.ws.close();
   await p.context().close();

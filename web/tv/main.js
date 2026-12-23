@@ -1067,7 +1067,9 @@ function syncPlayer(seat) {
     ...askInfo(),
     myId: seat,
     // recent: erst kurz getrennt (Handy gesperrt?) → Rückfrage beim Spielstart
-    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected, away: !!x.away, recent: !x.connected && now - (x.offlineSince ?? 0) < AWAY_RECENT_MS, thumb: shownFigure(x) ? undefined : avatarThumb(x) })),
+    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected, away: !!x.away, recent: !x.connected && now - (x.offlineSince ?? 0) < AWAY_RECENT_MS,
+      // gemalt oder bemalt: Bild mitschicken – eine bemalte Figur samt Ring (ring), damit der Kopf am Handy herausragt
+      ...(shownFigure(x) ? {} : x.avatar?.fig ? { ring: true, thumb: avatarThumb(x, 160, { frame: 'ring' }) } : { thumb: avatarThumb(x) }) })),
     games: GAMES.map((g) => ({
       id: g.id,
       title: g.title,

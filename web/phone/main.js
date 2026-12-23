@@ -3,13 +3,12 @@ import { icon, awardIcon } from '../shared/icons.js';
 // Handy-Controller: zeigt, was der TV vorgibt (Nachrichten {type:'view', view, …}).
 import { PlayerConnection } from '../shared/net.js';
 import { PHONE_VIEWS } from '../games/phone-registry.js';
-import { COLORS, drawStroke } from '../games/draw/shared.js';
-import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown, face, rememberPeople, setPeople, setSelfFace } from './ui.js';
+import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown, face, personOf, rememberPeople, setPeople, setSelfFace } from './ui.js';
 import { gameTitles, setMyName, confetti, plain } from './kit.js';
 import { backCloses } from './backnav.js';
-import { Sketch } from './sketch.js';
-import { avatarHtml, avatarThumb, BAR_FACE } from '../tv/avatar.js';
-import { AVATAR_BGS, DEFAULT_BG, STICKERS, resolveBg, stickerStrokes } from '../shared/avatar-art.js';
+import { avatarThumb } from '../tv/avatar.js';
+import { DEFAULT_BG, resolveBg } from '../shared/avatar-art.js';
+import { sanitizeFigure } from '../shared/figures.js';
 import { keepAwake } from './awake.js';
 import { ReactionBar } from './reactions.js';
 import { errorReporter } from './report.js';
@@ -176,7 +175,8 @@ function onMessage(msg) {
   if (msg.type === 'event') current?.inst?.event?.(msg);
 }
 
-let portrait = '';
+let portrait = ''; // eigenes gemaltes Bild aus der Lobby
+let portraitRing = false; // … bemalte Figur: Bild samt Ring, der Kopf ragt heraus
 let evening = null; // eigene Abendpunkte (Lobby, Ergebnis, Finale) – Pille in der Kopfzeile
 let leaderName = ''; // wer leitet (aus der Lobby) – „Anna hat pausiert“, „Anna startet gleich“
 /** Was „Spielleitung übernehmen?“ gerade bewirkt (vom TV, Room.askKind): ask | standIn | now – und wer fest leitet. */
@@ -184,56 +184,57 @@ let askState = { kind: 'ask', fixed: '' };
 let meHtml = null; // zuletzt gezeichnete Kopfzeile – nur bei Änderung neu bauen (Knöpfe nicht unter dem Finger tauschen)
 
 /**
- * Gemalter Avatar aus dem Speicher – nur in gültiger Form: Kaputter Speicher (falsches Format, null-Einträge) darf das
- * Handy nicht lahmlegen. Liefert { strokes, bg? } (strokes evtl. leer) oder null.
+ * Eigener Avatar aus dem Speicher (Format: web/phone/avatar-editor.js; ältere Stände haben nur Striche) – nur in gültiger
+ * Form: Kaputter Speicher (falsches Format, null-Einträge) darf das Handy nicht lahmlegen.
+ * Liefert { fig?, strokes, bg?, draft?, alt? } (strokes evtl. leer) oder null.
  */
 function readSavedAvatar() {
   const saved = parseJson(store.get('avatar'));
-  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
-  const strokes = Array.isArray(saved.strokes) ? saved.strokes.filter((x) => x && typeof x === 'object' && Array.isArray(x.p)) : [];
-  return { ...saved, strokes };
+  const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  if (!isObject(saved)) return null;
+  const clean = ({ fig, draft: _d, ...rest }) => {
+    const strokes = Array.isArray(rest.strokes) ? rest.strokes.filter((x) => isObject(x) && Array.isArray(x.p)) : [];
+    const figure = sanitizeFigure(fig);
+    return { ...rest, strokes, ...(figure ? { fig: figure } : {}) };
+  };
+  return { ...clean(saved), ...(isObject(saved.draft) ? { draft: clean(saved.draft) } : {}) };
 }
 
-/** Eigenes Gesicht in gutem Format: gemalter Avatar aus dem Speicher (falls der TV ihn hat), sonst Lobby-Bild. */
-function ownAvatar() {
-  if (!me?.hasAvatar) return null;
-  const saved = readSavedAvatar();
-  if (!saved?.strokes?.length) return null;
-  const pc = me.color;
-  const strokes = saved.strokes.map((x) => ({ c: x.e ? resolveBg(saved.bg ?? DEFAULT_BG, pc) : x.c, w: x.w, p: x.p }));
-  return saved.bg === undefined || saved.bg === DEFAULT_BG ? { strokes } : { strokes, bg: resolveBg(saved.bg, pc) };
+/** Gespeicherter Stand → Avatar für den TV (Radierer und Hintergrund in der aktuellen Spielerfarbe); null = leer. */
+function savedAvatar(saved, pc) {
+  const bg = 'bg' in saved ? saved.bg : DEFAULT_BG;
+  const strokes = saved.strokes.map((x) => ({ c: x.e ? resolveBg(bg, pc) : x.c, w: x.w, p: x.p }));
+  if (saved.fig) return strokes.length ? { fig: saved.fig, strokes } : { fig: saved.fig };
+  if (!strokes.length) return null;
+  const av = bg === DEFAULT_BG ? { strokes } : { strokes, bg: resolveBg(bg, pc) };
+  if (saved.strokes.some((x) => x.h)) av.hat = true;
+  return av;
 }
+
+// Eigenes gemaltes Bild in gutem Format aus dem Speicher (falls der TV es hat), sonst das aus der Lobby.
+// Unbemalte Figuren zeichnet face() selbst.
 setSelfFace((size) => {
-  if (!me) return null;
-  const av = ownAvatar();
-  if (av) return avatarThumb({ name: me.name, color: me.color, avatar: av }, size > 64 ? 192 : 96);
-  return portrait || null;
+  const saved = me?.hasAvatar ? readSavedAvatar() : null;
+  if (!saved?.strokes.length) return portrait ? { src: portrait, ring: portraitRing } : null;
+  const p = { name: me.name, color: me.color, avatar: savedAvatar(saved, me.color) };
+  return { src: avatarThumb(p, size > 64 ? 192 : 96, saved.fig ? { frame: 'ring' } : {}), ring: !!saved.fig };
 });
-const meFace = (size) => (me ? face({ name: me.name, color: me.color, thumb: portrait || undefined }, size, { self: true }) : '');
+const meFace = (size) => (me ? face({ name: me.name, color: me.color }, size, { self: true }) : '');
 
 /**
- * Avatar vom letzten Abend: Kennt der TV für diesen Platz keinen Avatar (neuer Abend, neuer Raum), aber das Handy hat
- * noch die Striche, schickt es sie einmal von selbst mit – außer man hat zuletzt bewusst die Figur gewählt.
- * Größe und Format prüft der TV wie bei einem frisch gemalten Avatar (sanitizeAvatar).
+ * Avatar vom letzten Abend: Kennt der TV für diesen Platz keinen Avatar (neuer Abend, neuer Raum), aber das Handy hat noch
+ * einen, schickt es ihn einmal von selbst mit – außer man hat ihn zuletzt bewusst weggelassen (avatarOff, bis 3.4).
+ * Größe und Format prüft der TV wie bei einem frischen Avatar (sanitizeAvatar).
  */
 let avatarOffered = false;
 function restoreAvatar() {
   if (me?.hasAvatar) avatarOffered = false; // angekommen – bei einem neuen Raum später erneut anbieten
   if (avatarOffered || !me || me.hasAvatar || store.get('avatarOff') === '1') return;
   const saved = readSavedAvatar();
-  if (!saved?.strokes?.length) return;
+  const av = saved && savedAvatar(saved, me.color);
+  if (!av) return;
   avatarOffered = true; // nur einmal – lehnt der TV ab, nicht in einer Schleife nachschicken
-  const av = savedAvatar(saved, me.color);
   net.send({ type: 'avatar', ...av });
-}
-
-/** Gespeicherte Striche → Avatar wie aus dem Editor (Radierer und Hintergrund in der aktuellen Spielerfarbe). */
-function savedAvatar(saved, pc) {
-  const bg = 'bg' in saved ? saved.bg : DEFAULT_BG;
-  const strokes = saved.strokes.map((x) => ({ c: x.e ? resolveBg(bg, pc) : x.c, w: x.w, p: x.p }));
-  const av = bg === DEFAULT_BG ? { strokes } : { strokes, bg: resolveBg(bg, pc) };
-  if (saved.strokes.some((x) => x.h)) av.hat = true;
-  return av;
 }
 
 function setMe(m, c) {
@@ -1126,7 +1127,7 @@ function celebrateOnce(key) {
 
 // ---- Lobby ----------------------------------------------------------------------------
 let sub = null; // 'words' | 'avatar' | null
-let subBack = 0; // Scrollstelle der Lobby beim Öffnen von „Eigene Begriffe“ (Rückkehr an dieselbe Stelle)
+let subBack = 0; // Scrollstelle der Lobby beim Öffnen von „Eigene Begriffe“ und dem Avatar-Editor (Rückkehr an dieselbe Stelle)
 let lobbyData = null; // letzte Lobby-Ansicht (für das Einstellungsblatt)
 let tvSkew = 0; // TV-Uhr − Handy-Uhr (ms), aus der letzten Lobby-Ansicht – für „Seine Uhr zeigt gerade …“
 const noteTvClock = (d) => { if (typeof d?.tvNow === 'number') tvSkew = d.tvNow - Date.now(); };
@@ -1514,11 +1515,24 @@ function markOptionSet(gameId, key) {
   store.set('optionsSet', JSON.stringify(set));
 }
 
+/** Avatar-Editor erst holen, wenn ihn jemand braucht; nach einem Fehlschlag mit neuer Adresse (Safari merkt sich Fehler). */
+let editorLoad = null;
+let editorTries = 0;
+function loadAvatarEditor() {
+  if (!editorLoad) editorLoad = import(`./avatar-editor.js${editorTries ? `?neu=${editorTries}` : ''}`).catch((err) => {
+    editorLoad = null;
+    editorTries++;
+    throw err;
+  });
+  return editorLoad;
+}
+
 function lobbyView(el, data) {
   const optState = JSON.parse(store.get('options') || '{}');
   let d = data;
   let selected = data.selection;
-  let sketch = null;
+  let sketch = null; // offener Avatar-Editor
+  let closed = false;
   let footSync = () => {}; // Fußknopf der Spielleitung an die offene Karte anpassen
   // Auswahl der Leitung über Neuaufbauten hinweg (neue Gäste, Spielerzahl, Leitungswechsel): Mix oder Einzelspiel
   // ('mix' | 'single'), „Mix anpassen“ offen, Scrollstand je Weg
@@ -1537,8 +1551,9 @@ function lobbyView(el, data) {
     rememberPeople(d.players);
     leaderName = d.leaderName || '';
     for (const g of d.games ?? []) gameTitles.set(g.id, g.title);
-    const thumb = d.players.find(p => p.id === d.myId)?.thumb;
-    portrait = thumb?.startsWith('data:image/') ? thumb : '';
+    const own = d.players.find((p) => p.id === d.myId);
+    portrait = own?.thumb?.startsWith('data:image/') ? own.thumb : '';
+    portraitRing = !!own?.ring;
     meHtml = null; // Bild kann neu sein
     setMe(me, ctl);
     setEvening(d.total);
@@ -1549,7 +1564,8 @@ function lobbyView(el, data) {
     const roomy = d.players.some((p) => [...p.name].length > 7);
     const players = d.players.map((p) => {
       const mine = p.id === d.myId;
-      return `<span class="pchip ${p.connected && !p.away ? '' : 'off'} ${p.connected && p.away ? 'sitout' : ''} ${mine ? 'me' : ''}" style="--pc:${esc(p.color)}">${face(p, roomy ? 40 : 52, { self: mine })}${p.id === d.leaderId ? `<span class="lead" title="Spielleitung">${icon('star')}</span>` : ''}${p.connected && p.away ? `<span class="sit" title="setzt aus">${icon('pause2')}</span>` : ''}<span class="pn${[...p.name].length > 10 ? ' long' : ''}">${esc(p.name)}${mine ? ' <small>(du)</small>' : ''}</span></span>`;
+      const tag = mine ? 'button' : 'span'; // das eigene Gesicht öffnet den Avatar-Editor
+      return `<${tag} class="pchip ${p.connected && !p.away ? '' : 'off'} ${p.connected && p.away ? 'sitout' : ''} ${mine ? 'me' : ''}" style="--pc:${esc(p.color)}"${mine ? ` title="Deine Figur ändern"` : ''}>${face(p, roomy ? 40 : 52, { self: mine })}${p.id === d.leaderId ? `<span class="lead" title="Spielleitung">${icon('star')}</span>` : ''}${p.connected && p.away ? `<span class="sit" title="setzt aus">${icon('pause2')}</span>` : ''}<span class="pn${[...p.name].length > 10 ? ' long' : ''}">${esc(p.name)}${mine ? ' <small>(du)</small>' : ''}</span></${tag}>`;
     }).join('');
     const pg = h('<div class="page lobby-page"><div class="scroll lobby-phone"></div><div class="foot"></div></div>');
     const wrap = pg.querySelector('.lobby-phone');
@@ -1557,6 +1573,7 @@ function lobbyView(el, data) {
     const hint = scrollHint(wrap);
     wrap.append(h(`<div class="card lobby-card"><div class="lobby-top"><div class="opt-label">Dabei · ${online} von 4</div>
       ${online === d.players.length && online > 1 ? '<span class="all-in">Alle da</span>' : ''}</div><div class="players${roomy ? ' roomy' : ''}">${players}</div></div>`));
+    wrap.querySelector('.pchip.me')?.addEventListener('click', openAvatar);
 
     // Leitung nur, wenn Kopfzeile (me) und Lobby übereinstimmen: Beim Wechsel sieht ein Gast nie den alten Startknopf
     const lead = !!me?.leader && d.leaderId === d.myId;
@@ -1756,12 +1773,12 @@ function lobbyView(el, data) {
     // Persönliches: Avatar, Aussetzen (Gäste), Andenken, eigene Begriffe, Leitung übernehmen, Name
     const mine = h('<div class="me-tools"></div>');
     if (!me?.hasAvatar) {
-      const nudge = h(`<button class="avatar-nudge"><span class="nudge-ic">${icon('pencil')}</span><span><b>Mal dir einen Avatar!</b><small>Erscheint auf dem Fernseher</small></span>${icon('chevron')}</button>`);
-      nudge.onclick = () => { sub = 'avatar'; render(); };
+      const nudge = h(`<button class="avatar-nudge"><span class="nudge-face">${meFace(44)}</span><span><b>Wer bist du heute?</b><small>Such dir eine Figur aus oder mal selbst</small></span>${icon('chevron')}</button>`);
+      nudge.onclick = openAvatar;
       mine.append(nudge);
     } else {
-      const av = rowBtn('av-btn', 'pencil', 'Avatar bearbeiten');
-      av.onclick = () => { sub = 'avatar'; render(); };
+      const av = rowBtn('av-btn', 'pencil', 'Deine Figur ändern');
+      av.onclick = openAvatar;
       mine.append(av);
     }
     if (!lead && me && !me.away) {
@@ -1854,13 +1871,42 @@ function lobbyView(el, data) {
     return card;
   }
 
+  function openAvatar() {
+    subBack = el.querySelector('.lobby-phone')?.scrollTop ?? 0;
+    sub = 'avatar';
+    render();
+  }
+  function closeAvatar() {
+    sub = null;
+    render();
+    const list = el.querySelector('.lobby-phone');
+    if (list) list.scrollTop = subBack;
+    el.querySelector('.avatar-nudge, .av-btn')?.focus({ preventScroll: true });
+  }
   function renderAvatar() {
-    sketch = avatarEditor(el, {
-      done: () => { sub = null; render(); },
+    el.append(h('<div class="av-editor center"><div class="spinner"></div></div>')); // av-editor: Reaktionsleiste weg
+    loadAvatarEditor().then(({ avatarEditor }) => {
+      if (closed || sub !== 'avatar' || !me) return;
+      el.innerHTML = '';
+      sketch = avatarEditor(el, {
+        me, shown: personOf({ id: d.myId, name: me.name }).fig ?? null, saved: readSavedAvatar(), off: store.get('avatarOff') === '1', toast: phoneToast,
+        save(av, stored) {
+          net.send({ type: 'avatar', ...av });
+          store.set('avatarOff', '');
+          store.set('avatar', JSON.stringify(stored));
+        },
+        done: closeAvatar,
+      });
+    }).catch((err) => {
+      reportError(err, 'Avatar-Editor');
+      if (closed || sub !== 'avatar') return;
+      phoneToast('Das hat nicht geladen – probier’s gleich nochmal');
+      closeAvatar();
     });
   }
 
   render();
+  setTimeout(() => { if (!closed) loadAvatarEditor().catch(() => {}); }, 1500); // schon mal holen: Der Tipp öffnet dann sofort
   return {
     update(nd) {
       const prev = d;
@@ -1888,9 +1934,11 @@ function lobbyView(el, data) {
       } else {
         // Scrollposition halten, wenn z. B. Gäste dazukommen, während die Spielleitung die Liste durchsieht
         const top = el.querySelector('.scroll')?.scrollTop ?? 0;
+        const onAvatar = document.activeElement?.matches('.avatar-nudge, .av-btn'); // gerade aus dem Editor zurück
         render();
         const sc = el.querySelector('.scroll');
         if (sc) sc.scrollTop = top;
+        if (onAvatar) el.querySelector('.avatar-nudge, .av-btn')?.focus({ preventScroll: true });
       }
     },
     role() {
@@ -1901,6 +1949,7 @@ function lobbyView(el, data) {
       if (sc) sc.scrollTop = top;
     },
     destroy() {
+      closed = true;
       // Ansicht wechselt mitten im Malen (Spielstart, Mitternacht) → Avatar nicht wegwerfen, sondern speichern
       if (sub === 'avatar' && me) sketch?.keep?.(); // ohne Platz (übernommen) nichts mehr schicken
       sketch?.destroy();
@@ -1909,175 +1958,6 @@ function lobbyView(el, data) {
       sub = null; // nach dem Spiel wieder in der normalen Lobby landen
     },
   };
-}
-
-// ---- Avatar-Editor ----------------------------------------------------------------------
-const AV_SIZES = [0.01, 0.022, 0.045, 0.075];
-const AV_MAX_STROKES = 80; // so viele nimmt der TV an
-
-/**
- * Avatar malen: Zeichnen (Farbe, Pinsel, Radierer), Sticker, Hintergrund; Rückgängig und Löschen stehen getrennt
- * unter der Fläche, „Fertig“ fest in der Fußleiste. Vorschau in Spielerleistengröße. Gibt die Zeichenfläche zurück.
- * Größenwechsel (Tastatur zu, Drehen) malt die Fläche aus den Strichen neu (Sketch.resize) – nichts geht verloren.
- */
-function avatarEditor(el, { done }) {
-  let color = COLORS[0];
-  let size = AV_SIZES[1];
-  let erasing = false;
-  let sticker = null;
-  const saved = readSavedAvatar(); // immer laden – auch den Avatar vom letzten Abend
-  let bg = saved && 'bg' in saved ? saved.bg : DEFAULT_BG;
-  const pc = me?.color ?? '#FF7A3D';
-  const wrap = h(`<div class="page av-page"><div class="scroll av-editor">
-    <div class="av-top"><h2>Mal dich selbst!</h2><div class="av-preview" title="So groß erscheinst du in der Spielerleiste am Fernseher"><div class="av-preview-shots"></div><small>${icon('tv')}so am TV</small></div></div>
-    <div class="av-stage">
-      <button class="secondary av-edit" id="undo" aria-label="Rückgängig">${icon('undo')}</button>
-      <div class="avatar-board"><canvas></canvas><div class="av-hint" hidden></div></div>
-      <button class="secondary av-edit danger-ic" id="clear" aria-label="Alles löschen">${icon('trash')}</button></div>
-    <div class="seg av-tabs" role="tablist" aria-label="Werkzeuge">
-      <button data-tab="pen" role="tab">Stift</button><button data-tab="st" role="tab">Sticker</button><button data-tab="bg" role="tab">Hintergrund</button></div>
-    <div class="av-pane" data-pane="pen">
-      <div class="palette"></div>
-      <div class="tools" role="group" aria-label="Zeichnen">
-        ${AV_SIZES.map((s, i) => `<button class="secondary" data-size="${i}" aria-label="Pinselgröße ${i + 1}"><span class="size" style="width:${5 + i * 6}px;height:${5 + i * 6}px"></span></button>`).join('')}
-        <button class="secondary" id="erase" aria-label="Radierer">${icon('eraser')}</button>
-      </div>
-    </div>
-    <div class="av-pane av-section" data-pane="st" hidden><p class="muted av-tip">Antippen, dann auf dein Bild tippen</p><div class="av-stickers"></div></div>
-    <div class="av-pane av-section" data-pane="bg" hidden><div class="av-bgs"></div></div>
-  </div>
-  <div class="foot foot-split"><button class="secondary" id="cancel">Abbrechen</button><button class="pbtn" id="save">Fertig</button></div></div>`);
-  el.append(wrap);
-  const hint = wrap.querySelector('.av-hint');
-  const preview = wrap.querySelector('.av-preview-shots');
-  // Reiter: je Reiter nur ein Inhalt – passt ohne Scrollen auf 390×780
-  const tabs = wrap.querySelector('.av-tabs');
-  const pickTab = (t) => {
-    setSegment(tabs, t);
-    for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.tab === t));
-    wrap.querySelectorAll('.av-pane').forEach((p) => { p.hidden = p.dataset.pane !== t; });
-  };
-  for (const b of tabs.children) { b.dataset.v = b.dataset.tab; b.onclick = () => pickTab(b.dataset.tab); }
-  pickTab('pen');
-  let previewTimer = 0;
-  const data = () => {
-    const strokes = sketch.strokes.map((x) => ({ c: x.e ? resolveBg(bg, pc) : x.c, w: x.w, p: x.p }));
-    const av = bg === DEFAULT_BG ? { strokes } : { strokes, bg: resolveBg(bg, pc) };
-    if (sketch.strokes.some((x) => x.h)) av.hat = true;
-    return av;
-  };
-  const updatePreview = () => {
-    clearTimeout(previewTimer);
-    previewTimer = setTimeout(() => {
-      const p = { name: me?.name ?? '?', color: pc, figure: me?.figure, avatar: sketch.strokes.length ? data() : null };
-      // genau so groß wie in der Spielerleiste am TV (dort ohne Partyhut)
-      preview.innerHTML = avatarHtml(p, BAR_FACE, { festive: false });
-      wrap.querySelector('#save').textContent = sketch.strokes.length || !me?.hasAvatar ? 'Fertig' : 'Figur statt Bild';
-    }, 120);
-  };
-  let dirty = false; // seit dem Öffnen etwas geändert?
-  let loaded = false;
-  const sketch = new Sketch(wrap.querySelector('canvas'), {
-    color: () => (erasing ? resolveBg(bg, pc) : color),
-    size: () => (erasing ? Math.min(0.08, size * 1.6) : size),
-    background: resolveBg(bg, pc),
-    canStart: () => {
-      if (sketch.strokes.length < AV_MAX_STROKES) return true;
-      phoneToast('Dein Avatar ist voll – nimm etwas zurück');
-      return false;
-    },
-    tap: (pt) => {
-      if (!sticker) return null;
-      const list = stickerStrokes(sticker, pt[0], pt[1], { color: pc });
-      if (sketch.strokes.length + list.length > AV_MAX_STROKES) {
-        phoneToast('Kein Platz mehr für diesen Sticker');
-        return [];
-      }
-      if (sticker === 'hat' && list.length) list[0].h = 1; // eigener Partyhut → TV setzt keinen zweiten auf
-      pickSticker(null);
-      return list;
-    },
-    onStart: (s) => { if (erasing) s.e = 1; },
-    onChange: () => { dirty = loaded; updatePreview(); },
-  });
-  if (saved?.strokes?.length) sketch.load(saved.strokes);
-  loaded = true;
-
-  // Farben (+ Radierer als eigener Knopf)
-  const pal = wrap.querySelector('.palette');
-  const eraseBtn = wrap.querySelector('#erase');
-  const markColor = () => {
-    pal.querySelectorAll('.c').forEach((x) => x.classList.toggle('on', !erasing && x.dataset.c === color));
-    eraseBtn.classList.toggle('on', erasing);
-  };
-  for (const c of COLORS) {
-    const b = h(`<button class="c" data-c="${c}" style="background:${c}" aria-label="Farbe"></button>`);
-    b.onclick = () => { color = c; erasing = false; pickSticker(null); markColor(); };
-    pal.append(b);
-  }
-  eraseBtn.onclick = () => { erasing = !erasing; pickSticker(null); markColor(); };
-  markColor();
-
-  // Pinselgrößen
-  const sizeBtns = wrap.querySelectorAll('[data-size]');
-  const markSize = () => sizeBtns.forEach((b) => b.classList.toggle('on', AV_SIZES[b.dataset.size] === size));
-  sizeBtns.forEach((b) => { b.onclick = () => { size = AV_SIZES[b.dataset.size]; pickSticker(null); markSize(); }; });
-  markSize();
-
-  // Sticker: Vorschau-Symbole werden aus denselben Strichen gemalt, die später im Avatar landen
-  const stBox = wrap.querySelector('.av-stickers');
-  function pickSticker(id) {
-    sticker = id;
-    stBox.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.st === id));
-    hint.hidden = !id;
-    if (id) hint.textContent = `Tippe, wo ${STICKERS.find((x) => x.id === id).label} hin soll`;
-  }
-  for (const st of STICKERS) {
-    const b = h(`<button class="secondary" data-st="${st.id}" aria-label="${esc(st.label)}"><canvas width="96" height="96"></canvas></button>`);
-    const g = b.querySelector('canvas').getContext('2d');
-    for (const s of stickerStrokes(st.id, 0.5, 0.5, { color: pc, scale: 2.2 })) drawStroke(g, s, 96, 96);
-    b.onclick = () => pickSticker(sticker === st.id ? null : st.id);
-    stBox.append(b);
-  }
-
-  // Hintergründe (null = helle Spielerfarbe)
-  const bgBox = wrap.querySelector('.av-bgs');
-  const markBg = () => bgBox.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', AVATAR_BGS[i] === bg));
-  for (const c of AVATAR_BGS) {
-    const b = h(`<button class="c" style="background:${resolveBg(c, pc)}" aria-label="${c === null ? 'Hintergrund in deiner Farbe' : 'Hintergrund'}"></button>`);
-    b.onclick = () => {
-      bg = c;
-      for (const x of sketch.strokes) if (x.e) x.c = resolveBg(bg, pc); // Radierer-Striche wandern mit
-      sketch.setBackground(resolveBg(bg, pc));
-      dirty = true;
-      markBg();
-      updatePreview();
-    };
-    bgBox.append(b);
-  }
-  markBg();
-  updatePreview();
-
-  wrap.querySelector('#undo').onclick = () => sketch.undo();
-  wrap.querySelector('#clear').onclick = () => sketch.clear();
-  wrap.querySelector('#cancel').onclick = done;
-  const save = () => {
-    const av = data();
-    net.send({ type: 'avatar', ...av });
-    store.set('avatarOff', '');
-    store.set('avatar', JSON.stringify({ strokes: sketch.strokes.map(({ c, w, p, e, h: hat }) => ({ c, w, p, ...(e ? { e } : {}), ...(hat ? { h: 1 } : {}) })), bg }));
-  };
-  wrap.querySelector('#save').onclick = () => {
-    if (sketch.strokes.length) save();
-    else if (me?.hasAvatar) {
-      net.send({ type: 'avatar', strokes: [] }); // zurück zur gezeichneten Standard-Figur
-      store.set('avatarOff', '1'); // nicht beim nächsten Mal von selbst das alte Bild zurückholen
-    }
-    done();
-  };
-  // Beim erzwungenen Verlassen (Ansichtswechsel) Ungespeichertes behalten – nur wenn wirklich gemalt wurde
-  sketch.keep = () => { if (dirty && sketch.strokes.length) save(); };
-  return sketch;
 }
 
 function parseJson(s) {

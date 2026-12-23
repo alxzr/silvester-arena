@@ -146,7 +146,9 @@ test('Lobby: ungespeicherter Avatar wird beim Spielstart gespeichert; WLAN-Felde
   await p.click('.set-close');
   // Avatar malen, dann startet die Spielleitung das Spiel
   await p.click('.avatar-nudge');
-  const c = await box(p, '.avatar-board canvas');
+  await p.click('.av-kind [data-v="malen"]');
+  await p.click('.av-base [data-v="blank"]');
+  const c = await box(p, '.av-ink');
   await p.mouse.move(c.x + c.width * 0.3, c.y + c.height * 0.4);
   await p.mouse.down();
   await p.mouse.move(c.x + c.width * 0.7, c.y + c.height * 0.6, { steps: 5 });
@@ -197,8 +199,10 @@ test('Kopfzeile, Pausenleiste und Regelkarte bleiben bei Sync-Wellen stehen; Tip
   assert.ok(del.width >= 44 && del.height >= 44, `✕ ${del.width}×${del.height}`);
   await p.click('#back');
   await p.click('.avatar-nudge');
-  for (const sel of ['.av-editor .palette .c', '.av-bgs .c']) {
-    if (sel === '.av-bgs .c') await p.click('.av-tabs [data-tab="bg"]');
+  await p.click('.av-kind [data-v="malen"]');
+  await p.click('.av-base [data-v="blank"]');
+  for (const [tab, sel] of [['pen', '.palette .c'], ['bg', '.palette .c'], ['stickers', '.av-stickers button']]) {
+    await p.click(`.av-subs [data-v="${tab}"]`);
     const b = await box(p, sel);
     assert.ok(b.width >= 44 && b.height >= 44, `${sel} ${b.width}×${b.height}`);
   }
@@ -270,7 +274,9 @@ test('Avatar wird nach Verlust des Platzes nicht mehr automatisch gespeichert (R
   await p.waitForFunction(() => window.__phone.online);
   tv.view(LOBBY);
   await p.click('.avatar-nudge');
-  const c = await box(p, '.avatar-board canvas');
+  await p.click('.av-kind [data-v="malen"]');
+  await p.click('.av-base [data-v="blank"]');
+  const c = await box(p, '.av-ink');
   await p.mouse.move(c.x + 30, c.y + 30);
   await p.mouse.down();
   await p.mouse.move(c.x + 120, c.y + 90, { steps: 5 });
@@ -381,7 +387,7 @@ test('Leitung weg bei offenem Menü, Rückfrage zählt in der Pause, kaputter Av
   tv.view({ ...LOBBY, me: { ...ME, name: 'Anna', hasAvatar: false }, total: 3 });
   await p.waitForSelector('.lobby-card');
   await p.click('.avatar-nudge');
-  await p.waitForSelector('.av-editor canvas');
+  await p.waitForSelector('.av-page .avatar-board');
   await p.click('#cancel');
   // K2: Vertretung öffnet ihr Menü, dann kommt die feste Leitung zurück → Menü schließt, kein Fehler
   tv.view({ view: 'timing.play', ctl: { ...CTL, standIn: true, id: 's1' } });

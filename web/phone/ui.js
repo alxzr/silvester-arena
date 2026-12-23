@@ -148,7 +148,8 @@ export function attention(pattern = [60, 40, 60]) {
 // ---- Leute am Tisch: Name, Farbe, Avatar-Bild ----
 // Jede Ansicht bringt mit, wer am Tisch sitzt (people: id, Name, Farbe, Figur) – die Figur zeichnet das Handy selbst.
 // Gemalte Gesichter (fig: null) kommen als Vorschaubild mit der Lobby; das Handy merkt sie sich fürs Spiel.
-export const people = new Map(); // id → { id, name, color, fig, thumb }
+// ring: Das Bild ist eine bemalte Figur samt Ring (Kopf ragt heraus) statt eines runden Bilds.
+export const people = new Map(); // id → { id, name, color, fig, thumb, ring }
 
 /** Alle am Tisch: Wer nicht mehr dabei ist, wird vergessen. */
 export function setPeople(list = []) {
@@ -161,7 +162,8 @@ export function rememberPeople(list = []) {
   for (const p of list) {
     if (!p?.id) continue;
     const old = people.get(p.id) ?? {};
-    people.set(p.id, { ...old, id: p.id, name: p.name ?? old.name, color: p.color ?? old.color, fig: p.fig === undefined ? old.fig : p.fig, thumb: p.thumb?.startsWith?.('data:image/') ? p.thumb : old.thumb });
+    const pic = p.thumb?.startsWith?.('data:image/') ? { thumb: p.thumb, ring: !!p.ring } : {};
+    people.set(p.id, { ...old, ...pic, id: p.id, name: p.name ?? old.name, color: p.color ?? old.color, fig: p.fig === undefined ? old.fig : p.fig });
   }
 }
 
@@ -171,12 +173,12 @@ export function personOf(p = {}) {
   return { ...hit, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v != null)), thumb: p.thumb ?? hit?.thumb };
 }
 
-/** Eigenes, großes Bild (z. B. Ergebnis, Finale) – setzt main.js aus dem gespeicherten Avatar. */
+/** Eigenes, großes Bild { src, ring } (z. B. Ergebnis, Finale) – setzt main.js aus dem gespeicherten Avatar. */
 let selfFace = null;
 export function setSelfFace(fn) { selfFace = fn; }
 
 /**
- * Gesicht einer Person: ihre Figur im Ring (Kopf ragt oben heraus) oder ihr gemaltes Bild, rund mit Ring in ihrer Farbe.
+ * Gesicht einer Person: ihre Figur im Ring (auch bemalt; der Kopf ragt oben heraus) oder ihr gemaltes Bild, rund mit Ring in ihrer Farbe.
  * @param {{id?:string,name?:string,color?:string,thumb?:string}} p
  * @param {number} size Kantenlänge in px
  * @param {{self?:boolean, cls?:string}} [o] self = das eigene Gesicht (schärferes Bild, falls vorhanden)
@@ -184,13 +186,15 @@ export function setSelfFace(fn) { selfFace = fn; }
 export function face(p, size = 36, o = {}) {
   const q = personOf(p);
   const color = q.color || 'var(--me)';
-  const src = q.fig ? '' : (o.self && selfFace?.(size)) || q.thumb || '';
+  const pic = q.fig ? null : (o.self && selfFace?.(size)) || (q.thumb ? { src: q.thumb, ring: q.ring } : null);
+  const src = pic?.src || '';
   if (!src && q.name && q.color) {
     try {
       const figure = avatarHtml({ name: q.name, color: q.color, figure: q.fig ?? undefined }, size, { festive: false });
       return `<span class="face fig ${o.cls ?? ''}" style="--pc:${esc(color)};--fs:${size}px" aria-hidden="true">${figure}</span>`;
     } catch { /* ohne Bild: Anfangsbuchstabe */ }
   }
+  if (src && pic.ring) return `<span class="face fig ${o.cls ?? ''}" style="--pc:${esc(color)};--fs:${size}px" aria-hidden="true"><img class="ring" src="${esc(src)}" alt=""></span>`;
   const inner = src ? `<img src="${esc(src)}" alt="">` : `<i>${esc(String(q.name ?? '?').trim()[0]?.toUpperCase() ?? '?')}</i>`;
   return `<span class="face ${o.cls ?? ''}" style="--pc:${esc(color)};--fs:${size}px" aria-hidden="true">${inner}</span>`;
 }

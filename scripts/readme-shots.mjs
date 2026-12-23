@@ -58,23 +58,21 @@ try {
   const [anna, ben, cleo, dave] = phones;
   await tv.waitForSelector('.slot.filled >> nth=3');
 
-  // Avatare: einfache Gesichter mit Unterschieden
-  const faces = [
-    [[0.3, 0.38], [0.7, 0.38], 'smile'], [[0.32, 0.4], [0.68, 0.4], 'o'], [[0.3, 0.35], [0.7, 0.35], 'smile'], [[0.33, 0.42], [0.67, 0.42], 'flat'],
-  ];
+  // Avatare: drei Figuren und ein Mensch, mit Hut, Brille und Blick
+  const looks = [['figur', { id: 'fuchs', hat: 'kopfhoerer' }], ['figur', { id: 'oktopus', glasses: 'sonne' }], ['mensch', { hair: 'locken', look: 'froh' }], ['figur', { id: 'toast', hat: 'cowboy' }]];
   for (const [i, p] of phones.entries()) {
-    await p.click('text=Mal dir einen Avatar');
-    await p.locator('.palette .c').nth([0, 3, 5, 2][i] ?? 0).click();
-    await stroke(p, '.avatar-board canvas', circle(0.5, 0.5, 0.36));
-    const [l, r, mouth] = faces[i];
-    await stroke(p, '.avatar-board canvas', [l, [l[0], l[1] + 0.05]]);
-    await stroke(p, '.avatar-board canvas', [r, [r[0], r[1] + 0.05]]);
-    if (mouth === 'smile') await stroke(p, '.avatar-board canvas', [[0.33, 0.6], [0.42, 0.68], [0.58, 0.68], [0.67, 0.6]]);
-    else if (mouth === 'o') await stroke(p, '.avatar-board canvas', circle(0.5, 0.64, 0.06));
-    else await stroke(p, '.avatar-board canvas', [[0.38, 0.65], [0.62, 0.65]]);
+    const [kind, parts] = looks[i];
+    await p.click('.avatar-nudge');
+    await p.click(`.av-kind [data-v="${kind}"]`);
+    for (const [part, value] of Object.entries(parts)) {
+      await p.click(`.av-subs [data-v="${part}"]`);
+      await p.click(`.av-tile[data-v="${value}"]`);
+    }
+    await wait(400);
+    if (i === 0) await snap(p, 'phone-avatar');
     await p.click('#save');
   }
-  await tv.waitForSelector('.slot .avatar img >> nth=3');
+  await tv.waitForSelector('.slot .avatar[data-hat="cowboy"]');
   await wait(800);
   await snap(tv, 'tv-lobby');
   await snap(anna, 'phone-lobby');

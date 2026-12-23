@@ -27,6 +27,7 @@ test('Handy lädt die Twemoji-Grafiken (vendor/puzzle-art.js) nicht beim Start',
   assert.ok(graph.has('phone/kit.js'));
   assert.ok(!graph.has('vendor/puzzle-art.js'), 'puzzle-art.js hängt wieder statisch am Handy');
   assert.ok(!graph.has('games/emoji/art.js'));
+  assert.ok(!graph.has('phone/avatar-editor.js') && !graph.has('phone/sketch.js'), 'Avatar-Editor kommt erst bei Bedarf');
   // rund 50 KB davon sind die Figuren (shared/figure-art.js) – die braucht schon die Kopfzeile
   const bytes = [...graph.values()].reduce((a, b) => a + b, 0);
   assert.ok(bytes < 560_000, `Handy-JavaScript beim Start: ${bytes} Bytes`);

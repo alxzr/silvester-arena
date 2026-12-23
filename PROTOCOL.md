@@ -224,7 +224,7 @@ Bedienung durch die Spielleitung).
   Handy meldet sich erneut mit `join`; ein bekanntes, als getrennt markiertes Gerät bekommt auf jede Nachricht `rejoin` statt der Beitrittsseite).
 - `view {view, me, people, ctl, ask, paused, pauseReason, react, season, …}` – was das Handy anzeigen soll. `me` = `{name, color, leader, hasAvatar, figure, away}` (null ohne Platz;
   `figure` = Standardfigur dieses Platzes, `away` = dieser Platz setzt aus),
-  `people` = alle am Tisch `[{id, name, color, fig}]` (`fig` zeichnet das Handy selbst; null = gemalt, das Bild kommt als `thumb` mit der Lobby),
+  `people` = alle am Tisch `[{id, name, color, fig}]` (`fig` zeichnet das Handy selbst; null = gemalt, das Bild kommt als `thumb` mit der Lobby; `ring: true` daneben = bemalte Figur samt Ring, 200 × 250, der Kopf ragt heraus),
   `ctl` = Status fürs Spielleitungs-Menü (`id` = eigener Platz, `muted`, `others` = aktive andere Plätze `[{id, name, color}]` zum
   Abgeben, `standIn` = leitet nur vertretungsweise, `audio` = `{music, fx}`, `points` = es gibt Abendpunkte („Abend beenden“); im Spiel zusätzlich `paused` (Pause der Leitung oder Regeln am TV), `canSkip`,
   `mix` = läuft im Party-Mix, `rules` = „Regeln am TV zeigen“ möglich),

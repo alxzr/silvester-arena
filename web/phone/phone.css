@@ -168,6 +168,8 @@ input[type=text]:focus { border-color: var(--accent); }
 /* Figur bringt ihren Ring selbst mit; der Kopf darf herausragen */
 .face.fig { border-style: none; background: none; overflow: visible; }
 .face.fig .avatar { width: 100% !important; height: 100% !important; box-shadow: none; }
+/* bemalte Figur als Bild: derselbe Ausschnitt wie .av-ring > .av-art (web/tv/avatar.js) */
+.face.fig img.ring { position: absolute; left: -8.25%; top: -42.04%; width: 116.5%; height: 145.63%; max-width: none; border-radius: 0; background: none; object-fit: fill; }
 .who { color: var(--pc); font-weight: 900; }
 
 /* =============================== HÜLLE =============================== */
@@ -472,6 +474,7 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .all-in { padding: 2px 8px; border: 2px solid var(--ink); border-radius: var(--r-pill); background: var(--good); color: var(--ink); font-size: var(--ph-label); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .players { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .pchip { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; font-weight: 800; font-size: var(--ph-small); text-align: center; }
+button.pchip { padding: 0; background: none; border-radius: var(--r-btn); color: inherit; font-family: inherit; line-height: inherit; }
 .pchip .pn { max-width: 100%; overflow-wrap: anywhere; }
 /* Lange Namen: zwei Spalten, Bild links – der Name steht ganz da („(du)“ darf in die nächste Zeile) */
 .players.roomy { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
@@ -489,9 +492,9 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 .avatar-nudge, .list-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; min-height: 56px; padding: 10px 12px; border-radius: var(--r-ph); background: transparent; color: var(--text); font-family: var(--font-text); }
 .avatar-nudge { background: var(--card-dark); border: 2px dashed var(--accent); }
 .avatar-nudge > .ico, .list-row > .ico { flex: none; width: 20px; height: 20px; margin-left: auto; color: var(--muted); }
-.nudge-ic, .lr-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-btn); background: var(--card-dark-2); color: var(--text); }
-.nudge-ic { background: var(--accent); color: var(--ink); }
-.nudge-ic .ico, .lr-ic .ico { width: 22px; height: 22px; }
+.lr-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-btn); background: var(--card-dark-2); color: var(--text); }
+.nudge-face { flex: none; display: grid; padding: 8px 2px 0; }
+.lr-ic .ico { width: 22px; height: 22px; }
 .avatar-nudge b, .lr-t b { display: block; font-family: var(--font-display); font-size: 18px; font-weight: 800; }
 .avatar-nudge small, .lr-t small { display: block; font-size: var(--ph-label); color: var(--muted); font-weight: 700; margin-top: 1px; }
 .lr-t { flex: 1; min-width: 0; }
@@ -644,45 +647,111 @@ button.set-muted { width: 100%; padding: 12px 14px; border-radius: var(--r-ph); 
 .set-muted .set-txt small { color: rgba(27, 22, 48, 0.75); }
 .set-muted[hidden] { display: none; }
 
-/* ---------- Avatar malen: Reiter (Stift · Sticker · Hintergrund), „Speichern“ unten fest ---------- */
-.av-page .scroll { gap: 14px; }
-.av-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.av-top h2 { font-size: 24px; min-width: 0; }
-/* Vorschau in echter Spielerleistengröße (BAR_FACE, web/tv/avatar.js) – ohne Rahmen um den Ring, damit nichts schrumpft */
-.av-preview { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 8px 4px; border-radius: var(--r-ph); background: var(--card-dark); color: var(--muted); }
-.av-preview small { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; }
+/* ---------- Avatar-Editor „Wer bist du heute?“ (web/phone/avatar-editor.js): Vorschau, Reiter, Kacheln, Knöpfe unten fest ----------
+   Ein Raster, damit dieselben Teile je nach Platz anders liegen: hochkant untereinander, auf niedrigen Handys Titel und
+   Würfeln neben der Figur, quer zweispaltig. --b = Kante der Vorschau (200 × 200 im Figurenmaß; der Hut ragt darüber hinaus). */
+.av-page {
+  --b: min(172px, 23vh);
+  display: grid; gap: 10px; min-height: 0;
+  grid-template: "title side" auto "stage stage" auto "kind kind" auto "subs subs" auto "pane pane" minmax(0, 1fr) "foot foot" auto / minmax(0, 1fr) auto;
+  margin: 0 max(0px, calc(env(safe-area-inset-right) - 16px)) 0 max(0px, calc(env(safe-area-inset-left) - 16px));
+}
+.av-page[data-tab="malen"] { --b: min(250px, 26vh); }
+.av-title { grid-area: title; align-self: center; font-size: 24px; }
+.av-dice, .av-preview { grid-area: side; align-self: center; }
+.av-dice { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 14px; font-size: 16px; }
+.av-dice .ico { width: 24px; height: 24px; }
+.av-base { grid-area: title; align-self: center; }
+.av-base .s { display: none; }
+/* Vorschau in echter Spielerleistengröße (BAR_FACE, web/tv/avatar.js) */
+.av-preview { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 80px; min-height: 80px; color: var(--muted); }
+.av-preview small { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; white-space: nowrap; }
 .av-preview small .ico { width: 14px; height: 14px; }
-.av-preview-shots { display: flex; align-items: center; }
-.av-preview-shots .avatar { flex: none; }
-/* Rückgängig links, Löschen rechts neben der Fläche – für Stift, Sticker und Hintergrund gleich erreichbar und weit
-   auseinander, damit kein Tipp das Bild versehentlich leert */
-.av-stage { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px; }
-.av-stage .av-edit { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; }
-.av-stage .av-edit .ico { width: 22px; height: 22px; }
-.av-stage .av-edit.danger-ic { color: #FF7B72; }
-.avatar-board { position: relative; flex: none; width: min(100% - 100px, 270px, 34vh); aspect-ratio: 1; align-self: center; border-radius: 50%; padding: 8px; touch-action: none; background: var(--me); box-shadow: 0 6px 0 var(--shadow-ink); }
-.avatar-board canvas { width: 100%; height: 100%; display: block; border-radius: 50%; touch-action: none; }
-.avatar-board .av-hint { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 700; padding: 6px 12px; border-radius: var(--r-pill); white-space: nowrap; pointer-events: none; }
-.av-tabs { flex-wrap: nowrap; gap: 4px; padding: 4px; border-radius: var(--r-ph); background: var(--card-dark); }
-.av-tabs button { background: transparent; border: 0; box-shadow: none; color: var(--muted); }
-.av-tabs button.on { box-shadow: none; }
-.av-pane { display: flex; flex-direction: column; gap: 12px; }
-.av-editor .palette { display: grid; grid-template-columns: repeat(5, 48px); justify-content: space-between; gap: 10px 0; }
-.av-editor .palette .c { width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--card-dark-line); padding: 0; box-shadow: none; }
-.av-editor .palette .c.on { border: 4px solid var(--accent); transform: none; box-shadow: inset 0 0 0 3px var(--table); }
-.av-editor .tools { display: flex; gap: 8px; }
-.av-editor .tools button { flex: 1; display: grid; place-items: center; min-height: 52px; padding: 0; border-radius: var(--r-btn); }
-.av-editor .tools .size { display: block; border-radius: 50%; background: currentColor; }
-.av-editor .tools button.on, .av-stickers button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset, var(--edge); }
-.av-editor .tools .danger-ic { color: #FF7B72; }
-.av-section .opt-label, .av-tip { text-align: center; font-size: var(--ph-small); }
+.av-preview-shots { display: flex; min-height: 60px; align-items: flex-end; }
+.av-page[data-tab="malen"] > .av-title, .av-page[data-tab="malen"] > .av-dice,
+.av-page:not([data-tab="malen"]) > :is(.av-base, .av-preview, .av-edit) { display: none; }
+
+.avatar-board { grid-area: stage; justify-self: center; position: relative; width: var(--b); height: var(--b); margin-top: calc(var(--b) * .2); }
+/* beim Malen darf ein hoher Hut etwas in die Zeile darüber ragen – die Fläche zählt mehr */
+.av-page[data-tab="malen"] .avatar-board { margin-top: calc(var(--b) * .13); }
+.avatar-board .av-body { position: absolute; left: 0; top: -25%; width: 100%; height: 125%; }
+.avatar-board .av-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.av-page[data-tab="malen"] .av-ink { pointer-events: auto; touch-action: none; cursor: crosshair; }
+/* leeres Blatt: rund im Ring der Spielerfarbe, wie es am TV steht */
+.av-page .avatar-board.blank { padding: 8px; border-radius: 50%; background: var(--me); box-shadow: 0 0 0 4px var(--ink), 0 8px 0 var(--shadow-ink); margin-top: 6px; margin-bottom: calc(var(--b) * .13 - 6px); }
+.avatar-board.blank .av-ink { position: static; display: block; border-radius: 50%; }
+.avatar-board.blank .av-body { display: none; }
+.avatar-board .av-hint { position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 700; padding: 6px 12px; border-radius: var(--r-pill); white-space: nowrap; pointer-events: none; }
+/* Rückgängig links, Löschen rechts neben der Fläche: weit auseinander, damit kein Tipp das Bild versehentlich leert */
+.av-edit { grid-area: stage; align-self: end; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 50%; }
+.av-edit .ico { width: 22px; height: 22px; }
+.av-edit#clear { justify-self: end; color: #FF7B72; }
+.av-edit:disabled { opacity: .4; background: var(--card-dark); }
+
+.av-tabs { flex-wrap: nowrap; gap: 4px; padding: 4px; border-radius: var(--r-ph); background: var(--sunk); }
+.av-tabs button { min-height: 44px; padding: 6px 4px; background: transparent; border: 0; box-shadow: none; color: var(--muted); }
+.av-tabs button[aria-pressed="true"] { box-shadow: none; }
+.av-kind { grid-area: kind; }
+.av-subs { grid-area: subs; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 2px solid var(--card-dark-line); }
+.av-subs::-webkit-scrollbar { display: none; }
+.av-subs button { flex: 1 0 auto; min-width: 44px; min-height: 44px; padding: 0 8px; background: none; border-radius: 0; border-bottom: 4px solid transparent; color: var(--muted); font-family: var(--font-text); font-weight: 900; font-size: 15px; }
+.av-subs button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+.av-subs button:focus-visible { outline-offset: -3px; }
+
+.av-pane { grid-area: pane; display: flex; flex-direction: column; gap: 12px; min-height: 0; margin: 0 -4px; padding: 4px 4px 12px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.av-pane > * { flex-shrink: 0; }
+.av-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px 8px; }
+.av-tile { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; padding: 14px 5px 6px; border: 2px solid var(--card-dark-line); border-radius: 14px; background: var(--card-dark); color: var(--muted); font-family: var(--font-text); font-size: 12.5px; font-weight: 800; line-height: 1.15; }
+.av-tile[aria-pressed="true"] { border-color: var(--accent); background: var(--card-dark-2); color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
+.av-pic { position: relative; display: block; width: 100%; max-width: 92px; margin: 0 auto; aspect-ratio: 1; }
+.av-pic canvas { position: absolute; left: 0; bottom: 0; width: 100%; height: 125%; }
+.av-name { margin: 0 -4px; }
+
+/* Farbtupfer: Tippfläche größer als der Punkt */
+.av-page button.c { display: grid; place-items: center; padding: 0; width: 100%; min-width: 44px; height: 44px; border-radius: var(--r-btn); border: 0; background: none; }
+.av-page button.c i { width: 38px; height: 38px; border-radius: 50%; border: 3px solid var(--ink); box-shadow: 0 0 0 2px var(--card-dark-line); }
+.av-page button.c[aria-pressed="true"] { transform: none; }
+.av-page button.c[aria-pressed="true"] i { box-shadow: 0 0 0 4px var(--accent); }
+.av-page .palette { display: grid; grid-template-columns: repeat(5, minmax(44px, 1fr)); gap: 4px 0; }
+.av-row { display: flex; overflow-x: auto; scrollbar-width: none; margin: -4px; padding: 4px 0; }
+.av-row::-webkit-scrollbar { display: none; }
+.av-row .c { flex: 1 0 44px; }
+.av-page .tools button { flex: 1; display: grid; place-items: center; min-height: 48px; padding: 0; border-radius: var(--r-btn); }
+.av-page .tools .size { display: block; }
+.av-page .tools button[aria-pressed="true"], .av-stickers button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset, var(--edge); }
+.av-tip { text-align: center; font-size: var(--ph-small); }
 .av-stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; }
-.av-stickers button { padding: 4px; aspect-ratio: 1; display: grid; place-items: center; background: var(--paper); border: 2px solid var(--card-dark-line); box-shadow: var(--edge); }
+.av-stickers button { height: 54px; padding: 4px; display: grid; place-items: center; background: var(--paper); border: 2px solid var(--card-dark-line); box-shadow: var(--edge); }
 .av-stickers canvas { width: 100%; max-width: 44px; aspect-ratio: 1; }
-.av-bgs { display: grid; grid-template-columns: repeat(5, 48px); justify-content: space-between; gap: 12px 0; }
-.av-bgs .c { width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--card-dark-line); padding: 0; box-shadow: none; }
-.av-bgs .c.on { border: 4px solid var(--accent); box-shadow: inset 0 0 0 3px var(--table); }
-.av-page .foot { padding-top: 14px; }
+.av-page .foot { grid-area: foot; padding-top: 12px; }
+.av-page .foot > button { padding-left: 8px; padding-right: 8px; }
+
+/* Niedrige Handys: Titel und Würfeln (beim Malen: Blatt-Wahl und TV-Vorschau) links und rechts der Figur */
+@media (max-height: 720px) {
+  .av-page, .av-page[data-tab="malen"] { --b: min(150px, 24vh, calc(100vw - 200px)); gap: 8px; grid-template: "title stage side" auto "kind kind kind" auto "subs subs subs" auto "pane pane pane" minmax(0, 1fr) "foot foot foot" auto / 84px minmax(0, 1fr) 84px; }
+  .av-page[data-tab="malen"] { --b: min(176px, 28vh, calc(100vw - 176px)); grid-template-columns: 68px minmax(0, 1fr) 68px; }
+  .av-title { align-self: center; font-size: 19px; }
+  .av-dice { flex-direction: column; gap: 2px; padding: 8px 4px; font-size: 15px; }
+  .av-base { flex-direction: column; align-self: start; }
+  .av-base button { flex: none; font-size: 15px; }
+  .av-base .l { display: none; }
+  .av-base .s { display: inline; }
+  .av-preview { align-self: start; min-width: 0; }
+  .av-preview small .ico { display: none; }
+  .av-edit { grid-area: title; justify-self: center; }
+  .av-edit#clear { grid-area: side; justify-self: center; }
+  .av-page .palette { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 0; }
+  .av-pane { gap: 8px; }
+}
+@media (max-width: 340px) { .av-subs button { padding: 0 4px; font-size: 14px; } }
+/* Quer: links Figur mit Titel und Werkzeugen, rechts Reiter, Kacheln und Knöpfe */
+@media (orientation: landscape) and (max-height: 520px) {
+  .av-page, .av-page[data-tab="malen"] { --b: min(200px, 44vh); gap: 6px 12px; grid-template: "title stage side kind" auto "title stage side subs" auto "title stage side pane" minmax(0, 1fr) "title stage side foot" auto / 84px auto 84px minmax(0, 1fr); }
+  .av-page[data-tab="malen"] { --b: min(230px, 50vh); grid-template-columns: 68px auto 68px minmax(0, 1fr); }
+  .avatar-board { align-self: center; }
+  .av-page .foot { margin: 0; padding-top: 8px; }
+  .av-page .foot > * { min-height: 48px; padding-top: 8px; padding-bottom: 8px; }
+}
 
 /* =============================== SPIELE (Altbestand – neue Stile nach web/games/<id>/phone.css) =============================== */
 /* Malen */
@@ -982,7 +1051,6 @@ body.rx-on #view { padding-bottom: 10px; }
   .kw-check { width: 84px; height: 84px; }
   .kw h1 { font-size: 28px; }
   .catalog .head { min-height: 100px; }
-  .avatar-board { width: min(100% - 100px, 230px, 32vh); }
   .wait-pick .emblem { width: 60px; height: 60px; }
   .page:has(.wait-pill) .foot > .foot-note { display: none; }
 }

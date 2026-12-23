@@ -206,7 +206,11 @@ Die Ruhmeshalle zeigt sie auf der Seite **Allein-Rekorde** (je Spiel der mit Sta
 
 ## Avatar, eigene Begriffe, Debug-Anzeige
 
-**Avatar:** In der Lobby kann sich jeder einen Avatar malen – mit Pinseln, Radierer, Rückgängig, 9 Stickern (Partyhut, Brille, Krone, Schnurrbart …) und Hintergrundfarbe. Wer nicht malt, bekommt eine gezeichnete Standard-Figur, im Silvester-Modus mit Partyhut. Das Handy merkt sich den gemalten Avatar: Am nächsten Abend (neuer Raum am TV) bringt es ihn von selbst wieder mit. Wer dran ist, dessen Avatar hüpft.
+**Avatar:** In der Lobby öffnet „Wer bist du heute?“ (oder ein Tipp auf dein eigenes Gesicht) die Auswahl – drei Wege:
+- **Figur:** 24 Figuren in je zwei bis vier Farben. **Mensch:** Frisur, Haarfarbe, Haut und Bart. Für beide gibt es Blick, Kopfbedeckung und Brille, „Würfeln“ stellt alles zufällig zusammen.
+- **Malen:** direkt auf die Figur oder auf ein leeres Blatt mit Hintergrundfarbe – mit vier Stiftgrößen, Radierer, Rückgängig und 9 Stickern. Auf der Figur nimmt der Radierer ganze Striche weg. Beide Blätter bleiben erhalten, auch wenn du zwischendurch etwas anderes aussuchst.
+
+Mit „Fertig“ kommt an den Fernseher, was die Vorschau zeigt. Wer nichts aussucht, bekommt eine feste Figur aus dem Namen; im Silvester-Modus trägt jeder ohne eigene Kopfbedeckung einen Partyhut. Das Handy merkt sich deine Wahl und bringt sie am nächsten Abend (neuer Raum am TV) von selbst wieder mit; auch früher gemalte Avatare. Startet mitten im Auswählen ein Spiel, wird das Geänderte gespeichert. Wer dran ist, dessen Avatar hüpft.
 
 **Eigene Begriffe:** In der Lobby „Eigene Begriffe“. Sie werden auf dem Fernseher gespeichert und bleiben erhalten. Wer einen Begriff eingetragen hat, bekommt ihn nur zum **Malen**, nie zum Raten. Die Spielleitung sieht dort alle Begriffe mit Namen und kann einzelne oder alle löschen. „Nur eigene“ braucht mindestens 6 Begriffe, sonst kommen Standardbegriffe dazu.
 

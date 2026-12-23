@@ -74,7 +74,7 @@ Die App ist ein einzelnes APK für den Fernseher; die Handys brauchen nichts au�
 8. Vor dem ersten Spiel jeder Sorte zeigt der TV eine **Regelkarte**; im Spiel zeigt das **„?“** oben am Handy jederzeit die Regeln. → [Regelkarte](docs/spiele.md#regelkarte-und-wiederholungsschutz)
 9. Über den Abend wiederholt sich nichts: Fragen, Rätsel, Begriffe und Bahnen werden gemerkt.
 
-In der Lobby malt sich jeder einen **Avatar** und trägt **eigene Begriffe** für Malen & Raten ein; unter **„Andenken“** holt sich jeder die Bilder und Sprüche des Abends aufs Handy. → [mehr](docs/spiele.md#avatar-eigene-begriffe-debug-anzeige)
+In der Lobby sucht sich jeder eine **Figur** aus, baut sich als Mensch oder malt selbst, und trägt **eigene Begriffe** für Malen & Raten ein; unter **„Andenken“** holt sich jeder die Bilder und Sprüche des Abends aufs Handy. → [mehr](docs/spiele.md#avatar-eigene-begriffe-debug-anzeige)
 
 ## Wenn’s hakt
 

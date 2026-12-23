@@ -86,8 +86,10 @@ test('Avatar malen erscheint in der Lobby', async () => {
   const errors = [];
   const tv = await openTv(browser, server.base, '', errors);
   const p = await openPhone(browser, server.base, 'Zoe', errors);
-  await p.click('text=Mal dir einen Avatar');
-  const c = await p.locator('.avatar-board canvas').boundingBox();
+  await p.click('.avatar-nudge');
+  await p.click('.av-kind [data-v="malen"]');
+  await p.click('.av-base [data-v="blank"]');
+  const c = await p.locator('.av-ink').boundingBox();
   await p.mouse.move(c.x + c.width * 0.3, c.y + c.height * 0.35);
   await p.mouse.down();
   await p.mouse.move(c.x + c.width * 0.3, c.y + c.height * 0.4, { steps: 3 });

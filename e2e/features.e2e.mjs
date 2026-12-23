@@ -16,7 +16,9 @@ after(async () => {
 
 async function drawAvatar(p) {
   await p.click('.avatar-nudge');
-  const c = await p.locator('.avatar-board canvas').boundingBox();
+  await p.click('.av-kind [data-v="malen"]');
+  await p.click('.av-base [data-v="blank"]');
+  const c = await p.locator('.av-ink').boundingBox();
   await p.mouse.move(c.x + c.width * 0.3, c.y + c.height * 0.4);
   await p.mouse.down();
   await p.mouse.move(c.x + c.width * 0.7, c.y + c.height * 0.6, { steps: 5 });
@@ -36,21 +38,25 @@ test('Avatar vom letzten Abend: neuer Raum am TV → Handy schickt die gespeiche
   await tv.reload();
   await tv.waitForSelector('.slot.filled');
   await anna.waitForSelector('.av-btn', { timeout: 15000 });
-  assert.equal(await anna.locator('.avatar-nudge').count(), 0, 'kein „Mal dir einen Avatar!“');
+  assert.equal(await anna.locator('.avatar-nudge').count(), 0, 'kein „Wer bist du heute?“');
   // Editor lädt die Striche
   await anna.click('.av-btn');
-  await anna.waitForSelector('.avatar-board canvas');
+  await anna.waitForSelector('.avatar-board.blank .av-ink');
   assert.equal(await anna.locator('#save').innerText(), 'Fertig');
-  // „Figur statt Bild“: beim nächsten neuen Abend nicht von selbst zurückholen
+  // Leeres Blatt → „Figur nehmen“: Am nächsten Abend kommt die Figur mit, nicht das alte Bild
   await anna.click('#clear');
-  await anna.waitForFunction(() => document.querySelector('#save')?.textContent === 'Figur statt Bild');
+  await anna.waitForFunction(() => document.querySelector('#save')?.textContent === 'Figur nehmen');
   await anna.click('#save');
-  await anna.waitForSelector('.avatar-nudge');
+  const shown = () => tv.evaluate(() => { const a = JSON.parse(localStorage.getItem('silvester-arena.room')).players[0].avatar; return a && { id: a.fig?.id, strokes: a.strokes?.length ?? 0 }; });
+  await tv.waitForSelector('.slot .avatar.av-face');
+  const figure = await shown();
+  assert.ok(figure.id && !figure.strokes);
   await tv.evaluate(() => localStorage.removeItem('silvester-arena.room'));
   await tv.reload();
   await tv.waitForSelector('.slot.filled');
-  await anna.waitForTimeout(1500);
-  assert.equal(await anna.locator('.avatar-nudge').count(), 1);
+  await anna.waitForSelector('.av-btn', { timeout: 15000 });
+  await anna.waitForTimeout(500);
+  assert.deepEqual(await shown(), figure);
   assert.deepEqual(errors, []);
   for (const p of [tv, anna]) await p.context().close();
 });
