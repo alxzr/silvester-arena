@@ -274,7 +274,7 @@ try {
 
   // ---- Bleigießen ----
   await startGame(anna, 'Bleigießen');
-  await tv.waitForSelector('.blei-pour', { timeout: 10000 });
+  await tv.waitForSelector('.blei-pour', { timeout: 10000, state: 'attached' });
   const texts = ['Ein Dackel auf Diät – weniger Chips im neuen Jahr', 'Ein Hirsch mit Hexenschuss – endlich Yoga!', 'Eine Gans mit Sonnenbrille – Urlaub ist gebucht', 'Ein Drache mit Schluckauf – die Beförderung kommt'];
   for (const [i, p] of phones.entries()) {
     await p.waitForSelector('.blei-phone textarea', { timeout: 10000 });

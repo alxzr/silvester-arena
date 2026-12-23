@@ -2,6 +2,13 @@
 
 Neueste Version oben. Die APKs gibt es auf der [Releases-Seite](https://github.com/alxzr/silvester-arena/releases).
 
+## 3.4.0 – 2026-12-23
+
+- **Minigolf in echtem 3D:** Alle 24 Bahnen haben eine eigene gebaute Umgebung, in einer Winter- und einer Ganzjahresfassung. Der Ball gleitet kurz und rollt dann aus, harte Bandentreffer kosten mehr Schwung, und das Loch hat eine echte Kante. Schläge und Treffer klingen je nach Härte, dazu kommt ein leises Rollgeräusch. Das Zielfeld am Handy sieht aus wie die Bahn; gezielt wird wie bisher.
+- **Bleigießen in 3D:** Das Metall fließt bei Kerzenlicht ins Wasser, die Figur taucht glühend auf und landet auf dem Teller.
+- **Podest in 3D:** Pappkartons fallen vom letzten Platz bis zum Sieger, darauf stehen die Gesichter als Aufsteller. In der Siegerehrung kommt die Bühne groß vor der Urkunde.
+- **Ohne 3D geht alles weiter:** Kann ein Fernseher kein WebGL oder ist er zu langsam, bleibt es bei der bisherigen 2D-Ansicht. Die Handys zeigen kein 3D.
+
 ## 3.3.1 – 2026-12-23
 
 - **Feuerwerk um Mitternacht** füllt immer den ganzen Bildschirm. Bisher schrumpfte es in die linke obere Ecke, wenn der Fernseher die Grafik stark herunterregelte oder die App nur mit kleiner Auflösung lief.
