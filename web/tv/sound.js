@@ -8,7 +8,7 @@
 // Spiele können über ctx.sound zusätzlich (optional) die Musik beeinflussen:
 //   ctx.sound.mood?.('think' | 'action' | 'groove' | 'calm' | 'none')  Grundstimmung
 //   ctx.sound.tension?.(true|false)                                     Spannung (z. B. letzte 10 Sekunden)
-import { audio, duckChain } from './audio.js';
+import { audio, duckChain, glide } from './audio.js';
 
 let musicHook = () => {};
 /** main.js: fn(kind: 'mood'|'tension', value) */
@@ -124,10 +124,11 @@ export const FX_MIX = {
   hit: { tier: 'B', db: 13.5, duck: 0.7 },
   plop: { tier: 'B', db: 13, duck: 0.75 },
   boing: { tier: 'B', db: 19, duck: 0.75 },
-  bump: { tier: 'B', db: 17, duck: 0.8 },
-  wall: { tier: 'B', db: 24, duck: 0.8 },
+  bump: { tier: 'B', db: 14, duck: 0.8 },
+  wall: { tier: 'B', db: 21, duck: 0.8 },
   // C – Ticks und Kleinkram
   tick: { tier: 'C', db: 21.5, duck: 0.85 },
+  rim: { tier: 'C', db: 19, duck: 0.85 },
   chirp: { tier: 'C', db: 12.5, duck: 0.85 },
   crunch: { tier: 'C', db: 19, duck: 0.85 },
   combo: { tier: 'C', db: 19.5, duck: 0.85 },
@@ -154,6 +155,93 @@ const fx = (name, fn) => {
   };
 };
 
+// ---- Rollgeräusch: gefiltertes Rauschen in Schleife, höchstens eine Stimme mit drei Knoten ----
+// low, high: Klangfarbe bei langsamem und schnellem Ball (Hz) · grains: Körner je Sekunde (Knirschen), 0 = glatt
+export const ROLL = {
+  rasen: { low: 260, high: 720, q: 0.7, vol: 1, grains: 0 },
+  eis: { low: 1500, high: 2900, q: 1.4, vol: 0.62, grains: 0 },
+  schnee: { low: 650, high: 1500, q: 0.8, vol: 1.7, grains: 45 }, // auch Sand
+  holz: { low: 170, high: 430, q: 1.8, vol: 1.5, grains: 0 }, // Band und Bretter
+};
+/** Pegel zur eingestellten Musik: Das Rollen bleibt immer klar darunter. */
+const ROLL_LEVEL = { normal: 1, quiet: 0.4, off: 0.6 };
+const ROLL_GAIN = 0.1;
+const ROLL_EVERY_S = 0.05;
+let rolling = null;
+const rollCache = new WeakMap();
+
+function rollBuffer(a, grains) {
+  let bufs = rollCache.get(a);
+  if (!bufs) rollCache.set(a, (bufs = new Map()));
+  if (bufs.has(grains)) return bufs.get(grains);
+  const n = Math.floor(a.sampleRate * 1.6);
+  const fade = Math.floor(a.sampleRate * 0.05);
+  const raw = new Float32Array(n + fade);
+  for (let i = 0; i < raw.length; i++) raw[i] = Math.random() * 2 - 1;
+  if (grains) {
+    const loud = new Float32Array(raw.length).fill(0.12);
+    const len = Math.floor(a.sampleRate * 0.025);
+    for (let k = 0; k < 1.6 * grains; k++) {
+      const at = Math.floor(Math.random() * (n - len));
+      const v = 0.3 + 0.7 * Math.random();
+      for (let i = 0; i < len; i++) loud[at + i] = Math.max(loud[at + i], v * (1 - i / len) ** 2 * Math.min(1, i / 60));
+    }
+    for (let i = 0; i < raw.length; i++) raw[i] *= loud[i];
+  }
+  const buf = a.createBuffer(1, n, a.sampleRate);
+  const d = buf.getChannelData(0);
+  // Ende in den Anfang überblenden: kein Tick am Schleifenpunkt
+  for (let i = 0; i < n; i++) d[i] = i < fade ? raw[i] * Math.sqrt(i / fade) + raw[n + i] * Math.sqrt(1 - i / fade) : raw[i];
+  bufs.set(grains, buf);
+  return buf;
+}
+
+function startRoll(chain, surface) {
+  const a = chain.ctx;
+  const look = ROLL[surface];
+  const src = a.createBufferSource();
+  src.buffer = rollBuffer(a, look.grains);
+  src.loop = true;
+  const f = a.createBiquadFilter();
+  f.type = 'bandpass';
+  f.Q.value = look.q;
+  f.frequency.value = look.low;
+  const g = a.createGain();
+  g.gain.value = 0;
+  src.connect(f).connect(g).connect(chain.fxIn);
+  src.onended = () => { src.disconnect(); f.disconnect(); g.disconnect(); };
+  src.start(a.currentTime);
+  let at = -1;
+  return {
+    chain,
+    surface,
+    set(speed, level) {
+      const t = a.currentTime;
+      if (at >= 0 && t - at < ROLL_EVERY_S) return;
+      at = t;
+      glide(g.gain, ROLL_GAIN * look.vol * level * speed ** 0.6, t, 0.05);
+      g.gain.setTargetAtTime(0, t + 0.3, 0.06); // Notbremse: Meldet sich niemand mehr, ist Ruhe
+      f.frequency.setTargetAtTime(look.low + (look.high - look.low) * speed, t, 0.06);
+    },
+    stop() {
+      const t = a.currentTime;
+      glide(g.gain, 0, t, 0.04);
+      src.stop(t + 0.3);
+    },
+  };
+}
+
+function rollOn(surface, speed) {
+  const chain = ROLL[surface] && speed > 0 ? fxOut() : null;
+  if (rolling && (rolling.chain !== chain || rolling.surface !== surface)) {
+    rolling.stop();
+    rolling = null;
+  }
+  if (!chain) return;
+  if (!rolling) rolling = startRoll(chain, surface);
+  rolling.set(Math.min(1, speed), target ? 1 : ROLL_LEVEL[audio.levels.music]);
+}
+
 export const sound = {
   get muted() { return audio.muted; },
   setMuted(v) { audio.setMuted(v); },
@@ -177,20 +265,25 @@ export const sound = {
     tone({ freq: 233, to: 196, dur: 0.22, type: 'sawtooth', vol: 0.07 });
     tone({ freq: 466, to: 392, dur: 0.22, type: 'triangle', vol: 0.05, detune: 0 });
   }),
-  // Minigolf: Putter-„Tock“, Holzbande, Glas-Klirren, Platschen mit Blubbern, Klappern im Becher
+  // Minigolf: Putter-„Tock“, Holzbande, Glas-Klirren, Lochkante, Platschen mit Blubbern, Klappern im Becher.
+  // strength 0…1 = Härte: harte Stöße klingen lauter und heller
   hit: fx('hit', (strength = 0.5) => {
     noise({ dur: 0.05, vol: 0.25 + 0.45 * strength, band: 2600, q: 1.5 });
     tone({ freq: 950, to: 520, dur: 0.045, vol: 0.1 + 0.08 * strength });
     tone({ freq: 140, to: 60, dur: 0.09, type: 'triangle', vol: 0.06 + 0.14 * strength });
   }),
-  wall: fx('wall', () => {
-    noise({ dur: 0.05, vol: 0.18, band: 900, q: 2 });
-    tone({ freq: 260, to: 170, dur: 0.07, type: 'triangle', vol: 0.12 });
+  wall: fx('wall', (strength = 0.5) => {
+    noise({ dur: 0.05, vol: 0.06 + 0.24 * strength, band: 600 + 600 * strength, q: 2 });
+    tone({ freq: 225 + 70 * strength, to: 170, dur: 0.07, type: 'triangle', vol: 0.05 + 0.14 * strength });
   }),
-  bump: fx('bump', () => {
-    noise({ dur: 0.05, vol: 0.12, band: 4200, q: 3 });
-    tone({ freq: 1870, dur: 0.32, vol: 0.07 });
-    tone({ freq: 2810, dur: 0.2, vol: 0.035 });
+  bump: fx('bump', (strength = 0.5) => {
+    noise({ dur: 0.05, vol: 0.04 + 0.16 * strength, band: 3200 + 2000 * strength, q: 3 });
+    tone({ freq: 1870, dur: 0.22 + 0.2 * strength, vol: 0.04 + 0.06 * strength });
+    tone({ freq: 2810, dur: 0.2, vol: 0.01 + 0.05 * strength });
+  }),
+  rim: fx('rim', (strength = 0.5) => {
+    tone({ freq: 1500 + 500 * strength, to: 1350, dur: 0.05, type: 'triangle', vol: 0.065 + 0.045 * strength });
+    noise({ dur: 0.05, vol: 0.045 + 0.065 * strength, band: 3800, q: 4 });
   }),
   splash: fx('splash', () => {
     noise({ dur: 0.6, vol: 0.3, lowpass: 900 });
@@ -219,7 +312,7 @@ export const sound = {
     noise({ dur: 0.05, vol: 0.1, band: 2200, q: 2, delay: 0.06 });
   }),
   golden: fx('golden', () => [1568, 2093, 2637].forEach((f, i) => tone({ freq: f, dur: 0.28, vol: 0.08, delay: i * 0.06, type: 'triangle' }))),
-  boing: fx('boing', () => tone({ freq: 220, to: 660, dur: 0.18, type: 'triangle', vol: 0.14 })),
+  boing: fx('boing', (strength = 0.5) => tone({ freq: 220, to: 500 + 320 * strength, dur: 0.18, type: 'triangle', vol: 0.1 + 0.08 * strength })),
   flap: fx('flap', () => noise({ dur: 0.05, vol: 0.08, band: 700, q: 0.8 })),
   /** Pfeifton 0..3 (wie ein Nymphensittich: kurzer Aufwärtsschleifer mit Vibrato). */
   note: fx('note', (i, dur = 0.38) => {
@@ -268,6 +361,11 @@ export const sound = {
     tone({ freq: 230, to: 150, dur: 0.16, type: 'sawtooth', vol: 0.07, delay: 0.13 });
   }),
   combo: fx('combo', (n = 3) => tone({ freq: 660 * 2 ** (Math.min(8, n - 3) / 12 * 2), dur: 0.12, type: 'square', vol: 0.05 })),
+  /**
+   * Rollgeräusch (Minigolf), je Bild aufrufen, solange der Ball rollt: surface aus ROLL, speed 0…1. Ohne Angaben oder
+   * mit Tempo 0 klingt es aus. Bleiben die Aufrufe weg, verstummt es nach 0,3 s von selbst.
+   */
+  roll: (surface = null, speed = 0) => rollOn(surface, speed),
   unlock: () => audio.unlock(),
   /** Optional für Spiele: Grundstimmung der Musik wählen. */
   mood: (name) => musicHook('mood', name),

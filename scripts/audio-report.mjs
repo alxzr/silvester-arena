@@ -25,12 +25,16 @@ export const BANDS = [['<120', 0, 120], ['120-250', 120, 250], ['250-1k', 250, 1
 /** Effekte mit Argument-Varianten (alles andere wird ohne Argument gespielt). */
 export const FX_VARIANTS = {
   hit: [[0.2], [1]],
+  wall: [[0.2], [1]],
+  bump: [[0.2], [1]],
+  rim: [[0.2], [1]],
+  boing: [[0.5], [1]],
   plop: [[0.2], [1]],
   combo: [[3], [11]],
   note: [[0], [3]],
   react: [['laugh'], ['clap'], ['shock'], ['fire'], ['poo'], ['cheers']],
 };
-const NOT_FX = new Set(['muted', 'setMuted', 'unlock', 'mood', 'tension']);
+const NOT_FX = new Set(['muted', 'setMuted', 'unlock', 'mood', 'tension', 'roll']); // roll: Dauergeräusch, kein Effekt
 
 // ---- Analyse (in Node, auf den gerenderten Samples) -------------------------------------------
 /**
