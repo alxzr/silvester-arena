@@ -67,8 +67,10 @@ WebView-/Browser-Version (Debug-Anzeige: 5× Pfeil hoch).
       Lobby, Feuerwerk oder Rundenspiele (dort wird nicht gemessen)? Alle bisherigen Messwerte stammen aus gedrosseltem
       Headless-Chromium.
 - [ ] **Minigolf in 3D:** Zeigt der TV die Bahnen in 3D (sonst: Hinweis „weiter in 2D“ in der Konsole)? Bildrate auf Rodelbahn,
-      Hängebrücke und Fasslager notieren, dazu die Wartezeit beim ersten Start und beim Bahnwechsel. Sind Ball, Loch und
-      Pfeil aus 3 m klar zu sehen? Nach 18 Bahnen und zurück in der Lobby: läuft alles flüssig weiter?
+      Hängebrücke und Fasslager notieren, dazu die Wartezeit beim ersten Start und beim Bahnwechsel. Laufen Regel-, Zähl- und
+      Ansagekarte sowie die Musik dabei ohne Hänger, und startet die Bedenkzeit erst mit sichtbarer Bahn? Sind Ball, Loch
+      und Pfeil aus 3 m klar zu sehen? Rollgeräusch: auf Rasen, Eis, Schnee und Holz verschieden, deutlich leiser als die
+      Musik, und weg, sobald der Ball liegt? Nach 18 Bahnen und zurück in der Lobby: läuft alles flüssig weiter?
 - [ ] **50 Hz:** TV-Ausgang auf 50 Hz stellen (falls einstellbar) – laufen Animationen und Grafikstufen weiter vernünftig?
 - [ ] **Ethernet statt WLAN:** TV per Kabel, Handys im WLAN desselben Routers – QR-Code zeigt die Kabel-Adresse, alles verbindet.
 - [ ] **Lange Laufzeit:** 15 Spiele / 3 Stunden mit Musik: wird der TV langsamer, stürzt die WebView ab

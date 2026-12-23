@@ -162,7 +162,7 @@ Die Spielleitung öffnet am Handy eine der zwölf illustrierten Kacheln. Der Fer
 
 Über **Einstellungen** (Knopf mit Zahnrad in der Lobby oder im Menü oben rechts) öffnet sie ein Blatt mit Ton, Anzeige, Silvester-Modus und Abend-Aktionen; der Fernseher merkt sich alles.
 
-- **Effekte reduzieren** (Sparmodus) schaltet unter anderem das Hintergrundfeuerwerk, den Schneefall beim Minigolf, Partikel und einige Daueranimationen ab.
+- **Effekte reduzieren** (Sparmodus) schaltet unter anderem das Hintergrundfeuerwerk, den Schneefall und das Rollgeräusch beim Minigolf, Partikel und einige Daueranimationen ab.
 - **🎆 Silvester-Modus** steht auf *Automatisch* (26.12. bis 1.1.), lässt sich aber fest auf *An* oder *Aus* stellen. *An*: „Silvester-Arena“ mit Lichterkette, Tage-bis-Neujahr-Anzeige, Partyhüten, Silvester-Fragen und Mitternachts-Countdown. *Aus*: neutrale „Party-Arena“ ohne Silvester-Deko und Countdown – Spiele laufen auch um Mitternacht ungestört weiter.
 - **TV bei Inaktivität dimmen** dunkelt Lobby, Spielergebnis und Siegerehrung nach zwei Minuten ohne Eingabe ab. Eine Taste der Fernbedienung oder eine Aktion am Handy weckt die Anzeige. Spiel und Mitternacht bleiben hell.
 
