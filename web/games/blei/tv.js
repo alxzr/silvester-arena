@@ -422,10 +422,10 @@ class BleiTv extends RoundGame {
       // Punkte stehen direkt am Namensetikett dessen, der sie bekommt (bei gleicher Deutung: jeder dieselben)
       const gain = pts ? `<span class="gain" data-gain-for="${esc(b.authors[0])}" data-gain-pts="${pts}">${b.authors.length > 1 ? 'je ' : ''}+${pts}</span>` : '';
       const who = b.authors.length
-        ? b.authors.map((id) => `<span class="blei-au">${avatarHtml(this.byId[id], 50)}<span class="nm">${this.name(id)}</span></span>`).join('') + gain
+        ? b.authors.map((id) => `<span class="blei-au" data-mood-for="${esc(id)}">${avatarHtml(this.byId[id], 50)}<span class="nm">${this.name(id)}</span></span>`).join('') + gain
         : `<span class="blei-au oracle">${oracleMark}<span class="nm">Orakel</span></span>`;
       // Volltreffer (gleiche Wahl wie der Besitzer): „+1“ direkt am Stimm-Pin, fliegt von dort zur Kopfleiste
-      const pins = voters[b.key].map((v, j) => `<span class="vdot ${v === fig.owner ? 'king' : ''}${match.includes(v) ? ' m' : ''}" style="--j:${j}" title="${this.name(v)}">${avatarHtml(this.byId[v], 44)}${v === fig.owner ? `<i>${icon('crown')}</i>` : ''}${match.includes(v) ? `<b class="blei-plus" data-gain-for="${esc(v)}" data-gain-pts="${MATCH_POINTS}">+${MATCH_POINTS}</b>` : ''}${found.includes(v) ? `<b class="blei-plus" data-gain-for="${esc(v)}" data-gain-pts="${foundPts[v]}">+${foundPts[v]}</b>` : ''}</span>`).join('');
+      const pins = voters[b.key].map((v, j) => `<span class="vdot ${v === fig.owner ? 'king' : ''}${match.includes(v) ? ' m' : ''}" data-mood-for="${esc(v)}" style="--j:${j}" title="${this.name(v)}">${avatarHtml(this.byId[v], 44)}${v === fig.owner ? `<i>${icon('crown')}</i>` : ''}${match.includes(v) ? `<b class="blei-plus" data-gain-for="${esc(v)}" data-gain-pts="${MATCH_POINTS}">+${MATCH_POINTS}</b>` : ''}${found.includes(v) ? `<b class="blei-plus" data-gain-for="${esc(v)}" data-gain-pts="${foundPts[v]}">+${foundPts[v]}</b>` : ''}</span>`).join('');
       const d = 0.3 + i * step;
       return `<div class="blei-res ${top.includes(b.key) ? 'top' : ''} ${duo ? 'plain' : ''} ${duo && b.authors.length ? 'real' : ''}" style="--d:${d}s;--i:${i}">
         <span class="k">${b.key}</span><span class="t">${esc(b.text)}</span>
@@ -433,6 +433,7 @@ class BleiTv extends RoundGame {
         ${duo ? (b.authors.length ? `<span class="stamp slam blei-best">${counts[b.key] ? 'Erkannt' : 'Echt'}</span>` : '') : top.includes(b.key) ? `<span class="stamp slam blei-best">Beste Deutung</span>` : ''}</div>`;
     }).join('');
     const revealDelayMs = Math.round((0.3 + order.length * step + 0.3) * 1000);
+    r.tricked = [...fooled, ...missed];
     const lines = {};
     const o = this.owner(r);
     for (const p of this.players) {
@@ -479,6 +480,12 @@ class BleiTv extends RoundGame {
         <div class="blei-col">${duo ? `<div class="blei-ask blei-solved">${found.length ? 'Echte Deutung gefunden' : 'So war’s wirklich'}</div>` : ''}<div class="blei-results">${rows}</div></div>
       </div>`;
     return { gains, html, lines, revealDelayMs };
+  }
+
+  /** Danebengelegen hat nur, wer aufs Orakel hereinfällt (oder zu zweit nicht abstimmt); keine Stimme zu bekommen ist kein Fehler. */
+  revealMood(id) {
+    if ((Number(this.result?.gains?.[id]) || 0) > 0) return 'jubel';
+    return this.round.tricked?.includes(id) ? 'autsch' : 'normal';
   }
 
   /** Zu zweit: das Gegenüber bei dieser Figur. */

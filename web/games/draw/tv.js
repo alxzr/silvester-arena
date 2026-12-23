@@ -13,7 +13,7 @@ import { Painter } from './board.js';
 import { isFill } from './raster.js';
 import { esc } from '../../tv/dom.js';
 import { topOf, lowestOf } from '../../core/highlights.js';
-import { avatarHtml } from '../../tv/avatar.js';
+import { avatarHtml, setAvatarMood, warmAvatars } from '../../tv/avatar.js';
 
 /** Auflösung: Bild schrumpft aufs Schild, Zeitraffer, dann Lesezeit. */
 const REVEAL_MS = 9000;
@@ -508,6 +508,7 @@ class DrawTv {
   /** Gemeinsame Kopfleiste (web/tv/stage.js): Zug als Untertitel, Zeit-Kapsel, feste Plätze (wer malt, ist markiert). */
   buildHead() {
     this.head = new StageHead(this.ctx.stage.querySelector('.stage-head'), this.ctx.players);
+    warmAvatars(this.ctx.players, [{ mood: 'dran' }, { mood: 'jubel' }, { mood: 'autsch' }, { mood: 'dran', festive: false }]);
     this.refs.timer = this.head.ref.time;
     this.refs.timer.classList.add('draw-timer');
     this.shownScores = Object.fromEntries(this.ctx.players.map((p) => [p.id, this.logic.scores[p.id]]));
@@ -613,13 +614,32 @@ class DrawTv {
     const state = this.awayUntil !== null ? 'Verbindung weg' : l.phase === 'choose' ? 'sucht aus' : l.phase === 'draw' ? 'malt' : 'hat gemalt';
     const key = `${d}|${state}`;
     if (this.polaroidKey === key) return;
+    const same = this.polaroidKey?.startsWith(`${d}|`);
     this.polaroidKey = key;
     const p = this.byId[d];
+    const mood = this.faceOf(d);
+    if (same) { // dieselbe Person: nur Gesicht und Zeile wechseln
+      setAvatarMood(this.refs.polaroid, p, mood);
+      setText(this.refs.polaroid.querySelector('.what'), state);
+      return;
+    }
     this.refs.polaroid.style.setProperty('--c', this.colors[d]);
     this.refs.polaroid.innerHTML = `<span class="tape top"></span>
-      <span class="photo">${avatarHtml(p, 150, { turn: true })}</span>
+      <span class="photo">${avatarHtml(p, 150, { turn: true, mood })}</span>
       <span class="name">${esc(this.names[d])}</span>
       <span class="what">${state}</span>`;
+  }
+
+  /** Gesicht eines Platzes: Wer malt, ist dran; Treffer jubeln sofort (steht auch da), Fehlschläge zeigt erst die Auflösung. */
+  faceOf(id) {
+    const l = this.logic;
+    const over = l.phase === 'reveal';
+    if (id === l.drawer) {
+      if (!over) return this.awayUntil === null ? 'dran' : 'normal';
+      return !l.word || !this.ops.length ? 'normal' : l.correct.length ? 'jubel' : 'autsch';
+    }
+    if (l.correct?.some((c) => c.id === id)) return 'jubel';
+    return over && l.word && this.tips[id]?.length ? 'autsch' : 'normal';
   }
 
   renderAway() {
@@ -756,7 +776,7 @@ class DrawTv {
     const row = document.createElement('div');
     row.className = 'who-row';
     row.dataset.id = id;
-    row.innerHTML = `<div class="bubble tip${text.length > 22 ? ' long' : ''}">${avatarHtml(this.byId[id], 64)}<span>${esc(text)}</span></div>`;
+    row.innerHTML = `<div class="bubble tip${text.length > 22 ? ' long' : ''}">${avatarHtml(this.byId[id], 64, { mood: 'autsch' })}<span>${esc(text)}</span></div>`;
     this.publicTips.prepend(row);
     if (this.publicTips.children.length > BUBBLES) this.publicTips.lastElementChild.remove();
   }
@@ -777,6 +797,7 @@ class DrawTv {
       setText(r.pts, String(l.scores[id]));
       const done = l.correct?.find((c) => c.id === id);
       r.row.classList.toggle('done', !!done);
+      setAvatarMood(r.row.querySelector('.id'), this.byId[id], this.faceOf(id));
       let state = null;
       if (!this.ctx.isConnected(id)) state = this.ctx.isAway?.(id) ? 'sitout' : 'off';
       else if (id === l.drawer) state = `${l.phase === 'reveal' ? 'reveal-drawer' : l.phase === 'draw' ? 'drawing' : 'choosing'}:${this.turnGain[id] ?? 0}`;

@@ -254,7 +254,7 @@ class SlkTv extends RoundGame {
     if (fuse) fuse.querySelector('.slk-fuse-who').innerHTML = this.fuseWho(this.round);
     const boom = document.createElement('div');
     boom.className = 'slk-boom';
-    boom.innerHTML = `<span class="slk-boom-flash"></span>${scrapsHtml({ bits: 16, dust: 5, rx: 820, ry: 330, fall: 330, size: 46, puff: 460, at: 0.06, dur: 1.75, colors: ['#E8473F', '#FFF4DC', '#FFD34D', '#E8473F', '#FF9EC4'] })}<span class="slk-boom-burst">${BURST}</span><span class="slk-boom-word">KNALL!</span><span class="slk-boom-who">${avatarHtml(this.byId[id], 96)}<span>${this.name(id)}</span></span>`;
+    boom.innerHTML = `<span class="slk-boom-flash"></span>${scrapsHtml({ bits: 16, dust: 5, rx: 820, ry: 330, fall: 330, size: 46, puff: 460, at: 0.06, dur: 1.75, colors: ['#E8473F', '#FFF4DC', '#FFD34D', '#E8473F', '#FF9EC4'] })}<span class="slk-boom-burst">${BURST}</span><span class="slk-boom-word">KNALL!</span><span class="slk-boom-who">${avatarHtml(this.byId[id], 96, { mood: 'jubel' })}<span>${this.name(id)}</span></span>`;
     this.refs.main.append(boom);
     this.refs.main.querySelector('.slk-board')?.classList.add('jolt');
     this.ctx.after(calm() ? BOOM_CALM_MS : BOOM_MS, () => boom.remove());
@@ -441,7 +441,7 @@ class SlkTv extends RoundGame {
   table(r, cards) {
     const g = r.g;
     const n = this.players.length;
-    const head = `<div class="slk-th"><span class="slk-l">${g.letter}</span>${this.players.map((p) => `<span class="slk-pl" style="--pc:${p.color}">${avatarHtml(p, 56)}<span class="nm">${esc(p.name)}</span></span>`).join('')}</div>`;
+    const head = `<div class="slk-th"><span class="slk-l">${g.letter}</span>${this.players.map((p) => `<span class="slk-pl" data-mood-for="${esc(p.id)}" style="--pc:${p.color}">${avatarHtml(p, 56)}<span class="nm">${esc(p.name)}</span></span>`).join('')}</div>`;
     const rows = g.cats.map((c, k) => {
       if (k === r.k) return `<div class="slk-row now">${this.judgeHead(r)}<div class="slk-cards n${n}">${cards}</div></div>`;
       const step = this.rounds.find((x) => x.kind === 'judge' && x.g === g && x.k === k);
@@ -534,6 +534,12 @@ class SlkTv extends RoundGame {
       ${nobody ? `<div class="note slk-late" style="--at:${(revealDelayMs / 1000).toFixed(2)}s">Niemand punktet hier</div>` : ''}`;
     this.cfg.revealMs = r.k === SLOTS - 1 ? 7000 : 5500;
     return { gains: res.gains, html, lines, revealDelayMs };
+  }
+
+  /** Hier zählt die eigene Antwort, nicht die Stimme: abgelehnt → autsch, nichts geschrieben → normal. */
+  revealMood(id) {
+    if ((Number(this.result?.gains?.[id]) || 0) > 0) return 'jubel';
+    return this.round.res?.[id]?.text ? 'autsch' : 'normal';
   }
 
   highlights() {

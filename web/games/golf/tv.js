@@ -16,7 +16,7 @@ import {
   PORTAL_COLORS, BALL_SCREEN_R, SINK_S, AIM_DOTS,
 } from './render.js';
 import { esc } from '../../tv/dom.js';
-import { avatarHtml, avatarThumb, isDrawn } from '../../tv/avatar.js';
+import { avatarHtml, avatarThumb, isDrawn, warmAvatars } from '../../tv/avatar.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
 import { allowed as allowed3d, noteLoss, openSurface } from './3d/support.js';
 
@@ -344,6 +344,7 @@ class GolfTv {
         const ace = strokes === 1;
         this.stamp(ace ? 'Hole-in-one!' : 'Eingelocht!', ace ? this.names[id] : `${this.names[id]} · ${label}`, ace ? 'ace' : strokes < l.course.par ? 'good' : 'neutral', l.course.hole);
         this.renderHead();
+        if (strokes <= l.course.par) this.head.cheer(id);
       }
     }
     if (this.stage === 'play') {
@@ -554,6 +555,7 @@ class GolfTv {
       this.resizeObs.observe(this.refs.scene);
     }
     this.head = new StageHead(this.ctx.stage.querySelector('.stage-head'), this.logic.players.map((p) => this.byId[p.id] ?? p));
+    warmAvatars(this.head.players, [{ mood: 'dran', festive: false }, { mood: 'jubel' }, { mood: 'autsch' }, { mood: 'jubel', hat: 'krone' }]);
     document.fonts?.ready?.then(() => {
       this.tagK = null;
       this.view3d?.redrawLabels();
@@ -678,7 +680,7 @@ class GolfTv {
         html: `<em>${esc(this.names[cur])}</em> ist dran`,
         sub: l.phase === 'aim' ? `Schlag ${n}` : `Schlag ${n} · rollt …`,
         color: this.colors[cur],
-        avatar: avatarHtml(this.byId[cur], 56, { festive: false }),
+        avatar: avatarHtml(this.byId[cur], 56, { mood: 'dran', festive: false }),
       };
     }
     const h = this.head;
@@ -712,6 +714,16 @@ class GolfTv {
     this.head.setTime(Math.max(0, left), total, { keep: true, warnAt: this.stage === 'play' ? 10 : 0 });
   }
 
+  /** Gesicht auf der Zählkarte: vorn oder unter Par jubelt; autsch, wer auf dieser Bahn über Par am meisten gebraucht hat. */
+  cardMood(id, lead) {
+    const l = this.logic;
+    const hole = l.players.map((p) => l.strokes[p.id][l.holeIndex]).filter((v) => v != null);
+    const mine = l.strokes[id][l.holeIndex];
+    if (mine == null) return 'normal';
+    if (lead || mine < l.course.par) return 'jubel';
+    return mine > l.course.par && mine === Math.max(...hole) ? 'autsch' : 'normal';
+  }
+
   renderCard() {
     const l = this.logic;
     const holes = l.courses;
@@ -733,7 +745,7 @@ class GolfTv {
       }).join('');
       const lead = leaders.length === 1 && leaders[0].id === p.id;
       return `<tr class="${lead ? 'best' : ''}" style="--c:${this.colors[p.id]}">
-        <td class="who"><span class="av">${lead && isDrawn(this.byId[p.id]) ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(this.byId[p.id], many ? 44 : 56, lead ? { hat: 'krone' } : {})}</span><span class="nm">${esc(p.name)}</span>${lead ? `<span class="stamp slam best-stamp">${isLast ? 'Sieg!' : 'Bester Stand'}</span>` : ''}</td>${cells}
+        <td class="who"><span class="av">${lead && isDrawn(this.byId[p.id]) ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(this.byId[p.id], many ? 44 : 56, { mood: this.cardMood(p.id, lead), ...(lead ? { hat: 'krone' } : {}) })}</span><span class="nm">${esc(p.name)}</span>${lead ? `<span class="stamp slam best-stamp">${isLast ? 'Sieg!' : 'Bester Stand'}</span>` : ''}</td>${cells}
         <td class="total tnum">${l.total(p.id)}</td><td class="rel tnum"><span>${relLabel(rels[p.id])}</span></td></tr>`;
     }).join('');
     const foot = aces.length

@@ -419,31 +419,31 @@ function awardCard(a, p, delay, withName = false) {
 /**
  * „Dieses Spiel“: Platz, Gesicht, Name und Spielpunkte (Stempel auf dem Karton). Abendpunkte stehen nur auf dem
  * Zettel „Gesamt heute“ – so werden Spiel- und Abendpunkte nicht verwechselt (ui-plan 3A).
- * Gleichstand: gleiche Platzzahl → gleich hohe Kartons, gleich große Gesichter, jede Person auf Platz 1 mit Krone.
+ * Gleichstand: gleiche Platzzahl → gleich hohe Kartons, gleich große Pappfiguren, jede Person auf Platz 1 mit Krone.
  * Plätze werden von hinten nach vorn enthüllt (zuletzt Platz 1).
- * entries: [{ id, place, name, color, avatar, score? }]
+ * entries: [{ id, place, name, color, avatar, score? }] · size: Breite der Siegerfigur (flache Fassung), die anderen etwas kleiner
  * @returns {{ html: string, order: object[], winnerAt: number }} winnerAt = ms, wann Platz 1 steht; order bekommt dazu
  *   at (ms) und win – danach richtet sich auch die 3D-Bühne (podium/host.js), die hinter denselben Schildern steht
  */
-function podium(entries, { start, gap }) {
+function podium(entries, { start, gap, size = 250 }) {
   const heights = { 1: 280, 2: 215, 3: 170, 4: 136 }; // Platz 4: Zahl und Stempel übereinander, ohne sich zu berühren
   const sorted = [...entries].sort((a, b) => a.place - b.place);
   const order = sorted.length >= 2 ? [sorted[1], sorted[0], ...sorted.slice(2)] : sorted;
+  const last = sorted[sorted.length - 1].place;
   // Reihenfolge der Enthüllung: schlechteste Platzierung zuerst
   const ranks = [...new Set(sorted.map((e) => e.place))].sort((a, b) => b - a);
   const at = (place) => start + ranks.indexOf(place) * gap;
   const winnerAt = at(1);
-  const medal = { 1: 'gold', 2: 'silver', 3: 'bronze' };
   const html = `<div class="podium n${entries.length}">${order.map((e, i) => {
     const d = at(e.place);
     const win = e.place === 1;
-    Object.assign(e, { at: d, win });
-    return `<div class="pod p${e.place} ${win ? 'winner' : ''}" style="${cvars(e.color)};--d:${d}ms;--tilt:${TILTS[i] / 2}deg">
-      <div class="pod-who">
-        <div class="pod-av">${win && isDrawn(e) ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(e, win ? 150 : 112, win ? { festive: false, hat: 'krone' } : {})}${medal[e.place] ? `<span class="medal sticker ${medal[e.place]}">${e.place}</span>` : ''}</div>
-        <div class="name ${String(e.name).length > 9 ? 'long' : ''}">${esc(e.name)}</div>
-      </div>
-      <div class="pod-block" style="height:${heights[e.place] ?? 136}px">
+    // Wer gewinnt, jubelt; der letzte Platz verzieht das Gesicht. Allein gespielt: Jubel nur beim Rekord (renderResults)
+    Object.assign(e, { at: d, win, mood: e.mood ?? (win ? 'jubel' : e.place === last ? 'autsch' : 'normal') });
+    const h = heights[e.place] ?? heights[4];
+    return `<div class="pod p${e.place} ${win ? 'winner' : ''}" style="${cvars(e.color)};--d:${d}ms;--tilt:${TILTS[i] / 2}deg;--col:${i + 1};--h:${h}px">
+      <div class="pod-who"><div class="pod-av">${avatarHtml(e, win ? size : Math.round(size * 0.84), { frame: 'cutout', body: true, mood: e.mood, ...(win ? { festive: false, hat: 'krone' } : {}) })}</div></div>
+      <div class="name ${String(e.name).length > 9 ? 'long' : ''}">${esc(e.name)}</div>
+      <div class="pod-block" style="height:${h}px">
         <span class="pod-num">${e.place}</span>
         ${e.score ? `<div class="award stamp tnum">${esc(e.score)}</div>` : ''}
       </div>
@@ -498,7 +498,7 @@ function soloStage(e, solo, awards) {
   const note = soloNote(solo) || `<div class="solo-note paper none"><span class="tape top"></span>${icon('target', { cls: 'sn-ic' })}<div class="sn-text"><b class="sn-title">Allein gespielt</b>${e.score
     ? `<div class="sn-cells"><div class="sn-cell today"><span class="sn-k">Heute</span><b class="sn-v tnum">${esc(e.score)}</b></div></div>` : ''}</div></div>`;
   return `<div class="solo-stage" style="${cvars(e.color)};--d:350ms">
-    <div class="solo-who">${avatarHtml(e, 190, { festive: false })}<div class="name">${esc(e.name)}</div></div>
+    <div class="solo-who">${avatarHtml(e, 250, { frame: 'cutout', body: true, mood: e.mood, festive: false })}<div class="name">${esc(e.name)}</div></div>
     ${note}</div>${awards}`;
 }
 
@@ -512,11 +512,13 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
     return { id: r.id, place: r.place, name: p?.name ?? '?', color: p?.color ?? '#888', avatar: p?.avatar, figure: p?.figure, score: r.scoreLabel ?? '' };
   });
   const alone = entries.length === 1;
+  if (alone) entries[0].mood = solo?.status === 'new' || solo?.status === 'first' ? 'jubel' : 'normal';
   // Die 3D-Bühne braucht einen Moment Vorlauf; ohne sie geht es sofort los
   const stage = fresh ? openPodium(results) : keptPodium(results);
-  const { html, order, winnerAt } = podium(entries, { start: stage ? LEAD : 350, gap: 450 });
   // Auszeichnungen unter der jeweiligen Person (gleiche Spalten wie das Podest), höchstens zwei je Person
   const mine = (id) => (highlights ?? []).filter((a) => a.id === id && room.get(a.id)).slice(0, 2);
+  const rows = Math.max(...entries.map((e) => mine(e.id).length)); // je mehr darunter steht, desto kleiner die Figuren
+  const { html, order, winnerAt } = podium(entries, { start: stage ? LEAD : 350, gap: 450, size: [250, mix ? 200 : 240, mix ? 150 : 210][rows] });
   const awards = (highlights ?? []).some((a) => room.get(a.id))
     ? `<div class="pod-awards n${order.length}">${order.map((e, i) => `<div class="pa-col">${mine(e.id).map((a, k) => awardCard(a, room.get(a.id), winnerAt / 1000 + 0.6 + (i * 2 + k) * 0.18)).join('')}</div>`).join('')}</div>`
     : '';
@@ -635,7 +637,7 @@ export function renderFinale(screen, { room, awards = [], phoneUrl = '', season 
         <span class="tape tl"></span><span class="tape tr"></span><span class="tape bl"></span><span class="tape br"></span>
         <div class="cert-head"><span class="stamp cert-stamp">Sieg des Abends</span><span class="cert-date hand">${esc(date)}</span></div>
         <div class="cert-main">
-          <div class="cert-portrait ${many}">${winners.slice(0, 4).map((w) => `<span class="cp" style="${cvars(w.color)}">${isDrawn(w) ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(w, size, { hi: true, festive: false, hat: 'krone' })}</span>`).join('')}</div>
+          <div class="cert-portrait ${many}">${winners.slice(0, 4).map((w) => `<span class="cp" style="${cvars(w.color)}">${isDrawn(w) ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(w, size, { hi: true, festive: false, hat: 'krone', mood: 'jubel' })}</span>`).join('')}</div>
           <div class="cert-text">
             <div class="cert-kicker hand">Urkunde für</div>
             <div class="cert-name${names.length > 1 ? ' group' : ''}" style="--nl:${longest}">${names.map((n, i) => `${i ? '<span class="amp">&amp;</span>' : ''}<span class="cn">${esc(n)}</span>`).join('')}</div>

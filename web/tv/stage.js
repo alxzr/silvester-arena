@@ -20,6 +20,7 @@
 //   head.setSeats([{ id, score, lead, off, active, done, dots, gain }]); // Action-Spiele: alles je Platz vorgegeben
 //   head.setExtra(html);                    // kleines Feld vor den Plätzen (z. B. Rekord im Solo-Spiel)
 //   head.setNote('Ben ist dran');           // kurzer Text neben der Kapsel
+//   head.cheer(id)                          // Gesicht jubelt kurz (bei Punktgewinn von selbst)
 //   head.chip(id)                           // Element des Platzes (Ziel für fliegende Punkte)
 // Stile: tv.css, Abschnitt „Gemeinsame Kopfleiste“. Es gibt nur diese eine Kopfleiste (Rundenspiele, Golf,
 // Korkenknall, Haubenalarm, Malen & Raten).
@@ -43,7 +44,7 @@
 import { badge } from '../shared/art.js';
 import { icon } from '../shared/icons.js';
 import { esc } from './dom.js';
-import { avatarHtml, BAR_FACE } from './avatar.js';
+import { avatarHtml, BAR_FACE, setAvatarMood, warmAvatars } from './avatar.js';
 
 /** Phasen der Bühne (Spalten der Tabelle oben) – zum Nachschlagen in Spielen und Tests. */
 export const STAGE_PHASES = Object.freeze({
@@ -107,11 +108,19 @@ export function stageHeadHtml({ gameId, title, players = [], sub = '', cls = '' 
   </header>`;
 }
 
+const CHEER_MS = 2200;
+
 export class StageHead {
-  /** @param {HTMLElement} root .stage-head  @param {{id:string}[]} players feste Reihenfolge (Beitritt) */
-  constructor(root, players) {
+  /**
+   * @param {HTMLElement} root .stage-head  @param {{id:string}[]} players feste Reihenfolge (Beitritt)
+   * @param {{moods?:boolean}} [o] moods false: Gesichter bleiben immer gleich
+   */
+  constructor(root, players, { moods = true } = {}) {
     this.root = root;
     this.players = players;
+    this.moods = moods;
+    this.faces = {}; // id → { base: Stimmung ohne Jubel, timer }
+    if (moods) warmAvatars(players, [{ mood: 'jubel', festive: false }]);
     this.ref = {};
     for (const k of ['round', 'sub', 'call', 'time', 'note', 'scores', 'extra']) this.ref[k] = root.querySelector(`[data-sh="${k}"]`);
     this.lastSec = null;
@@ -122,6 +131,32 @@ export class StageHead {
 
   chip(id) {
     return this.ref.scores.querySelector(`.chip[data-id="${CSS.escape(id)}"]`);
+  }
+
+  /** Grundstimmung eines Gesichts („dran“ für den aktiven Platz); ein laufender Jubel darf noch ausklingen. */
+  setMood(id, mood) {
+    if (!this.moods) return;
+    const face = this.faces[id] ?? (this.faces[id] = { base: 'normal', timer: 0 });
+    if (face.base === mood) return;
+    face.base = mood;
+    if (!face.timer) this.showMood(id, mood);
+  }
+
+  /** Punkte geholt: kurz jubeln, dann zurück zur Grundstimmung. */
+  cheer(id) {
+    if (!this.moods) return;
+    const face = this.faces[id] ?? (this.faces[id] = { base: 'normal', timer: 0 });
+    clearTimeout(face.timer);
+    if (!face.timer) this.showMood(id, 'jubel');
+    face.timer = setTimeout(() => {
+      face.timer = 0;
+      this.showMood(id, face.base);
+    }, CHEER_MS);
+    face.timer.unref?.(); // Tests ohne Browser
+  }
+
+  showMood(id, mood) {
+    setAvatarMood(this.chip(id), this.players.find((p) => p.id === id), mood);
   }
 
   /** „Runde 3 / 5“ → Punkte ●●◉○○ (Text bleibt als Beschriftung erhalten); ohne „X / Y“ als Text. */
@@ -223,6 +258,7 @@ export class StageHead {
       if (gain > 0) {
         countUp(num, before[p.id] ?? 0, now, 700);
         showGain(el, gain);
+        this.cheer(p.id);
       } else num.textContent = String(now).replace('-', '−'); // typografisches Minus
       el.classList.toggle('lead', lead && now === top);
     }
@@ -242,6 +278,7 @@ export class StageHead {
       el.classList.toggle('lead', !!s.lead);
       el.classList.toggle('off', !!s.off);
       el.classList.toggle('active', !!s.active);
+      this.setMood(s.id, s.active ? 'dran' : 'normal');
       el.classList.toggle('done', !!s.done);
       const b = el.querySelector('.cs');
       const txt = String(s.score).replace('-', '−');
@@ -250,6 +287,7 @@ export class StageHead {
         b.textContent = txt;
         if (!first) restart(el, 'got-num');
         if (s.gain) showGain(el, s.gain);
+        if (s.gain > 0) this.cheer(s.id);
       }
       b.dataset.set = '1';
       const dots = el.querySelector('.sh-dots');

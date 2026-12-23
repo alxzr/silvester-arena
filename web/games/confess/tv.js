@@ -47,7 +47,7 @@ const MIN_ANSWERS = 3;
 
 class ConfessTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Hand aufs Herz', answerMs: 30000, revealMs: 11000, className: 'confess', used: 'confess', usedKey: (r) => r.t });
+    super(ctx, { title: 'Hand aufs Herz', answerMs: 30000, revealMs: 11000, className: 'confess', used: 'confess', usedKey: (r) => r.t, moods: false });
     this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.confess.rounds ? ctx.options.rounds : 10; // Party-Mix „Kurz“: weniger
     this.spicy = ctx.options.spice !== 'mild';
     this.n = this.players.length;

@@ -2,13 +2,14 @@
 // Jedes Bild wird einmal gerendert und als Data-URL gecacht; der Rest ist statisches CSS – nichts läuft pro Frame.
 // Wird auch vom Handy benutzt.
 import { esc } from './dom.js';
-import { avatarKey, darken, figureOf, hash, hasOwnHat, isDrawn, lighten, paintAvatar } from '../shared/avatar-art.js';
+import { avatarKey, darken, figureOf, hash, hasOwnHat, isDrawn, lighten, paintAvatar, paintStandee } from '../shared/avatar-art.js';
 import { FRAMES, paintFigure } from '../shared/figures.js';
 
 export { isDrawn }; // gemalte Bilder: Hut und Krone sitzen als Extra obendrauf, Figuren tragen sie selbst (hat)
 
-const cache = new Map(); // zuletzt benutzte Bilder stehen hinten
-const CACHE_MAX = 96; // vier Leute mit allen Stimmungen in mehreren Rahmen
+const cache = new Map(); // Schlüssel → { url, img: geladenes Bild (nur vorab erzeugte) }; zuletzt benutzte stehen hinten
+// Vier Leute × vier Stimmungen × (Ring mit eigenem Hut, Partyhut, Krone, ohne Hut) = 64, dazu Pappfiguren und Handy-Bilder
+const CACHE_MAX = 128;
 let festive = false;
 
 /** Gesicht in der Spielerleiste am TV (Kopfleiste, web/tv/stage.js) – der Avatar-Editor am Handy zeigt seine
@@ -25,8 +26,9 @@ export function setAvatarFestive(on) {
  * Köpfe und Hüte ragen über den Ring hinaus, ohne das Layout zu verschieben – umgebende Kästen dürfen nicht abschneiden.
  * @param {{name:string,color:string,figure?:object,avatar?:{strokes?:any[],bg?:string,fig?:object}|null}} p
  * @param {number} size Kantenlänge in px
- * @param {{mood?:'normal'|'dran'|'jubel'|'autsch', frame?:'ring'|'cutout'|'none', turn?:boolean, festive?:boolean, hi?:boolean, hat?:string}} [o]
- *   mood, frame und hat wirken nur auf Figuren; gemalte Bilder sind immer rund.
+ * @param {{mood?:'normal'|'dran'|'jubel'|'autsch', frame?:'ring'|'cutout'|'none', body?:boolean, turn?:boolean, festive?:boolean, hi?:boolean, hat?:string}} [o]
+ *   mood, frame und hat wirken nur auf Figuren; gemalte Bilder sind immer rund – außer mit frame 'cutout' und body: Dann stehen
+ *   auch sie als Pappfigur da, das Bild als Kopf auf Schultern, Krone und Hut aufgesetzt (Podest).
  *   turn = sanft hüpfen (wer dran ist); hi = einmalig in 512 px rendern, statt das 256-px-Bild hochzuskalieren;
  *   hat = ersetzt die Kopfbedeckung der Figur ('krone' für Sieger, 'ohne', wenn schon etwas anderes auf dem Kopf sitzt)
  */
@@ -34,17 +36,18 @@ export function avatarHtml(p, size, o = {}) {
   if (!p) return '';
   ensureStyle();
   const ring = Math.max(2, Math.round(size * 0.055));
-  const drawn = isDrawn(p);
+  const standee = !!o.body && o.frame === 'cutout';
+  const drawn = isDrawn(p) && !standee;
   const frame = !drawn && (o.frame === 'cutout' || o.frame === 'none') ? o.frame : 'ring';
   const height = frame === 'ring' ? size : Math.round((size * FRAMES[frame].h) / FRAMES[frame].w);
   const style = `width:${size}px;height:${height}px;font-size:${Math.round(size / 2)}px;--pc:${p.color};--pc-d:${darken(p.color, 0.35)};--pc-l:${lighten(p.color, 0.5)};--ring:${ring}px`;
   const party = (o.festive ?? festive) && size >= 48 && !hasOwnHat(p);
   const hat = o.hat ?? (party ? 'party' : undefined);
   const cls = `avatar ${drawn ? 'av-drawn' : `av-face av-${frame}`}${o.turn ? ' av-turn' : ''}`;
-  const url = avatarUrl(p, o.hi && size > 256 ? 512 : 256, { mood: o.mood, frame, hat });
+  const url = avatarUrl(p, o.hi && size > 256 ? 512 : 256, { mood: o.mood, frame, hat, body: standee });
   if (!url) return `<span class="${cls}" style="${style}"><i class="av-letter">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</i>${drawn && party ? hatSvg(p) : ''}</span>`;
   if (drawn) return `<span class="${cls}" style="${style}"><img src="${url}" alt="">${party ? hatSvg(p) : ''}</span>`;
-  return `<span class="${cls}" data-hat="${hat ?? figureOf(p).hat}" style="${style}"><i class="av-art" style="background-image:url(${url})"></i></span>`;
+  return `<span class="${cls}" data-hat="${hat ?? figureOf(p).hat}" data-mood="${o.mood ?? 'normal'}" style="${style}"><i class="av-art" style="background-image:url(${url})"></i></span>`;
 }
 
 /**
@@ -56,10 +59,13 @@ export function avatarThumb(p, size = 64, o = {}) {
   return p ? avatarUrl(p, size, { ...o, frame: o.frame ?? 'disc' }) : null;
 }
 
-function avatarUrl(p, size, { mood = 'normal', frame, hat }) {
+const avatarUrl = (p, size, o) => picture(p, size, o)?.url ?? null;
+
+function picture(p, size, { mood = 'normal', frame, hat, body = false }) {
   const drawn = isDrawn(p);
-  if (typeof document === 'undefined' || (!drawn && typeof Path2D === 'undefined')) return null; // Tests ohne Browser
-  const key = drawn ? `${size}|${avatarKey(p)}` : `${size}|${frame}|${mood}|${hat ?? ''}|${avatarKey(p)}`;
+  if (typeof document === 'undefined' || typeof Path2D === 'undefined') return null; // Tests ohne Browser
+  const worn = hat ?? (drawn ? 'ohne' : figureOf(p).hat);
+  const key = drawn ? `${size}|${body ? `${frame}|${worn}|` : ''}${avatarKey(p)}` : `${size}|${frame}|${mood}|${worn}|${avatarKey(p)}`;
   const hit = cache.get(key);
   if (hit) {
     cache.delete(key);
@@ -69,15 +75,63 @@ function avatarUrl(p, size, { mood = 'normal', frame, hat }) {
   const c = document.createElement('canvas');
   const view = FRAMES[frame];
   c.width = size;
-  c.height = drawn ? size : Math.round((size * view.h) / view.w);
+  c.height = drawn && !body ? size : Math.round((size * view.h) / view.w);
   const g = c.getContext('2d');
   if (!g) return null;
-  if (drawn || frame === 'disc') paintAvatar(g, p, size, { mood, hat });
+  if (body) paintStandee(g, p, size, { mood, hat });
+  else if (drawn || frame === 'disc') paintAvatar(g, p, size, { mood, hat });
   else paintFigure(g, figureOf(p), p.color, size, { mood, frame, hat, strokes: p.avatar?.strokes });
-  const url = c.toDataURL('image/png');
+  const made = { url: c.toDataURL('image/png'), img: null };
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-  cache.set(key, url);
-  return url;
+  cache.set(key, made);
+  return made;
+}
+
+/** Bild fertig entpackt bereithalten. @returns {Promise<void>} */
+function ready(pic) {
+  if (!pic.img && typeof Image !== 'undefined') {
+    pic.img = new Image();
+    pic.img.src = pic.url;
+  }
+  return pic.img?.decode?.().catch(() => {}) ?? Promise.resolve();
+}
+
+/**
+ * Stimmung eines schon gezeigten Avatars wechseln: Nur das Bild wird getauscht, Element, Hut und Größe bleiben. Bis das neue
+ * Bild entpackt ist, liegt das alte noch darunter – nichts flackert. Gemalte Bilder und Rahmen ohne Figur: ohne Wirkung.
+ * @param {ParentNode|null} root der Avatar oder etwas, das genau einen enthält @param {object} p Spieler dazu
+ * @param {'normal'|'dran'|'jubel'|'autsch'} [mood]
+ */
+export function setAvatarMood(root, p, mood = 'normal') {
+  const el = root?.classList?.contains('av-face') ? root : root?.querySelector?.('.avatar.av-face');
+  const art = el?.querySelector('.av-art');
+  if (!art || !p || el.dataset.mood === mood) return;
+  const frame = ['cutout', 'none'].find((f) => el.classList.contains(`av-${f}`)) ?? 'ring';
+  const pic = picture(p, 256, { mood, frame, hat: el.dataset.hat });
+  if (!pic) return;
+  el.dataset.mood = mood;
+  art.style.backgroundImage = `url(${pic.url}), ${art.style.backgroundImage.split(', ')[0]}`;
+  ready(pic).then(() => { if (el.dataset.mood === mood) art.style.backgroundImage = `url(${pic.url})`; });
+}
+
+/**
+ * Bilder vorab malen und entpacken, damit bei der Auflösung nichts ruckelt: eins nach dem anderen, wenn gerade Luft ist.
+ * @param {object[]} players @param {{mood:string, festive?:boolean, hat?:string}[]} looks wie bei avatarHtml (Ring)
+ */
+export function warmAvatars(players, looks) {
+  if (typeof document === 'undefined' || typeof Path2D === 'undefined') return;
+  const todo = looks.flatMap((o) => players.filter((p) => !p.bot && !isDrawn(p)).map((p) => [p, o]));
+  const later = globalThis.requestIdleCallback ? (fn) => globalThis.requestIdleCallback(fn, { timeout: 600 }) : (fn) => setTimeout(fn, 60);
+  const step = () => {
+    const next = todo.shift();
+    if (!next) return;
+    const [p, o] = next;
+    const party = (o.festive ?? festive) && !hasOwnHat(p);
+    const pic = picture(p, 256, { mood: o.mood, frame: 'ring', hat: o.hat ?? (party ? 'party' : undefined) });
+    if (pic) ready(pic);
+    later(step);
+  };
+  later(step);
 }
 
 /** Kleiner Partyhut, Streifen in der Spielerfarbe, Neigung je Spieler etwas anders. */

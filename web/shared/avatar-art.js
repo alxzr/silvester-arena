@@ -2,7 +2,8 @@
 // (werden zu normalen Strichen → altes Datenformat bleibt gültig).
 // Reine Logik ist ohne DOM testbar; nur die paint…-Funktionen brauchen einen Canvas-2D-Kontext.
 import { hash, lighten } from './colors.js';
-import { defaultFigure, paintFigure } from './figures.js';
+import { INK } from './figure-art.js';
+import { defaultFigure, hatLayer, hatSeat, paintCutout, paintFigure, shoulders } from './figures.js';
 
 export * from './colors.js';
 
@@ -64,6 +65,38 @@ export function paintAvatar(g, p, S, o = {}) {
   } else {
     paintFigure(g, figureOf(p), p.color, S, { frame: 'disc', strokes: p.avatar?.strokes, ...o });
   }
+}
+
+// Selbst Gemaltes als Pappfigur: das Bild als runder Kopf im Ring der Spielerfarbe auf denselben Schultern wie die Figuren
+const HEAD = { x: 100, y: 94, r: 77 };
+const SHEET = 65; // Halbmesser des Blatts im Ring
+const DRAWN_SEAT = { y: 27, s: 0.95, behind: false };
+const round = (r) => `M${HEAD.x - r} ${HEAD.y}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0Z`;
+
+/** Wo Krone und Hut auf der Pappfigur dieses Spielers sitzen (Figurenmaß): { y, s, behind }. */
+export const crownSeat = (p) => (isDrawn(p) ? DRAWN_SEAT : hatSeat(figureOf(p)));
+
+/**
+ * Jeder Avatar als ausgeschnittene Pappfigur, S breit (Maße: FRAMES.cutout) – auch ein gemalter.
+ * @param {{mood?:string, hat?:string, bare?:boolean}} [o] bare: Platz für den Hut, aber ohne ihn (siehe buildFigure)
+ */
+export function paintStandee(g, p, S, { mood, hat, bare } = {}) {
+  if (!isDrawn(p)) return void paintFigure(g, figureOf(p), p.color, S, { mood, hat, bare, frame: 'cutout', strokes: p.avatar?.strokes });
+  const picture = (c) => {
+    c.save();
+    c.beginPath();
+    c.arc(HEAD.x, HEAD.y, SHEET, 0, Math.PI * 2);
+    c.clip();
+    c.translate(HEAD.x - SHEET, HEAD.y - SHEET);
+    paintStrokes(c, p.avatar.strokes, SHEET * 2);
+    c.restore();
+  };
+  paintCutout(g, [
+    ...shoulders(p.color),
+    { d: round(HEAD.r), f: p.color, s: INK, w: 6 },
+    { d: round(SHEET), f: resolveBg(p.avatar.bg, p.color), s: null, w: 0, art: picture },
+    ...(hat && hat !== 'ohne' && !bare ? [hatLayer(hat, p.color, DRAWN_SEAT)] : []),
+  ], S);
 }
 
 /** Cache-Schlüssel: ändert sich, sobald sich am Bild etwas ändern würde. */

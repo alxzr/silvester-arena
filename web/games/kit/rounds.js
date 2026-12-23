@@ -35,7 +35,14 @@
 // Optionale Haken fürs Aussehen:
 //   sceneHtml()            → statische Kulisse (randlos, 1920 × 992 unter Frage/Auflösung/Rampe), einmal gebaut
 //   statusMark(id)         → eigener Zwischenstand auf der Rampe, solange jemand noch antwortet
+//   revealMood(id)         → Gesicht in der Auflösung (Standard: faceMood nach Punkten), siehe unten
 //   revealMark(id)         → eigene Zeile auf der Rampe in der Auflösung (statt „+3 Punkte“), z. B. „tippt 2“
+//
+// Stimmungen der Avatare: Auf der Rampe schaut „dran“, wer noch überlegt. In der Auflösung bleiben alle Gesichter normal, bis
+// die Punkte verbucht sind (applyGains) – vorher verriete ein Gesicht das Ergebnis. Dann jubelt, wer punktet, und verzieht das
+// Gesicht, wer danebenlag. Avatare in der Auflösung wechseln mit, wenn sie in einem Element mit data-mood-for="<id>" stecken;
+// was ohnehin erst mit seinen Punkten erscheint (resultRow), trägt die Stimmung von Anfang an. cfg.moods = false schaltet
+// alles ab (Hand aufs Herz: Die Antworten bleiben anonym). cfg.moodHats: Hüte, mit denen die Auflösung Gesichter zeigt.
 //
 // Bühnenaufteilung (web/tv/stage.js, Phasentabelle): cfg.revealLayout = 'cards' gibt in der Auflösung die Rampe
 // frei, wenn die Auflösung für jede Person eine vollständige Karte zeigt (Antwort, Gewinn, Auszeichnung). Die Rampe
@@ -45,7 +52,7 @@ import { badge } from '../../shared/art.js';
 import { plural } from './plural.js';
 import { markUsed } from '../../core/used-store.js';
 import { esc } from '../../tv/dom.js';
-import { avatarHtml } from '../../tv/avatar.js';
+import { avatarHtml, setAvatarMood, warmAvatars } from '../../tv/avatar.js';
 import { icon } from '../../shared/icons.js';
 import { stageHeadHtml, StageHead, countUp, restart, stageLayout } from '../../tv/stage.js';
 
@@ -62,11 +69,11 @@ export const ROW_STEP = 0.22;
 export class RoundGame {
   /**
    * @param {object} ctx  GameShell-Kontext
-   * @param {{title:string, icon:string, answerMs:number, revealMs?:number, introMs?:number, finishMs?:number, className?:string}} cfg
+   * @param {{title:string, icon:string, answerMs:number, revealMs?:number, introMs?:number, finishMs?:number, className?:string, moods?:boolean, moodHats?:string[]}} cfg
    */
   constructor(ctx, cfg) {
     this.ctx = ctx;
-    this.cfg = { revealMs: 7000, introMs: INTRO_MS, finishMs: FINISH_MS, ...cfg };
+    this.cfg = { revealMs: 7000, introMs: INTRO_MS, finishMs: FINISH_MS, moods: true, moodHats: [], ...cfg };
     this.players = ctx.players;
     this.byId = Object.fromEntries(ctx.players.map((p) => [p.id, p]));
     this.scores = Object.fromEntries(ctx.players.map((p) => [p.id, 0]));
@@ -81,6 +88,7 @@ export class RoundGame {
   start() {
     this.rounds = this.buildRounds();
     this.buildDom();
+    if (this.cfg.moods) warmAvatars(this.players, [...['dran', 'jubel', 'autsch'].map((mood) => ({ mood })), ...this.cfg.moodHats.map((hat) => ({ mood: 'jubel', hat }))]);
     this.ctx.every(250, () => this.tick());
     this.next();
   }
@@ -351,10 +359,31 @@ export class RoundGame {
     if (Object.values(gains).some((g) => g > 0)) this.ctx.sound.sunk();
     else this.ctx.sound.wrong();
     this.renderStatus(); // Punktebank: Münzen auf der Rampe
+    for (const el of this.refs.main.querySelectorAll('[data-mood-for]')) setAvatarMood(el, this.byId[el.dataset.moodFor], this.moodOf(el.dataset.moodFor));
     const flew = this.flyPoints(gains);
     if (flew) this.ctx.after(FLY_MS - 120, () => this.renderScores(before));
     else this.renderScores(before);
     this.syncEveryone();
+  }
+
+  // ---- Stimmungen ----
+  /** Gesicht zu einem Rundengewinn: Punkte → Jubel, getippt und leer ausgegangen → autsch, nicht mitgemacht → normal. */
+  faceMood(id, gain) {
+    if (!this.cfg.moods) return 'normal';
+    if (gain > 0) return 'jubel';
+    return gain < 0 || this.answers[id] ? 'autsch' : 'normal';
+  }
+
+  /** Gesicht in der Auflösung (überschreibbar) – gefragt erst, wenn die Punkte verbucht sind. */
+  revealMood(id) {
+    return this.faceMood(id, Number(this.result?.gains?.[id]) || 0);
+  }
+
+  /** Gesicht eines Platzes jetzt gerade. */
+  moodOf(id) {
+    if (!this.cfg.moods) return 'normal';
+    if (this.phase === 'answer' && !this.isDone(id) && this.ctx.isConnected(id)) return 'dran';
+    return this.phase === 'reveal' && this.revealed ? this.revealMood(id) : 'normal';
   }
 
   end() {
@@ -439,7 +468,7 @@ export class RoundGame {
 
   /** Kopfleiste (web/tv/stage.js) – entsteht beim ersten Zugriff aus refs.head (auch ohne echtes DOM in Tests). */
   get head() {
-    return (this._head ?? (this._head = new StageHead(this.refs.head, this.players)));
+    return (this._head ?? (this._head = new StageHead(this.refs.head, this.players, { moods: this.cfg.moods })));
   }
 
   render() {
@@ -501,6 +530,7 @@ export class RoundGame {
       el.classList.toggle('sitout', sitout);
       this.head?.chip(p.id)?.classList.toggle('off', !online); // Kopfleiste: getrennt = blass wie auf der Rampe
       el.classList.toggle('done', done);
+      setAvatarMood(el, p, this.moodOf(p.id));
       el.classList.toggle('waiting', showTicks && !a?.final && online);
       const custom = showTicks && !a?.final ? this.statusMark?.(p.id) : null; // Spiele dürfen eigene Zwischenstände zeigen
       let mark;
@@ -613,7 +643,7 @@ export class RoundGame {
   resultRow(id, text, gain) {
     const p = this.byId[id];
     const g = Number(gain) || 0;
-    return `<div class="rr ${g > 0 ? 'win' : ''}" data-gain="${g}">${avatarHtml(p, 52)}<span class="nm ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</span><span class="val">${text}</span><span class="gain" ${g > 0 ? `data-gain-for="${esc(id)}"` : ''}>${g > 0 ? `+${g}` : ''}</span></div>`;
+    return `<div class="rr ${g > 0 ? 'win' : ''}" data-gain="${g}">${avatarHtml(p, 52, { mood: this.faceMood(id, g) })}<span class="nm ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</span><span class="val">${text}</span><span class="gain" ${g > 0 ? `data-gain-for="${esc(id)}"` : ''}>${g > 0 ? `+${g}` : ''}</span></div>`;
   }
 
   /** Wie lange die gestaffelten Zeilen einer .rr-list brauchen (s), ab ihrem Start. */
