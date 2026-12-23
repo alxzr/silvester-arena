@@ -11,6 +11,8 @@ import { portNoteText, portNoteShort } from './backup.js';
 import { restoreHtml } from './restore-note.js';
 import { Confetti } from './fireworks.js';
 import { KINDS, gameMinutes } from '../core/game-meta.js';
+import { LEAD, closePodium, keptPodium, openPodium, preloadPodium } from './podium/host.js';
+import { endAt } from './podium/plan.js';
 
 /** Spielerfarbe als CSS-Variablen: --c (Hex) und --cr („r, g, b“ für rgba() mit eigener Deckkraft). */
 function cvars(hex) {
@@ -54,6 +56,8 @@ function resetFx() {
 export function stopScreenFx() {
   resetFx();
   confetti?.stop();
+  leaveStage(); // gibt die 3D-Fläche frei, bevor ein Spiel eine eigene öffnet
+  preloadPodium();
   lobbyShown = false;
 }
 
@@ -155,6 +159,7 @@ const NO_NET_HELP = 'In den Einstellungen des Fernsehers das WLAN verbinden – 
 export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season, newYear = false, wifi = null, played = 0, pick = false, gameOpts = {}, playedGames = {}, portNote = null, restored = null }) {
   resetFx();
   confetti?.stop();
+  leaveStage();
   lastCeremony = null;
   const calm = lobbyShown;
   lobbyShown = true;
@@ -417,7 +422,8 @@ function awardCard(a, p, delay, withName = false) {
  * Gleichstand: gleiche Platzzahl → gleich hohe Kartons, gleich große Gesichter, jede Person auf Platz 1 mit Krone.
  * Plätze werden von hinten nach vorn enthüllt (zuletzt Platz 1).
  * entries: [{ id, place, name, color, avatar, score? }]
- * @returns {{ html: string, order: object[], winnerAt: number }} winnerAt = ms, wann Platz 1 steht
+ * @returns {{ html: string, order: object[], winnerAt: number }} winnerAt = ms, wann Platz 1 steht; order bekommt dazu
+ *   at (ms) und win – danach richtet sich auch die 3D-Bühne (podium/host.js), die hinter denselben Schildern steht
  */
 function podium(entries, { start, gap }) {
   const heights = { 1: 280, 2: 215, 3: 170, 4: 136 }; // Platz 4: Zahl und Stempel übereinander, ohne sich zu berühren
@@ -431,6 +437,7 @@ function podium(entries, { start, gap }) {
   const html = `<div class="podium n${entries.length}">${order.map((e, i) => {
     const d = at(e.place);
     const win = e.place === 1;
+    Object.assign(e, { at: d, win });
     return `<div class="pod p${e.place} ${win ? 'winner' : ''}" style="${cvars(e.color)};--d:${d}ms;--tilt:${TILTS[i] / 2}deg">
       <div class="pod-who">
         <div class="pod-av">${win ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(e, win ? 150 : 112, win ? { festive: false } : {})}${medal[e.place] ? `<span class="medal sticker ${medal[e.place]}">${e.place}</span>` : ''}</div>
@@ -505,7 +512,9 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
     return { id: r.id, place: r.place, name: p?.name ?? '?', color: p?.color ?? '#888', avatar: p?.avatar, score: r.scoreLabel ?? '' };
   });
   const alone = entries.length === 1;
-  const { html, order, winnerAt } = podium(entries, { start: 350, gap: 450 });
+  // Die 3D-Bühne braucht einen Moment Vorlauf; ohne sie geht es sofort los
+  const stage = fresh ? openPodium(results) : keptPodium(results);
+  const { html, order, winnerAt } = podium(entries, { start: stage ? LEAD : 350, gap: 450 });
   // Auszeichnungen unter der jeweiligen Person (gleiche Spalten wie das Podest), höchstens zwei je Person
   const mine = (id) => (highlights ?? []).filter((a) => a.id === id && room.get(a.id)).slice(0, 2);
   const awards = (highlights ?? []).some((a) => room.get(a.id))
@@ -536,11 +545,12 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
         : ''}
       ${leadLine(`Weiter: ${leader ? `<b>${esc(leader.name)}</b> am Handy oder ` : ''}OK auf der Fernbedienung (${next})`, 'remote-hint', true)}
     </div>`;
+  stage?.mount(screen.querySelector('.results'), [...screen.querySelectorAll('.pod, .solo-who')], { order, winnerAt, season: isSeason(), solo: alone, top: order.length > 2 && order[0].win ? 244 : 168 });
   drawQr(phoneUrl);
   countUps(screen, fresh);
   if (fresh) {
     const winColors = entries.filter((e) => e.place === 1).map((e) => e.color);
-    later(winnerAt + 250, () => fxConfetti()?.cannon(560, 1090, 70, 0, 50, [...winColors, '#FFD23F', '#FFF4DC']));
+    later(winnerAt + 250, () => (stage && stage.phase !== 'flat') || fxConfetti()?.cannon(560, 1090, 70, 0, 50, [...winColors, '#FFD23F', '#FFF4DC']));
   }
   const count = screen.querySelector('.mix-count[data-deadline]');
   if (count) {
@@ -566,9 +576,29 @@ function mixTrack(mix) {
   }).join('')}<i class="mt-gap"></i><span class="mt-step end ${done >= mix.plan.length ? 'next' : 'later'}">${icon('trophy')}</span></div></div>`;
 }
 
+const isSeason = () => document.documentElement.classList.contains('season');
+
 // ---- Siegerehrung: Urkunde ------------------------------------------------------------------
-/** Große Siegerehrung am Ende des Abends (bzw. des Party-Mix): Urkunde mit Sieger-Porträt. */
-export function renderFinale(screen, { room, awards = [], phoneUrl = '', season = false, played = 0 }) {
+let show = null; // läuft gerade die Podest-Bühne vor der Urkunde? { key, end(why) }
+
+function leaveStage() {
+  show = null;
+  closePodium();
+}
+
+/** Von der Podest-Bühne gleich zur Urkunde. @returns {boolean} ob die Bühne noch lief */
+export function skipFinaleShow() {
+  if (!show) return false;
+  show.end('skip');
+  return true;
+}
+
+/**
+ * Große Siegerehrung am Ende des Abends (bzw. des Party-Mix): Urkunde mit Sieger-Porträt. Kann der Fernseher 3D, kommt
+ * davor das Podest groß ins Bild. data-winner-at: ms bis zum Sieger-Moment, data-cert-at: ms bis zur Urkunde (nur mit Bühne).
+ * @param {{onCert?:(why:'time'|'skip'|'flat')=>void}} o onCert: Bühne vorbei, die Urkunde ist da ('flat': doch keine Bühne)
+ */
+export function renderFinale(screen, { room, awards = [], phoneUrl = '', season = false, played = 0, onCert = null }) {
   resetFx();
   lobbyShown = false;
   const st = room.standings();
@@ -578,10 +608,15 @@ export function renderFinale(screen, { room, awards = [], phoneUrl = '', season 
   const winners = st.filter((x) => x.place === 1);
   const rest = st.filter((x) => x.place !== 1);
   // Erst die anderen (von hinten), dann der Sieger
-  const start = 700;
+  const stage = fresh ? openPodium(key, { moving: true }) : (show?.key === key ? keptPodium(key) : null);
+  if (!stage) leaveStage();
+  const start = stage ? LEAD + 100 : 700;
   const gap = 1100;
   const ranks = [...new Set(rest.map((x) => x.place))].sort((a, b) => b - a);
   const winnerAt = start + ranks.length * gap;
+  const certAt = endAt(winnerAt) + 900;
+  // Nach der Bühne ist alles verraten: Die Urkunde legt sich hin und füllt sich zügig. Sonst enthüllt sie selbst.
+  let when = stage ? (place) => (place === 1 ? 250 : 0) : (place) => (place === 1 ? winnerAt : start + ranks.indexOf(place) * gap);
   const date = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const names = winners.map((w) => w.name);
   // Mehrere Sieger: jeder Name bleibt am Stück (eigene Zeile, wenn es nicht passt), alle gleich groß
@@ -591,8 +626,11 @@ export function renderFinale(screen, { room, awards = [], phoneUrl = '', season 
   const shownAwards = awards.filter((a) => room.get(a.id)).slice(-3);
   const medal = { 1: 'gold', 2: 'silver', 3: 'bronze' };
   const all = st.length <= MAX_PLAYERS; // alle passen in die Seitenspalte → „Abendwertung“, sonst nur „Weitere Plätze“
-  screen.innerHTML = `
-    <div class="finale ceremony ${fresh ? '' : 'replay'}" data-winner-at="${fresh ? winnerAt : 0}" style="--win:${winnerAt}ms">
+  const big = stage && podium(st.map((s) => ({ ...s, score: plural(s.total, 'Abendpunkt', 'Abendpunkte') })), { start, gap });
+  const draw = () => {
+    screen.innerHTML = `
+    <div class="finale ceremony ${fresh ? '' : 'replay'}${show ? ' showing' : ''}" data-winner-at="${fresh ? winnerAt : 0}" data-cert-at="${fresh && show ? certAt : 0}" style="--win:${when(1)}ms">
+      ${show ? `<section class="fin-show"><h1 class="fs-head paper"><span class="tape top"></span>Siegerehrung</h1><div class="res-stage">${big.html}</div></section>` : ''}
       <section class="cert paper">
         <span class="tape tl"></span><span class="tape tr"></span><span class="tape bl"></span><span class="tape br"></span>
         <div class="cert-head"><span class="stamp cert-stamp">Sieg des Abends</span><span class="cert-date hand">${esc(date)}</span></div>
@@ -605,18 +643,49 @@ export function renderFinale(screen, { room, awards = [], phoneUrl = '', season 
             <div class="cert-pts"><span class="sticker gold">${winners[0]?.total ?? 0}</span><span>Abendpunkte</span></div>
           </div>
         </div>
-        ${shownAwards.length ? `<div class="awards">${shownAwards.map((a, i) => awardCard(a, room.get(a.id), winnerAt / 1000 + 1.4 + i * 0.25, true)).join('')}</div>` : ''}
+        ${shownAwards.length ? `<div class="awards">${shownAwards.map((a, i) => awardCard(a, room.get(a.id), when(1) / 1000 + 1.4 + i * 0.25, true)).join('')}</div>` : ''}
         <div class="cert-sign hand">gez. ${st.map((s) => `<span style="--c:${esc(s.color)}">${esc(s.name)}</span>`).join(' · ')}</div>
       </section>
       <aside class="finale-side">
-        ${rest.length ? `<h2>${all ? 'Abendwertung' : 'Weitere Plätze'}</h2><ol class="others">${(all ? st : rest).map((s) => `<li class="${s.place === 1 ? 'win' : ''}" style="${cvars(s.color)};animation-delay:${s.place === 1 ? winnerAt : start + ranks.indexOf(s.place) * gap}ms">
+        ${rest.length ? `<h2>${all ? 'Abendwertung' : 'Weitere Plätze'}</h2><ol class="others">${(all ? st : rest).map((s) => `<li class="${s.place === 1 ? 'win' : ''}" style="${cvars(s.color)};animation-delay:${when(s.place)}ms">
           <span class="sticker ${medal[s.place] ?? 'paper-st'} tnum">${s.place}</span>${avatarHtml(s, 80, { festive: false })}
           <div><div class="nm">${esc(s.name)}</div><div class="pts tnum">${plural(s.total, 'Abendpunkt', 'Abendpunkte')}</div></div></li>`).join('')}</ol>` : ''}
         ${leadLine(`${room.leader ? `<b>${esc(room.leader.name)}</b> am Handy oder ` : ''}OK: weiterspielen, Punkte bleiben${played ? ` · ${plural(played, 'Spiel', 'Spiele')} heute` : ''}`, '', true)}
         ${cornerJoin(phoneUrl)}
       </aside>
     </div>`;
-  drawQr(phoneUrl);
-  if (fresh) later(winnerAt + 300, () => celebrate(winners.map((s) => s.color)));
+    drawQr(phoneUrl);
+  };
+  const party = () => celebrate(winners.map((s) => s.color));
+  if (!stage) {
+    draw();
+    if (fresh) later(winnerAt + 300, party);
+    return { winnerAt: fresh ? winnerAt : 0 };
+  }
+  show = {
+    key,
+    end(why) {
+      show = null;
+      resetFx();
+      if (why === 'flat') { // die Urkunde übernimmt mitten in der Enthüllung
+        const late = stage.elapsed;
+        when = (place) => (place === 1 ? winnerAt : start + ranks.indexOf(place) * gap) - late;
+        draw();
+        later(Math.max(0, winnerAt - late) + 300, party);
+      } else {
+        screen.querySelector('.finale')?.classList.remove('showing'); // die Bühne bleibt dahinter stehen, bis die Urkunde liegt
+        later(300, party);
+        later(900, () => {
+          closePodium();
+          screen.querySelector('.fin-show')?.remove();
+        });
+      }
+      onCert?.(why);
+    },
+  };
+  draw();
+  const box = screen.querySelector('.fin-show');
+  stage.mount(box, [...box.querySelectorAll('.pod')], { order: big.order, winnerAt, season, top: big.order.length > 2 && big.order[0].win ? 190 : 140, unit: 1.3, onFlat: () => show?.end('flat') });
+  later(Math.max(0, certAt - stage.elapsed), () => show?.end('time'));
   return { winnerAt: fresh ? winnerAt : 0 };
 }

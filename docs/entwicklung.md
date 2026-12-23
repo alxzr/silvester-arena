@@ -28,6 +28,9 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
   shared/            net.js (WebSocket mit Wiederverbinden, Herzschlag), util.js (Zufall, Vergleich, Mischen),
                      theme.css (Tokens und Bausteine), art.js (Embleme), icons.js (Systemzeichen), fonts/
   tv/stage.js        gemeinsame Kopfleiste aller Spiele (StageHead)
+  tv/podium/         Podest in 3D (Ergebnis, Siegerehrung; three.js erst bei Bedarf): host.js Ablauf, Schilder, Rückfall auf 2D ·
+                     support.js „geht 3D?“ und Stufen · plan.js Zeiten und Größen (reine Rechnung) · view.js Fläche ·
+                     scene.js Bühne, Kartons, Figuren, Konfetti · mesh.js Pappe zuschneiden · paint.js Bedrucken
   games/kit/rounds.js   Gerüst für Rundenspiele (Frage → Antworten → Auflösung); Handy-Gegenstück phone/kit.js
   games/<spiel>/     logic.js (reine Regeln, getestet) · tv.js (Anzeige) · phone.js (Handy-Ansichten)
   games/tv-registry.js, phone-registry.js   ← neue Spiele hier eintragen
