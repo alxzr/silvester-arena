@@ -36,6 +36,9 @@ html, body {
 #bg-fireworks, #midnight-fireworks {
   position: absolute;
   inset: 0;
+  /* feste Größe: inset streckt ein Canvas nicht, sonst schrumpft es mit der internen Auflösung (perf.js) */
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
