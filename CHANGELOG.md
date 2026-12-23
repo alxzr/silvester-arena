@@ -2,6 +2,15 @@
 
 Neueste Version oben. Die APKs gibt es auf der [Releases-Seite](https://github.com/alxzr/silvester-arena/releases).
 
+## 3.5.0 – 2026-12-23
+
+- **Neue Avatare:** Am Handy suchst du dir unter „Wer bist du heute?“ eine von 24 Figuren aus, baust einen Menschen oder malst selbst, auch direkt auf die Figur. Dazu gibt es Farben, Blicke, Kopfbedeckungen und Brillen. Deine Auswahl wird gespeichert und beim nächsten Mal wieder angeboten.
+- **Die Figuren spielen mit:** Sie jubeln, ärgern sich oder überlegen. Auf dem Podest stehen sie als Pappaufsteller, der Sieger trägt die Krone.
+- **Lobby als Bühne:** Wer mitspielt, springt als Pappfigur ins Bild.
+- **Mitternacht mit euch drauf:** Eure Figuren stehen beim Countdown auf den Dächern und stoßen ab null an.
+- **Mehr Wumms:** Bei Flunkerfakten kracht der Stempel auf die Akte, bei Stadt, Land, Knall platzt ein großer Böller, und das Emoji-Orakel hat eine echte Glaskugel.
+- **Haubenalarm mit Tiefe:** Alle vier Räume sind neu als Papp-Kulissen gebaut. Landeflächen erkennst du an der hellen Kante.
+
 ## 3.4.0 – 2026-12-23
 
 - **Minigolf in echtem 3D:** Alle 24 Bahnen haben eine eigene gebaute Umgebung, in einer Winter- und einer Ganzjahresfassung. Der Ball gleitet kurz und rollt dann aus, harte Bandentreffer kosten mehr Schwung, und das Loch hat eine echte Kante. Schläge und Treffer klingen je nach Härte, dazu kommt ein leises Rollgeräusch. Das Zielfeld am Handy sieht aus wie die Bahn; gezielt wird wie bisher.

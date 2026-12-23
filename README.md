@@ -95,14 +95,14 @@ Zum Aufklappen – oben der Fernseher, darunter die Handys. Neu erzeugen mit `np
 
 <details><summary><b>🏠 Lobby</b></summary><br>
 <img src="docs/screenshots/tv-lobby.jpg" alt="TV-Lobby mit QR-Code und vier Spielern" width="100%">
-<p><img src="docs/screenshots/phone-lobby.jpg" alt="Handy der Spielleitung in der Lobby" width="200"></p>
+<p><img src="docs/screenshots/phone-lobby.jpg" alt="Handy der Spielleitung in der Lobby" width="200"> <img src="docs/screenshots/phone-avatar.jpg" alt="Handy: Figur aussuchen" width="200"></p>
 </details>
 <details><summary><b>⛳ Neujahrs-Minigolf</b></summary><br>
 <img src="docs/screenshots/tv-golf.jpg" alt="Minigolf-Bahn mit Zielvorschau" width="100%">
 <p><img src="docs/screenshots/phone-golf.jpg" alt="Handy als Zielpad" width="200"></p>
 </details>
 <details><summary><b>🐦 Haubenalarm</b></summary><br>
-<img src="docs/screenshots/tv-tiel.jpg" alt="Sittiche fangen Hirse auf dem Balkon" width="100%">
+<img src="docs/screenshots/tv-tiel.jpg" alt="Sittiche fangen Hirse in der Küche" width="100%">
 <img src="docs/screenshots/tv-tiel-finale.jpg" alt="Pfeif-Finale" width="100%">
 <p><img src="docs/screenshots/phone-tiel.jpg" alt="Handy-Steuerung mit Pfeilen und HÜPF" width="200"> <img src="docs/screenshots/phone-tiel-finale.jpg" alt="Pfeif-Tasten" width="200"></p>
 </details>
