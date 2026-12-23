@@ -1246,7 +1246,7 @@ body.eco .react-bubble { animation: react-still 2.2s linear both; will-change: o
 .cr-spot { position: absolute; bottom: 0; width: 270px; height: 0; margin-left: -135px; }
 .cr-fig { position: absolute; left: 0; bottom: 102px; transform-origin: 50% 100%; }
 .cr-joy { position: absolute; left: 0; top: 0; opacity: 0; will-change: opacity; } /* schon gezeichnet, damit um null nichts nachlädt */
-.cr-arm { position: absolute; right: -50px; bottom: 4px; width: 150px; opacity: 0; transform: translateY(70px) rotate(50deg); transform-origin: 23% 94%; }
+.cr-arm { position: absolute; left: 0; bottom: 0; width: 118.42%; height: 100%; opacity: 0; transform: rotate(60deg) scale(0.5); } /* 270 statt 228 Einheiten breit, Drehpunkt an der Schulter */
 .cr-prop { position: absolute; left: 35px; bottom: 100px; width: 200px; }
 .cr-name { position: absolute; left: -20px; right: -20px; bottom: 38px; font-family: var(--font-hand); font-size: 40px; line-height: 1.1; text-align: center; color: var(--paper); opacity: 0.85; white-space: nowrap; }
 .celebrate .cr-up { opacity: 0; }

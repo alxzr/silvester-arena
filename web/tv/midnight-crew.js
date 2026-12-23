@@ -5,7 +5,7 @@
 // außerhalb des Uhrtakts, ein Bild je Schritt. Klappt etwas nicht, verschwinden die Dächer und die Namen stehen wie
 // früher unter der Jahreszahl (#midnight ohne .has-crew).
 import { esc } from './dom.js';
-import { avatarKey } from '../shared/avatar-art.js';
+import { avatarKey, figureOf, isDrawn } from '../shared/avatar-art.js';
 import { standeeHtml } from './standee.js';
 
 const WIDTH = 270; // Breite einer Figur (px); die Mitte des Bildes bleibt frei für Zahl, Ring und Jahreszahl
@@ -18,16 +18,44 @@ export const ROOF_PLACES = [
   { at: [205, 490, 1430, 1715], prop: null },
 ];
 
-/** Erhobener Arm mit Sektglas: Ärmel in Spielerfarbe, Papphandschuh, Glas. Liegt vor der Figur. */
-const arm = (color) => `<svg class="cr-arm" viewBox="0 -30 150 240" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M34 196L70 120" stroke="#1B1630" stroke-width="54"/><path d="M34 196L70 120" stroke="#FFF4DC" stroke-width="46"/>
-  <path d="M34 196L70 120" stroke="#1B1630" stroke-width="37"/><path d="M34 196L70 120" stroke="${color}" stroke-width="27"/>
-  <g transform="translate(78 112) rotate(12) scale(1.45) translate(-78 -112)" stroke="#1B1630" stroke-width="5">
-    <path d="M62 14H94L89 66Q78 80 67 66Z" fill="#FFF4DC"/><path d="M64.5 34H91.5L88 63Q78 74 68 63Z" fill="#F2C14E" stroke="none"/>
-    <path d="M78 76V122M64 124H92"/><path d="M62 14H94L89 66Q78 80 67 66Z"/>
-  </g>
-  <circle cx="75" cy="106" r="19" fill="#FFF4DC" stroke="#1B1630" stroke-width="5"/><path d="M64 100h20M65 110h19" stroke="#1B1630" stroke-width="4"/></g>
-  <g fill="#fff"><circle cx="96" cy="26" r="3.5"/><circle cx="86" cy="42" r="3"/><circle cx="103" cy="10" r="2.6"/></g></svg>`;
+/**
+ * Arm mit Sektglas im Maß der Figuren (web/shared/figures.js, FRAMES.cutout: 200er-Feld, unten bei 197).
+ * from = wo er an der Figur ansetzt, to = Hand. Ohne Pulli sitzt der Ansatz am Körper selbst.
+ */
+const ARM = { from: [158, 176], to: [200, 116] };
+const ARMS = {
+  oktopus: { from: [178, 164], to: [202, 108] }, // am äußeren Fangarm
+  geist: { from: [146, 152], to: [200, 108] },
+  kaktus: { from: [178, 108], to: [186, 62] }, // am eigenen Arm
+  avocado: { from: [150, 162], to: [202, 114] },
+  toast: { from: [144, 152], to: [200, 108] },
+  pizza: { from: [137, 110], to: [192, 92] },
+  ananas: { from: [144, 146], to: [200, 104] },
+  gemalt: { from: [150, 110], to: [204, 88] }, // runde Scheibe am Stiel
+};
+
+/**
+ * Ärmel in Spielerfarbe, Papphandschuh und Glas als ein ausgeschnittenes Stück: Die gemeinsame Kontur (back) liegt hinter
+ * der Figur und geht in deren Cremerand über, das Bunte (front) davor.
+ */
+export function arm(p) {
+  const { from: [x, y], to: [hx, hy] } = isDrawn(p) ? ARMS.gemalt : ARMS[figureOf(p).id] ?? ARM;
+  const sleeve = `M${x} ${y}Q${(x + hx) / 2 + 14} ${(y + hy) / 2 + 12} ${hx} ${hy}`;
+  const bowl = 'M-17 -92H17L12 -46Q0 -32 -12 -46Z';
+  const stem = 'M0 -38V0';
+  const held = (inner) => `<g transform="translate(${hx} ${hy}) rotate(12)">${inner}</g>`;
+  const contour = (color, extra) => `<g stroke="${color}" fill="${color}"><path d="${sleeve}" fill="none" stroke-width="${32 + extra}"/>${held(`<path d="${bowl}" stroke-width="${5 + extra}"/><path d="${stem}" stroke-width="${13 + extra}"/><circle r="17" stroke-width="${5 + extra}"/>`)}</g>`;
+  const svg = (inner) => `<svg class="cr-arm" viewBox="-14 -64 270 261" style="transform-origin:${(((x + 14) / 270) * 100).toFixed(1)}% ${(((y + 64) / 261) * 100).toFixed(1)}%" aria-hidden="true"><g stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+  return {
+    back: svg(contour('#1B1630', 26) + contour('#FFF4DC', 17)),
+    front: svg(`<path d="${sleeve}" fill="none" stroke="#1B1630" stroke-width="32"/><path d="${sleeve}" fill="none" stroke="${p.color}" stroke-width="22"/>${held(`
+      <path d="${stem}" stroke="#1B1630" stroke-width="13"/><path d="${stem}" stroke="#FFF4DC" stroke-width="5"/>
+      <path d="${bowl}" fill="#FFF4DC"/><path d="M-14.5 -72H14.5L11.5 -47Q0 -34 -11.5 -47Z" fill="#F2C14E"/>
+      <g fill="#fff"><circle cx="5" cy="-62" r="2.4"/><circle cx="-4" cy="-54" r="2"/><circle cx="1" cy="-46" r="1.8"/></g>
+      <path d="${bowl}" fill="none" stroke="#1B1630" stroke-width="5"/>
+      <circle r="17" fill="#FFF4DC" stroke="#1B1630" stroke-width="5"/><path d="M-9 -5H9M-8 5H9" stroke="#1B1630" stroke-width="4"/>`)}`),
+  };
+}
 
 const bucket = `<svg class="cr-prop" viewBox="0 0 200 250" aria-hidden="true"><g stroke-linejoin="round" stroke-linecap="round">
   <g fill="#FFF4DC" stroke="#FFF4DC" stroke-width="30"><path d="M40 130H160L146 246H54Z"/><path d="M88 130L74 72L82 24H106L112 70L130 130Z"/></g>
@@ -86,7 +114,8 @@ export class MidnightCrew {
         const spot = document.createElement('div');
         spot.className = 'cr-spot';
         spot.style.left = `${at[i]}px`;
-        spot.innerHTML = `<div class="cr-fig" style="animation-delay:${(i * 0.37).toFixed(2)}s">${art}${standeeHtml(p, WIDTH, { mood: 'jubel', cls: 'cr-joy' })}${arm(p.color)}</div><div class="cr-name">${esc(p.name)}</div>`;
+        const { back, front } = arm(p);
+        spot.innerHTML = `<div class="cr-fig" style="animation-delay:${(i * 0.37).toFixed(2)}s">${back}${art}${standeeHtml(p, WIDTH, { mood: 'jubel', cls: 'cr-joy' })}${front}</div><div class="cr-name">${esc(p.name)}</div>`;
         box.append(spot);
       });
     });
