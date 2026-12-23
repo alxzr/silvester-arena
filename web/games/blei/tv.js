@@ -16,6 +16,8 @@ import { icon } from '../../shared/icons.js';
 import { bleiQuotes } from '../../core/keepsakes.js';
 import { rememberQuotes } from '../../tv/keepsakes.js';
 import { hurryLine } from '../kit/howto.js';
+import { perf } from '../../tv/perf.js';
+import { allowed as allowed3d, noteLoss, openSurface } from './3d/support.js';
 
 const PER = [1, 2];
 
@@ -37,6 +39,11 @@ const DUO_HOWTO = {
 };
 /** Schreibrunde: so viel Restzeit bleibt dem Letzten (ab drei Aktiven). */
 const WRITE_FINISH_MS = 30_000;
+/** So lange wartet die Rundenansage auf eine noch ladende 3D-Bühne; danach läuft der Guss in 2D. */
+const WAIT_3D_MS = 900;
+/** Teller neben der Ansage „Abstimmung“ (Bühnen-px, Größe wie bei placeOf). */
+const BESIDE = { x: 184, y: 400, size: 0.54 };
+const load3d = () => import('./3d/view.js');
 
 export default {
   id: 'blei',
@@ -77,6 +84,110 @@ class BleiTv extends RoundGame {
     this.matched = {}; // id → Volltreffer (gleiche Wahl wie der Besitzer)
     this.found = {}; // id → zu zweit die Deutung des Mitspielers gefunden
     this.drafts = {}; // id → zuletzt getippter, noch nicht abgeschickter Text
+    this.season = seasonInfo(ctx).season;
+    this.open3d(); // schon hier: Die Regelkarte vor dem ersten Spiel deckt das Laden zu
+  }
+
+  destroy() {
+    this.gone = true; // eine noch ladende 3D-Bühne wird gleich wieder verworfen
+    this.close3d();
+  }
+
+  // ---------- 3D-Bühne (3d/view.js) ----------
+  // Sie liegt hinter Text und Zetteln. Die 2D-Figuren bleiben im Dokument (unsichtbar) und halten den Platz: Geht 3D nicht
+  // oder verloren, wird nur die Klasse d3 weggenommen, und alles steht da wie immer.
+  open3d() {
+    if (this.view3d || this.loading3d || !this.ctx.loop || !allowed3d(perf)) return;
+    const probe = openSurface();
+    if (!probe) return;
+    probe.context.getExtension('WEBGL_lose_context')?.loseContext();
+    this.loading3d = true;
+    let view = null;
+    load3d().then(({ BleiView }) => {
+      if (this.gone || !this.loading3d) return null;
+      view = this.pending3d = new BleiView({
+        season: this.season,
+        perf,
+        onLost: () => this.drop3d('Grafikkontext verloren'),
+      });
+      return view.warmUp();
+    }).then(() => {
+      this.pending3d = null;
+      if (!view || this.gone || !this.loading3d) return void view?.dispose();
+      this.loading3d = false;
+      this.view3d = view;
+      this.stop3d = this.ctx.loop((dt, now) => this.draw3d(now / 1000));
+      if (this.waits3d) this.show3d(); // Rundenansage wartet schon darauf; sonst übernimmt 3D bei der nächsten Phase
+    }).catch((e) => this.drop3d(e));
+  }
+
+  close3d() {
+    const views = [this.view3d, this.pending3d];
+    this.view3d = this.pending3d = null;
+    this.loading3d = this.waits3d = false;
+    this.stop3d?.();
+    this.stop3d = null;
+    for (const v of views) {
+      try {
+        v?.dispose();
+      } catch { /* Kontext ist schon weg */ }
+    }
+  }
+
+  /** Zurück zur 2D-Darstellung, mitten in der Phase, ohne dass das Spiel davon etwas merkt. why: Fehler (Sparmodus: ohne) */
+  drop3d(why) {
+    if (this.gone) return;
+    if (why) {
+      noteLoss(); // nach dem zweiten Mal wird es gar nicht mehr versucht
+      globalThis.console?.warn('Bleigießen: weiter in 2D –', why);
+    }
+    this.close3d();
+    this.refs?.root.classList.remove('d3', 'wait3d');
+  }
+
+  /** Nach jedem Neuaufbau der Bühne (render): 3D zeigt dieselbe Phase. */
+  show3d() {
+    const { root, main, scene } = this.refs;
+    this.waits3d = false;
+    if (!this.view3d) {
+      root.classList.remove('d3');
+      this.open3d(); // z. B. Sparmodus wieder aus
+      // Rundenansage: kurz auf eine noch ladende Bühne warten, statt mitten im 2D-Guss umzuschalten
+      const waits = !!this.loading3d && this.phase === 'intro' && this.round.kind === 'write';
+      root.classList.toggle('wait3d', waits);
+      if (!waits) return;
+      this.waits3d = true;
+      this.later(WAIT_3D_MS, () => {
+        this.waits3d = false;
+        root.classList.remove('wait3d');
+      });
+      return;
+    }
+    const { view3d: v, round: r } = this;
+    try {
+      if (v.canvas.parentNode !== scene) scene.append(v.canvas);
+      const now = this.ctx.now() / 1000;
+      const disc = main.querySelector('.blei-disc');
+      if (disc) v.serve(r.fig.seed, now, placeOf(disc, root), r.kind === 'write');
+      else if (r.kind === 'vote') v.serve(r.fig.seed, now, BESIDE, false);
+      else v.pour(r.fig.seed, now, this.cfg.introMs / 1000 - (now - this.introAt));
+      const next = this.figs[r.n + 1];
+      if (next) v.prepare(next.seed);
+      v.draw(now);
+      root.classList.remove('wait3d');
+      root.classList.add('d3');
+    } catch (e) {
+      this.drop3d(e);
+    }
+  }
+
+  draw3d(now) {
+    if (!allowed3d(perf)) return void this.drop3d(); // Sparmodus an oder Automatik hat abgestuft
+    try {
+      this.view3d.draw(now);
+    } catch (e) {
+      this.drop3d(e);
+    }
   }
 
   onMessage(id, msg) {
@@ -91,11 +202,19 @@ class BleiTv extends RoundGame {
   /** Küchentisch bei Kerzenlicht: einmal gebaut, bleibt über alle Phasen. */
   buildDom() {
     super.buildDom();
-    this.refs.root.insertAdjacentHTML('afterbegin', tableHtml(seasonInfo(this.ctx).season));
+    this.refs.root.insertAdjacentHTML('afterbegin', tableHtml(this.season));
+    this.refs.scene = this.refs.root.querySelector?.('.blei-scene') ?? null;
   }
 
   render() {
+    if (this.phase === 'intro') this.introAt = this.ctx.now() / 1000;
     super.render();
+    this.fitSheet();
+    if (this.refs.scene && this.round) this.show3d();
+  }
+
+  /** Lange Deutungen: Zettel enger setzen, bis alles in den Spielbereich passt. */
+  fitSheet() {
     const main = this.refs.main;
     const sheet = main.querySelector('.blei-reveal, .blei-vote');
     if (!sheet) return;
@@ -203,7 +322,7 @@ class BleiTv extends RoundGame {
   promptHtml(r) {
     const o = this.owner(r);
     if (r.kind === 'write') {
-      const year = `für ${esc(genitive(o.name))} ${seasonInfo(this.ctx).season ? 'neues Jahr' : 'Zukunft'}`;
+      const year = `für ${esc(genitive(o.name))} ${this.season ? 'neues Jahr' : 'Zukunft'}`;
       return `<div class="blei-write">
         <div class="blei-fig big"><div class="blei-disc">${shapeSvg(r.fig.seed, { size: 560 })}</div></div>
         <div class="blei-side">
@@ -419,6 +538,16 @@ class BleiTv extends RoundGame {
 /** Zu zweit: wie viele Deutungen vom Orakel stammen („Zwei sind vom Orakel.“) – eine, falls ein Orakel-Text doppelt war. */
 function oracleNote(ballot) {
   return ballot.filter((b) => !b.authors.length).length === 1 ? 'Eine ist vom Orakel.' : 'Zwei sind vom Orakel.';
+}
+
+/** Lage der Tellerscheibe in Bühnen-px (ohne laufende Einblendungen – offsetLeft kennt keine Transforms). */
+function placeOf(disc, root) {
+  let [x, y] = [disc.offsetWidth / 2, disc.offsetHeight / 2];
+  for (let el = disc; el && el !== root; el = el.offsetParent) {
+    x += el.offsetLeft;
+    y += el.offsetTop;
+  }
+  return { x, y, size: disc.offsetWidth / 560 };
 }
 
 const INK = '#1B1630';

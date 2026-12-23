@@ -3,6 +3,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu, settledOverlaps } from './harness.mjs';
 
+const D3 = process.env.E2E_GL === '1' ? '&blei=3d' : ''; // E2E_GL=1: dieselben Prüfungen mit der 3D-Bühne dahinter
+
 let server;
 let browser;
 before(async () => {
@@ -25,7 +27,7 @@ async function checkClearance(tv, min = 32) {
 
 test('Bleigießen: deuten, abstimmen (nicht für sich selbst), Auflösung', async () => {
   const errors = [];
-  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const tv = await openTv(browser, server.base, `?season=off${D3}`, errors);
   const phones = [
     await openPhone(browser, server.base, 'Anna', errors),
     await openPhone(browser, server.base, 'Ben', errors),
@@ -33,7 +35,7 @@ test('Bleigießen: deuten, abstimmen (nicht für sich selbst), Auflösung', asyn
   ];
   await tv.waitForSelector('.slot.filled >> nth=2');
   await startGame(phones[0], 'Bleigießen');
-  await tv.waitForSelector('.blei-pour', { timeout: 10000 });
+  await tv.waitForSelector('.blei-pour', { timeout: 10000, state: 'attached' });
   await tv.waitForTimeout(1700);
   await shot(tv, 'blei-1-pour');
   const texts = ['Ein Dackel auf Diät – weniger Chips im neuen Jahr', 'Ein Hirsch mit Hexenschuss – endlich Yoga', 'Eine Gans mit Sonnenbrille – Urlaub!'];
@@ -72,7 +74,7 @@ test('Bleigießen: deuten, abstimmen (nicht für sich selbst), Auflösung', asyn
 
 test('Bleigießen: nicht abgeschickter Entwurf zählt beim Überspringen', async () => {
   const errors = [];
-  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const tv = await openTv(browser, server.base, `?season=off${D3}`, errors);
   const dora = await openPhone(browser, server.base, 'Dora', errors);
   const emil = await openPhone(browser, server.base, 'Emil', errors);
   await tv.waitForSelector('.slot.filled >> nth=1');
@@ -92,7 +94,7 @@ test('Bleigießen: nicht abgeschickter Entwurf zählt beim Überspringen', async
 
 test('Bleigießen: Auflösung mit 4 Leuten und langen Deutungen – Endzustand ohne Münzen oder Stempel auf Text', async (t) => {
   const errors = [];
-  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const tv = await openTv(browser, server.base, `?season=off${D3}`, errors);
   const names = ['Anna', 'Ben', 'Cleo', 'Dora'];
   const phones = [];
   for (const n of names) phones.push(await openPhone(browser, server.base, n, errors));
@@ -131,7 +133,7 @@ test('Bleigießen: Auflösung mit 4 Leuten und langen Deutungen – Endzustand o
 
 test('Bleigießen zu zweit: drei Zettel, „Welche ist echt?“, Wertung (TV 1280×720, Handy 390 px)', async (t) => {
   const errors = [];
-  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const tv = await openTv(browser, server.base, `?season=off${D3}`, errors);
   await tv.setViewportSize({ width: 1280, height: 720 });
   const anna = await openPhone(browser, server.base, 'Anna', errors);
   const ben = await openPhone(browser, server.base, 'Ben', errors);
@@ -188,7 +190,7 @@ test('Bleigießen zu zweit: drei Zettel, „Welche ist echt?“, Wertung (TV 128
 
 test('Bleigießen zu zweit mit 90 Zeichen und langen Namen: Tastatur, fehlende Eingabe, Pause, Auflösung mit Etiketten (UI-Plan 4A)', async (t) => {
   const errors = [];
-  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const tv = await openTv(browser, server.base, `?season=off${D3}`, errors);
   const names = ['Wilhelmine W', 'Maximilian M'];
   const anna = await openPhone(browser, server.base, names[0], errors);
   const ben = await openPhone(browser, server.base, names[1], errors);
