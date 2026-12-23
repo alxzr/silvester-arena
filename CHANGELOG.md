@@ -2,6 +2,10 @@
 
 Neueste Version oben. Die APKs gibt es auf der [Releases-Seite](https://github.com/alxzr/silvester-arena/releases).
 
+## 3.3.1 – 2026-12-23
+
+- **Feuerwerk um Mitternacht** füllt immer den ganzen Bildschirm. Bisher schrumpfte es in die linke obere Ecke, wenn der Fernseher die Grafik stark herunterregelte oder die App nur mit kleiner Auflösung lief.
+
 ## 3.3.0 – 2026-12-22
 
 - **Feinschliff für alle Ansichten:** Handy-Lobby, TV-Lobby, Ergebnis, Abstimmung und Andenken sind klarer gegliedert; die gewählte Option, die Spielleitung und wer noch fehlt, sind auf einen Blick zu sehen.
