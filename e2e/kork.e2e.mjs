@@ -35,7 +35,7 @@ test('Korkenknall: schießen, Pause, Reconnect, Wertung', async () => {
   let ben = await openPhone(browser, server.base, 'Ben', errors);
   await tv.waitForSelector('.slot.filled >> nth=1');
   await startGame(anna, 'Korkenknall', ['60 s']);
-  await tv.waitForSelector('.kork canvas.kork-fg', { timeout: 10000 });
+  await tv.waitForSelector('.kork', { timeout: 10000 });
   for (const p of [anna, ben]) await p.waitForSelector('.kp-pad', { timeout: 10000 });
   await tv.waitForTimeout(3500); // 3 … 2 … 1 … Feuer frei!
 

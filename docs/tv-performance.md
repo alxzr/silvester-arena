@@ -152,6 +152,67 @@ Am Fernseher zeichnet three.js die Bahnen; die Werte oben gelten für die 2D-Fas
 - **Speicher:** Beim Bahnwechsel gibt `3d/pool.js` alles frei, was die neue Bahn nicht braucht; am Spielende geht auch der
   Kontext zurück. `e2e/golf-3d.e2e.mjs` prüft das über 96 Bahnwechsel.
 
+## Korkenknall in 3D (`web/games/kork/3d/`)
+
+Gemessen mit der Mess-App „Korken 3D-Test 1“ auf einem Philips-TV (Mali-G57, 2 GB, WebView 159, 60 Hz), absichtlich
+übertriebene Last (vier Dauerschützen, viele Böller), 12 s je Stufe:
+
+| Fassung | Bild | FPS im Mittel | FPS, schlechteste 1 % | JavaScript je Bild |
+|---|---|---|---|---|
+| 2D wie bisher | 1920 × 992 | 47,0 | 18,0 | 4,1 ms |
+| `leicht` | 960 × 496 | 55,8 | 16,2 | 5,2 ms |
+| `mittel` | 1280 × 661 | 58,7 | 26,2 | 7,1 ms |
+| **`fasthoch`** | 1280 × 661 | 56,9 | 19,1 | 7,4 ms |
+| `hoch` (nicht im Spiel) | 1920 × 992 | 43,2 | 16,7 | 7,8 ms |
+
+Der längste Ruckler lag überall bei 67 ms, auch in 2D. Der Aufbau dauerte rund 1,5 s.
+Diese Zahlen gelten für die Mess-App; die Spielfassung unten ist am Fernseher noch nicht gemessen.
+
+- **Stufen** (`3d/support.js`, Tabelle `QUALITY`): `leicht` ohne Schatten, `mittel` mit Schatten, hellem Saum und Lichtschein,
+  `fasthoch` dazu mit Glanz, Spiegelung und Lichtblitzen. **Standard** ist der erste Eintrag in `LADDER`: `fasthoch`.
+- **Absenkung:** `fasthoch` → `mittel` → `leicht` → 2D. Ein Schritt kommt erst, wenn die Bildrate rund 13 s am Stück unter 80 %
+  liegt (60 Hz: 48 FPS); kurze Einbrüche und Werte um 55 FPS ändern nichts. Umgeschaltet wird nur, wenn niemand zielt und kein
+  Korken fliegt. Die neuen Shader entstehen vorher nebenher, Fläche und Netze bleiben. Jedes Spiel führt in
+  `web/tv/perf.js` seine eigene Leiter: Ruckelt Korkenknall, verliert Minigolf nichts.
+- **Billiger als die Mess-App:** Das Papierrelief steckt im Druckbogen statt im Shader (dort kostete es zwei weitere Texturzugriffe
+  auf jedem Pixel), der Lichtblitz ist ein eigener kleiner Rechenschritt statt einer ständig mitlaufenden Lampe, und die Stadt
+  bekommt keine Schatten der Ziele mehr (die sahen aus wie Flecken neben den Ballons). Zeit je Bild mit Software-WebGL, gleicher
+  Rechner, Median:
+
+  | | `mittel` | `fasthoch` |
+  |---|---|---|
+  | Mess-App | 125 ms | 251 ms |
+  | Spiel | 113 ms | 114 ms |
+
+  Das ordnet nur den Rechenaufwand ein; eine Bildrate am Fernseher lässt sich daraus nicht ableiten.
+- **Budget** (`renderer.info`, mit Schattenpass): rund 40 Zeichenaufrufe und 110 Tsd. Dreiecke mit vier Spielern im Schlussspurt.
+- **Laden:** Fläche öffnen, bauen, Texturen und Shader hochladen und alles einmal in ein winziges Bild malen läuft in kleinen
+  Schritten hinter Regelkarte und Countdown. Das Spiel wartet nie: Steht die Bühne 5 s nach „Knall!“ nicht, bleibt die Partie in 2D.
+- **Rückfall auf 2D:** kein WebGL 2, nur Software-WebGL, Fehler, verlorener Grafikkontext, Sparmodus und jede Sparstufe.
+  `?kork=2d` erzwingt 2D, `?kork=3d` erlaubt auch Software-WebGL und hebt die Frist auf.
+- **Speicher:** Am Spielende geht alles samt Kontext zurück, bevor das Podest seine Fläche öffnet (`e2e/kork-3d.e2e.mjs`).
+
+### Ruckler: einzelne lange Bilder
+
+`node scripts/kork-spikes.mjs --ab 4130d74` misst eine ganze Partie Bild für Bild: Arbeit des Haupt-Threads samt Stil, Layout
+und Malen, ohne Grafikkarte. Sechsfach gedrosselte CPU, 3 600 Bilder je Zeile:
+
+| Fassung | Mitte | 99 % | 99,9 % | längstes | Bilder über 33 ms | Layouts |
+|---|---|---|---|---|---|---|
+| 2D vorher | 15,8 ms | 31,5 ms | 38,1 ms | 48,2 ms | 22 | 569 |
+| 2D jetzt | 14,6 ms | 26,5 ms | 32,0 ms | 39,7 ms | 3 | 428 |
+| 3D `fasthoch` | 2,2 ms | 11,9 ms | 17,4 ms | 19,9 ms | 0 | 398 |
+
+Behoben sind:
+- Einblendungen („+3“, „Doppeltreffer!“ …) wurden beim ersten Auftreten gemalt, mehrere im selben Bild; bei über 60 flog der
+  ganze Vorrat weg. Jetzt entstehen sie im Countdown, und nur die älteste weicht.
+- Die Kopfleiste erzwang bei jedem Treffer mehrere Layouts. `StageHead.setSeats` bündelt sie, `tv.js` meldet Punkte einmal je Bild.
+- Der Rauschpuffer für den Knall (58 000 Werte) entstand beim ersten Böller. `sound.warm()` legt ihn vorher an.
+- 3D: Schwärme und Einzelnetze haben getrennte Materialien. Mit einem gemeinsamen suchte three.js bei jedem Wechsel das Programm neu
+  heraus (30 KB Speichermüll je Bild).
+
+Welcher davon am Fernseher die 67 ms verursacht hat, lässt sich am Rechner nicht belegen.
+
 ## Bleigießen in 3D (`web/games/blei/3d/`)
 
 - **Bild:** 1280 × 661 mit Kantenglättung hinter Text und Zetteln, eine Lampe mit Schattenkarte 1024, ein kühles Seitenlicht.

@@ -71,6 +71,9 @@ WebView-/Browser-Version (Debug-Anzeige: 5× Pfeil hoch).
       Ansagekarte sowie die Musik dabei ohne Hänger, und startet die Bedenkzeit erst mit sichtbarer Bahn? Sind Ball, Loch
       und Pfeil aus 3 m klar zu sehen? Rollgeräusch: auf Rasen, Eis, Schnee und Holz verschieden, deutlich leiser als die
       Musik, und weg, sobald der Ball liegt? Nach 18 Bahnen und zurück in der Lobby: läuft alles flüssig weiter?
+- [ ] **Korkenknall in 3D:** Steht die Bühne schon im Countdown in 3D? Bildrate zu viert im Schluss-Sprint und beim Böller
+  (`?debug=1`): Bleibt sie bei 60, und bleibt es bei „fast hoch“? Hängt das Bild beim ersten Treffer, beim ersten Böller oder
+  beim Übergang zum Podest? Kulisse mit und ohne Silvester ansehen: Heben sich alle Ziele klar ab, auch Böller vor den Häusern?
 - [ ] **Bleigießen in 3D:** Läuft der Guss flüssig, auch bei der ersten Figur? Erscheint sie dort schon in 3D? Bildrate beim
       Deuten notieren (Figur schwenkt). Ist die Schrift aus 3 m gut lesbar, sehen Figur am TV und am Handy gleich aus?
 - [ ] **50 Hz:** TV-Ausgang auf 50 Hz stellen (falls einstellbar) – laufen Animationen und Grafikstufen weiter vernünftig?

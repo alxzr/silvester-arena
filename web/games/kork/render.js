@@ -3,20 +3,54 @@
 // sind vorgerenderte Sprites; pro Bild nur drawImage, ein paar Pfade und die Papierschnipsel (hartes Limit).
 // Ziele und Korken sind größer gezeichnet als früher (aus 3 m lesbar); die Trefferkreise der Logik
 // (logic.js TARGETS/CORK_R) bleiben unverändert – die Zeichnung reicht etwa bis zum Trefferkreis + Korken.
-import { W, H, BASE_Y, BOTTLE_H, tiltOf, trajectory } from './logic.js';
-import { Bits, makeBits, BITS_LIFE, makePopText, INK, PAPER, SHADOW, SCENE_TOP } from '../kit/bits.js';
+import { W, H, BASE_Y, BOTTLE_H, BOMB_PENALTY, LUCKY_TIME, PYRAMID_BONUS, tiltOf, trajectory } from './logic.js';
+import { Bits, BITS_LIFE, BITS_MAX, drawBits, makePopText, INK, PAPER, SHADOW, SCENE_TOP } from '../kit/bits.js';
 
 const TAU = Math.PI * 2;
 /** Einblendungen: Lebensdauer (s) und Anstieg (px) über diese Zeit */
 const POP_LIFE = 1.2;
 const POP_RISE = 84;
-const FONT = "'Bricolage Grotesque', 'Nunito', sans-serif";
+/** Unterkante der Namensschilder über den Flaschen (Canvas-Koordinaten). */
+export const TAG_Y = 562;
+export const JAM_TEXT = 'Ladehemmung!';
+/** Einblendungen, die im Spiel vorkommen (3d/texts.js und Fx.warm malen sie vor dem Start). */
+export const TEXTS = {
+  boom: 'BUMM!',
+  double: 'Doppeltreffer!',
+  lucky: `Glück! ×2 für ${LUCKY_TIME} s`,
+  pyramid: `Pyramide! +${PYRAMID_BONUS}`,
+  spear: (n) => `${n}er-Spieß!`,
+  combo: (n) => `Kombo ×${n}`,
+};
+/** Schriftgröße der Punkte je Treffer. */
+export const pointSize = (points) => (points >= 5 ? 76 : points >= 3 ? 66 : 58);
+export const comboSize = (combo) => 36 + Math.min(4, combo - 3) * 4;
+const MOST_POINTS = 14; // Glücksschwein doppelt + volle Kombo
+const LONG_COMBO = 20;
+/** Alle Texte mit ihrer größten Schriftgröße: [Text, Größe]. */
+export function popTexts() {
+  return [
+    ...Array.from({ length: MOST_POINTS }, (_, i) => [`+${i + 1}`, pointSize(i + 1)]),
+    ...Array.from({ length: BOMB_PENALTY }, (_, i) => [`−${i + 1}`, 66]),
+    ...Array.from({ length: LONG_COMBO - 2 }, (_, i) => [TEXTS.combo(i + 3), comboSize(i + 3)]),
+    [TEXTS.double, 40], ...[3, 4, 5].map((n) => [TEXTS.spear(n), 40]), [TEXTS.lucky, 40], [TEXTS.pyramid, 64], [TEXTS.boom, 60],
+  ];
+}
+/** Kurzes Aufknallen einer Einblendung (age in s). */
+export const popScale = (age, calm) => (calm ? 1 : age < 0.12 ? 0.6 + (age / 0.12) * 0.6 : age < 0.22 ? 1.2 - (age - 0.12) * 2 : 1);
+export const FONT = "'Bricolage Grotesque', 'Nunito', sans-serif";
 /** Ballonfarben (Papier), bewusst nicht die Spielerfarben. */
 export const BALLOON_COLORS = ['#E8473F', '#4FA8F0', '#3FBF7F', '#9B7BE0', '#FF9D3D'];
 const GOLD = '#FFD23F';
 /** Zeichenmaßstab der Ziele gegenüber den Trefferkreisen. */
 const SC = 1.2;
 const SKY = '#161B4A';
+export const MINUS = '#E8473F';
+export const LUCKY_GREEN = '#3FBF7F';
+export { GOLD, PAPER };
+/** Schriftgröße des Kombo-Schilds an der Flasche. */
+export const COMBO_SIGN = 34;
+const TEXTS_MAX = 160;
 
 export function seeded(seed) {
   let s = seed >>> 0 || 1;
@@ -1131,6 +1165,9 @@ export class Fx {
     this.eco = false;
     this.calm = false;
     this.texts = new Map();
+    /** Zeigt gerade 3D? Dann liefert dieser Bogen die Texte (3d/texts.js), sonst entstehen 2D-Sprites. */
+    this.sheet = null;
+    this.spare = []; // abgelaufene Schnipsel, werden wiederverwendet
     /** Flächen, die Einblendungen nicht verdecken dürfen ({x, y, w, h}, Mitte) – vom Spiel je Bild gesetzt. */
     this.blocked = [];
   }
@@ -1139,11 +1176,54 @@ export class Fx {
     const key = `${text}|${color}|${size}|${plate ?? ''}`;
     let s = this.texts.get(key);
     if (!s) {
-      if (this.texts.size > 60) this.texts.clear();
-      s = makePopText(text, color, size, 1, { plate });
+      // Voll: den ältesten Text vergessen. (Früher flogen alle auf einmal hinaus – mitten im Spiel neu zu malen ruckelte.)
+      if (this.texts.size >= TEXTS_MAX) this.texts.delete(this.texts.keys().next().value);
+      s = this.sheet ? this.sheet.sprite(text, color, size, plate) : makePopText(text, color, size, 1, { plate });
       this.texts.set(key, s);
     }
     return s;
+  }
+
+  /** Zwischen 2D und 3D wechseln (sheet: Textbogen oder null): Was gerade fliegt, bekommt sein passendes Bild. */
+  useSheet(sheet, bits = BITS_MAX) {
+    this.sheet = sheet;
+    this.bits.max = bits;
+    this.texts.clear();
+    for (const p of this.list) if (p.k === 'text') p.spr = this.textSprite(p.text, p.c, p.size);
+  }
+
+  /**
+   * Alle Einblendungen und Marken vor dem Start malen und einmal ganz klein zeigen (dann liegen sie auch im
+   * Grafikspeicher). Ein Text je Schritt; neu gemalt wird im Spiel danach praktisch nichts mehr.
+   * @param {CanvasRenderingContext2D} g @param {string[]} colors Spielerfarben
+   */
+  *warm(g, colors) {
+    const touch = (img) => {
+      g.globalAlpha = 0.01;
+      g.drawImage(img, 0, 0, 2, 2);
+      g.globalAlpha = 1;
+    };
+    for (const [text, size] of popTexts()) {
+      if (text === TEXTS.boom || /×1[3-9]|×20/.test(text)) continue; // so lange Serien sind selten
+      const own = text[0] === '+' ? colors : text[0] === '−' ? [MINUS] : text === TEXTS.lucky ? [LUCKY_GREEN] : text === TEXTS.double || /Spieß/.test(text) ? [PAPER] : [GOLD];
+      for (const c of own) {
+        touch(this.textSprite(text, c, size).c);
+        yield;
+      }
+      if (text.startsWith('Kombo')) {
+        touch(this.textSprite(text, GOLD, COMBO_SIGN).c); // Schild an der Flasche
+        yield;
+      }
+    }
+    touch(this.textSprite(JAM_TEXT, PAPER, 30, MINUS).c);
+    for (const c of colors) {
+      touch(markSprite(c));
+      touch(aimDot(c));
+    }
+    for (const img of Object.values(sprites()).flat()) {
+      touch(img);
+      yield;
+    }
   }
 
   /**
@@ -1182,7 +1262,7 @@ export class Fx {
       return hit(yy) ? null : yy;
     };
     y = search(-1) ?? search(1) ?? y;
-    this.list.push({ k: 'text', x, y, spr, life: POP_LIFE, max: POP_LIFE });
+    this.list.push({ k: 'text', x, y, spr, text, c: color, size, life: POP_LIFE, max: POP_LIFE });
   }
 
   ring(x, y, color = PAPER, r1 = 110, life = 0.3) {
@@ -1192,9 +1272,28 @@ export class Fx {
 
   burst(x, y, colors, n = 14, opts) {
     if (this.eco) return;
-    // wie Bits.burst, aber mit dem Deko-Zufall
-    const b = this.bits;
-    b.list = [...b.list.filter((p) => this.t - p.t0 < BITS_LIFE), ...makeBits(x, y, colors, this.t, n, decoRandom, opts)].slice(-b.max);
+    // Bahnen wie makeBits (kit/bits.js) mit dem Deko-Zufall, aber aus dem Vorrat; volle Liste: die ältesten weichen
+    const { list, max } = this.bits;
+    const { spread = 2.4, speed = 1 } = opts ?? {};
+    const r = decoRandom;
+    const over = list.length + n - max;
+    if (over > 0) for (const p of list.splice(0, over)) this.spare.push(p);
+    for (let i = 0; i < n; i++) {
+      const p = this.spare.pop() ?? {};
+      const a = -Math.PI / 2 + (r() - 0.5) * spread;
+      const v = (260 + r() * 320) * speed;
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(a) * v;
+      p.vy = Math.sin(a) * v;
+      p.rot = r() * TAU;
+      p.vr = (r() - 0.5) * 14;
+      p.w = 8 + r() * 8;
+      p.h = 5 + r() * 4;
+      p.color = colors[i % colors.length];
+      p.t0 = this.t;
+      list.push(p);
+    }
   }
 
   /**
@@ -1203,7 +1302,7 @@ export class Fx {
    */
   mark(x, y, color) {
     // vorn in die Liste: Marken liegen unter allen Zahlen, auch unter denen früherer Treffer
-    this.list.unshift({ k: 'mark', x, y, spr: markSprite(color), life: 0.42, max: 0.42 });
+    this.list.unshift({ k: 'mark', x, y, c: color, life: 0.42, max: 0.42 });
   }
 
   /** Ballon platzt: Ring + Gummifetzen */
@@ -1255,28 +1354,48 @@ export class Fx {
     for (let i = 0; i < 3; i++) this.list.push({ k: 'smoke', x, y, vx: (r() - 0.5) * 40, vy: -30 - r() * 40, life: 0.9, max: 0.9, r: 14 + r() * 10 });
   }
 
-  draw(g, dt) {
+  /** Alles um dt weiterrechnen (ohne zu malen); Abgelaufenes fällt aus den Listen, ohne neue anzulegen. */
+  tick(dt) {
     this.t += dt;
     this.shake = Math.max(0, this.shake - dt);
-    const S = sprites();
-    const keep = [];
+    let n = 0;
     for (const p of this.list) {
       p.life -= dt;
       if (p.life <= 0) continue;
-      keep.push(p);
-      const a = p.life / p.max;
-      if (p.k === 'text') {
-        const age = p.max - p.life;
-        p.y -= (POP_RISE / POP_LIFE) * dt;
-        const sc = this.calm ? 1 : age < 0.12 ? 0.6 + (age / 0.12) * 0.6 : age < 0.22 ? 1.2 - (age - 0.12) * 2 : 1;
-        g.globalAlpha = Math.min(1, a * 2.5);
-        const { c, w, h } = p.spr;
-        g.drawImage(c, p.x - (w * sc) / 2, p.y - (h * sc) / 2, w * sc, h * sc);
-      } else if (p.k === 'shred') {
+      this.list[n++] = p;
+      if (p.k === 'text') p.y -= (POP_RISE / POP_LIFE) * dt;
+      else if (p.k === 'shred') {
         p.vy += 500 * dt;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.rot += p.vr * dt;
+      } else if (p.k === 'smoke') {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+    }
+    this.list.length = n;
+    const bits = this.bits.list;
+    n = 0;
+    for (const p of bits) {
+      if (this.t - p.t0 < BITS_LIFE) bits[n++] = p;
+      else this.spare.push(p);
+    }
+    bits.length = n;
+  }
+
+  draw(g, dt) {
+    this.tick(dt);
+    const S = sprites();
+    for (const p of this.list) {
+      const a = p.life / p.max;
+      const age = p.max - p.life;
+      if (p.k === 'text') {
+        const sc = popScale(age, this.calm);
+        g.globalAlpha = Math.min(1, a * 2.5);
+        const { c, w, h } = p.spr;
+        g.drawImage(c, p.x - (w * sc) / 2, p.y - (h * sc) / 2, w * sc, h * sc);
+      } else if (p.k === 'shred') {
         g.globalAlpha = Math.min(1, a * 2);
         g.save();
         g.translate(p.x, p.y);
@@ -1288,10 +1407,9 @@ export class Fx {
         g.strokeRect(-5, -3, 10, 6);
         g.restore();
       } else if (p.k === 'mark') {
-        const age = p.max - p.life;
         const sc = this.calm ? 1 : age < 0.08 ? 0.75 + (age / 0.08) * 0.25 : 1;
         g.globalAlpha = Math.min(1, a * 3);
-        blit(g, p.spr, p.x, p.y, 0, sc);
+        blit(g, markSprite(p.c), p.x, p.y, 0, sc);
       } else if (p.k === 'ring') {
         const r = p.r0 + (1 - a) * (p.r1 - p.r0);
         g.globalAlpha = Math.min(1, a * 1.6);
@@ -1304,20 +1422,16 @@ export class Fx {
         g.strokeStyle = p.c;
         g.stroke();
       } else if (p.k === 'boom') {
-        const age = p.max - p.life;
         g.globalAlpha = Math.min(1, a * 2);
         blit(g, S.boom, p.x, p.y, age * 0.6, 0.5 + Math.min(1, age / 0.12) * 0.55);
       } else if (p.k === 'smoke') {
         // Rauch als Papierwölkchen (flach, Tintenrand) – kein weicher Schleier
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
         g.globalAlpha = Math.min(1, a * 2);
-        blit(g, sprites().smoke, p.x, p.y, 0, (p.r * (1.3 - a * 0.4)) / 40);
+        blit(g, S.smoke, p.x, p.y, 0, (p.r * (1.3 - a * 0.4)) / 40);
       }
     }
     g.globalAlpha = 1;
-    this.list = keep;
-    this.bits.draw(g, this.t);
+    drawBits(g, this.bits.list, this.t);
   }
 }
 
@@ -1345,11 +1459,11 @@ export class SkyFireworks {
         }
       }
     }
-    const keep = [];
+    let n = 0;
     for (const p of this.parts) {
       p.life -= dt;
       if (p.life <= 0) continue;
-      keep.push(p);
+      this.parts[n++] = p;
       p.vy += 50 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -1358,7 +1472,7 @@ export class SkyFireworks {
       g.fillRect(p.x - 3, p.y - 3, 6, 6);
     }
     g.globalAlpha = 1;
-    this.parts = keep;
+    this.parts.length = n;
   }
 }
 

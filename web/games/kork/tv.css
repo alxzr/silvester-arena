@@ -9,6 +9,12 @@
 /* Ganze Bühne 1920×992, unten bündig: ist die Bühne niedriger, fehlt oben etwas Himmel */
 .kork canvas.kork-bg, .kork canvas.kork-fg { position: absolute; left: 0; bottom: 0; width: 1920px; height: 992px; }
 
+/* 3D (3d/view.js, Klasse d3): Bild und Namensschilder auf denselben Maßen, die 2D-Ebenen warten unsichtbar auf den Rückfall */
+.kork .kork-world, .kork .kork-tags { position: absolute; left: 0; bottom: 0; width: 1920px; height: 992px; pointer-events: none; }
+.kork .kork-world canvas { display: block; width: 100%; height: 100%; }
+.kork .kork-tag { position: absolute; }
+.kork.d3 canvas.kork-bg, .kork.d3 canvas.kork-fg { display: none; }
+
 /* ---------- Ansagen: 3 – 2 – 1 – Knall!, Schluss-Sprint, Zeit um, Rekord ---------- */
 .kork .kork-banners { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .kork .kork-call {

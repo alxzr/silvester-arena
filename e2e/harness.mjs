@@ -1,6 +1,6 @@
 // Gemeinsame Hilfen für die Browser-Tests: Dev-Server auf freiem Port, TV + Handys.
 // Chromium-Pfad: CHROMIUM=/pfad/zu/chromium (Standard: /usr/bin/chromium)
-// Minigolf in 3D: E2E_GL=1 startet mit Software-WebGL und hängt am TV ?golf=3d an. Dafür braucht es ein Chromium
+// Minigolf und Korkenknall in 3D: E2E_GL=1 startet mit Software-WebGL und hängt am TV ?golf=3d&kork=3d an. Dafür braucht es ein Chromium
 // mit SwiftShader (z. B. das von Playwright); das von Debian hat kein WebGL und prüft so die 2D-Fassung.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -100,7 +100,7 @@ export async function openTv(browser, base, query = '', errors = []) {
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const tv = await ctx.newPage();
   watchErrors(tv, 'tv', errors);
-  await tv.goto(`${base}/tv/${GL ? `${query || '?'}${query ? '&' : ''}golf=3d` : query}`);
+  await tv.goto(`${base}/tv/${GL ? `${query || '?'}${query ? '&' : ''}golf=3d&kork=3d` : query}`);
   return tv;
 }
 

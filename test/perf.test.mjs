@@ -399,3 +399,42 @@ test('Kür: kurzer Hänger beim Bahnwechsel oder Pause zählt nicht; Spiele ohne
   assert.equal(p.extras, true);
   assert.equal(p.level, 0);
 });
+
+test('Kür in mehreren Schritten (Korkenknall): 55 FPS und kurze Einbrüche zählen nicht, andere Spiele verlieren nichts', () => {
+  const storage = memStorage();
+  const kork = { name: 'kork', steps: 2, ratio: 0.8, ms: 10_000 };
+  const p = governor({ storage });
+  const c = { t: 0 };
+  p.setBuild('a');
+  p.beginGame(0);
+  p.wantExtras(true, kork);
+  play(p, c, 60_000, 55);
+  for (let i = 0; i < 6; i++) {
+    play(p, c, 4000, 30);
+    play(p, c, 6000, 60);
+  }
+  assert.equal(p.stepsDown('kork'), 0, 'weder 55 FPS noch Einbrüche von ein paar Sekunden');
+  play(p, c, WINDOW_MS + 10_000 + 500, 40);
+  assert.equal(p.stepsDown('kork'), 1);
+  play(p, c, WINDOW_MS + 10_000 + 500, 40);
+  assert.equal(p.stepsDown('kork'), 2);
+  assert.equal(p.level, 0, 'erst die Kür, dann die Stufe');
+  play(p, c, WINDOW_MS + 500, 40);
+  assert.equal(p.level, 1);
+  assert.equal(p.extras, true, 'Minigolf behält seine Kür');
+
+  // nach einem Neustart von vorn; ein flüssiges Spiel gibt höchstens einen Schritt zurück, und zwar nur dem gespielten Spiel
+  p.wantExtras(false);
+  const q = governor({ storage });
+  assert.equal(q.stepsDown('kork'), 0);
+  const d = { t: 0 };
+  q.level = 0;
+  q.beginGame(0);
+  q.wantExtras(true, kork);
+  play(q, d, WINDOW_MS + 10_000 + 500, 40);
+  assert.equal(q.stepsDown('kork'), 1);
+  play(q, d, UP_MIN_MS + 1000, 60);
+  q.wantExtras(false); // räumt vor dem Spielende ab
+  q.endGame();
+  assert.equal(q.stepsDown('kork'), 0);
+});

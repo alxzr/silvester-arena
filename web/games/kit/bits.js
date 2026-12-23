@@ -37,16 +37,29 @@ export function makeBits(x, y, colors, t0, n = 40, rnd = Math.random, { spread =
   });
 }
 
+const byColor = new Map(); // Farbe → Schnipsel des laufenden Bildes
+const inUse = [];
+
 /**
  * Schnipsel zeichnen (ein Pfad je Farbe). Gibt die noch lebenden zurück.
  * u = Einheiten je Bildschirm-Pixel (Golf zeichnet in Spielfeld-Koordinaten), sonst 1.
  */
 export function drawBits(g, list, t, u = 1) {
   if (!list?.length) return list;
-  const alive = list.filter((p) => t - p.t0 < BITS_LIFE);
-  const byColor = new Map();
-  for (const p of alive) (byColor.get(p.color) ?? byColor.set(p.color, []).get(p.color)).push(p);
-  for (const [color, ps] of byColor) {
+  // Nach Farbe sortieren, ohne je Bild neue Listen anzulegen (abgelaufene fehlen einfach)
+  let old = 0;
+  for (const p of list) {
+    if (t - p.t0 >= BITS_LIFE) {
+      old++;
+      continue;
+    }
+    let ps = byColor.get(p.color);
+    if (!ps) byColor.set(p.color, (ps = []));
+    if (!ps.length) inUse.push(p.color);
+    ps.push(p);
+  }
+  for (const color of inUse) {
+    const ps = byColor.get(color);
     g.fillStyle = color;
     g.beginPath();
     for (const p of ps) {
@@ -65,8 +78,10 @@ export function drawBits(g, list, t, u = 1) {
       g.closePath();
     }
     g.fill();
+    ps.length = 0;
   }
-  return alive;
+  inUse.length = 0;
+  return old ? list.filter((p) => t - p.t0 < BITS_LIFE) : list;
 }
 
 /** Schnipsel-Vorrat mit festem Deckel: neue verdrängen die ältesten. */

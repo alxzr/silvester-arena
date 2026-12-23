@@ -67,12 +67,7 @@ const detuneFactor = (o) => (o.detune === 0 ? 1 : 0.6);
 
 const noiseCache = new WeakMap();
 
-/** Rauschen (Knall, Platschen) – ein Puffer je Länge wird einmal erzeugt und wiederverwendet. */
-function noise({ dur = 0.4, vol = 0.3, delay = 0, lowpass = 1200, band = 0, q = 1 }) {
-  const chain = fxOut();
-  if (!chain) return;
-  const a = chain.ctx;
-  const t = a.currentTime + delay;
+function noiseBuffer(a, dur) {
   let bufs = noiseCache.get(a);
   if (!bufs) noiseCache.set(a, (bufs = new Map()));
   let buf = bufs.get(dur);
@@ -83,6 +78,16 @@ function noise({ dur = 0.4, vol = 0.3, delay = 0, lowpass = 1200, band = 0, q = 
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2 * Math.min(1, i / attack);
     bufs.set(dur, buf);
   }
+  return buf;
+}
+
+/** Rauschen (Knall, Platschen) – ein Puffer je Länge wird einmal erzeugt und wiederverwendet. */
+function noise({ dur = 0.4, vol = 0.3, delay = 0, lowpass = 1200, band = 0, q = 1 }) {
+  const chain = fxOut();
+  if (!chain) return;
+  const a = chain.ctx;
+  const t = a.currentTime + delay;
+  const buf = noiseBuffer(a, dur);
   const src = a.createBufferSource();
   src.buffer = buf;
   const f = a.createBiquadFilter();
@@ -243,6 +248,11 @@ function rollOn(surface, speed) {
 }
 
 export const sound = {
+  /** Rauschpuffer schon vor dem Spiel anlegen (der Knall allein sind 58.000 Werte – mitten im Spiel wäre das ein Aussetzer). */
+  warm(durs = [0.05, 0.4, 1.2]) {
+    const chain = fxOut();
+    if (chain) for (const d of durs) noiseBuffer(chain.ctx, d);
+  },
   get muted() { return audio.muted; },
   setMuted(v) { audio.setMuted(v); },
   join: fx('join', () => { tone({ freq: 660, dur: 0.14, type: 'triangle' }); tone({ freq: 990, dur: 0.22, delay: 0.08, type: 'triangle' }); }),

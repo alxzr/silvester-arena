@@ -218,7 +218,7 @@ export class KorkGame {
     this.spawnAcc += spawnRate(this.progress, this.bottles.length, this.rush) * dt;
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
-      if (this.targets.filter((x) => !x.tray).length < 18) this.spawn();
+      if (this.freeTargets() < 18) this.spawn();
     }
     this.nextTray -= dt;
     if (this.nextTray <= 0) {
@@ -229,6 +229,20 @@ export class KorkGame {
     this.moveTargets(dt);
     this.moveCorks(dt, events);
   }
+
+  /** Ziele ohne die Gläser auf dem Tablett. */
+  freeTargets() {
+    let n = 0;
+    for (const t of this.targets) if (!t.tray) n++;
+    return n;
+  }
+
+  trayOf(target) {
+    for (const tr of this.trays) if (tr.id === target.tray) return tr;
+    return undefined;
+  }
+
+  // Die Schleifen unten laufen 120-mal je Sekunde: Sie räumen ihre Listen an Ort und Stelle auf, statt neue anzulegen.
 
   /** Neues Ziel am Rand (bzw. Ballon von unten). */
   spawn(kind = pickKind(this.progress, this.rush, this.rng)) {
@@ -293,7 +307,8 @@ export class KorkGame {
   }
 
   moveTrays(dt) {
-    const keep = [];
+    if (!this.trays.length) return;
+    let n = 0;
     for (const tr of this.trays) {
       tr.life -= dt;
       tr.x += tr.vx * dt;
@@ -306,22 +321,22 @@ export class KorkGame {
         this.targets = this.targets.filter((g) => g.tray !== tr.id);
         continue;
       }
-      keep.push(tr);
+      this.trays[n++] = tr;
     }
-    this.trays = keep;
+    this.trays.length = n;
   }
 
   moveTargets(dt) {
-    const keep = [];
+    let n = 0;
     for (const t of this.targets) {
       t.age += dt;
       t.rot += t.spin * dt;
       if (t.tray) {
-        const tr = this.trays.find((x) => x.id === t.tray);
+        const tr = this.trayOf(t);
         if (!tr) continue;
         t.x = tr.x + t.dx;
         t.y = tr.y + t.dy;
-        keep.push(t);
+        this.targets[n++] = t;
         continue;
       }
       t.x += t.vx * dt;
@@ -332,19 +347,20 @@ export class KorkGame {
         t.y = t.base + Math.sin(t.age * t.freq + t.ph) * t.amp;
       }
       if (t.x < -160 || t.x > W + 160 || t.y < -120) continue;
-      keep.push(t);
+      this.targets[n++] = t;
     }
-    this.targets = keep;
+    this.targets.length = n;
   }
 
   moveCorks(dt, events) {
-    const keep = [];
+    let n = 0;
     for (const c of this.corks) {
       c.vy += GRAVITY * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
       c.rot += c.spin * dt;
       let dead = false;
+      let hit = false;
       for (const t of this.targets) {
         if (t.dead || t.x < 10 || t.x > W - 10) continue; // nur sichtbare Ziele
         const r = TARGETS[t.kind].r + CORK_R;
@@ -353,25 +369,27 @@ export class KorkGame {
         if (dx * dx + dy * dy > r * r) continue;
         if (t.kind === 'bomb') {
           this.explode(c, t, events);
+          hit = true;
           dead = true;
           break;
         }
         this.hit(c, t, events);
+        hit = true;
         if (t.kind === 'glass') {
           // Glas bremst den Korken
           c.vx *= 0.75;
           c.vy *= 0.75;
         }
       }
-      if (this.targets.some((t) => t.dead)) this.targets = this.targets.filter((t) => !t.dead);
+      if (hit) this.targets = this.targets.filter((t) => !t.dead);
       if (dead) continue;
       if (c.y > H + 60 || c.x < -120 || c.x > W + 120) {
         this.landed(c, events);
         continue;
       }
-      keep.push(c);
+      this.corks[n++] = c;
     }
-    this.corks = keep;
+    this.corks.length = n;
   }
 
   /** Treffer: Punkte, Kombo, Glück. */
@@ -396,7 +414,7 @@ export class KorkGame {
     if (t.kind === 'clover') b.lucky = LUCKY_TIME;
     events.push({ type: 'hit', id: b.id, kind: t.kind, points, combo: b.combo, double: double > 1, multi: c.hits, x: t.x, y: t.y, color: t.color });
     if (t.tray) {
-      const tr = this.trays.find((x) => x.id === t.tray);
+      const tr = this.trayOf(t);
       if (tr) {
         tr.glasses--;
         if (tr.glasses <= 0) {
@@ -424,7 +442,7 @@ export class KorkGame {
       o.dead = true;
       popped.push({ kind: o.kind, x: o.x, y: o.y, color: o.color });
       if (o.tray) {
-        const tr = this.trays.find((x) => x.id === o.tray);
+        const tr = this.trayOf(o);
         if (tr) tr.glasses--;
       }
     }
@@ -442,6 +460,17 @@ export class KorkGame {
   accuracy(id) {
     const s = this.byId[id]?.stats;
     return s && s.shots ? s.hitShots / s.shots : 0;
+  }
+
+  /** Wer allein führt (mindestens ein Punkt), sonst null. */
+  leader() {
+    let best = null;
+    let tie = false;
+    for (const b of this.bottles) {
+      if (!best || b.score > best.score) [best, tie] = [b, false];
+      else if (b.score === best.score) tie = true;
+    }
+    return best && best.score > 0 && !tie ? best.id : null;
   }
 
   /** Platzierung nach Punkten (Gleichstand = gleicher Platz). */

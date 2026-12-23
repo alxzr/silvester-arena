@@ -272,6 +272,7 @@ export class StageHead {
    *   dots?:number, gain?:number|null}[]} seats
    */
   setSeats(seats) {
+    const fresh = []; // Plätze mit neuer Zahl: Animationen und Einpassen am Ende gebündelt, sonst rechnet der Browser je Platz neu
     for (const s of seats) {
       const el = this.chip(s.id);
       if (!el) continue;
@@ -285,8 +286,9 @@ export class StageHead {
       if (b.textContent !== txt) {
         const first = b.dataset.set !== '1';
         b.textContent = txt;
-        if (!first) restart(el, 'got-num');
-        if (s.gain) showGain(el, s.gain);
+        if (!first || s.gain) fresh.push([el, !first, s.gain]);
+        // Klasse gleich nach der Animation weg: Dann startet die nächste ohne erzwungenes Layout
+        b.onanimationend = () => el.classList.remove('got-num');
         if (s.gain > 0) this.cheer(s.id);
       }
       b.dataset.set = '1';
@@ -298,16 +300,34 @@ export class StageHead {
         dots.innerHTML = dh;
       }
     }
+    if (!fresh.length) return;
+    const again = [];
+    for (const [el, num, gain] of fresh) {
+      if (num) again.push([el, 'got-num']);
+      if (gain) again.push([el, 'got']);
+    }
+    restartAll(again);
+    let any = false;
+    for (const [el, , gain] of fresh) {
+      if (!gain) continue;
+      any = true;
+      writeGain(el, gain);
+    }
+    if (any) syncGot(fresh[0][0]);
   }
 }
 
 /** „+3“ (bzw. „−2“) kurz am Platz zeigen. */
 function showGain(el, gain) {
+  restart(el, 'got');
+  writeGain(el, gain);
+  syncGot(el);
+}
+
+function writeGain(el, gain) {
   const g = el.querySelector('.chip-gain');
   g.textContent = gain > 0 ? `+${gain}` : `−${-gain}`;
   g.classList.toggle('minus', gain < 0);
-  restart(el, 'got');
-  syncGot(el);
   // Danach rückt der Platz wieder zusammen (die Plakette steht neben der Zahl, nicht darüber)
   g.onanimationend = (e) => {
     if (e.animationName !== 'chip-gain') return;
@@ -343,9 +363,18 @@ export function countUp(el, from, to, ms = 900, fmt = (v) => String(Math.round(v
 
 /** CSS-Animation per Klasse neu starten. */
 export function restart(el, cls) {
-  el.classList.remove(cls);
-  void el.offsetWidth;
-  el.classList.add(cls);
+  restartAll([[el, cls]]);
+}
+
+/** Mehrere auf einmal: höchstens ein erzwungenes Layout – und gar keins, wenn keine der Klassen noch steht. */
+function restartAll(list) {
+  let running = false;
+  for (const [el, cls] of list) {
+    if (el.classList.contains(cls)) running = true;
+    el.classList.remove(cls);
+  }
+  if (running) void list[0][0].offsetWidth;
+  for (const [el, cls] of list) el.classList.add(cls);
 }
 
 /**
