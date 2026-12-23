@@ -34,7 +34,7 @@ export const FX_VARIANTS = {
   note: [[0], [3]],
   react: [['laugh'], ['clap'], ['shock'], ['fire'], ['poo'], ['cheers']],
 };
-const NOT_FX = new Set(['muted', 'setMuted', 'unlock', 'mood', 'tension', 'roll']); // roll: Dauergeräusch, kein Effekt
+const NOT_FX = new Set(['muted', 'setMuted', 'unlock', 'mood', 'tension', 'roll', 'warm']); // roll: Dauergeräusch, warm: legt nur Puffer an – beides kein Effekt
 
 // ---- Analyse (in Node, auf den gerenderten Samples) -------------------------------------------
 /**
