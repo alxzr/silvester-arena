@@ -82,7 +82,7 @@ Stoppuhr starten, sie verschwindet, genau bei der Zielzeit stoppen (auch als Cou
 
 ### 🥄 Bleigießen (2–4)
 
-Jeder bekommt eine frisch gegossene Figur (jedes Mal anders), alle deuten sie fürs neue Jahr, das Orakel schummelt eine eigene Deutung dazu; dann anonym abstimmen – die Stimme des Figur-Besitzers zählt 3, und wer dasselbe wählt wie er, bekommt +1 („Volltreffer“). Auf dem Handy lässt sich die Figur durch seitliches Wischen drehen.
+Jeder bekommt eine frisch gegossene Figur (jedes Mal anders), alle deuten sie fürs neue Jahr, das Orakel schummelt eine eigene Deutung dazu; dann anonym abstimmen – die Stimme des Figur-Besitzers zählt 3, und wer dasselbe wählt wie er, bekommt +1 („Volltreffer“). Auf dem Handy lässt sich die Figur durch seitliches Wischen drehen. Der Fernseher zeigt den Guss und die Figur in 3D: Beim Deuten schwenkt sie auf ihrem Teller langsam hin und her; kann ein Gerät das nicht, erscheint sie flach wie auf dem Handy.
 
 **Zu zweit** (auch wenn nur noch zwei dabei sind) mischt das Orakel zwei Deutungen unter und es heißt „Welche ist echt?“: Wer die Deutung des Gegenübers findet, kriegt die Punkte (2, als Besitzer 3), wer aufs Orakel reinfällt oder nicht abstimmt, schenkt sie dem Gegenüber; hat das Gegenüber nichts gedeutet, gibt es die Punkte geschenkt.
 

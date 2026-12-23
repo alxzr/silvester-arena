@@ -112,6 +112,11 @@
 .blei-fooled { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; max-width: 100%; overflow-wrap: anywhere; padding: 8px 12px; background: #6B4FA8; color: var(--text); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard-sm); font-size: 28px; line-height: 1.15; text-align: left; animation: rp-in 0.5s var(--d) both; }
 .blei-fooled .ico { flex: none; width: 40px; height: 40px; }
 
+/* ---------- 3D (3d/view.js): Bild liegt hinter Text und Zetteln, die 2D-Figuren halten unsichtbar den Platz ---------- */
+.blei-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.d3 .blei-scene > :not(.blei-gl), .d3 .foundry, .d3 .blei-disc, .wait3d .foundry { visibility: hidden; }
+.d3 .blei-candle .flame, .d3 .foundry *, .wait3d .foundry * { animation: none; }
+
 body.eco .blei-candle .flame,
 body.eco .foundry *,
 body.eco .blei-opt, body.eco .blei-res, body.eco .blei-res *, body.eco .blei-head, body.eco .blei-fooled, body.eco .blei-notes i { animation: none !important; }

@@ -69,6 +69,8 @@ WebView-/Browser-Version (Debug-Anzeige: 5× Pfeil hoch).
 - [ ] **Minigolf in 3D:** Zeigt der TV die Bahnen in 3D (sonst: Hinweis „weiter in 2D“ in der Konsole)? Bildrate auf Rodelbahn,
       Hängebrücke und Fasslager notieren, dazu die Wartezeit beim ersten Start und beim Bahnwechsel. Sind Ball, Loch und
       Pfeil aus 3 m klar zu sehen? Nach 18 Bahnen und zurück in der Lobby: läuft alles flüssig weiter?
+- [ ] **Bleigießen in 3D:** Läuft der Guss flüssig, auch bei der ersten Figur? Erscheint sie dort schon in 3D? Bildrate beim
+      Deuten notieren (Figur schwenkt). Ist die Schrift aus 3 m gut lesbar, sehen Figur am TV und am Handy gleich aus?
 - [ ] **50 Hz:** TV-Ausgang auf 50 Hz stellen (falls einstellbar) – laufen Animationen und Grafikstufen weiter vernünftig?
 - [ ] **Ethernet statt WLAN:** TV per Kabel, Handys im WLAN desselben Routers – QR-Code zeigt die Kabel-Adresse, alles verbindet.
 - [ ] **Lange Laufzeit:** 15 Spiele / 3 Stunden mit Musik: wird der TV langsamer, stürzt die WebView ab

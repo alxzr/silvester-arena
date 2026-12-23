@@ -38,6 +38,9 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
                      sets.js Kulisse je Bahn · stage.js Bühnenbau dafür (Platzprüfung, Wege, Seen, Lichtschein, Rauch) ·
                      props.js, props-nature/-town/-indoor.js Requisiten ·
                      pool.js Speicherfreigabe · support.js „geht 3D?“ und Grafikstufen
+  games/blei/3d/     Bleigießen in 3D (wie beim Minigolf erst fürs Spiel geladen): cast.js Kreise der Figur → Klumpen ·
+                     scene.js Tisch, Schüssel, Kelle, Teller · looks.js Metall und Texturen · view.js Kamera und Ablauf ·
+                     support.js „geht 3D?“; die 2D-Figur (shape.js) bleibt für Handys und als Rückfall
   vendor/            Fremdes, unverändert: three.module.min.js, qrcode.js, puzzle-art.js (Auszug)
   dev/courses.html   Vorschau aller Minigolf-Bahnen (fürs Level-Design)
   dev/styleguide.html Styleguide (Tokens, Bausteine, Embleme, Kopfleiste, Handy-Bausteine)
@@ -64,6 +67,7 @@ npm test        # Unit-Tests (node:test) inkl. Lint
 npm run lint    # ESLint, nur Korrektheitsregeln (läuft auch in npm test und release-check)
 npm run e2e     # Browser-Tests; Chromium-Pfad per CHROMIUM=… (Standard /usr/bin/chromium), Screenshots in e2e/shots/
 E2E_GL=1 CHROMIUM=… node --test e2e/golf.e2e.mjs   # Minigolf in 3D prüfen (Chromium mit WebGL, z. B. das von Playwright)
+E2E_GL=1 CHROMIUM=… node --test e2e/blei*.e2e.mjs  # dasselbe fürs Bleigießen
 npm run shots   # README-Screenshots neu erzeugen → docs/screenshots/
 node e2e/chaos-explore.mjs all 5 1,2,4 alle   # Störungsläufe mit vielen Seeds (Fehlersuche, nicht in der Suite)
 npm run soak    # Dauerlauf: 24 Spiele mit 4 Bot-Handys, misst Speicher/Knoten/Timer je Spiel (~15 min, nicht in der Suite)

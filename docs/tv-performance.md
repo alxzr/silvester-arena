@@ -138,6 +138,22 @@ Am Fernseher zeichnet three.js die Bahnen; die Werte oben gelten für die 2D-Fas
 - **Speicher:** Beim Bahnwechsel gibt `3d/pool.js` alles frei, was die neue Bahn nicht braucht; am Spielende geht auch der
   Kontext zurück. `e2e/golf-3d.e2e.mjs` prüft das über 96 Bahnwechsel.
 
+## Bleigießen in 3D (`web/games/blei/3d/`)
+
+- **Bild:** 1280 × 661 mit Kantenglättung hinter Text und Zetteln, eine Lampe mit Schattenkarte 1024, ein kühles Seitenlicht.
+  Große Flächen sind Lambert oder unbeleuchtet, Glanzlicht (Phong) rechnen nur Schüssel und Teller. Die Metallfigur ist ein
+  Matcap: ein Zugriff auf ein 128 × 128 großes, beim Start gerechnetes Bild.
+- **Budget** (`renderer.info`, mit Schattenpass): höchstens 40 Zeichenaufrufe und 90 Tsd. Dreiecke, geprüft in
+  `e2e/blei-3d.e2e.mjs`. Dampf sind elf kleine Punkte, das Wasser ist undurchsichtig – keine großen durchsichtigen Schichten.
+- **Wann gezeichnet wird:** beim Guss und beim Deuten jedes Bild. Bei Abstimmung und Auflösung steht die Figur, dann nur noch
+  12 Bilder pro Sekunde für die Flamme und ohne neue Schatten. Bei „Bewegung reduzieren“ ein Bild je Ansicht.
+- **Form der Figur** (`3d/cast.js`): rund 10 ms am Rechner, 110–170 ms mit achtfach gedrosselter CPU. Sie entsteht in kleinen
+  Schritten (rund 3 ms je Bild), die nächste Figur schon während der laufenden Runde.
+- **Rückfall auf 2D:** kein WebGL 2, nur Software-WebGL, Fehler, verlorener Grafikkontext, Sparmodus und jede Sparstufe. Ist 3D
+  0,9 s nach Beginn der Ansage nicht bereit, läuft dieser Guss in 2D, und 3D übernimmt erst bei der nächsten Ansicht.
+  `?blei=2d` erzwingt 2D, `?blei=3d` erlaubt auch Software-WebGL.
+- Am Fernseher noch nicht gemessen.
+
 ## WebView (`android-tv/.../MainActivity.kt`)
 
 - `LAYER_TYPE_HARDWARE` ist entfernt (`LAYER_TYPE_NONE`). Die zusätzliche Ebene bedeutet eine
