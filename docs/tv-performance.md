@@ -103,6 +103,22 @@ Was die Messung zeigt:
   - Stufe 1 senkt das Mitternachtsfeuerwerk um etwa 25 %.
 - Offscreen-Speicher Haubenalarm: 0,7 MB → 2,4–2,8 MB (Sprite-Cache, gedeckelt auf 8 MB).
 
+## Minigolf in 3D (`web/games/golf/3d/`)
+
+Am Fernseher zeichnet three.js die Bahnen; die Werte oben gelten für die 2D-Fassung, die als Rückfall bleibt.
+
+- Zwei Grafikstufen (`3d/support.js`): **mittel** (1280 × 720, Kantenglättung, laufende Schatten, ein Laternenlicht,
+  200 Flocken) ist Standard, **leicht** (960 × 540, ohne Kantenglättung, feste Schatten, kein Laternenlicht) gilt im
+  Sparmodus und sobald `perf.js` abstuft. Umgeschaltet wird auch mitten in der Bahn.
+- Gemessen mit dem Prototyp auf einem Philips-TV (Mali-G57, 2 GB, WebView 159, 1080p60): mittel 59–60 FPS bei rund
+  7 ms JavaScript je Bild, leicht 60 FPS. Die fertige Fassung ist auf dem Gerät noch nicht gemessen.
+- Budget je Bahn (`renderer.info`, ohne/mit Schattenpass): der Prototyp lag bei 41–62 / 61–102 Zeichenaufrufen und
+  52–79 / 75–140 Tsd. Dreiecken; die 24 Bahnen liegen bei 29–59 / 39–71 und 18–61 / 29–104 Tsd.
+- **Rückfall auf 2D** (`games/golf/render.js`): kein WebGL 2, nur Software-WebGL, Fehler beim Zeichnen oder verlorener
+  Grafikkontext – das Spiel läuft dabei weiter. `?golf=2d` erzwingt 2D, `?golf=3d` erlaubt auch Software-WebGL.
+- **Speicher:** Beim Bahnwechsel gibt `3d/pool.js` alles frei, was die neue Bahn nicht braucht; am Spielende geht auch der
+  Kontext zurück. `e2e/golf-3d.e2e.mjs` prüft das über 96 Bahnwechsel.
+
 ## WebView (`android-tv/.../MainActivity.kt`)
 
 - `LAYER_TYPE_HARDWARE` ist entfernt (`LAYER_TYPE_NONE`). Die zusätzliche Ebene bedeutet eine

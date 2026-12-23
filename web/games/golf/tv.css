@@ -1,7 +1,8 @@
 /* Minigolf – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
    Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
-   Aufbau: gemeinsame Kopfleiste 88 px (web/tv/stage.js) + randlose Bühne (.golf-scene) mit zwei Canvas-Ebenen
-   (Kulisse+Bahn statisch, Bewegtes pro Bild) und DOM-Schichten darüber (Ansage, Stempel, Zählkarte). */
+   Aufbau: gemeinsame Kopfleiste 88 px (web/tv/stage.js) + randlose Bühne (.golf-scene). Darin die 3D-Fläche
+   (canvas.gl) mit Papierschildern (.golf-tags) oder als Rückfall zwei 2D-Ebenen (Kulisse+Bahn statisch, Bewegtes
+   pro Bild), darüber DOM-Schichten (Ansage, Stempel, Zählkarte). */
 
 .golf { position: relative; height: 100%; display: flex; flex-direction: column; }
 
@@ -9,6 +10,18 @@
 .golf .golf-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--table); }
 .golf .golf-world { position: absolute; inset: 0; }
 .golf canvas.course { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+/* 3D: die WebGL-Fläche liegt direkt in der Bühne; Fähnchen und Tafel sind kleine Leinwände, nur verschoben */
+.golf .golf-world.d3 canvas.course:not(.gl) { display: none; }
+.golf .golf-tags { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.golf .golf-tag[hidden], .golf .golf-plate[hidden] { display: none; }
+.golf .golf-tag { opacity: 0.8; }
+.golf .golf-tag.active { position: relative; z-index: 2; opacity: 1; }
+.golf .golf-tag canvas, .golf .golf-tag i, .golf .golf-plate { position: absolute; left: 0; top: 0; will-change: transform; }
+.golf .golf-tag i { width: 100px; height: 6px; margin-top: -3px; background: var(--paper); border: solid var(--ink); border-width: 2px 0; transform-origin: 0 50%; }
+.golf .golf-tag .big, .golf .golf-tag .name, .golf .golf-tag.active .small { display: none; }
+.golf .golf-tag.active .big, .golf .golf-tag.active .name { display: block; }
+.golf .golf-plate { z-index: 3; }
+
 .golf .golf-world.zoom { animation: golf-zoom 0.9s var(--ease-out); }
 @keyframes golf-zoom { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.12); } }
 

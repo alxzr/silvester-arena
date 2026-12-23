@@ -31,6 +31,12 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
   games/kit/rounds.js   Gerüst für Rundenspiele (Frage → Antworten → Auflösung); Handy-Gegenstück phone/kit.js
   games/<spiel>/     logic.js (reine Regeln, getestet) · tv.js (Anzeige) · phone.js (Handy-Ansichten)
   games/tv-registry.js, phone-registry.js   ← neue Spiele hier eintragen
+  games/golf/render.js  Minigolf in 2D (Rückfall, wenn 3D nicht geht) und gemeinsame Rechnungen (Pfeillänge, Tafel)
+  games/golf/3d/     Minigolf in 3D (three.js, nur am TV und erst fürs Spiel geladen): view.js Fläche, Stufen, Schilder ·
+                     scene.js Szene und Kamera · field.js Rasen, Zonen, Banden · obstacles.js Hindernisse ·
+                     actors.js Bälle, Pfeil, Spur · worlds.js Kulisse je Welt (Winter/ganzjährig) · props.js Requisiten ·
+                     pool.js Speicherfreigabe · support.js „geht 3D?“ und Grafikstufen
+  vendor/            Fremdes, unverändert: three.module.min.js, qrcode.js, puzzle-art.js (Auszug)
   dev/courses.html   Vorschau aller Minigolf-Bahnen (fürs Level-Design)
   dev/styleguide.html Styleguide (Tokens, Bausteine, Embleme, Kopfleiste, Handy-Bausteine)
 server/dev-server.mjs  Entwicklungs-Server (gleiches Protokoll wie die App)
@@ -40,7 +46,7 @@ scripts/readme-shots.mjs  inszenierte README-Screenshots (npm run shots) → doc
 scripts/release-check.mjs Prüfung vor einem Release (npm run release-check [-- <apk>])
 docs/geraete-test.md      Checkliste für die Abnahme auf echtem TV und echten Handys
 docs/tv-performance.md    TV-Grafikleistung: Messweg und Grafikstufen
-web/licenses.html    Lizenzen (Schriften, Twemoji, qrcode, Ktor/Kotlin/AndroidX)
+web/licenses.html    Lizenzen (Schriften, Twemoji, qrcode, three.js, Ktor/Kotlin/AndroidX)
 e2e/                 Browser-Tests (Playwright + Chromium): TV und mehrere Handys, inkl. Chaos-Szenarien
 PROTOCOL.md          Netzwerkprotokoll TV ⇄ Server ⇄ Handy
 ```
@@ -55,6 +61,7 @@ npm run dev     # TV: http://localhost:8080/tv/   Handy: http://<LAN-IP>:8080/
 npm test        # Unit-Tests (node:test) inkl. Lint
 npm run lint    # ESLint, nur Korrektheitsregeln (läuft auch in npm test und release-check)
 npm run e2e     # Browser-Tests; Chromium-Pfad per CHROMIUM=… (Standard /usr/bin/chromium), Screenshots in e2e/shots/
+E2E_GL=1 CHROMIUM=… node --test e2e/golf.e2e.mjs   # Minigolf in 3D prüfen (Chromium mit WebGL, z. B. das von Playwright)
 npm run shots   # README-Screenshots neu erzeugen → docs/screenshots/
 node e2e/chaos-explore.mjs all 5 1,2,4 alle   # Störungsläufe mit vielen Seeds (Fehlersuche, nicht in der Suite)
 npm run soak    # Dauerlauf: 24 Spiele mit 4 Bot-Handys, misst Speicher/Knoten/Timer je Spiel (~15 min, nicht in der Suite)

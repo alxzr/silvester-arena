@@ -18,6 +18,7 @@ import {
 import { esc } from '../../tv/dom.js';
 import { avatarHtml, avatarThumb } from '../../tv/avatar.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
+import { allowed as allowed3d, noteLoss, openSurface } from './3d/support.js';
 
 const INTRO_MS = 2200;
 const CARD_MS = 6000;
@@ -27,6 +28,9 @@ const UNLOCK_GRACE_MS = 15_000; // so lange wartet ein Zug auf ein gesperrtes Ha
 const LAST_WAIT_MS = 60_000; // sind alle anderen fertig, wird so lange gewartet (Überspringen hieße: Bahn vorbei)
 const STAGE_W = 1920;
 const STAGE_H = 992; // Bühne unter der 88-px-Kopfleiste (Fallback, gemessen wird die echte Größe)
+
+/** three.js und die 3D-Bühne kommen erst, wenn ein Gerät sie zeigen kann (und nie aufs Handy). */
+const load3d = () => import('./3d/view.js');
 
 const season = () => isSilvesterSeason(Date.now());
 /** Sparmodus oder reduzierte Bewegung: Endzustand ohne Zusatzanimation (kein Einsinken, kein Zoom). */
@@ -143,6 +147,8 @@ class GolfTv {
 
   destroy() {
     this.resizeObs?.disconnect();
+    this.gone = true; // eine noch ladende 3D-Bühne wird gleich wieder verworfen
+    this.close3d();
   }
 
   /** Zwischenbildschirm-Timer (Bahn-Intro, Scorekarte) über die pausierbare Spieluhr. */
@@ -279,17 +285,19 @@ class GolfTv {
       this.ctx.sound.tick();
     }
     for (const e of events) {
+      const ball = l.balls?.[this.sunkPlayer];
+      this.view3d?.event(e, this.sunkPlayer, ball, this.clock ?? 0);
       if (e === 'wall') this.ctx.sound.wall();
       if (e === 'bump' || e === 'mover') this.ctx.sound.bump();
       if (e === 'kick') this.ctx.sound.boing();
       if (e === 'portal') this.ctx.sound.whistle();
-      if (e === 'stopped' && l.balls?.[this.sunkPlayer]?.moved) {
-        l.balls[this.sunkPlayer].moved = false;
+      if (e === 'stopped' && ball?.moved) {
+        ball.moved = false;
         this.note('Ball lag im Weg – an die nächste freie Stelle gelegt');
       }
       if (e === 'water') {
         this.ctx.sound.splash();
-        const at = l.balls?.[this.sunkPlayer]?.splashAt;
+        const at = ball?.splashAt;
         if (at) this.ripple(at[0], at[1], '#DDEBFA');
         this.stamp('Platsch!', '+1 Schlag', 'water', at);
       }
@@ -471,6 +479,7 @@ class GolfTv {
             <canvas class="course bg" data-ref="bg"></canvas>
             <canvas class="course fg" data-ref="fg"></canvas>
           </div>
+          <div class="golf-tags" data-ref="tags"></div>
           <div class="golf-label" data-ref="label"></div>
           <div class="golf-note" data-ref="note" hidden></div>
           <div class="golf-banners" data-ref="banners"></div>
@@ -491,7 +500,54 @@ class GolfTv {
       this.resizeObs.observe(this.refs.scene);
     }
     this.head = new StageHead(this.ctx.stage.querySelector('.stage-head'), this.logic.players.map((p) => this.byId[p.id] ?? p));
-    document.fonts?.ready?.then(() => { this.tagK = null; });
+    document.fonts?.ready?.then(() => {
+      this.tagK = null;
+      this.view3d?.redrawLabels();
+    });
+    this.open3d();
+  }
+
+  // ---- 3D-Bühne (3d/view.js) – geht sie nicht oder verloren, zeichnet weiter die 2D-Bühne aus render.js ----
+  open3d() {
+    const probe = allowed3d() ? openSurface({ aa: false }) : null;
+    if (!probe) return;
+    probe.context.getExtension('WEBGL_lose_context')?.loseContext();
+    this.loading3d = true;
+    load3d().then(({ View3d }) => {
+      if (this.gone) return;
+      this.view3d = new View3d({
+        host: this.refs.world, overlay: this.refs.tags, season: this.season, perf,
+        players: this.logic.players.map((p) => ({ id: p.id, name: p.name, color: this.colors[p.id] })),
+        isEco: () => document.body.classList.contains('eco'),
+        onLost: () => {
+          noteLoss();
+          this.drop3d('Grafikkontext verloren');
+        },
+      });
+      for (const [id, img] of Object.entries(this.images)) this.view3d.setImage(id, img);
+      this.loading3d = false;
+      this.refs.world.classList.add('d3');
+      for (const c of [this.canvas, this.staticLayer]) c.width = c.height = 1; // Speicher der 2D-Ebenen freigeben
+      if (this.logic.course) this.renderStatic();
+    }).catch((e) => this.drop3d(e));
+  }
+
+  close3d() {
+    const v = this.view3d;
+    this.view3d = null;
+    this.loading3d = false;
+    try {
+      v?.dispose();
+    } catch { /* Kontext ist schon weg */ }
+  }
+
+  /** Zurück zur 2D-Bühne – mitten in der Bahn, ohne dass das Spiel davon etwas merkt. */
+  drop3d(why) {
+    if (this.gone) return;
+    globalThis.console?.warn('Minigolf: weiter in 2D –', why);
+    this.close3d();
+    this.refs.world.classList.remove('d3');
+    if (this.logic.course) this.paintStatic();
   }
 
   /** Avatare als Bilder für die Fähnchen an den Bällen laden (einmal; bis dahin Anfangsbuchstabe). */
@@ -502,7 +558,11 @@ class GolfTv {
       try { url = avatarThumb(p, 96); } catch { url = null; }
       if (!url) continue;
       const img = new Image();
-      img.onload = () => { this.images[p.id] = img; this.tagK = null; };
+      img.onload = () => {
+        this.images[p.id] = img;
+        this.tagK = null;
+        this.view3d?.setImage(p.id, img);
+      };
       img.src = url;
     }
   }
@@ -655,20 +715,17 @@ class GolfTv {
   stamp(text, sub, kind, at) {
     const el = document.createElement('div');
     el.className = `golf-stamp ${kind}`;
-    const v = this.view;
-    let x = STAGE_W / 2;
-    let y = 300;
-    if (at && v) {
-      x = at[0] * v.s + v.ox;
-      y = Math.max(130, Math.min(v.H - 170, at[1] * v.s + v.oy - 170)); // über Loch und Fahne, nicht darauf
-    }
+    const [W, H] = this.stageSize();
+    const spot = at ? this.place(at[0], at[1]) : null;
+    const x = spot ? spot[0] : STAGE_W / 2;
+    const y = spot ? Math.max(130, Math.min(H - 170, spot[1] - 170)) : 300; // über Loch und Fahne, nicht darauf
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     el.innerHTML = `<span class="stamp slam">${esc(text)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}`;
     this.refs.banners.appendChild(el);
     // nie aus dem Bild: nach dem Einfügen messen und einrücken (einmalig, kein Layout pro Bild)
     const half = (el.offsetWidth || 0) / 2 + 64; // Luft zum Bildrand (der Stempel ist gedreht und schlägt größer auf)
-    if (v && half > 64) el.style.left = `${Math.max(half, Math.min(v.W - half, x))}px`;
+    if (spot && half > 64) el.style.left = `${Math.max(half, Math.min(W - half, x))}px`;
     this.ctx.after(1900, () => el.remove?.());
   }
 
@@ -689,14 +746,23 @@ class GolfTv {
   burst(x, y, color) {
     if (document.body?.classList?.contains('eco')) return;
     const cols = [color, '#FFD23F', '#FFF4DC', this.season ? '#F2C14E' : '#3FBF7F'];
+    if (this.view3d) return void this.view3d.burst(x, y, cols, this.clock ?? 0);
     this.confetti = [...(this.confetti ?? []).filter((p) => this.clock - p.t0 < 1.1), ...makeConfetti(x, y, cols, this.clock ?? 0)].slice(-40);
   }
 
-  /** Statische Ebenen der Bahn (Kulisse + Bahn) einmal vorzeichnen. */
+  /** Feldpunkt → Bühnen-px (in beiden Darstellungen); null, solange noch nichts gezeichnet ist. */
+  place(x, y) {
+    if (this.view3d?.scene?.home) return this.view3d.place(x, y);
+    const v = this.view;
+    return v ? [x * v.s + v.ox, y * v.s + v.oy] : null;
+  }
+
+  /** Neue Bahn aufbauen: als 3D-Szene oder als statische 2D-Ebenen (Kulisse + Bahn). */
   renderStatic() {
     this.zoomPending = false;
     this.refs.world.classList?.remove('zoom');
-    this.paintStatic();
+    if (this.view3d) this.guard3d(() => this.view3d.setCourse(this.logic.course, this.logic.holeIndex + 1));
+    else if (!this.loading3d) this.paintStatic();
     this.trails = {};
     this.fx = [];
     this.confetti = [];
@@ -774,11 +840,41 @@ class GolfTv {
     this.fx.push({ x, y, t0: this.clock ?? 0, color });
   }
 
+  /** Fehler in der 3D-Darstellung beenden nie das Spiel, sondern nur das 3D. */
+  guard3d(fn) {
+    try {
+      fn();
+    } catch (e) {
+      this.drop3d(e);
+    }
+  }
+
   draw(t) {
     this.clock = t;
+    const c = this.logic.course;
+    if (!c) return;
+    if (this.view3d) return this.guard3d(() => this.draw3d(t));
+    if (this.loading3d && this.stage === 'intro') return; // unter der Bahn-Ansage kurz auf three.js warten
+    this.draw2d(t, c);
+  }
+
+  draw3d(t) {
     const l = this.logic;
-    const c = l.course;
-    if (!c || !this.view) return;
+    this.tickCapsule();
+    const balls = l.players.map(({ id }) => ({
+      id,
+      ball: l.balls[id],
+      active: id === l.current && this.stage === 'play',
+      // noch am Abschlag und nicht dran: liegt am Rand der Matte bereit, ohne Schild
+      waiting: !(id === l.current && this.stage === 'play') && !l.strokes[id][l.holeIndex] && !l.balls[id].sunk,
+    }));
+    const [W, H] = this.stageSize();
+    this.view3d.draw({ balls, time: l.time, aim: this.aim, playing: this.stage === 'play', calm: calm() }, t, W, H);
+  }
+
+  draw2d(t, c) {
+    const l = this.logic;
+    if (!this.view) this.paintStatic();
     const k = perf.resolution();
     const [W, H] = this.stageSize();
     if (k !== this.staticK || W !== this.view.W || H !== this.view.H) this.paintStatic(); // Stufe/Größe gewechselt
