@@ -34,6 +34,9 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
   games/kit/rounds.js   Gerüst für Rundenspiele (Frage → Antworten → Auflösung); Handy-Gegenstück phone/kit.js
   games/<spiel>/     logic.js (reine Regeln, getestet) · tv.js (Anzeige) · phone.js (Handy-Ansichten)
   games/tv-registry.js, phone-registry.js   ← neue Spiele hier eintragen
+  games/tiel/        Haubenalarm: diorama.js Baukasten (Perspektive, Pappkanten, Schatten, Landeflächen) ·
+                     rooms.js die vier festen Kulissen, einmal beim Start gemalt · scenes.js bewegliche Kulissenteile ·
+                     render.js Vögel, Futter, Effekte
   games/golf/render.js  Minigolf in 2D (Rückfall, wenn 3D nicht geht) und gemeinsame Rechnungen (Pfeillänge, Tafel)
   games/golf/3d/     Minigolf in 3D (three.js, nur am TV und erst fürs Spiel geladen): view.js Fläche, Stufen, Schilder ·
                      scene.js Szene und Kamera · field.js Rasen, Zonen, Banden · obstacles.js Hindernisse ·

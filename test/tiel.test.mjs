@@ -456,7 +456,7 @@ test('Haubenalarm-Kulissen und V√∂gel setzen nur echte Farb-Strings (keine Verl√
   const prev = globalThis.document;
   globalThis.document = { createElement: fakeCanvas, fonts: undefined };
   try {
-    const { paintArena } = await import('../web/games/tiel/scenes.js');
+    const { paintArena } = await import('../web/games/tiel/rooms.js');
     const { drawBird } = await import('../web/games/tiel/render.js');
     for (const id of ARENA_IDS) for (const season of [false, true]) paintArena(strictCtx(bad), id, { season, top: 92 });
     const bird = { x: 400, y: 600, facing: 1, vx: 0, vy: 0, ground: true, stun: 0, happy: 1, eat: 0, walk: 0, flap: 0 };
