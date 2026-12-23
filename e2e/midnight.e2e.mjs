@@ -70,6 +70,41 @@ test('Mitternacht: „10“ und „1“ gleich breit mittig im Ring, nichts lieg
   assert.deepEqual(errors, []);
 });
 
+/** Zeichenfläche: interne Breite und Lage auf dem Bildschirm [x, y, Breite, Höhe]. */
+const surface = (tv, id) => tv.evaluate((sel) => {
+  const c = document.querySelector(sel);
+  const r = c.getBoundingClientRect();
+  return { px: c.width, css: [r.x, r.y, r.width, r.height].map(Math.round) };
+}, id);
+
+test('Feuerwerk füllt auf jeder Grafikstufe den Bildschirm, auch beim Stufenwechsel mittendrin und auf kleiner Anzeige', async (t) => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?debug=1&perf=3&silvester=4&final=60&celebrate=30', errors);
+  t.after(closeAll([tv]));
+  await tv.locator('#midnight.celebrate').waitFor({ timeout: 15_000 });
+  for (const [level, px] of [[3, 960], [2, 1440], [0, 1920], [1, 1920], [3, 960]]) {
+    await tv.evaluate((l) => window.__perf.setLevel(l), level);
+    await tv.waitForFunction((w) => document.getElementById('midnight-fireworks').width === w, px, { timeout: 5000 });
+    assert.deepEqual(await surface(tv, '#midnight-fireworks'), { px, css: [0, 0, 1920, 1080] }, `Stufe ${level}`);
+    // Nach dem Wechsel wird weiter über die ganze Breite gezeichnet: Funken im linken und im rechten Viertel
+    await tv.evaluate(() => { window.__seen = [false, false]; });
+    await tv.waitForFunction(() => {
+      const c = document.getElementById('midnight-fireworks');
+      const w = c.width >> 2;
+      const lit = (x) => c.getContext('2d').getImageData(x, 0, w, c.height).data.some((v, i) => i % 4 === 3 && v > 100);
+      window.__seen = [window.__seen[0] || lit(0), window.__seen[1] || lit(c.width - w)];
+      return window.__seen.every(Boolean);
+    }, null, { timeout: 10_000, polling: 200 });
+  }
+
+  // Kleine Anzeige (WebView 960×540): geringere Auflösung schon auf Stufe 0, auch beim Lobby-Feuerwerk
+  await tv.setViewportSize({ width: 960, height: 540 });
+  await tv.goto(`${server.base}/tv/?debug=1&perf=0&season=on`);
+  await tv.waitForFunction(() => document.getElementById('bg-fireworks').width === 960, null, { timeout: 5000 });
+  assert.deepEqual((await surface(tv, '#bg-fireworks')).css, [0, 0, 960, 540]);
+  assert.deepEqual(errors, []);
+});
+
 test('Saisonfrei: kein Countdown; OLED-Abdunklung greift nicht während der Probe', async (t) => {
   const errors = [];
   const tv = await openTv(browser, server.base, '?debug=1&season=off', errors);
