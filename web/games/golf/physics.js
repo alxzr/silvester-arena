@@ -17,40 +17,81 @@
 //             pendelt gleichmäßig zwischen a und b. Beide Bewegungen hängen nur von der Zeit ab (deterministisch).
 //             Ein Ball, der im Fahrweg liegen bleibt, wird regelkonform an den nächsten freien Punkt gelegt.
 //   tee:      [x,y]   hole: [x,y]   par: n
+//
+// Ball-Modell:
+//   • Nach dem Schlag gleitet der Ball kurz, die Reibung dreht ihn an, dann rollt er (v = Tempo, r = Rolltempo).
+//   • Der Rollwiderstand bremst gleichmäßig; Eis, Schnee, Gefälle und Band haben eigene Werte (SURFACE).
+//   • Banden: Je härter der Aufprall, desto mehr Schwung geht verloren; Reibung bremst längs der Bande.
+//   • Loch: echte Kante mit Schwerkraft. Langsame Bälle fallen hinein, schnelle streifen die Kante (Ereignis 'rim')
+//     und verlieren Schwung. z ist die Höhe des Balls über dem Rasen (im Loch negativ).
+//   • Einzelne Zwischenwände haben die halbe Dicke BEAM, geschlossene Banden liegen genau auf ihrer Linie.
 
 export const FIELD = { w: 1600, h: 900 };
 export const BALL_R = 11;
 export const HOLE_R = 19;
-export const MAX_SPEED = 1500; // Einheiten/s bei voller Schlagkraft
 export const STEP = 1 / 240;
 
-const FRICTION = { normal: 1.15, ice: 0.18, snow: 3.6 }; // exponentieller Abrieb pro Sekunde
-const ROLL_DRAG = { normal: 60, ice: 8, snow: 160 }; // konstante Verzögerung (Einheiten/s²)
-const WALL_BOUNCE = 0.72;
-const BUMPER_BOUNCE = 1.05;
+/** Fallbeschleunigung: echt wären rund 5000 (1 Einheit ≈ 1,95 mm) – bewusst höher, damit das Loch verzeiht. */
+const G = 9500;
+/** Halbe Dicke der Zwischenwände (offene Linienzüge in walls). */
+export const BEAM = 5;
+const SPINNER_HALF = 7; // halbe Dicke des Propeller-Balkens
+// mu: Haftung beim Gleiten · a, b: Rollwiderstand a + b·v (Einheiten/s²)
+const SURFACE = {
+  normal: { mu: 1500, a: 430, b: 0 },
+  ice: { mu: 130, a: 26, b: 0.1 },
+  snow: { mu: 1800, a: 800, b: 2.2 },
+  boost: { mu: 1500, a: 70, b: 0.9 },
+  belt: { mu: 1700, a: 430, b: 0 }, // rollt wie auf Rasen, nur fährt der Boden mit
+};
 const STOP_SPEED = 6;
-const SINK_SPEED = 560; // schneller rollt der Ball über das Loch hinweg
 const BOOST_ACCEL = 1400;
-const BELT_GRIP = 3.2; // wie schnell das Band den Ball mitnimmt (1/s)
 const KICK_SPEED = 520; // Mindest-Rückstoß eines Gummi-Bumpers
-const MOVER_BOUNCE = 0.8;
-const SPEED_CAP = 1800; // nach Stößen beweglicher Teile/Bumper nie schneller (kein Tunneln durch Banden)
+const CONTACT = 12; // sanftere Berührungen sind kein Aufprall (kein Ereignis, kein Ton)
+const SPEED_CAP = 1800; // nie schneller (7,5 Einheiten je Schritt < Ballradius: kein Tunneln durch Banden)
+// Kommt der Ball in STUCK_S Sekunden nicht STUCK_DIST weit, liegt er: Band oder Gefälle drückt ihn gegen eine
+// Bande, oder er tänzelt mit Drall an der Bandkante hin und her.
+const STUCK_S = 1;
+const STUCK_DIST = 8;
 export const MAX_ROLL = 30; // Sicherheitsnetz: nach so vielen Sekunden bleibt jeder Ball liegen
 
-/** Erzeugt einen Ball an Position p. */
+/**
+ * Rollweite eines freien Schlags auf Rasen (Einheiten) für eine Schlagstärke 0..1. Die Formel stammt vom
+ * früheren Reibungsmodell – so reicht jede Stärke am Handy so weit, wie es alle gewohnt sind.
+ */
+export function reach(power) {
+  const p = Math.max(0, Math.min(1, power));
+  const v = 1500 * (0.04 + 0.96 * p * p ** 0.35); // feinere Kontrolle bei kleinen Schlägen
+  return v / 1.15 - (60 / 1.15 ** 2) * Math.log(1 + (1.15 * v) / 60);
+}
+
+/** Abschlagtempo, das auf Rasen genau reach(power) ergibt: Gleiten bis 5/7 des Tempos, dann Rollen. */
+export function launchSpeed(power) {
+  const { mu, a } = SURFACE.normal;
+  return Math.sqrt(reach(power) / (12 / 49 / mu + 25 / 98 / a));
+}
+
+/** Erzeugt einen Ball an Position p. vx/vy: Tempo, rx/ry: Rolltempo, z/vz: Höhe, hit: Härte des letzten Aufpralls. */
 export function makeBall([x, y]) {
-  return { x, y, vx: 0, vy: 0, moving: false, sunk: false, lastRest: [x, y] };
+  return { x, y, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, hit: 0, moving: false, sunk: false, lastRest: [x, y] };
+}
+
+/** Ball sofort anhalten und auf den Boden legen. */
+export function halt(ball) {
+  ball.vx = ball.vy = ball.vz = ball.rx = ball.ry = ball.z = 0;
+  ball.moving = false;
 }
 
 export function shoot(ball, angle, power) {
-  const p = Math.max(0, Math.min(1, power));
-  const speed = MAX_SPEED * (0.04 + 0.96 * p * p ** 0.35); // feinere Kontrolle bei kleinen Schlägen
+  const speed = launchSpeed(power);
+  halt(ball);
   ball.vx = Math.cos(angle) * speed;
   ball.vy = Math.sin(angle) * speed;
-  ball.moving = speed > 0;
+  ball.moving = true;
   ball.lastRest = [ball.x, ball.y];
   ball.restLock = ball.portalLock ?? null; // lag der Ball im Kamin-Ausgang, gilt die Sperre nach Wasser wieder
   ball.rollTime = 0;
+  ball.still = null;
 }
 
 export function pointInPoly([x, y], poly) {
@@ -79,181 +120,256 @@ export function spinnerSegment(s, t) {
   return [[s.x - dx, s.y - dy], [s.x + dx, s.y + dy]];
 }
 
-/** Alle Wandsegmente der Bahn (ohne Spinner). Wird gecacht. */
-export function segmentsOf(course) {
-  if (course._segs) return course._segs;
-  const segs = [];
+/** Alle Bandenstücke der Bahn mit ihrer halben Dicke: {seg:[[x,y],[x,y]], half}. Wird gecacht. */
+export function wallsOf(course) {
+  if (course._walls) return course._walls;
+  const list = [];
   for (const w of course.walls) {
     const pts = w.points ?? w;
-    const closed = w.closed ?? false;
-    for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i], pts[i + 1]]);
-    if (closed) segs.push([pts[pts.length - 1], pts[0]]);
+    const half = w.closed ? 0 : BEAM;
+    for (let i = 0; i < pts.length - 1; i++) list.push({ seg: [pts[i], pts[i + 1]], half });
+    if (w.closed) list.push({ seg: [pts[pts.length - 1], pts[0]], half });
   }
-  Object.defineProperty(course, '_segs', { value: segs, enumerable: false });
-  return segs;
+  Object.defineProperty(course, '_walls', { value: list, enumerable: false });
+  return list;
 }
 
-function collideSegment(ball, [a, b], bounce) {
-  const ex = b[0] - a[0];
-  const ey = b[1] - a[1];
-  const len2 = ex * ex + ey * ey || 1;
-  let t = ((ball.x - a[0]) * ex + (ball.y - a[1]) * ey) / len2;
-  t = Math.max(0, Math.min(1, t));
-  const cx = a[0] + ex * t;
-  const cy = a[1] + ey * t;
-  let nx = ball.x - cx;
-  let ny = ball.y - cy;
-  const d = Math.hypot(nx, ny);
-  if (d >= BALL_R || d === 0) return false;
-  nx /= d;
-  ny /= d;
-  ball.x = cx + nx * BALL_R;
-  ball.y = cy + ny * BALL_R;
-  const vn = ball.vx * nx + ball.vy * ny;
-  if (vn < 0) {
-    ball.vx -= (1 + bounce) * vn * nx;
-    ball.vy -= (1 + bounce) * vn * ny;
-  }
-  return true;
+/** Nur die Mittellinien der Banden (ohne Spinner). */
+export function segmentsOf(course) {
+  return wallsOf(course).map((w) => w.seg);
 }
 
-function collideCircle(ball, c, bounce) {
-  let nx = ball.x - c.x;
-  let ny = ball.y - c.y;
-  const d = Math.hypot(nx, ny);
-  const min = BALL_R + c.r;
-  if (d >= min || d === 0) return false;
-  nx /= d;
-  ny /= d;
-  ball.x = c.x + nx * min;
-  ball.y = c.y + ny * min;
-  const vn = ball.vx * nx + ball.vy * ny;
-  if (vn < 0) {
-    ball.vx -= (1 + bounce) * vn * nx;
-    ball.vy -= (1 + bounce) * vn * ny;
-  }
-  return true;
-}
+// ---------- Stöße ----------
 
 /**
- * Ein Physikschritt. t = Simulationszeit (für Spinner).
- * @returns {null|'sunk'|'water'|'stopped'|'bump'|'wall'} Ereignis dieses Schritts
+ * Stoß an einer Fläche mit Normale n (zum Ball) und Flächengeschwindigkeit s.
+ * e0: Rückprall bei sanfter Berührung, f: Reibung längs der Fläche.
+ * @returns {number} Aufpralltempo (0 = Ball entfernt sich schon)
  */
-export function step(course, ball, t, dt = STEP) {
-  if (!ball.moving || ball.sunk) return null;
+function bounce(ball, nx, ny, sx, sy, e0, f) {
+  const rvx = ball.vx - sx;
+  const rvy = ball.vy - sy;
+  const hit = -(rvx * nx + rvy * ny);
+  if (hit <= 0) return 0;
+  const e = e0 - 0.14 * Math.min(1, hit / 1200); // harter Aufprall verliert anteilig mehr
+  const vt = -rvx * ny + rvy * nx;
+  const rest = vt - Math.sign(vt) * Math.min(Math.abs(vt) * 0.28, f * (1 + e) * hit);
+  ball.vx = sx + e * hit * nx - rest * ny;
+  ball.vy = sy + e * hit * ny + rest * nx;
+  // Drall: die Rollbewegung dreht an der Bande nur teilweise um – der Ball „zieht“ kurz nach
+  const rn = ball.rx * nx + ball.ry * ny;
+  if (rn < 0) {
+    ball.rx -= 1.4 * rn * nx;
+    ball.ry -= 1.4 * rn * ny;
+  }
+  ball.hit = hit;
+  return hit;
+}
+
+/** Ball aus einem runden Körper (Mittelpunkt/nächster Punkt cx,cy, Radius r) schieben und abprallen lassen. -1 = keine Berührung. */
+function collideRound(ball, cx, cy, r, e, f, sx = 0, sy = 0) {
+  let nx = ball.x - cx;
+  let ny = ball.y - cy;
+  let d = Math.hypot(nx, ny);
+  if (d >= BALL_R + r) return -1;
+  if (d < 1e-9) { // genau in der Mitte: in Laufrichtung des Hindernisses hinaus
+    nx = sx || (sy ? 0 : 1);
+    ny = sy;
+    d = Math.hypot(nx, ny);
+  }
+  nx /= d;
+  ny /= d;
+  ball.x = cx + nx * (BALL_R + r);
+  ball.y = cy + ny * (BALL_R + r);
+  return bounce(ball, nx, ny, sx, sy, e, f);
+}
+
+/** Banden, Bumper, Propeller und bewegliche Hindernisse. */
+function stepObstacles(course, ball, t) {
   let event = null;
-
-  const zone = zoneAt(course, ball.x, ball.y);
-  const surface = zone && (zone.type === 'ice' || zone.type === 'snow') ? zone.type : 'normal';
-  if (zone?.type === 'boost') {
-    const [dx, dy] = zone.dir;
-    const acc = zone.accel ?? BOOST_ACCEL;
-    ball.vx += dx * acc * dt;
-    ball.vy += dy * acc * dt;
-  } else if (zone?.type === 'belt') {
-    const k = 1 - Math.exp(-BELT_GRIP * dt);
-    ball.vx += (zone.dir[0] * zone.speed - ball.vx) * k;
-    ball.vy += (zone.dir[1] * zone.speed - ball.vy) * k;
-  } else if (zone?.type === 'wind') {
-    const acc = windAccel(zone, t);
-    ball.vx += zone.dir[0] * acc * dt;
-    ball.vy += zone.dir[1] * acc * dt;
+  for (const { seg, half } of wallsOf(course)) {
+    const [cx, cy] = closestOnSeg(ball.x, ball.y, seg);
+    if (collideRound(ball, cx, cy, half, 0.84, 0.16) > CONTACT) event = 'wall';
   }
-
-  // Reibung
-  let speed = Math.hypot(ball.vx, ball.vy);
-  if (speed > 0) {
-    const after = Math.max(0, speed * Math.exp(-FRICTION[surface] * dt) - ROLL_DRAG[surface] * dt);
-    ball.vx *= after / speed;
-    ball.vy *= after / speed;
-  }
-
-  ball.x += ball.vx * dt;
-  ball.y += ball.vy * dt;
-
-  for (const seg of segmentsOf(course)) if (collideSegment(ball, seg, WALL_BOUNCE)) event = 'wall';
   for (const b of course.bumpers ?? []) {
-    if (!collideCircle(ball, b, BUMPER_BOUNCE)) continue;
-    event = 'bump';
+    const hit = collideRound(ball, b.x, b.y, b.r, 0.9, 0.12);
+    if (hit < 0) continue;
+    if (hit > CONTACT) event = 'bump';
     if (b.kick) {
       // Gummi-Bumper: mindestens KICK_SPEED vom Mittelpunkt weg
-      const d = Math.hypot(ball.x - b.x, ball.y - b.y) || 1;
-      const nx = (ball.x - b.x) / d;
-      const ny = (ball.y - b.y) / d;
+      const nx = (ball.x - b.x) / (b.r + BALL_R);
+      const ny = (ball.y - b.y) / (b.r + BALL_R);
       const vn = ball.vx * nx + ball.vy * ny;
       if (vn < KICK_SPEED) {
         ball.vx += (KICK_SPEED - vn) * nx;
         ball.vy += (KICK_SPEED - vn) * ny;
       }
-      capSpeed(ball);
       event = 'kick';
     }
   }
   for (const s of course.spinners ?? []) {
-    if (collideSegment(ball, spinnerSegment(s, t), 0.9)) {
-      // der Balken schiebt den Ball zusätzlich in Drehrichtung an
-      const rx = ball.x - s.x;
-      const ry = ball.y - s.y;
-      ball.vx += -ry * s.speed * 0.5;
-      ball.vy += rx * s.speed * 0.5;
-      event = 'bump';
-    }
+    // der Balken nimmt den Ball mit dem Tempo der Berührstelle mit
+    const [cx, cy] = closestOnSeg(ball.x, ball.y, spinnerSegment(s, t));
+    if (collideRound(ball, cx, cy, SPINNER_HALF, 0.8, 0.2, -(cy - s.y) * s.speed, (cx - s.x) * s.speed) > CONTACT) event = 'bump';
   }
-
   for (const m of course.movers ?? []) {
-    if (collideMover(ball, m, t)) event = 'mover';
+    const st = moverState(m, t);
+    const { cx, cy } = moverGap(st, ball.x, ball.y);
+    if (collideRound(ball, cx, cy, st.r, 0.84, 0.12, st.vx, st.vy) > CONTACT) event = 'mover';
   }
+  const v = Math.hypot(ball.vx, ball.vy);
+  if (v > SPEED_CAP) {
+    ball.vx *= SPEED_CAP / v;
+    ball.vy *= SPEED_CAP / v;
+  }
+  return event;
+}
 
-  // Portale
-  const portalEvent = stepPortals(course, ball);
-  if (portalEvent) event = portalEvent;
+// ---------- Rasen und Loch ----------
 
-  // Loch
-  const [hx, hy] = course.hole;
+/** Hangkraft eines Gefälles läuft am Rand weich an (gewölbter Übergang statt Kante). */
+function slopeFactor(z, x, y) {
+  let d = Infinity;
+  for (let i = 0, j = z.poly.length - 1; i < z.poly.length; j = i++) {
+    const [cx, cy] = closestOnSeg(x, y, [z.poly[j], z.poly[i]]);
+    d = Math.min(d, Math.hypot(x - cx, y - cy));
+  }
+  const k = Math.min(1, d / 45);
+  return 0.25 + 0.75 * k * k * (3 - 2 * k);
+}
+
+/** Schub, Gleitreibung und Rollwiderstand, solange der Ball auf dem Boden liegt. */
+function stepGround(ball, zone, t, dt) {
+  const sf = SURFACE[zone?.type] ?? SURFACE.normal;
+  let bx = 0; // Tempo des Untergrunds (Förderband)
+  let by = 0;
+  let acc = 0;
+  if (zone?.type === 'boost') acc = (zone.accel ?? BOOST_ACCEL) * (zone.look === 'slope' ? slopeFactor(zone, ball.x, ball.y) : 1);
+  else if (zone?.type === 'wind') acc = windAccel(zone, t);
+  else if (zone?.type === 'belt') {
+    bx = zone.dir[0] * zone.speed;
+    by = zone.dir[1] * zone.speed;
+  }
+  if (acc) {
+    const ax = zone.dir[0] * acc * dt;
+    const ay = zone.dir[1] * acc * dt;
+    ball.vx += ax;
+    ball.vy += ay;
+    ball.rx += ax;
+    ball.ry += ay;
+  }
+  // Gleiten: die Unterseite rutscht mit s über den Boden; Reibung bremst v und dreht den Ball an (Kugel: Faktor 5/2)
+  const sx = ball.vx - bx - ball.rx;
+  const sy = ball.vy - by - ball.ry;
+  const s = Math.hypot(sx, sy);
+  if (s > 1e-6) {
+    const dv = Math.min(sf.mu * dt, s / 3.5) / s;
+    ball.vx -= sx * dv;
+    ball.vy -= sy * dv;
+    ball.rx += sx * dv * 2.5;
+    ball.ry += sy * dv * 2.5;
+  }
+  if (s >= 2) return;
+  // Rollwiderstand gegen den Boden bzw. das Band
+  const wx = ball.vx - bx;
+  const wy = ball.vy - by;
+  const w = Math.hypot(wx, wy);
+  if (w === 0) return;
+  const k = Math.max(0, w - (sf.a + sf.b * w) * dt) / w;
+  ball.vx = bx + wx * k;
+  ball.vy = by + wy * k;
+  ball.rx *= k;
+  ball.ry *= k;
+}
+
+/** Lochkante und Boden: der Ball stützt sich an der Kante ab, bis sein Mittelpunkt darunter liegt. */
+function stepHole([hx, hy], ball) {
   const dh = Math.hypot(ball.x - hx, ball.y - hy);
-  speed = Math.hypot(ball.vx, ball.vy);
-  if (dh < HOLE_R) {
-    if (speed < SINK_SPEED) {
-      ball.sunk = true;
-      ball.moving = false;
-      ball.x = hx;
-      ball.y = hy;
-      ball.vx = ball.vy = 0;
-      return 'sunk';
-    }
-    // zu schnell: der Rand lenkt leicht ab und bremst
-    const pull = 1 - dh / HOLE_R;
-    ball.vx += ((hx - ball.x) / (dh || 1)) * pull * 900 * dt;
-    ball.vy += ((hy - ball.y) / (dh || 1)) * pull * 900 * dt;
-    ball.vx *= 0.995;
-    ball.vy *= 0.995;
+  if (dh >= HOLE_R) {
+    if (ball.z < 0) {
+      ball.z = 0;
+      ball.vz = ball.vz < -90 ? -0.3 * ball.vz : 0;
+    } else if (ball.vz <= 0 && ball.z < 0.05) ball.z = ball.vz = 0;
+    return null;
   }
+  let event = null;
+  const ux = dh ? (ball.x - hx) / dh : 1;
+  const uy = dh ? (ball.y - hy) / dh : 0;
+  const h = HOLE_R - dh; // waagerechter Abstand zur Kante
+  const v = ball.z + BALL_R; // Höhe des Mittelpunkts über der Kante
+  const d = Math.hypot(h, v);
+  if (d < BALL_R && v > -BALL_R) {
+    // Normale: weg von der Kante (nach innen und oben)
+    const nh = h / d;
+    const nv = v / d;
+    ball.x -= ux * nh * (BALL_R - d);
+    ball.y -= uy * nh * (BALL_R - d);
+    ball.z += nv * (BALL_R - d);
+    const vn = -(ball.vx * ux + ball.vy * uy) * nh + ball.vz * nv;
+    if (vn < 0) {
+      const j = -1.12 * vn;
+      ball.vx -= ux * nh * j;
+      ball.vy -= uy * nh * j;
+      ball.vz += nv * j;
+      if (vn < -60) {
+        event = 'rim';
+        ball.hit = -vn;
+      }
+    }
+  }
+  if (ball.z < -BALL_R) {
+    halt(ball);
+    ball.sunk = true;
+    return 'sunk';
+  }
+  return event;
+}
 
-  if (zoneAt(course, ball.x, ball.y)?.type === 'water') {
-    ball.x = ball.lastRest[0];
-    ball.y = ball.lastRest[1];
+/**
+ * Ein Physikschritt. t = Simulationszeit (für alles Bewegliche).
+ * @returns {null|'sunk'|'water'|'stopped'|'wall'|'bump'|'kick'|'mover'|'portal'|'rim'} Ereignis dieses Schritts
+ */
+export function step(course, ball, t, dt = STEP) {
+  if (!ball.moving || ball.sunk) return null;
+  const [hx, hy] = course.hole;
+  if (ball.z <= 0 && Math.hypot(ball.x - hx, ball.y - hy) >= HOLE_R) stepGround(ball, zoneAt(course, ball.x, ball.y), t, dt);
+  else ball.vz -= G * dt;
+  ball.x += ball.vx * dt;
+  ball.y += ball.vy * dt;
+  ball.z += ball.vz * dt;
+
+  let event = stepHole(course.hole, ball);
+  if (event === 'sunk') return event;
+  event = stepObstacles(course, ball, t) ?? event;
+  event = stepPortals(course, ball) ?? event;
+
+  const here = zoneAt(course, ball.x, ball.y)?.type;
+  if (here === 'water' && ball.z <= 0) {
+    ball.splashAt = [ball.x, ball.y];
+    [ball.x, ball.y] = ball.lastRest;
     ball.portalLock = ball.restLock ?? null; // sonst beamt der nächste Schlag sofort zurück
-    ball.vx = ball.vy = 0;
-    ball.moving = false;
+    halt(ball);
     return 'water';
   }
 
   ball.rollTime = (ball.rollTime ?? 0) + dt;
-  if ((speed < STOP_SPEED && zoneAt(course, ball.x, ball.y)?.type !== 'boost') || ball.rollTime > MAX_ROLL) {
-    ball.vx = ball.vy = 0;
-    ball.moving = false;
+  const onGround = ball.z === 0 && Math.hypot(ball.x - hx, ball.y - hy) >= HOLE_R;
+  const driven = here === 'boost' || here === 'belt'; // dort schiebt der Untergrund auch einen stehenden Ball wieder an
+  const slow = !driven && Math.hypot(ball.vx, ball.vy) < STOP_SPEED;
+  if ((onGround && (slow || isStuck(ball))) || ball.rollTime > MAX_ROLL) {
+    halt(ball);
     if (course.movers?.length) clearOfMovers(course, ball);
     return 'stopped';
   }
   return event;
 }
 
-function capSpeed(ball) {
-  const v = Math.hypot(ball.vx, ball.vy);
-  if (v > SPEED_CAP) {
-    ball.vx *= SPEED_CAP / v;
-    ball.vy *= SPEED_CAP / v;
-  }
+/** Kommt der Ball nicht mehr vom Fleck? */
+function isStuck(ball) {
+  const s = ball.still;
+  if (s && Math.hypot(ball.x - s.x, ball.y - s.y) < STUCK_DIST) return ball.rollTime - s.at > STUCK_S;
+  ball.still = { x: ball.x, y: ball.y, at: ball.rollTime };
+  return false;
 }
 
 /** Aktuelle Windbeschleunigung (Böen: 15–100 % der Stärke, periodisch). */
@@ -306,29 +422,6 @@ function moverGap(st, x, y) {
   return { cx, cy, d: Math.hypot(x - cx, y - cy) - st.r };
 }
 
-function collideMover(ball, m, t) {
-  const st = moverState(m, t);
-  const { cx, cy, d } = moverGap(st, ball.x, ball.y);
-  if (d >= BALL_R) return false;
-  const dist = d + st.r;
-  let nx = ball.x - cx;
-  let ny = ball.y - cy;
-  if (dist < 1e-9) { nx = st.vx || 1; ny = st.vy; }
-  const n = Math.hypot(nx, ny) || 1;
-  nx /= n;
-  ny /= n;
-  ball.x = cx + nx * (st.r + BALL_R);
-  ball.y = cy + ny * (st.r + BALL_R);
-  // Stoß im mitbewegten System: relative Normalgeschwindigkeit umkehren
-  const vn = (ball.vx - st.vx) * nx + (ball.vy - st.vy) * ny;
-  if (vn < 0) {
-    ball.vx -= (1 + MOVER_BOUNCE) * vn * nx;
-    ball.vy -= (1 + MOVER_BOUNCE) * vn * ny;
-  }
-  capSpeed(ball);
-  return true;
-}
-
 const SWEEP_SAMPLES = 120;
 
 /** Vorab abgetastete Lagen über eine Periode (für „liegt im Fahrweg?“). */
@@ -350,15 +443,19 @@ function segsCross([ax, ay], [bx, by], [cx, cy], [dx, dy]) {
   return o(ax, ay, bx, by, cx, cy) !== o(ax, ay, bx, by, dx, dy) && o(cx, cy, dx, dy, ax, ay) !== o(cx, cy, dx, dy, bx, by);
 }
 
-/** Freier Ruheplatz? (kein Fahrweg, kein Wasser, nicht an Banden/Bumpern, ohne eine Bande zu überqueren) */
+/** Freier Ruheplatz? (kein Fahrweg, kein Wasser, nicht an Banden/Bumpern, Loch oder Kamin, ohne eine Bande zu überqueren) */
 export function restSpotOk(course, from, [x, y]) {
   if (course.movers?.some((m) => inSweep(m, x, y))) return false;
   const z = zoneAt(course, x, y)?.type;
   if (z === 'water' || z === 'boost' || z === 'belt') return false;
-  for (const [a, b] of segmentsOf(course)) {
-    const [cx, cy] = closestOnSeg(x, y, [a, b]);
-    if (Math.hypot(x - cx, y - cy) < BALL_R + 3) return false;
-    if (segsCross(from, [x, y], a, b)) return false;
+  for (const { seg, half } of wallsOf(course)) {
+    const [cx, cy] = closestOnSeg(x, y, seg);
+    if (Math.hypot(x - cx, y - cy) < half + BALL_R + 3) return false;
+    if (segsCross(from, [x, y], ...seg)) return false;
+  }
+  if (Math.hypot(x - course.hole[0], y - course.hole[1]) < HOLE_R + 3) return false;
+  for (const p of course.portals ?? []) {
+    for (const q of [p.a, p.b]) if (Math.hypot(x - q[0], y - q[1]) < (p.r ?? PORTAL_R) + 3) return false;
   }
   for (const b of course.bumpers ?? []) if (Math.hypot(x - b.x, y - b.y) < b.r + BALL_R + 3) return false;
   return true;
@@ -422,6 +519,6 @@ export function simulateShot(course, start, angle, power, maxSeconds = 20, t0 = 
     if (e) last = e;
     t += STEP;
   }
-  if (ball.moving) { ball.moving = false; ball.vx = ball.vy = 0; }
+  if (ball.moving) halt(ball);
   return { ball, event: last, seconds: t - t0 };
 }

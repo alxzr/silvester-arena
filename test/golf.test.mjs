@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  makeBall, shoot, step, simulateShot, pointInPoly, segmentsOf, zoneAt, moverState, inSweep, windAccel, BALL_R, STEP, MAX_ROLL,
+  makeBall, shoot, step, simulateShot, pointInPoly, segmentsOf, zoneAt, moverState, inSweep, windAccel, wallsOf, reach, launchSpeed,
+  BALL_R, HOLE_R, PORTAL_R, BEAM, STEP, MAX_ROLL,
 } from '../web/games/golf/physics.js';
 import { COURSES, WORLDS, HOLE_COUNTS, pickHoles } from '../web/games/golf/courses.js';
 import { GolfGame, EXTRA_STROKES } from '../web/games/golf/logic.js';
@@ -188,25 +189,25 @@ test('Zug verfällt: +1 Schlag, nächster ist dran; nur der Aktive', () => {
   assert.equal(g.current, 'b');
 });
 
-// ---- Regression: die alten 12 Bahnen verhalten sich genau wie vor dem Ausbau ----------------------
-// Aufgenommen mit der Physik vor den neuen Elementen: [Winkel, Kraft, x, y, Ereignis, Sekunden] je Bahn.
-const LEGACY = [
-  [[0,0.3,525.6415,450,"stopped",1.6667],[0,0.65,939.8597,450,"stopped",2.4],[0.35,1,1385.9542,373.4958,"stopped",2.7417],[-0.8,0.5,610.3032,460.3702,"stopped",2.025],[2.2,0.8,465.4903,426.8179,"stopped",2.2083],[1.3,0.2,351.6549,564.0243,"stopped",1.3542]],
-  [[0,0.3,465.6415,450,"stopped",1.6667],[0,0.65,879.8597,450,"stopped",2.4],[0.35,1,1334.9341,510.3896,"stopped",2.8333],[-0.8,0.5,551.8818,324.0601,"stopped",2.0333],[2.2,0.8,429.5942,326.3194,"stopped",2.35],[1.3,0.2,291.6549,564.0243,"stopped",1.3542]],
-  [[0.3523,0.3,463.0114,355.9581,"stopped",1.6667],[0.3523,0.65,850.1207,344.9095,"stopped",2.375],[0.7023,1,1132.0488,294.5889,"stopped",2.7083],[-0.4477,0.5,651.6137,203.4435,"stopped",2.1],[2.5523,0.8,560.7819,177.8957,"stopped",2.35],[1.6523,0.2,260.3658,402.9439,"stopped",1.3542]],
-  [[0,0.3,465.6415,450,"stopped",1.6667],[0,0.65,1340,450,"sunk",2.0917],[0.35,1,260,450,"water",0.4208],[-0.8,0.5,626.8971,310.8659,"stopped",5.3208],[2.2,0.8,429.9626,394.5318,"stopped",2.35],[1.3,0.2,291.6549,564.0243,"stopped",1.3542]],
-  [[0,0.3,525.6415,450,"stopped",1.6667],[0,0.65,681.6763,523.669,"stopped",2.3167],[0.35,1,374.4433,500.0814,"stopped",2.5875],[-0.8,0.5,611.6394,340.9527,"stopped",2.0292],[2.2,0.8,471.5368,308.3647,"stopped",2.35],[1.3,0.2,351.6549,564.0243,"stopped",1.3542]],
-  [[1.54,0.3,286.0113,363.2322,"stopped",1.4583],[1.54,0.65,297.76,212.8902,"stopped",1.925],[1.89,1,316.6265,397.3481,"stopped",2.2292],[0.74,0.5,588.7835,300.6005,"stopped",2.0417],[3.74,0.8,551.3707,392.4714,"stopped",2.35],[2.84,0.2,167.0044,325.1509,"stopped",1.3542]],
-  [[0.3006,0.3,496.4204,360.8891,"stopped",1.6667],[0.3006,0.65,317.1661,477.2119,"stopped",2.1708],[0.6506,1,208.7127,572.3357,"stopped",2.4708],[-0.4994,0.5,468.9011,202.5324,"stopped",1.9042],[2.5006,0.8,527.4468,705.5876,"stopped",2.375],[1.6006,0.2,296.4737,418.2842,"stopped",1.3542]],
-  [[0,0.3,675.6415,450,"stopped",1.6667],[0,0.65,800,450,"sunk",0.4958],[0.35,1,800,450,"sunk",1.1375],[-0.8,0.5,766.3532,144.8633,"stopped",2.1333],[2.2,0.8,916.9455,768.7111,"stopped",2.4],[1.3,0.2,501.6549,564.0243,"stopped",1.3542]],
-  [[-0.348,0.3,473.3147,549.8725,"stopped",1.6667],[-0.348,0.65,1074.6376,331.7343,"stopped",2.8667],[0.002,1,322.0119,346.8966,"stopped",3.2125],[-1.148,0.5,454.5316,232.0923,"stopped",2.1333],[1.852,0.8,235.4987,271.477,"stopped",2.35],[0.952,0.2,348.6418,716.3944,"stopped",1.3542]],
-  [[0.1127,0.3,484.337,473.1268,"stopped",1.6667],[0.1127,0.65,570.0407,517.7324,"stopped",2.1625],[0.4627,1,285.1226,417.1458,"stopped",2.5875],[-0.6873,0.5,605.3598,317.0102,"stopped",2.0583],[2.3127,0.8,465.7088,350.1542,"stopped",2.35],[1.4127,0.2,298.6308,566.8609,"stopped",1.3542]],
-  [[0,0.3,260,450,"water",1.8292],[0,0.65,260,450,"water",0.9042],[0.35,1,260,450,"water",3.3292],[-0.8,0.5,552.9644,256.0566,"stopped",2.0375],[2.2,0.8,1042.2936,353.8304,"stopped",12.0083],[1.3,0.2,291.6549,564.0243,"stopped",1.3542]],
-  [[-0.3161,0.3,465.453,556.0738,"stopped",1.6667],[-0.3161,0.65,859.1488,427.3091,"stopped",2.4],[0.0339,1,701.7413,657.9709,"stopped",2.5958],[-1.1161,0.5,456.815,237.8563,"stopped",2.1333],[1.8839,0.8,260.1119,276.1035,"stopped",2.35],[0.9839,0.2,335.5325,718.5347,"stopped",1.3542]],
+// ---- Regression: feste Schläge auf den ersten 12 Bahnen -------------------------------------------
+// Aufgenommen mit dem Roll-Modell (Gleiten → Rollen, Lochkante): [Winkel, Kraft, x, y, Ereignis, Sekunden] je Bahn.
+const RECORDED = [
+  [[0,0.3,525.7995,450,"stopped",0.9583],[0,0.65,941.6855,450,"stopped",1.6708],[0.35,1,1295.0003,392.2636,"stopped",2.1125],[-0.8,0.5,552.3141,434.3824,"stopped",1.1333],[2.2,0.8,333.258,363.7701,"stopped",1.2125],[1.3,0.2,351.9166,564.967,"stopped",0.725]],
+  [[0,0.3,465.7995,450,"stopped",0.9583],[0,0.65,881.6855,450,"stopped",1.6708],[0.35,1,1265.8171,522.8297,"stopped",2.1375],[-0.8,0.5,520.2795,311.1009,"stopped",1.1958],[2.2,0.8,312.6437,484.3959,"stopped",1.2667],[1.3,0.2,291.9166,564.967,"stopped",0.725]],
+  [[0.3523,0.3,463.1596,356.0126,"stopped",0.9583],[0.3523,0.65,818.618,349.9616,"stopped",1.575],[0.7023,1,844.3088,211.1173,"stopped",1.6458],[-0.4477,0.5,631.5483,199.8156,"stopped",1.2917],[2.5523,0.8,394.1735,307.3774,"stopped",1.2375],[1.6523,0.2,260.2861,403.919,"stopped",0.725]],
+  [[0,0.3,465.7995,450,"stopped",0.9583],[0,0.65,1336.5019,450,"sunk",2.0417],[0.35,1,260,450,"water",0.5542],[-0.8,0.5,534.5325,248.9892,"stopped",1.2375],[2.2,0.8,321.3579,544.3561,"stopped",1.2875],[1.3,0.2,291.9166,564.967,"stopped",0.725]],
+  [[0,0.3,525.7995,450,"stopped",0.9583],[0,0.65,739.3708,511.4331,"stopped",1.3875],[0.35,1,530.3203,568.1097,"stopped",1.6333],[-0.8,0.5,576.5881,326.3008,"stopped",1.1875],[2.2,0.8,355.0741,463.7796,"stopped",1.2708],[1.3,0.2,351.9166,564.967,"stopped",0.725]],
+  [[1.54,0.3,285.3415,370.9398,"stopped",0.7875],[1.54,0.65,292.5787,172.5893,"stopped",1.2042],[1.89,1,202.1978,252.0616,"stopped",1.2667],[0.74,0.5,533.9126,321.9952,"stopped",1.1542],[3.74,0.8,382.7573,265.2319,"stopped",1.2333],[2.84,0.2,166.0703,325.4415,"stopped",0.725]],
+  [[0.3006,0.3,496.5712,360.9359,"stopped",0.9583],[0.3006,0.65,368.7323,440.0864,"stopped",1.2958],[0.6506,1,225.3198,704.8146,"stopped",1.6292],[-0.4994,0.5,488.0323,185.0541,"stopped",1.0875],[2.5006,0.8,433.6182,644.2972,"stopped",1.4833],[1.6006,0.2,296.4445,419.2621,"stopped",0.725]],
+  [[0,0.3,675.7995,450,"stopped",0.9583],[0,0.65,798.8723,450,"sunk",0.5458],[0.35,1,579.3931,485.7636,"stopped",1.3583],[-0.8,0.5,767.4819,143.7011,"stopped",1.3833],[2.2,0.8,788.0094,711.2957,"stopped",1.4458],[1.3,0.2,501.9166,564.967,"stopped",0.725]],
+  [[-0.348,0.3,473.4632,549.8186,"stopped",0.9583],[-0.348,0.65,1069.9168,333.4469,"stopped",2.0917],[0.002,1,732.113,626.1116,"stopped",1.75],[-1.148,0.5,455.1963,230.6149,"stopped",1.3833],[1.852,0.8,178.3148,410.602,"stopped",1.3583],[0.952,0.2,349.2093,717.1913,"stopped",0.725]],
+  [[0.1127,0.3,484.4939,473.1445,"stopped",0.9583],[0.1127,0.65,597.5036,510.896,"stopped",1.3958],[0.4627,1,462.3441,514.6088,"stopped",1.6],[-0.6873,0.5,579.2935,308.1968,"stopped",1.2333],[2.3127,0.8,329.7369,502.0807,"stopped",1.2458],[1.4127,0.2,298.7848,567.8271,"stopped",0.725]],
+  [[0,0.3,260,450,"water",1.4333],[0,0.65,260,450,"water",0.8625],[0.35,1,260,450,"water",3.1292],[-0.8,0.5,534.5325,248.9892,"stopped",1.2375],[2.2,0.8,321.3579,544.3561,"stopped",1.2875],[1.3,0.2,291.9166,564.967,"stopped",0.725]],
+  [[-0.3161,0.3,465.6031,556.0247,"stopped",0.9583],[-0.3161,0.65,860.8841,426.7415,"stopped",1.6708],[0.0339,1,773.4087,652.7914,"stopped",1.8417],[-1.1161,0.5,457.5265,236.4009,"stopped",1.3833],[1.8839,0.8,194.9907,424.5575,"stopped",1.3333],[0.9839,0.2,336.0742,719.3493,"stopped",0.725]],
 ];
 
-for (const [i, rows] of LEGACY.entries()) {
-  test(`Regression Bahn ${i + 1} „${COURSES[i].name}“: feste Schläge enden wie früher`, () => {
+for (const [i, rows] of RECORDED.entries()) {
+  test(`Regression Bahn ${i + 1} „${COURSES[i].name}“: feste Schläge enden wie aufgenommen`, () => {
     const c = COURSES[i];
     for (const [a, p, x, y, event, seconds] of rows) {
       const r = simulateShot(c, c.tee, a, p);
@@ -317,12 +318,12 @@ test('Pendel und Schieber bewegen sich deterministisch und periodisch', () => {
 test('Bewegliches Hindernis: Ball prallt ab, ein entgegenkommender Schieber stößt ihn zurück', () => {
   // Schieber steht bei t=0 an a (Geschwindigkeit 0) – Ball rollt hinein und prallt zurück
   const still = arena({ movers: [{ kind: 'slider', a: [700, 450], b: [700, 451], len: 200, angle: Math.PI / 2, w: 40, speed: 1 }] });
-  const r = roll(still, [400, 450], 600, 0);
+  const r = roll(still, [400, 450], 900, 0);
   assert.ok(r.events.includes('mover'));
   assert.ok(r.ball.x < 680, `Ball bei ${r.ball.x}`);
   // Schieber fährt dem Ball entgegen: kommt mit mehr Schwung zurück als von einer stehenden Wand
   const moving = arena({ movers: [{ kind: 'slider', a: [900, 450], b: [500, 450], len: 200, angle: Math.PI / 2, w: 40, speed: 1.2 }] });
-  const m = roll(moving, [300, 450], 600, 0, 0);
+  const m = roll(moving, [300, 450], 900, 0, 0);
   assert.ok(m.events.includes('mover'));
   assert.ok(m.ball.x < r.ball.x, `entgegen ${m.ball.x} vs. still ${r.ball.x}`);
 });
@@ -343,6 +344,150 @@ test('Sicherheitsnetz: kein Ball rollt länger als MAX_ROLL', () => {
   const r = roll(c, [800, 450], 0, 300, 0, 60);
   assert.equal(r.ball.moving, false);
   assert.ok(r.seconds <= MAX_ROLL + 0.01);
+});
+
+// ---- Ball-Modell -------------------------------------------------------------------------------
+
+const speedOf = (b) => Math.hypot(b.vx, b.vy);
+
+test('Gleiten geht in Rollen über: erst bremst die Reibung stark, ab 5/7 des Tempos rollt der Ball gleichmäßig aus', () => {
+  const c = arena({});
+  const ball = makeBall([200, 450]);
+  shoot(ball, 0, 0.8);
+  const v0 = speedOf(ball);
+  assert.equal(ball.rx, 0, 'nach dem Schlag dreht sich der Ball noch nicht');
+  const v = [v0];
+  let rollAt = null;
+  for (let t = 0; ball.moving; t += STEP) {
+    step(c, ball, t);
+    v.push(speedOf(ball));
+    if (rollAt === null && Math.abs(ball.vx - ball.rx) < 0.01) rollAt = v.length - 1;
+  }
+  assert.ok(rollAt * STEP > 0.05 && rollAt * STEP < 0.5, `rollt nach ${rollAt * STEP} s`);
+  assert.ok(Math.abs(v[rollAt] / v0 - 5 / 7) < 0.01, `Tempo beim Rollbeginn: ${v[rollAt] / v0}`);
+  const dv = (i) => (v[i] - v[i + 1]) / STEP;
+  assert.ok(dv(2) > 2 * dv(rollAt + 5), 'Gleiten bremst deutlich stärker');
+  // gleichmäßig: Verzögerung am Anfang und am Ende des Rollens gleich
+  assert.ok(Math.abs(dv(rollAt + 5) - dv(v.length - 10)) < 1);
+});
+
+test('Reichweite: jede Stärke rollt auf freiem Rasen genau reach(power) weit, wie im früheren Modell', () => {
+  const lane = { walls: [{ points: [[0, 0], [3000, 0], [3000, 900], [0, 900]], closed: true }], tee: [100, 450], hole: [2900, 50] };
+  // Strecken der früheren Physik (3.3.0), gemessen auf derselben freien Bahn
+  for (const [power, old] of [[0.1, 52], [0.3, 205], [0.5, 425], [0.7, 689], [0.9, 987], [1, 1146]]) {
+    const d = simulateShot(lane, lane.tee, 0, power).ball.x - 100;
+    assert.ok(Math.abs(d - reach(power)) < 4, `${power}: ${d} statt ${reach(power)}`);
+    assert.ok(Math.abs(d - old) < 6, `${power}: ${d}, früher ${old}`);
+  }
+});
+
+test('Bande: harter Aufprall verliert anteilig mehr Schwung als sanfter, nie kommt Schwung dazu', () => {
+  const c = arena({});
+  const keep = (v) => {
+    const ball = makeBall([1600 - BALL_R - 1, 450]);
+    Object.assign(ball, { vx: v, rx: v, moving: true });
+    for (let t = 0; t < 1 && ball.vx > 0; t += STEP) step(c, ball, t);
+    return -ball.vx / v;
+  };
+  const [soft, mid, hard] = [200, 600, 1200].map(keep);
+  assert.ok(soft > mid + 0.03 && mid > hard + 0.03, `${soft} / ${mid} / ${hard}`);
+  assert.ok(soft < 0.9 && hard > 0.5);
+});
+
+test('Lochkante: langsam fällt der Ball, schnell streift er sie, verliert Schwung und läuft aus', () => {
+  const c = arena({ hole: [600, 450] });
+  const at = (v, dy = 0) => {
+    const ball = makeBall([560, 450 + dy]);
+    Object.assign(ball, { vx: v, rx: v, moving: true });
+    const events = [];
+    let after = null; // Tempo kurz hinter dem Loch
+    for (let t = 0; ball.moving && t < 20; t += STEP) {
+      const e = step(c, ball, t);
+      if (e) events.push(e);
+      if (ball.x > 700) after ??= speedOf(ball);
+    }
+    return { ball, events, after };
+  };
+  for (const v of [200, 350, 500]) {
+    const r = at(v);
+    assert.equal(r.events[r.events.length - 1], 'sunk', `mittig mit ${v}`);
+    assert.ok(r.ball.sunk && !r.ball.moving);
+  }
+  // außermittig fällt nur, wer langsam ist
+  assert.ok(at(200, 14).ball.sunk);
+  const lip = at(600, 14);
+  assert.equal(lip.ball.sunk, false);
+  assert.ok(lip.events.includes('rim'));
+  const over = at(1200);
+  assert.equal(over.ball.sunk, false, 'mit vollem Tempo springt er über das Loch');
+  assert.ok(over.events.includes('rim'));
+  assert.equal(over.events[over.events.length - 1], 'stopped');
+  assert.equal(over.ball.z, 0);
+  assert.ok(over.after < at(1200, 60).after - 20, `die Kante kostet Schwung: ${over.after}`);
+});
+
+test('Lochkante: an keiner Stelle bleibt ein Ball hängen oder halb im Loch liegen', () => {
+  const c = arena({ hole: [600, 450] });
+  for (let k = 0; k < 600; k++) {
+    const off = -30 + (k % 61);
+    const v = 60 + ((k * 37) % 900);
+    const { ball, seconds } = roll(c, [540, 450 + off], v, 0);
+    assert.equal(ball.moving, false);
+    assert.ok(seconds < 6, `Versatz ${off}, Tempo ${v}: ${seconds} s`);
+    if (!ball.sunk) {
+      assert.equal(ball.z, 0);
+      assert.ok(Math.hypot(ball.x - 600, ball.y - 450) >= HOLE_R, `Versatz ${off}, Tempo ${v}: liegt auf dem Loch`);
+    }
+  }
+});
+
+test('Kein Tunneln: bei Höchsttempo überquert kein Ball eine Bande, auch nicht an Ecken und Zwischenwänden', () => {
+  const cross = ([ax, ay], [bx, by], [cx, cy]) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+  for (const c of COURSES) {
+    const rooms = c.walls.filter((w) => w.closed).map((w) => w.points);
+    for (let k = 0; k < 72; k++) {
+      const ball = makeBall(c.tee);
+      const a = (k / 72) * Math.PI * 2;
+      Object.assign(ball, { vx: Math.cos(a) * 1800, vy: Math.sin(a) * 1800, moving: true });
+      for (let t = k * 0.13; ball.moving && t < 40; t += STEP) {
+        const p = [ball.x, ball.y];
+        const e = step(c, ball, t);
+        if (!ball.moving) break;
+        const q = [ball.x, ball.y];
+        assert.ok(rooms.some((r) => pointInPoly(q, r)), `${c.name}, ${k * 5}°: draußen bei ${q}`);
+        if (e === 'portal') continue;
+        for (const [u, w] of segmentsOf(c)) {
+          assert.ok(cross(p, q, u) * cross(p, q, w) >= 0 || cross(u, w, p) * cross(u, w, q) >= 0, `${c.name}, ${k * 5}°: durch die Bande bei ${q}`);
+        }
+      }
+    }
+  }
+});
+
+test('Ball klemmt am Bandende an der Bande: er gilt nach kurzer Zeit als liegend und rollt nicht bis MAX_ROLL', () => {
+  const c = arena({ zones: [{ type: 'belt', dir: [1, 0], speed: 400, poly: [[1000, 300], [1600, 300], [1600, 600], [1000, 600]] }] });
+  const { ball, seconds } = roll(c, [1100, 450], 100, 0);
+  assert.equal(ball.moving, false);
+  assert.ok(ball.x > 1580 && seconds < 10, `${ball.x} nach ${seconds} s`);
+  // Drall an der Bandkante: auf dem Rasen zieht er den Ball aufs Band, das Band schiebt ihn wieder hinunter
+  const edge = makeBall([999, 450]);
+  Object.assign(edge, { rx: 250, moving: true });
+  let t = 0;
+  while (edge.moving && t < MAX_ROLL) t += step(arena({ zones: [{ type: 'belt', dir: [-1, 0], speed: 480, poly: c.zones[0].poly }] }), edge, t) === 'stopped' ? 0 : STEP;
+  assert.ok(t < 10, `tänzelt ${t} s an der Bandkante`);
+});
+
+test('Determinismus: gleicher Schlag, gleicher Zeitpunkt → bitgleiches Ergebnis auf jeder Bahn', () => {
+  for (const c of COURSES) {
+    const a = simulateShot(c, c.tee, 0.7, 0.9, 20, 1.3);
+    const b = simulateShot({ ...c }, c.tee, 0.7, 0.9, 20, 1.3);
+    assert.deepEqual([b.ball.x, b.ball.y, b.event, b.seconds], [a.ball.x, a.ball.y, a.event, a.seconds], c.name);
+  }
+});
+
+test('Abschlagtempo wächst mit der Stärke und bleibt unter dem Tempolimit', () => {
+  for (let p = 0; p < 1; p += 0.05) assert.ok(launchSpeed(p + 0.05) > launchSpeed(p));
+  assert.ok(launchSpeed(1) < 1800);
 });
 
 // ---- Bahndaten ---------------------------------------------------------------------------------
@@ -379,6 +524,46 @@ for (const [i, c] of COURSES.entries()) {
       }
       assert.equal(inSweep(m, ...c.tee), false, 'Abschlag im Fahrweg');
       assert.equal(inSweep(m, ...c.hole), false, 'Loch im Fahrweg');
+    }
+  });
+}
+
+for (const [i, c] of COURSES.entries()) {
+  if (!wallsOf(c).some((w) => w.half) && !c.spinners?.length) continue;
+  test(`Bahn ${i + 1} „${c.name}“: neben Zwischenwänden (mit Dicke) bleiben Abschlag, Loch, Kamine und Durchgänge frei`, () => {
+    const inner = wallsOf(c).filter((w) => w.half);
+    for (const w of inner) assert.equal(w.half, BEAM);
+    const clear = (p, need, what) => {
+      for (const { seg, half } of inner) assert.ok(distToSeg(p, ...seg) - half >= need, `${what} ${p} zu nah an der Zwischenwand`);
+    };
+    clear(c.tee, BALL_R + 5, 'Abschlag');
+    clear(c.hole, HOLE_R + BALL_R, 'Loch');
+    for (const p of c.portals ?? []) for (const e of [p.a, p.b]) clear(e, (p.r ?? PORTAL_R) + BALL_R, 'Kamin');
+    // freie Enden: bis zur nächsten anderen Bande, zum Bumper und zum Wasser passt der Ball bequem durch
+    for (const w of c.walls.filter((x) => !x.closed)) {
+      for (const end of [w[0], w[w.length - 1]]) {
+        const others = wallsOf(c).filter(({ seg }) => !w.some((q) => seg.includes(q)));
+        for (const { seg, half } of others) {
+          const gap = distToSeg(end, ...seg) - half - BEAM;
+          assert.ok(gap < 0 || gap >= 4 * BALL_R, `Durchgang bei ${end} nur ${gap.toFixed(0)}`);
+        }
+        for (const b of c.bumpers ?? []) {
+          const gap = Math.hypot(end[0] - b.x, end[1] - b.y) - b.r - BEAM;
+          assert.ok(gap < 0 || gap >= 2 * BALL_R + 4, `Bumper bei ${end}: ${gap.toFixed(0)}`);
+        }
+      }
+    }
+    // zwischen beweglichem Hindernis und Zwischenwand passt der Ball auch mit deren Dicke
+    for (const m of c.movers ?? []) {
+      for (let k = 0; k < 200; k++) {
+        const st = moverState(m, (k / 200) * ((Math.PI * 2) / Math.abs(m.speed)));
+        for (const p of st.kind === 'pendulum' ? [[st.x, st.y]] : st.seg) {
+          for (const { seg, half } of inner) {
+            const gap = distToSeg(p, ...seg) - st.r - half;
+            assert.ok(gap >= 2 * BALL_R || gap < -BALL_R, `${m.look} an der Zwischenwand: ${gap.toFixed(1)}`);
+          }
+        }
+      }
     }
   });
 }

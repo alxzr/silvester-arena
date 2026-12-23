@@ -1,5 +1,5 @@
 // Neujahrs-Minigolf – Spielablauf (Züge, Schläge, Wertung). Ohne DOM.
-import { makeBall, shoot, step, STEP } from './physics.js';
+import { makeBall, halt, shoot, step, STEP } from './physics.js';
 import { rankBy } from '../../shared/util.js';
 
 export const EXTRA_STROKES = 4; // Höchstzahl pro Bahn = Par + 4
@@ -97,7 +97,7 @@ export class GolfGame {
 
   /**
    * Physik fortschreiben (dt in Sekunden, z. B. Frame-Zeit).
-   * @returns {string[]} Ereignisse: 'wall','bump','sunk','water','stopped'
+   * @returns {string[]} Ereignisse der Physik, siehe step() in physics.js
    */
   update(dt) {
     const events = [];
@@ -147,11 +147,7 @@ export class GolfGame {
   dropPlayer(id) {
     this.inactive.add(id);
     if (this.current === id && (this.phase === 'aim' || this.phase === 'rolling')) {
-      if (this.phase === 'rolling') {
-        const b = this.currentBall;
-        b.moving = false;
-        b.vx = b.vy = 0;
-      }
+      if (this.phase === 'rolling') halt(this.currentBall);
       this.advanceTurn();
     }
   }

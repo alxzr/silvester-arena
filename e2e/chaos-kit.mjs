@@ -240,17 +240,23 @@ export async function chaosRun(browser, base, opts) {
       }
     }
     if (act.golfAim) {
-      // Richtung und Stärke aus Ball- und Lochposition (Reibung ≈ exponentiell, siehe golf/physics.js)
-      const shot = await tv.evaluate(({ noise, scale }) => {
+      // Richtung und Stärke aus Ball- und Lochposition: Stärke suchen, deren Rollweite knapp hinter das Loch reicht
+      const shot = await tv.evaluate(async ({ noise, scale }) => {
         const l = window.__arena.instance?.logic;
         const ball = l?.balls?.[l.current];
         const hole = l?.course?.hole;
         if (!ball || !hole) return null;
         const dx = hole[0] - ball.x;
         const dy = hole[1] - ball.y;
-        const v = Math.hypot(dx, dy) * 1.15 * 1.15 * scale;
-        const p = Math.max(0.05, Math.min(1, ((v / 1500 - 0.04) / 0.96) ** (1 / 1.35)));
-        return { action: 'shoot', angle: Math.atan2(dy, dx) + noise, power: p };
+        const { reach } = await import('/games/golf/physics.js');
+        const dist = Math.hypot(dx, dy) * 1.1 * scale;
+        let lo = 0.05;
+        let hi = 1;
+        for (let i = 0; i < 12; i++) {
+          const mid = (lo + hi) / 2;
+          if (reach(mid) < dist) lo = mid; else hi = mid;
+        }
+        return { action: 'shoot', angle: Math.atan2(dy, dx) + noise, power: hi };
       }, act.golfAim).catch(() => null);
       return shot ? exec(ph, { game: shot }) : undefined;
     }

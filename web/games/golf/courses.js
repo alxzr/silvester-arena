@@ -1,7 +1,7 @@
 // Die 24 Bahnen des Minigolfs (Spielfeld 1600 × 900) in sechs Themenwelten – je eine Winter-/Silvester-
 // und eine Ganzjahres-Fassung (WORLDS / WORLDS_NEUTRAL, Bahnnamen ggf. über neutral).
 // world: Kulisse (siehe WORLDS), level: 1 leicht · 2 mittel · 3 knifflig (für Auswahl und Reihenfolge).
-// Die ersten zwölf Bahnen sind die Originale – ihre Geometrie bleibt unverändert (Regressionstest).
+// Die ersten zwölf Bahnen sind die Originale – ihr Verhalten sichert ein Test mit festen Schlägen.
 // Jede Welt hat Bahnen aus mehreren Leveln, damit auch kurze Partien die Kulisse wechseln.
 
 export const WORLDS = ['Schneegarten', 'Winterdorf', 'Bergsee', 'Stadt bei Nacht', 'Sektkeller', 'Feuerwerksfabrik'];
@@ -84,8 +84,9 @@ export const COURSES = [
     par: 3,
     walls: [
       box(200, 250, 1200, 400),
-      [[800, 250], [800, 385]],
-      [[800, 515], [800, 650]],
+      // Tor 150 statt früher 130: gleicht die Dicke von Zwischenwand und Propeller-Balken aus
+      [[800, 250], [800, 375]],
+      [[800, 525], [800, 650]],
     ],
     spinners: [{ x: 800, y: 450, len: 120, speed: 1.4 }],
     tee: [320, 450],

@@ -273,6 +273,11 @@ class GolfTv {
   update(dt) {
     const l = this.logic;
     const events = l.update(dt);
+    // Lochkante gestreift: leises Klacken, je Schlag nicht öfter als alle 0,15 s (fällt der Ball sofort, klingt nur das Einlochen)
+    if (events.includes('rim') && !events.includes('sunk') && l.time - (this.rimAt ?? -1) > 0.15) {
+      this.rimAt = l.time;
+      this.ctx.sound.tick();
+    }
     for (const e of events) {
       if (e === 'wall') this.ctx.sound.wall();
       if (e === 'bump' || e === 'mover') this.ctx.sound.bump();
@@ -284,8 +289,7 @@ class GolfTv {
       }
       if (e === 'water') {
         this.ctx.sound.splash();
-        const tr = this.trails?.[this.sunkPlayer];
-        const at = tr?.[tr.length - 1];
+        const at = l.balls?.[this.sunkPlayer]?.splashAt;
         if (at) this.ripple(at[0], at[1], '#DDEBFA');
         this.stamp('Platsch!', '+1 Schlag', 'water', at);
       }
@@ -840,7 +844,6 @@ class GolfTv {
         g.stroke();
         g.globalAlpha = 1;
       }
-      // kein Vorab-Einsinken am Lochrand: ein zu schneller Ball rollt in voller Größe darüber
       if (this.season && !eco && b.moving && zoneAt(c, b.x, b.y)?.type === 'snow') {
         g.fillStyle = '#ffffffaa';
         for (let j = 0; j < 7; j++) {
@@ -851,7 +854,8 @@ class GolfTv {
         }
       }
       const dim = this.stage === 'play' && !cur;
-      drawBall(g, b.x, b.y, this.colors[id], { alpha: dim ? 0.55 : 1, u, k });
+      // hüpft er über die Lochkante, hebt er kurz ab; das Einsinken zeigt erst drawSinking (nach „sunk“)
+      drawBall(g, b.x, b.y - Math.max(0, b.z), this.colors[id], { alpha: dim ? 0.55 : 1, u, k });
       shown.push({ id, b, cur, dim });
     }
 
