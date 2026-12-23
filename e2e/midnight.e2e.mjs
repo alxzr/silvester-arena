@@ -24,7 +24,7 @@ const ring = (tv) => tv.evaluate(() => {
   return { text: document.querySelector('.final-count .count').textContent, w: Math.round(c.width), dx: Math.round(c.left + c.width / 2 - (r.left + r.width / 2)), dy: Math.round(c.top + c.height / 2 - (r.top + r.height / 2)) };
 });
 
-test('Mitternacht: „10“ und „1“ gleich breit mittig im Ring, nichts liegt darüber; Feier mit langen Namen in zwei Zeilen; Rakete „unterwegs“', async (t) => {
+test('Mitternacht: „10“ und „1“ gleich breit mittig im Ring, nichts liegt darüber; Feier mit euren Figuren und langen Namen auf den Dächern; Rakete „unterwegs“', async (t) => {
   const errors = [];
   const tv = await openTv(browser, server.base, '?debug=1&silvester=13&final=60&celebrate=12', errors);
   const phones = [];
@@ -33,6 +33,9 @@ test('Mitternacht: „10“ und „1“ gleich breit mittig im Ring, nichts lieg
   await tv.locator('.final-count .count', { hasText: /^10$/ }).waitFor({ timeout: 15_000 });
   await tv.waitForTimeout(400); // Herzschlag (scale) vorbei
   const ten = await ring(tv);
+  await tv.waitForSelector('#midnight.has-crew .crew');
+  assert.deepEqual(await crewProblems(tv), [], 'Countdown: Figuren lassen Ring und Zahl frei');
+  await shot(tv, 'midnight-crew-countdown');
   await tv.locator('.final-count .count', { hasText: /^1$/ }).waitFor({ timeout: 15_000 });
   await tv.waitForTimeout(400);
   const one = await ring(tv);
@@ -48,17 +51,13 @@ test('Mitternacht: „10“ und „1“ gleich breit mittig im Ring, nichts lieg
   assert.equal(top, 'midnight');
   assert.equal(await tv.locator('#reactions .react-bubble').count(), 0);
 
-  // Feier: vier lange Namen in zwei Zeilen, kein Name umbrochen, über der Stadt
-  await tv.locator('#midnight.celebrate .names').waitFor({ timeout: 5000 });
+  // Feier: vier Figuren jubeln auf den Dächern, darunter die Namen – nichts davon liegt auf Gruß oder Jahreszahl
+  await tv.locator('#midnight.celebrate.has-crew .cr-name >> nth=3').waitFor({ timeout: 5000 });
   await tv.waitForTimeout(2600);
-  const names = await tv.evaluate(() => {
-    const lines = [...document.querySelectorAll('#midnight-text .names .nl')].map((l) => l.getBoundingClientRect());
-    const broken = [...document.querySelectorAll('#midnight-text .names .nm')].filter((n) => n.getClientRects().length > 1).length;
-    const bottom = document.querySelector('#midnight-text .names').getBoundingClientRect().bottom;
-    return { lines: lines.length, broken, bottom: Math.round(bottom) };
-  });
-  assert.deepEqual({ lines: names.lines, broken: names.broken }, { lines: 2, broken: 0 });
-  assert.ok(names.bottom < 790, `Namen über der Stadt: ${names.bottom}`);
+  assert.deepEqual(await tv.locator('.cr-name').allInnerTexts(), LONG);
+  assert.equal(await tv.locator('#midnight-text .names').isVisible(), false, 'Namen stehen nur einmal da');
+  assert.deepEqual(await crewProblems(tv), []);
+  await shot(tv, 'midnight-crew-feier');
 
   // Handy: Rakete steigt aus der Taste, Taste sagt „Unterwegs …“ (kein bestätigter Treffer)
   const p = phones[0];
@@ -67,6 +66,116 @@ test('Mitternacht: „10“ und „1“ gleich breit mittig im Ring, nichts lieg
   assert.equal(await p.locator('#rocket .rk-fly').count(), 1);
   assert.doesNotMatch(await p.locator('.midnight-phone').innerText(), /getroffen|Treffer/i);
   await p.locator('#rocket:not(.sent)').waitFor({ timeout: 3000 });
+  assert.deepEqual(errors, []);
+});
+
+/** Figuren und Namen auf den Dächern: ganz im Bild, richtige Stimmung, frei von Ring, Gruß und Jahreszahl. */
+function crewProblems(tv) {
+  return tv.evaluate(() => {
+    const out = [];
+    const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const party = document.getElementById('midnight').classList.contains('celebrate');
+    const texts = [...document.querySelectorAll('#midnight-text .final-count, #midnight-text .label, #midnight-text .count.small, #midnight-text .happy, #midnight-text .year span')].map((el) => el.getBoundingClientRect());
+    for (const el of document.querySelectorAll('.cr-fig, .cr-name, .cr-prop')) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = el.matches('.cr-name') ? range.getBoundingClientRect() : el.getBoundingClientRect();
+      if (r.left < 0 || r.right > 1920 || r.bottom > 1048) out.push(`${el.className} außerhalb: ${Math.round(r.left)}–${Math.round(r.right)}, unten ${Math.round(r.bottom)}`);
+      if (texts.some((t) => hit(t, r))) out.push(`${el.className} liegt auf dem Text`);
+    }
+    const names = [...document.querySelectorAll('.cr-name')].map((el) => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect(); });
+    names.forEach((n, i) => { if (i && hit(names[i - 1], n)) out.push('Namen überlappen'); });
+    for (const el of document.querySelectorAll('.cr-joy, .cr-arm')) if (getComputedStyle(el).opacity !== (party ? '1' : '0')) out.push(`falsche Stimmung: ${el.className.baseVal ?? el.className}`);
+    for (const el of document.querySelectorAll('.cr-fig')) if (!el.querySelector('.av-art, img')) out.push('Figur ohne Bild');
+    return out;
+  });
+}
+
+/** Gemalter Avatar: ein paar Striche auf leerem Blatt. */
+const DRAWN = { strokes: [{ c: '#e8473f', w: 0.08, p: [0.3, 0.4, 0.7, 0.4] }, { c: '#1b1630', w: 0.06, p: [0.3, 0.65, 0.5, 0.75, 0.7, 0.65] }], bg: '#ffd23f' };
+
+for (const n of [0, 1, 2, 3]) {
+  test(`Mitternacht mit ${n} Personen, TV-Neustart im Countdown und in der Feier, gesperrte Handys`, async (t) => {
+    const errors = [];
+    const names = LONG.slice(0, n);
+    const tv = await openTv(browser, server.base, '?debug=1&season=on', errors);
+    t.after(closeAll([tv]));
+    for (const name of names) {
+      const p = await openPhone(browser, server.base, name, errors);
+      await tv.waitForFunction((x) => window.__arena.players.some((q) => q.name === x), name);
+      await p.context().close(); // Handy gesperrt: Die Figur feiert trotzdem mit
+    }
+    await tv.waitForTimeout(300);
+    await tv.goto(`${server.base}/tv/?debug=1&silvester=5&final=14&celebrate=30`);
+    await tv.locator('#midnight:not([hidden])').waitFor();
+    if (n) await tv.waitForSelector('#midnight.has-crew .crew');
+    assert.deepEqual(await crewProblems(tv), []);
+    await tv.locator('#midnight.celebrate').waitFor({ timeout: 10_000 });
+    await tv.waitForTimeout(1500);
+    assert.deepEqual(await tv.locator('.cr-name').allInnerTexts(), names);
+    assert.deepEqual(await crewProblems(tv), []);
+    // Neustart, wenn schon gefeiert wird
+    await tv.goto(`${server.base}/tv/?debug=1&silvester=0.3&final=14&celebrate=6`);
+    await tv.locator('#midnight.celebrate').waitFor({ timeout: 10_000 });
+    if (n) await tv.waitForSelector('#midnight.has-crew .crew');
+    assert.equal(await tv.locator('.cr-roof').count(), n ? 2 : 0, 'ohne Leute keine leeren Dächer');
+    await tv.waitForTimeout(1500);
+    assert.deepEqual(await crewProblems(tv), []);
+    await tv.locator('#midnight').waitFor({ state: 'hidden', timeout: 10_000 });
+    assert.equal(await tv.locator('.crew').count(), 0, 'danach aufgeräumt');
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('Mitternacht mitten im Spiel: gemaltes Bild steht auf dem Dach, danach geht es im Spiel weiter', async (t) => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?debug=1&silvester=25&final=12&celebrate=7', errors);
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  const ben = await openPhone(browser, server.base, 'Ben', errors);
+  t.after(closeAll([tv, anna, ben]));
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await tv.evaluate((a) => { window.__arenaVote.room.players[0].avatar = a; }, DRAWN);
+  await startGame(anna, 'Schätzeisen');
+  await tv.waitForFunction(() => window.__arena.mode === 'game');
+  await tv.waitForSelector('#midnight.has-crew .crew', { timeout: 20_000 });
+  assert.ok((await tv.evaluate(() => window.__arena.pause)).includes('midnight'));
+  assert.equal(await tv.locator('.cr-fig .cr-up .av-drawn img').count(), 1, 'gemaltes Bild auf dem Stiel');
+  await tv.locator('#midnight.celebrate').waitFor({ timeout: 15_000 });
+  await tv.waitForTimeout(1500);
+  assert.deepEqual(await crewProblems(tv), []);
+  await shot(tv, 'midnight-crew-gemalt');
+  await tv.locator('#midnight').waitFor({ state: 'hidden', timeout: 10_000 });
+  assert.equal(await tv.evaluate(() => window.__arena.mode), 'game');
+  assert.deepEqual(errors, []);
+});
+
+test('Lassen sich die Figuren nicht zeichnen, laufen Countdown und Feuerwerk weiter und die Namen stehen im Text', async (t) => {
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const tv = await ctx.newPage();
+  await tv.goto(`${server.base}/tv/?debug=1&season=on`);
+  const phones = [];
+  for (const n of LONG) phones.push(await openPhone(browser, server.base, n, errors));
+  t.after(closeAll([tv, ...phones]));
+  await tv.waitForSelector('.slot.filled >> nth=3');
+  await tv.waitForTimeout(300);
+  await tv.addInitScript(() => { window.Path2D = class { constructor() { throw new Error('kein Path2D'); } }; });
+  await tv.goto(`${server.base}/tv/?debug=1&silvester=8&final=60&celebrate=10`);
+  await tv.locator('.final-count .count', { hasText: /^3$/ }).waitFor({ timeout: 15_000 });
+  assert.equal(await tv.locator('.crew').count(), 0);
+  await tv.locator('#midnight.celebrate .names').waitFor({ timeout: 8000 });
+  await tv.waitForTimeout(2600);
+  const names = await tv.evaluate(() => ({
+    lines: document.querySelectorAll('#midnight-text .names .nl').length,
+    broken: [...document.querySelectorAll('#midnight-text .names .nm')].filter((n) => n.getClientRects().length > 1).length,
+    bottom: document.querySelector('#midnight-text .names').getBoundingClientRect().bottom,
+    fireworks: window.__arena.fwIntensity,
+  }));
+  assert.equal(names.lines, 2);
+  assert.equal(names.broken, 0);
+  assert.ok(names.bottom < 790, `Namen über der Stadt: ${names.bottom}`);
+  assert.ok(names.fireworks > 1, 'Feuerwerk läuft');
+  await tv.locator('#midnight').waitFor({ state: 'hidden', timeout: 15_000 });
   assert.deepEqual(errors, []);
 });
 

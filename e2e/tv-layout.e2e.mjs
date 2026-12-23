@@ -20,7 +20,7 @@ const NAMES = ['Maximiliana', 'Bartholomäus', 'Chrysanthemu', 'Annegretchen'];
 /** Ist der Text eines Elements vollständig sichtbar (kein Ellipsis-Abschnitt)? */
 const clipped = (sel) => [...document.querySelectorAll(sel)].filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent);
 
-test('Lobby: deckende Polaroids, ausgewogenes Sticker-Raster, Abendwertung passt', async () => {
+test('Lobby: deckende Namensschilder, ausgewogenes Sticker-Raster, Abendwertung passt', async () => {
   const errors = [];
   const tv = await openTv(browser, server.base, '?season=off&debug=1', errors);
   const phones = [];
@@ -54,7 +54,7 @@ test('Lobby: deckende Polaroids, ausgewogenes Sticker-Raster, Abendwertung passt
     const standings = r(document.querySelector('.lobby .standings'));
     const lastLi = r(document.querySelector('.lobby .standings li:last-child'));
     const qr = r(document.querySelector('.join-card .qr'));
-    const slotBg = [...document.querySelectorAll('.slot.filled')].map((el) => getComputedStyle(el).backgroundColor);
+    const slotBg = [...document.querySelectorAll('.slot.filled .sign')].map((el) => getComputedStyle(el).backgroundColor);
     const overlap = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
     let pillOverlap = false;
     pills.forEach((a, i) => pills.forEach((b, j) => { if (i < j && overlap(a, b)) pillOverlap = true; }));
@@ -77,8 +77,8 @@ test('Lobby: deckende Polaroids, ausgewogenes Sticker-Raster, Abendwertung passt
   assert.deepEqual(m.clippedNames, [], 'Namen (12 Zeichen) passen in die Abendwertung');
   // Auswahl-Zustand (es gibt Punkte): kleiner QR-Zettel links – beim Ankommen ist er groß (eigener Test unten)
   assert.ok(m.qr >= 200, `QR-Code bleibt scannbar (${m.qr}px)`);
-  // Feuerwerk liegt hinter den Karten: Polaroids sind deckendes Papier (rgb, nicht rgba)
-  for (const bg of m.slotBg) assert.match(bg, /^rgb\(/, `deckendes Polaroid: ${bg}`);
+  // Feuerwerk liegt hinter den Karten: Namensschilder sind deckendes Papier (rgb, nicht rgba)
+  for (const bg of m.slotBg) assert.match(bg, /^rgb\(/, `deckendes Namensschild: ${bg}`);
   assert.deepEqual(errors, []);
   for (const p of [...phones, tv]) await p.context().close();
 });

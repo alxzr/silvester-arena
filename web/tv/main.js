@@ -13,13 +13,14 @@ import { MIN_CUSTOM } from '../games/draw/tv.js';
 import { remoteBtn, remoteKeys } from './remote-ui.js';
 import { restoreInfo } from './restore-note.js';
 import { MIDNIGHT_CALM, countdownHtml, celebrateHtml } from './midnight-view.js';
+import { MidnightCrew } from './midnight-crew.js';
 import { MidnightClock, formatLeft, clockCorrection, isSilvesterSeason, setSeasonMode, addOffsetSample, deviceOffset } from './midnight.js';
 import { Fireworks } from './fireworks.js';
 import { sound, setMusicHook } from './sound.js';
 import { audio } from './audio.js';
 import { MusicDirector, GAME_MOODS, MOODS } from './music.js';
 import { esc } from './dom.js';
-import { renderLobby, renderResults, renderFinale, skipFinaleShow, stopScreenFx, drawQr, shortUrl, addrHtml, offlineTv } from './screens.js';
+import { renderLobby, refreshFigures, renderResults, renderFinale, skipFinaleShow, stopScreenFx, drawQr, shortUrl, addrHtml, offlineTv } from './screens.js';
 import { markSitout, fitHead } from './stage.js';
 import { Mix, planMix, cleanMixOff, MIX_LABELS, mixWinners, mixSettings } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
@@ -442,7 +443,7 @@ function onMessage(device, msg) {
     case 'avatar':
       player.avatar = sanitizeAvatar(msg);
       persist();
-      render();
+      if (state.mode !== 'lobby' || state.midnight || !refreshFigures(screen, room.players)) render(); // Lobby: nur die Figur tauschen
       return syncAll(); // alle Handys zeigen das neue Gesicht
     case 'rename': {
       // nur in der Lobby: laufende Spiele haben die Namen schon übernommen
@@ -1565,6 +1566,7 @@ function markMode() {
 
 function render() {
   markMode();
+  if (state.midnight) crew.show(room.players); // jemand kam dazu, ging oder hat eine neue Figur
   // Abstimmung, Galerie und Ruhmeshalle liegen über der Lobby: kein Fernbedienungs-Menü, aber die Musik zieht nach
   // (sonst läuft nach einer Abstimmung vom Ergebnis aus bis zum Spielstart noch der Ergebnis-Tusch)
   const lobby = state.mode === 'lobby';
@@ -1785,6 +1787,7 @@ probeEl.className = 'mn-probe';
 probeEl.hidden = true;
 probeEl.innerHTML = `<span class="stamp">Probe</span><span class="mn-probe-txt">Nur zum Testen – die echte Mitternacht kommt noch<small><span class="key">Zurück</span> beendet die Probe</small></span>`;
 midnightEl.append(probeEl);
+const crew = new MidnightCrew(midnightEl, midnightText, (err) => logError(err, 'mitternachtsfiguren'));
 midnightFw.onBurst = (x,y,color) => {
   // Höchstens sechs Lichtscheine gleichzeitig – jeder ist eine eigene große Ebene
   if (perf.eco || !state.midnight || city.getElementsByTagName('i').length >= 6) return;
@@ -1855,9 +1858,11 @@ const clock = new MidnightClock({
       }
       syncMusic();
       syncAll();
+      crew.show(room.players); // zuletzt und ohne Folgen für alles davor; auch wessen Handy gerade schläft, feiert mit
     } else if (state.midnight) {
       state.midnight = false;
       midnightEl.hidden = true;
+      crew.hide();
       midnightEl.classList.remove('celebrate');
       midnightFw.stop();
       lastRocket.clear();

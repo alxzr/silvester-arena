@@ -7,6 +7,8 @@ import { MAX_PLAYERS, PLACEMENT_TABLE } from '../core/room.js';
 import { GAMES } from '../games/tv-registry.js';
 import { esc } from './dom.js';
 import { avatarHtml, isDrawn } from './avatar.js';
+import { avatarKey } from '../shared/avatar-art.js';
+import { standeeHtml } from './standee.js';
 import { portNoteText, portNoteShort } from './backup.js';
 import { restoreHtml } from './restore-note.js';
 import { Confetti } from './fireworks.js';
@@ -20,7 +22,7 @@ function cvars(hex) {
   return `--c:${hex};--cr:${(v >> 16) & 255}, ${(v >> 8) & 255}, ${v & 255}`;
 }
 
-const TILTS = [-2, 1.5, -1, 2]; // Polaroids/Kartons leicht schief, immer gleich je Platz
+const TILTS = [-2, 1.5, -1, 2]; // Namensschilder/Kartons leicht schief, immer gleich je Platz
 const plural = (n, one, many) => `${String(n).replace('-', '−')} ${Math.abs(n) === 1 ? one : many}`;
 const noEmoji = (s) => String(s ?? '').replace(/\p{Extended_Pictographic}\uFE0F?/gu, '').replace(/\s+/g, ' ').trim();
 
@@ -59,6 +61,7 @@ export function stopScreenFx() {
   leaveStage(); // gibt die 3D-Fläche frei, bevor ein Spiel eine eigene öffnet
   preloadPodium();
   lobbyShown = false;
+  entered.clear();
 }
 
 /** Sparmodus oder reduzierte Bewegung: Endzustand sofort zeigen. */
@@ -112,11 +115,12 @@ const muteMark = () => `<span class="stage-mute sl-mute" role="img" aria-label="
  * Zwei Zustände: „Ankommen“ (noch keine Punkte, niemand blättert) – der QR-Zettel ist das größte Element;
  * „Auswählen“ (Spielleitung blättert oder der Abend läuft) – das angesehene Spiel als Plakat.
  *
- * Ankommen in drei Stufen (ui-plan 2A), QR-Zettel bleibt stehen, die Plätze stehen in jeder Stufe waagerecht gleich:
+ * Ankommen in drei Stufen (ui-plan 2A), QR-Zettel bleibt stehen. Rechts unten steht immer die Papp-Bühne mit den Figuren;
+ * sie füllt den Platz unter der Ansage, Rampe und Plätze liegen in jeder Stufe an derselben Stelle:
  *   leer  – rechts „Handy ins gleiche WLAN“, darunter genau eine große Adresse, Netzwerkhilfe in eigener Zeile
  *   erste – „★ Anna ist Spielleitung“ wird zur Hauptzeile, Adresse kleiner
- *   voll  – „Anna wählt das erste Spiel“ und die Gesichter (größer) oben, darunter klein der Weg zurück (gleicher Name,
- *           die Adresse in derselben Zeile, ohne gelbes Schild)
+ *   voll  – „Anna wählt das erste Spiel“, darunter klein der Weg zurück (gleicher Name, die Adresse in derselben Zeile,
+ *           ohne gelbes Schild), die Figuren so groß wie möglich
  * Die Adresse steht in jedem Zustand genau einmal (Ankommen: rechts, Auswählen: im QR-Zettel), ebenso die
  * Scan-Aufforderung (Überschrift des QR-Zettels). Ohne WLAN wird keine Adresse hervorgehoben.
  */
@@ -152,6 +156,76 @@ function seatRow(players) {
   return row;
 }
 
+// ---- Figuren auf der Bühne ----------------------------------------------------------------
+const FIGURE_W = { empty: 160, first: 232, full: 284, choose: 128 }; // Breite der Pappfiguren je Stufe
+const CHEER_MS = 1700; // wer neu ist, springt herein und jubelt so lange
+const entered = new Map(); // Spieler-ID → Zeitpunkt des Hereinspringens (ein Neuaufbau mittendrin spielt weiter statt neu)
+
+/** Leerer Platz: gestrichelter Umriss einer Figur mit Platznummer. */
+const freePlace = (no, width) => `<div class="photo free" style="width:${width}px"><svg viewBox="0 0 228 261" aria-hidden="true"><path d="M20 256C20 222 38 206 66 200C48 180 38 150 40 122C44 78 74 52 114 52C154 52 184 78 188 122C190 150 180 180 162 200C190 206 208 222 208 256Z"/></svg><span class="slot-no">${no}</span></div>`;
+
+/** Wimpelkette an der Rückwand (volle Bühne: darüber ist sonst viel leere Pappe). */
+const FLAGS = ['#FFD23F', '#2ED3E6', '#E8473F', '#3FBF7F', '#FF5FA2', '#FFF4DC'];
+const bunting = `<svg class="st-bunting" viewBox="0 0 1000 130" aria-hidden="true"><path d="M0 14Q500 120 1000 14" fill="none" stroke="#1B1630" stroke-width="4"/>${Array.from({ length: 13 }, (_, i) => {
+  const t = (i + 1) / 14;
+  const x = t * 1000;
+  const y = 14 + 212 * t * (1 - t);
+  return `<path d="M${(x - 24).toFixed(0)} ${y.toFixed(0)}h48l-24 46Z" transform="rotate(${((1 - 2 * t) * 12).toFixed(1)} ${x.toFixed(0)} ${y.toFixed(0)})" fill="${FLAGS[i % FLAGS.length]}" stroke="#1B1630" stroke-width="4" stroke-linejoin="round"/>`;
+}).join('')}</svg>`;
+
+/** Figur an ihrem Platz; wer gerade hereinspringt, trägt die jubelnde Fassung obendrauf. */
+function placeArt(p, width, cheer) {
+  return standeeHtml(p, width) + (cheer && !isDrawn(p) ? standeeHtml(p, width, { mood: 'jubel', cls: 'sd-cheer' }) : '');
+}
+
+/** Jubelnde Fassung nach `ms` wieder abnehmen (darunter steht schon die normale). */
+function endCheer(slot, ms) {
+  later(ms, () => slot.querySelector('.sd-cheer')?.remove());
+}
+
+/**
+ * Figur am Handy geändert: nur die betroffenen Bilder tauschen – QR-Code, Plakat und Kacheln bleiben unberührt stehen.
+ * @returns {boolean} false, wenn gerade keine Lobby mit diesen Plätzen zu sehen ist (dann normal neu aufbauen)
+ */
+export function refreshFigures(screen, players) {
+  const slots = [...screen.querySelectorAll('.lobby .slot.filled')];
+  if (slots.length !== players.length) return false;
+  const jobs = [];
+  for (const p of players) {
+    const slot = slots.find((s) => s.dataset.id === p.id);
+    if (!slot) return false;
+    if (slot.dataset.art !== avatarKey(p)) jobs.push([p, slot]);
+  }
+  for (const [p, slot] of jobs) {
+    slot.dataset.art = avatarKey(p);
+    slot.querySelector('.photo').innerHTML = placeArt(p, Number(slot.dataset.w), p.connected && !p.away);
+    restartMove(slot, 'swap');
+    endCheer(slot, 1200);
+    const small = screen.querySelector(`.standings li[data-id="${p.id}"] .avatar`);
+    if (small) small.outerHTML = avatarHtml(p, 44, { festive: false });
+  }
+  return true;
+}
+
+const MOVES = ['swap', 'hop', 'sway'];
+function restartMove(slot, move) {
+  slot.classList.remove('pop', ...MOVES);
+  void slot.offsetWidth; // Animation von vorn
+  slot.classList.add(move);
+}
+
+/** Ab und zu hüpft oder wippt eine Figur (eine kurze Bewegung, dazwischen steht alles still). */
+function idleMoves(screen) {
+  later(14_000 + Math.random() * 14_000, () => {
+    const list = [...screen.querySelectorAll('.lobby .slot.filled:not(.offline)')];
+    if (!list.length) return;
+    if (!calm() && !document.hidden && !document.body.classList.contains('dim')) {
+      restartMove(list[Math.floor(Math.random() * list.length)], Math.random() < 0.5 ? 'hop' : 'sway');
+    }
+    idleMoves(screen);
+  });
+}
+
 /** Netzwerkhilfe – immer in einer eigenen Zeile. */
 const NET_HELP = 'Klappt’s nicht? Gäste-WLAN und VPN am Handy ausschalten.';
 const NO_NET_HELP = 'In den Einstellungen des Fernsehers das WLAN verbinden – die Adresse erscheint dann hier.';
@@ -173,20 +247,28 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
   const full = room.players.length >= MAX_PLAYERS;
   const stage = !lead ? 'empty' : full ? 'full' : 'first';
 
+  const now = performance.now();
+  if (popSeat) entered.set(popSeat, now);
+  for (const [id, at] of [...entered]) if (now - at > CHEER_MS) entered.delete(id);
+  const width = FIGURE_W[choose ? 'choose' : stage];
   const slots = seatRow(room.players).map((p, i) => {
     const tilt = `--tilt:${TILTS[i]}deg`;
-    if (!p) return `<div class="slot polaroid empty" data-seat="${i + 1}" style="${tilt}"><div class="photo"><span class="slot-no">${i + 1}</span></div><div class="slot-txt"><div class="name">Platz frei</div></div></div>`;
+    if (!p) return `<div class="slot empty" data-seat="${i + 1}" style="${tilt}">${freePlace(i + 1, width)}<div class="sign"><div class="name">Platz frei</div></div></div>`;
     const isLeader = leader?.id === p.id;
     const sitout = p.connected && !!p.away; // setzt aus: blass wie getrennt, eigenes Zeichen
-    const showLead = isLeader && p.connected && !sitout;
-    const off = sitout ? `<span class="slot-off slot-sitout">${icon('pause2')} setzt aus</span>` : p.connected ? '' : `<span class="slot-off">${icon('offline')} ${choose ? 'getrennt' : 'Verbindung weg'}</span>`;
-    return `<div class="slot polaroid filled ${p.connected && !sitout ? '' : 'offline'} ${sitout ? 'sitout' : ''} ${showLead ? 'leader' : ''} ${popSeat === p.id ? 'pop' : ''}" data-seat="${i + 1}" style="${cvars(p.color)};${tilt}">
-      <span class="pin"></span>
-      <div class="photo">${avatarHtml(p, choose ? 84 : stage === 'full' ? 152 : 118)}</div>
-      <div class="slot-txt"><div class="name ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</div>${off}</div>
-      ${showLead ? `<span class="slot-lead" title="Spielleitung">${icon('star')}<span>Leitung</span></span>` : ''}
+    const here = p.connected && !sitout;
+    const showLead = isLeader && here;
+    const since = entered.has(p.id) ? now - entered.get(p.id) : null; // springt gerade herein
+    const off = sitout ? `<span class="slot-off slot-sitout">${icon('pause2')} <span>setzt aus</span></span>` : p.connected ? '' : `<span class="slot-off">${icon('offline')} <span>${choose ? 'getrennt' : 'Verbindung weg'}</span></span>`;
+    return `<div class="slot filled ${here ? '' : 'offline'} ${sitout ? 'sitout' : ''} ${showLead ? 'leader' : ''} ${since == null ? '' : 'pop'}" data-seat="${i + 1}" data-id="${esc(p.id)}" data-w="${width}" data-art="${esc(avatarKey(p))}" style="${cvars(p.color)};${tilt}${since ? `;--since:-${Math.round(since)}ms` : ''}">
+      <div class="photo">${placeArt(p, width, since != null)}</div>
+      <div class="sign"><div class="name ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</div>${choose ? off : ''}
+        ${showLead ? `<span class="slot-lead" title="Spielleitung">${icon('star')}<span>Leitung</span></span>` : ''}</div>
+      ${choose ? '' : off}
     </div>`;
   }).join('');
+  const boards = choose ? `<div class="slots shelf"><i class="plank"></i>${slots}</div>`
+    : `<div class="slots stage">${stage === 'full' ? bunting : ''}<i class="st-valance"></i><i class="st-curtain l"></i><i class="st-curtain r"></i><i class="st-floor"></i>${slots}</div>`;
 
   const sel = pick && GAMES.find((g) => g.id === selection);
   // Spielwahl per Fernbedienung: Position in der Liste der spielbaren Zettel („3 von 10“) und was OK/Zurück tun
@@ -232,8 +314,8 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
     : stage === 'full' ? 'Verbindung weg? Mit gleichem Namen zurück:'
       : stage === 'first' ? 'Wer noch mitspielt: Handy ins gleiche WLAN.'
         : season && newYear ? 'Handy ins gleiche WLAN.' : '';
-  // Rechte Spalte als Fluss: Die Plätze folgen direkt auf die Ansage (kein leeres Band). Voll besetzt rücken Überschrift
-  // und Gesichter nach oben; der Weg zurück (gleicher Name + die Adresse, klein und ohne gelbes Schild) steht darunter.
+  // Rechte Spalte: oben die Ansage, darunter füllt die Bühne den Rest (kein leeres Band). Voll besetzt braucht die Ansage
+  // nur noch den Weg zurück (gleicher Name + die Adresse, klein und ohne gelbes Schild) – die Bühne wird höher.
   const fullCall = stage === 'full' && !offline;
   const addr = addrHtml(phoneUrl ? String(phoneUrl).replace(/\/$/, '') : '…');
   const help = `<p class="call-help">${offline ? NO_NET_HELP : NET_HELP}</p>`;
@@ -242,8 +324,8 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
       ${fullCall ? '' : `${step ? `<p class="call-step">${step}</p>` : ''}
       ${offline ? '' : `<div class="call-sub">Oder im Browser öffnen:</div><div class="url-big">${addr}</div>`}
       ${help}`}
-      <div class="slots">${slots}</div>
       ${fullCall ? `<div class="call-rejoin"><p class="call-step">${step}</p><span class="url-line">${addr}</span></div>${help}` : ''}
+      ${boards}
     </section>`;
 
   const kicker = offline ? 'Mitspielen' : 'Mit dem Handy scannen';
@@ -260,7 +342,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
       </section>
       ${call}
       ${note && !choose ? `<div id="port-note" role="status">${noteHtml(portNoteText(note.preferred, note.actual, note.saved))}</div>` : ''}
-      ${choose ? `<div class="slots">${slots}</div>` : ''}
+      ${choose ? boards : ''}
       ${choose ? `${poster(selection, leader, count, gameOpts[selection], playedGames[selection] ?? 0, restored)}
         <div class="game-pills">${GAMES.map((g, i) => {
           const off = count > 0 && (count < g.minPlayers || count > g.maxPlayers);
@@ -272,6 +354,8 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
   if (wifi && !offline) drawQr(wifiQrText(wifi.ssid, wifi.pass), 'qr-wifi');
   fitPoster(screen.querySelector('.poster:not(.idle)'));
   fitJoin(screen);
+  for (const slot of screen.querySelectorAll('.slot.pop')) endCheer(slot, CHEER_MS - (now - entered.get(slot.dataset.id)));
+  idleMoves(screen);
 }
 
 /**
@@ -368,7 +452,7 @@ function tally(standings, hasPoints, played, count = 0) {
   return `<section class="standings paper lined"><span class="pin"></span>
     <h2>Abendwertung</h2>${played ? `<div class="st-sub hand">nach ${plural(played, 'Spiel', 'Spielen')}</div>` : ''}
     ${hasPoints
-      ? `<ol>${standings.map((s) => `<li style="${cvars(s.color)};--w:${(s.total / best).toFixed(3)}"><span class="place">${s.place}</span>${avatarHtml(s, 44, { festive: false })}<span class="nm">${esc(s.name)}</span><span class="pts">${s.total}</span><span class="bar"></span></li>`).join('')}</ol>`
+      ? `<ol>${standings.map((s) => `<li data-id="${esc(s.id)}" style="${cvars(s.color)};--w:${(s.total / best).toFixed(3)}"><span class="place">${s.place}</span>${avatarHtml(s, 44, { festive: false })}<span class="nm">${esc(s.name)}</span><span class="pts">${s.total}</span><span class="bar"></span></li>`).join('')}</ol>`
       : '<p class="st-empty">Noch keine Punkte. Jedes Spiel bringt Abendpunkte nach Platzierung.</p>'}
     ${pointsRule(count)}
   </section>`;

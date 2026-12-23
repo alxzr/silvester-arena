@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nameLines, countdownHtml, celebrateHtml, MIDNIGHT_CALM } from '../web/tv/midnight-view.js';
+import { MidnightCrew, ROOF_PLACES } from '../web/tv/midnight-crew.js';
 import { restoreInfo, restoreHtml, savedLabel } from '../web/tv/restore-note.js';
 
 test('Namen: kurz in einer Zeile, lang ausgewogen in zwei, nie mitten im Namen', () => {
@@ -23,6 +24,22 @@ test('Feier: Namen escapt, je Name ein Block ohne Umbruch; Countdown „10“ un
   assert.match(countdownHtml(1, 500, { year: 2027, rehearsal: true }), />1<\/div>[^]*>Probe</);
   assert.match(countdownHtml(19, 18_200, { year: 2027, rehearsal: true }), /Probe-Countdown/);
   assert.ok(MIDNIGHT_CALM.x0 < 0.5 && MIDNIGHT_CALM.x1 > 0.5 && MIDNIGHT_CALM.top < 0.2);
+});
+
+test('Mitternachtsfiguren: Fehler beim Bauen bleiben drinnen, Namen kommen zurück in den Text; Mitte bleibt frei', async () => {
+  const classes = new Set(['has-crew']);
+  const host = { classList: { remove: (c) => classes.delete(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } };
+  const seen = [];
+  const crew = new MidnightCrew(host, null, (err) => { seen.push(err); throw new Error('auch das Melden scheitert'); });
+  assert.doesNotThrow(() => crew.show(null)); // kaputte Daten
+  assert.doesNotThrow(() => crew.show([{ id: 's1', name: 'Anna', color: '#ff7a3d' }])); // ohne document
+  assert.equal(seen.length, 2);
+  assert.equal(classes.has('has-crew'), false);
+  assert.doesNotThrow(() => crew.hide());
+  ROOF_PLACES.forEach(({ at, prop }, n) => {
+    assert.equal(at.length, n);
+    for (const x of [...at, ...(prop ? [prop] : [])]) assert.ok(x + 135 < 680 || x - 135 > 1240, `Platz ${x} lässt Ring und Jahreszahl frei`);
+  });
 });
 
 test('Abend fortgesetzt: nur mit gespeicherten Plätzen; Datum, Personen, Punkte; keine Zusage für Bilder', () => {

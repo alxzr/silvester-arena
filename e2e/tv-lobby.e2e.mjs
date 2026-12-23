@@ -100,7 +100,7 @@ async function tvWith(phoneUrl, errors, { viewport = { width: 1920, height: 1080
 
 const settle = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 15_000, polling: 200 }).catch(() => {});
 
-/** Lage der vier Plätze (Mitte, CSS-px) – nach dem Anheften des neuen Fotos. */
+/** Lage der vier Plätze (Mitte, CSS-px) – nach dem Hereinspringen. */
 const seatBoxes = async (tv) => (await settle(tv), tv.evaluate(() => [...document.querySelectorAll('.slots .slot')].map((el) => {
   const r = el.getBoundingClientRect();
   return { seat: el.dataset.seat, name: el.querySelector('.name')?.textContent ?? '', empty: el.classList.contains('empty'), cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2) };
@@ -142,7 +142,7 @@ test('Ankommen: leer → erste Person → voll: eine Adresse, eine Scan-Aufforde
   assert.equal(await tv.locator('.lobby-call .call-title .call-star svg').count(), 1, 'Stern vor der Hauptzeile');
   assert.match(await tv.locator('.slot.leader .slot-lead').innerText(), /Leitung/);
   assert.equal(await tv.locator('.slot.leader .slot-lead svg').count(), 1, 'Leitung: Stern + Wort');
-  assert.equal(await tv.locator('.slot.pop').count(), 1, 'nur das neue Foto wird angeheftet');
+  assert.equal(await tv.locator('.slot.pop').count(), 1, 'nur die neue Figur springt herein');
 
   const phones = { Annegretchen: anna };
   for (const n of ['Ben', 'Cleo', 'Dave']) {
@@ -155,32 +155,36 @@ test('Ankommen: leer → erste Person → voll: eine Adresse, eine Scan-Aufforde
   assert.match(await tv.locator('.lobby-call .call-step').innerText(), /gleichem Namen/, 'Wiederverbindung bleibt erklärt');
   const full = await seatBoxes(tv);
   assert.deepEqual(full.map((s) => s.name), ['Annegretchen', 'Ben', 'Cleo', 'Dave']);
-  // Voll besetzt: Überschrift und Gesichter vorn (obere Bildhälfte, größer als in den Stufen davor), darunter klein
-  // in einer Zeile der Weg zurück mit der einen Adresse – kein gelbes Schild, gut lesbar (≥ 28 px)
-  const fullLook = await tv.evaluate(() => {
+  // Voll besetzt: Unter der Überschrift klein in einer Zeile der Weg zurück mit der einen Adresse – kein gelbes Schild,
+  // gut lesbar (≥ 28 px) –, darunter füllt die Bühne mit den Figuren den Rest bis über die Statuszeile
+  const look = () => tv.evaluate(() => {
     const r = (el) => el.getBoundingClientRect();
-    const slots = document.querySelector('.lobby-call > .slots');
+    const stage = document.querySelector('.lobby-call > .slots.stage');
     const line = document.querySelector('.lobby-call .call-rejoin');
     const url = line?.querySelector('.url-line');
+    const boxes = [...stage.querySelectorAll('.slot')].map((el) => ({ fig: r(el.querySelector('.photo')), sign: r(el.querySelector('.sign')) }));
     return {
-      title: r(document.querySelector('.lobby-call .call-title')).bottom,
-      slotsTop: r(slots).top,
-      slotsMid: (r(slots).top + r(slots).bottom) / 2,
-      photo: r(slots.querySelector('.slot.filled .photo')).height,
-      lineTop: line ? r(line).top : null,
-      slotsBottom: r(slots).bottom,
+      help: r(document.querySelector('.lobby-call .call-help')).bottom,
+      stageTop: r(stage).top,
+      stageBottom: r(stage).bottom,
+      status: r(document.querySelector('.status-line')).top,
+      figure: Math.min(...boxes.map((b) => b.fig.height)),
+      inside: boxes.every((b) => b.fig.top > r(stage).top && b.sign.bottom < r(stage).bottom),
+      feet: boxes.every((b) => Math.abs(b.fig.bottom - boxes[0].fig.bottom) < 1),
       addrSize: url ? parseFloat(getComputedStyle(url).fontSize) : 0,
       addrBg: url ? getComputedStyle(url).backgroundColor : '',
       bigAddr: document.querySelectorAll('.lobby .url-big').length,
       oneLine: url ? Math.abs(r(url).top - r(line.querySelector('.call-step')).top) < 12 : false,
     };
   });
+  const fullLook = await look();
   assert.equal(fullLook.bigAddr, 0, 'voll: kein großes Adress-Schild mehr');
   assert.ok(fullLook.addrSize >= 28, `voll: Adresse gut lesbar (${fullLook.addrSize} px)`);
   assert.match(fullLook.addrBg, /rgba\(0, 0, 0, 0\)|transparent/, 'voll: Adresse nicht hervorgehoben');
   assert.ok(fullLook.oneLine, 'voll: Wiederverbindung und Adresse in einer Zeile');
-  assert.ok(fullLook.slotsMid < 540, `voll: Gesichter in der oberen Bildhälfte (Mitte ${fullLook.slotsMid})`);
-  assert.ok(fullLook.slotsTop - fullLook.title <= 60 && fullLook.lineTop - fullLook.slotsBottom <= 40, `voll: kein leeres Band ${JSON.stringify(fullLook)}`);
+  assert.ok(fullLook.figure >= 280, `voll: Figuren groß (${fullLook.figure} px)`);
+  assert.ok(fullLook.inside && fullLook.feet, `Figuren und Schilder stehen auf der Bühne ${JSON.stringify(fullLook)}`);
+  assert.ok(fullLook.stageTop - fullLook.help <= 30 && fullLook.status - fullLook.stageBottom >= 8, `voll: Bühne füllt die Spalte ${JSON.stringify(fullLook)}`);
 
   // 4 → 3: Ben verliert die Verbindung – Platz bleibt, mit Zeichen und Wort; nichts rutscht
   await phones.Ben.context().close();
@@ -198,12 +202,12 @@ test('Ankommen: leer → erste Person → voll: eine Adresse, eine Scan-Aufforde
   await tv.waitForSelector('.slot.empty[data-seat="3"]');
   const three = await seatBoxes(tv);
   assert.equal(three[2].empty, true);
-  // Stufe „voll“ → „erste“: die Reihe darf als Ganzes die Höhe wechseln, waagerecht rutscht nichts
+  // Stufe „voll“ → „erste“: Figuren und Bühne werden etwas niedriger, waagerecht rutscht nichts
   for (const i of [0, 1, 3]) assert.deepEqual({ ...three[i], cy: 0 }, { ...full[i], cy: 0 }, `Platz ${i + 1} rutscht nicht`);
   assert.ok(Math.max(...three.map((s) => s.cy)) - Math.min(...three.map((s) => s.cy)) <= 4, 'Reihe bleibt eine Reihe');
   assert.equal(await tv.locator('.slot.empty[data-seat="3"] .slot-no').innerText(), '3');
   await check('drei');
-  // Leeres Band geschlossen: Nadeln und Leitungs-Schild der Plätze folgen 16–24 px nach der Netzwerkhilfe
+  // Leeres Band geschlossen: Die Bühne folgt 16–24 px nach der Netzwerkhilfe
   const gap = await tv.evaluate(() => {
     const top = Math.min(...[...document.querySelectorAll('.lobby-call > .slots, .lobby-call > .slots *')].map((e) => e.getBoundingClientRect().top));
     return Math.round(top - document.querySelector('.lobby-call .call-help').getBoundingClientRect().bottom);
@@ -471,5 +475,40 @@ test('WLAN-Hinweiszettel mit langem Namen: zwischen Titelschild und Uhr, höchst
     assert.deepEqual(await outsideSafe(tv), [], `${w}: Schrift im 3-%-Rand`);
     for (const p of [tv, ...phones]) await p.context().close();
   }
+  assert.deepEqual(errors, []);
+});
+
+test('Figur am Handy geändert: nur das Bild wechselt, QR-Code und Plätze bleiben dieselben Elemente; gemaltes Bild steht am Stiel', async (t) => {
+  const errors = [];
+  const pages = [];
+  closeAfter(t, pages);
+  const tv = await tvWith(`http://${ADDR}/`, errors);
+  pages.push(tv);
+  const anna = await openPhone(browser, server.base, 'Anna', errors);
+  const ben = await openPhone(browser, server.base, 'Ben', errors);
+  pages.push(anna, ben);
+  await tv.waitForSelector('.slot.filled >> nth=1');
+  await tv.waitForFunction(() => !document.querySelector('.sd-cheer'), null, { timeout: 5000 }); // Jubel beim Beitritt endet
+  await settle(tv);
+  const change = (seat, avatar) => tv.evaluate(async ([seat, avatar]) => {
+    const { refreshFigures } = await import('/tv/screens.js');
+    const { players } = window.__arenaVote.room;
+    const slot = document.querySelectorAll('.slot.filled')[seat];
+    const before = [document.querySelector('#qr svg'), slot, document.querySelector('.lobby')];
+    const art = slot.querySelector('.photo').innerHTML;
+    players[seat].avatar = avatar;
+    const ok = refreshFigures(document.getElementById('screen'), players);
+    const after = [document.querySelector('#qr svg'), document.querySelectorAll('.slot.filled')[seat], document.querySelector('.lobby')];
+    return { ok, same: before.every((el, i) => el && el === after[i]), changed: slot.querySelector('.photo').innerHTML !== art };
+  }, [seat, avatar]);
+  const fig = { kind: 'figur', id: 'frosch', color: 0, look: 'froh', hat: 'krone', glasses: 'sonne' };
+  assert.deepEqual(await change(0, { fig }), { ok: true, same: true, changed: true });
+  assert.deepEqual(await change(1, { strokes: [{ c: '#e8473f', w: 0.08, p: [0.2, 0.5, 0.8, 0.5] }], bg: '#ffd23f' }), { ok: true, same: true, changed: true });
+  assert.equal(await tv.locator('.slot .sd-drawn .avatar img').count(), 1);
+  await tv.waitForFunction(() => !document.querySelector('.sd-cheer'), null, { timeout: 5000 });
+  await settle(tv);
+  const running = await tv.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest('.slots')).length);
+  assert.equal(running, 0, 'danach steht auf der Bühne alles still');
+  await shot(tv, 'tv-lobby-gemalt');
   assert.deepEqual(errors, []);
 });
