@@ -6,11 +6,24 @@ export const X = (x) => x - 800;
 export const Z = (y) => y - 450;
 
 const probe = new T.Color();
+const known = new Map(); // Farbnamen zu lesen ist teuer, und es sind immer dieselben
 /** Farbe → [r, g, b] (linear). Zahlen-Dreier bleiben, wie sie sind; Werte über 1 leuchten. */
 export function rgb(color) {
   if (Array.isArray(color)) return color;
-  probe.set(color);
-  return [probe.r, probe.g, probe.b];
+  let c = known.get(color);
+  if (!c) {
+    probe.set(color);
+    known.set(color, (c = [probe.r, probe.g, probe.b]));
+  }
+  return c;
+}
+
+/** Farbe a zu b mischen (k = 0 … 1). */
+export function mix(a, b, k) {
+  const p = rgb(a);
+  const q = rgb(b);
+  const f = Math.max(0, Math.min(1, k));
+  return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f];
 }
 
 /** Sammelt Ecken und Dreiecke. */
@@ -79,29 +92,44 @@ export function faceUp(g) {
  *   dritter Wert: Glanz 0…1 (bis 0,6 Lack oder Glas, darüber Metall) – sichtbar nur mit lacquered()
  */
 export function merge(parts) {
-  const pos = [];
-  const nor = [];
-  const uv = [];
-  const col = [];
-  const gloss = [];
-  for (const [source, color, shine = 0] of parts) {
-    const g = source.index ? source.toNonIndexed() : source;
-    const { position: p, normal: n, uv: u } = g.attributes;
+  const total = parts.reduce((n, [g]) => n + (g.index ?? g.attributes.position).count, 0);
+  const pos = new Float32Array(total * 3);
+  const nor = new Float32Array(total * 3);
+  const uv = new Float32Array(total * 2);
+  const col = new Float32Array(total * 3);
+  const gloss = parts.some(([, , shine]) => shine > 0) ? new Float32Array(total) : null;
+  let o = 0;
+  for (const [g, color, shine = 0] of parts) {
+    const { position: { array: p }, normal: { array: n }, uv: u } = g.attributes;
+    const index = g.index?.array;
+    const count = index ? index.length : p.length / 3;
     const fixed = typeof color === 'function' ? null : rgb(color);
-    for (let i = 0; i < p.count; i++) {
-      pos.push(p.getX(i), p.getY(i), p.getZ(i));
-      nor.push(n.getX(i), n.getY(i), n.getZ(i));
-      uv.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0);
-      col.push(...(fixed ?? rgb(color(p.getX(i), p.getY(i), p.getZ(i), n.getY(i)))));
-      gloss.push(shine);
+    for (let k = 0; k < count; k++, o++) {
+      const i = index ? index[k] : k;
+      const [x, y, z] = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+      pos[o * 3] = x;
+      pos[o * 3 + 1] = y;
+      pos[o * 3 + 2] = z;
+      nor[o * 3] = n[i * 3];
+      nor[o * 3 + 1] = n[i * 3 + 1];
+      nor[o * 3 + 2] = n[i * 3 + 2];
+      if (u) {
+        uv[o * 2] = u.array[i * 2];
+        uv[o * 2 + 1] = u.array[i * 2 + 1];
+      }
+      const c = fixed ?? rgb(color(x, y, z, n[i * 3 + 1]));
+      col[o * 3] = c[0];
+      col[o * 3 + 1] = c[1];
+      col[o * 3 + 2] = c[2];
+      if (gloss) gloss[o] = shine;
     }
   }
   const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-  if (gloss.some((q) => q > 0)) g.setAttribute('gloss', new T.Float32BufferAttribute(gloss, 1));
+  g.setAttribute('position', new T.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new T.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  g.setAttribute('color', new T.BufferAttribute(col, 3));
+  if (gloss) g.setAttribute('gloss', new T.BufferAttribute(gloss, 1));
   return g;
 }
 
@@ -109,6 +137,8 @@ export function merge(parts) {
 export const box = (w, h, d, x = 0, y = 0, z = 0) => new T.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 export const tube = (r0, r1, h, x = 0, y = 0, z = 0, n = 16) => new T.CylinderGeometry(r1, r0, h, n).translate(x, y + h / 2, z);
 export const ball = (r, x = 0, y = 0, z = 0, w = 14, h = 10) => new T.SphereGeometry(r, w, h).translate(x, y, z);
+/** Ellipsoid um (x, y, z). */
+export const blob = (rx, ry, rz, x = 0, y = 0, z = 0, w = 10, h = 6) => new T.SphereGeometry(1, w, h).scale(rx, ry, rz).translate(x, y, z);
 /** Drehkörper. Profil [[Radius, Höhe], …] von unten nach oben – umgekehrt zeigen die Normalen nach innen (Schattenstreifen). */
 export const lathe = (profile, n = 28) => new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), n);
 export const flatRing = (r0, r1, n = 40) => new T.RingGeometry(r0, r1, n).rotateX(-Math.PI / 2);

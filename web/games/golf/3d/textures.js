@@ -256,7 +256,7 @@ export const slabTexture = (pool, kind, relief) => paint(pool, `platten ${kind} 
   g.fillStyle = city ? '#1f2136' : '#20150f';
   g.fillRect(0, 0, w, h);
   for (const [x, y, q, rh] of slabs(kind)) {
-    g.fillStyle = city ? `hsl(${228 + r() * 12},${16 + r() * 6}%,${27 + r() * 7}%)` : `hsl(${22 + r() * 12},${17 + r() * 8}%,${24 + r() * 8}%)`;
+    g.fillStyle = city ? `hsl(${228 + r() * 12},${15 + r() * 6}%,${32 + r() * 7}%)` : `hsl(${22 + r() * 12},${17 + r() * 8}%,${24 + r() * 8}%)`;
     const [x0, y0, x1, y1] = [x + 3, y + 3, x + q - 3, y + rh - 3];
     g.beginPath();
     g.moveTo(x0 + 6, y0);

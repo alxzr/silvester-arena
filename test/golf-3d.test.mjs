@@ -24,7 +24,7 @@ before(async () => {
   });
   globalThis.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => g }) };
   D = {};
-  for (const m of ['materials', 'textures', 'field', 'obstacles', 'scene', 'pool', 'shapes', 'support', 'worlds', 'labels', 'shadows']) Object.assign(D, await import(`../web/games/golf/3d/${m}.js`));
+  for (const m of ['materials', 'textures', 'field', 'obstacles', 'scene', 'pool', 'shapes', 'support', 'worlds', 'labels', 'shadows', 'sets', 'props']) Object.assign(D, await import(`../web/games/golf/3d/${m}.js`));
   D.T = await import('../web/vendor/three.module.min.js');
 });
 after(() => {
@@ -42,7 +42,9 @@ test('jeder Zonen- und Hindernistyp aus COURSES hat eine 3D-Darstellung', () => 
     }
   }
   assert.equal(D.WORLDS_3D.length, WORLDS.length);
-  for (const w of D.WORLDS_3D) for (const look of [w.season, w.neutral]) assert.ok(look.ground && look.bed && look.sun && look.props.length);
+  for (const w of D.WORLDS_3D) for (const look of [w.season, w.neutral]) assert.ok(look.ground && look.bed && look.sun);
+  assert.equal(D.SETS.length, WORLDS.length);
+  for (const c of COURSES) assert.ok(c.name in D.NUMBER, `${c.name}: keine eigene Kulisse`);
 });
 
 /** Szene bauen und ein paar Bilder lang bewegen. */
@@ -82,6 +84,63 @@ test('alle 24 Bahnen × beide Fassungen × alle Stufen lassen sich bauen; Loch, 
       pool.dispose();
       assert.equal(pool.items.size, 0);
     }
+  }
+});
+
+/** Alle Ecken und Kantenmitten der Requisiten in Weltkoordinaten. */
+function* corners(o) {
+  const { position, normal } = o.geometry.attributes;
+  assert.equal(position.count, normal.count);
+  const { index } = o.geometry;
+  const n = index ? index.count : position.count;
+  const [m, a, b] = [new D.T.Matrix4(), new D.T.Vector3(), new D.T.Vector3()];
+  for (let i = 0; i < (o.isInstancedMesh ? o.count : 1); i++) {
+    if (o.isInstancedMesh) o.getMatrixAt(i, m);
+    else m.identity();
+    for (let k = 0; k < n; k++) {
+      const next = k % 3 === 2 ? k - 2 : k + 1;
+      a.fromBufferAttribute(position, index ? index.getX(k) : k).applyMatrix4(m);
+      yield a;
+      b.fromBufferAttribute(position, index ? index.getX(next) : next).applyMatrix4(m);
+      yield b.add(a).multiplyScalar(0.5);
+    }
+  }
+}
+
+test('Kulisse: jedes geplante Stück hat Platz, nichts steht auf der Bahn oder verdeckt sie – auch nicht, wenn die Kamera folgt', () => {
+  for (const season of [true, false]) {
+    const pool = new D.Pool(D.QUALITY.mittel);
+    const sun = new D.Sun(D.QUALITY.mittel.shadow);
+    const looks = new Map();
+    COURSES.forEach((c, i) => {
+      const tag = `${c.name} (${season ? 'Winter' : 'ganzjährig'})`;
+      const s = build(c, i + 1, season, D.QUALITY.mittel, pool, sun);
+      assert.deepEqual(s.stage.missed, [], `${tag}: ohne Platz`);
+      const kinds = JSON.stringify(s.stage.items.map((it) => [it.kind, Math.round(it.x), Math.round(it.y)]));
+      assert.ok(!looks.has(kinds), `${tag} sieht aus wie ${looks.get(kinds)}`);
+      looks.set(kinds, tag);
+      const { x0, y0, x1, y1 } = s.box;
+      const eyes = [null, [x0, y0], [x1, y0], [x0, y1], [x1, y1]].map((target) => {
+        for (let k = 0; k < 90; k++) s.update({ balls: [], time: 2 + k / 20, aim: null, playing: true, calm: false, trail: [], sinking: null, target }, 2 + k / 20, 0.05);
+        assert.ok(target ? s.follow > 0.9 : Math.abs(s.follow) < 0.01);
+        assert.ok(Number.isFinite(s.camera.position.x + s.camera.position.y + s.camera.position.z));
+        return s.camera.position.clone();
+      });
+      const lawn = s.areas.map((a) => D.boundsOf(a));
+      for (const o of s.stage.solid) {
+        for (const p of corners(o)) {
+          if (p.y <= 2) continue; // unter dem Rasen
+          for (const eye of eyes) {
+            const f = eye.y / (eye.y - p.y);
+            const [x, y] = [eye.x + (p.x - eye.x) * f + 800, eye.z + (p.z - eye.z) * f + 450];
+            if (!lawn.some((b) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)) continue;
+            if (s.areas.some((a) => D.inside(x, y, a))) assert.fail(`${tag}: ${o.material.name || o.type} bei ${(p.x + 800).toFixed()}/${(p.z + 450).toFixed()} (Höhe ${p.y.toFixed()}) verdeckt den Rasen bei ${x.toFixed()}/${y.toFixed()}`);
+          }
+        }
+      }
+      s.dispose();
+    });
+    pool.dispose();
   }
 });
 

@@ -34,7 +34,9 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
   games/golf/render.js  Minigolf in 2D (Rückfall, wenn 3D nicht geht) und gemeinsame Rechnungen (Pfeillänge, Tafel)
   games/golf/3d/     Minigolf in 3D (three.js, nur am TV und erst fürs Spiel geladen): view.js Fläche, Stufen, Schilder ·
                      scene.js Szene und Kamera · field.js Rasen, Zonen, Banden · obstacles.js Hindernisse ·
-                     actors.js Bälle, Pfeil, Spur · worlds.js Kulisse je Welt (Winter/ganzjährig) · props.js Requisiten ·
+                     actors.js Bälle, Pfeil, Spur · worlds.js Himmel, Licht, Boden je Welt (Winter/ganzjährig) ·
+                     sets.js Kulisse je Bahn · stage.js Bühnenbau dafür (Platzprüfung, Wege, Seen, Lichtschein, Rauch) ·
+                     props.js, props-nature/-town/-indoor.js Requisiten ·
                      pool.js Speicherfreigabe · support.js „geht 3D?“ und Grafikstufen
   vendor/            Fremdes, unverändert: three.module.min.js, qrcode.js, puzzle-art.js (Auszug)
   dev/courses.html   Vorschau aller Minigolf-Bahnen (fürs Level-Design)

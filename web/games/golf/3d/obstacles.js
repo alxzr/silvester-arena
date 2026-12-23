@@ -25,12 +25,12 @@ const PAINT = 0.4; // Lack
 const tire = (r) => [new T.TorusGeometry(r - 7, 7, 10, 32).rotateX(Math.PI / 2).translate(0, 11, 0), RUBBER, 0.35];
 
 /** Fass, r = Bauch, h = Höhe; Bretter kommen aus der Holztextur. */
-export function barrelParts(r, h) {
-  const body = lathe([[r * 0.8, 0], [r * 0.95, h * 0.22], [r, h * 0.5], [r * 0.95, h * 0.78], [r * 0.82, h], [r * 0.74, h], [r * 0.74, h - 4]], 24);
+export function barrelParts(r, h, n = 24) {
+  const body = lathe([[r * 0.8, 0], [r * 0.95, h * 0.22], [r, h * 0.5], [r * 0.95, h * 0.78], [r * 0.82, h], [r * 0.74, h], [r * 0.74, h - 4]], n);
   const uv = body.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * 0.35, uv.getX(i) * 6);
-  const hoops = [[0.86, 0.08], [0.965, 0.27], [0.965, 0.73], [0.87, 0.92]].map(([k, y]) => [new T.CylinderGeometry(r * k + 1.4, r * k + 1.4, h * 0.075, 24, 1, true).translate(0, h * y, 0), '#4a4d5c']);
-  return [[body, '#d9b48a'], [flatDisc(r * 0.75, 24).translate(0, h - 3.6, 0), '#e6c49a'], ...hoops];
+  const hoops = [[0.86, 0.08], [0.965, 0.27], [0.965, 0.73], [0.87, 0.92]].map(([k, y]) => [new T.CylinderGeometry(r * k + 1.4, r * k + 1.4, h * 0.075, n, 1, true).translate(0, h * y, 0), '#4a4d5c']);
+  return [[body, '#d9b48a'], [flatDisc(r * 0.75, n).translate(0, h - 3.6, 0), '#e6c49a'], ...hoops];
 }
 
 function clockParts(r, season) {
@@ -46,13 +46,22 @@ function clockParts(r, season) {
 /** look → Körper; r ist immer der Radius aus der Physik. */
 const BUMPERS = {
   star: (r) => [[tube(r, r, 24, 0, 0, 0, 32), '#2d2c66', PAINT], [tube(r * 1.0, r * 0.94, 3, 0, 23.6, 0, 32), '#4a489a', PAINT], [starGeometry(r * 0.92, 5).translate(0, 28, 0), GOLD, METAL]],
-  bottle: (r, season) => [
-    [lathe([[0, 0], [r * 0.94, 0], [r, 4], [r, 36], [r * 0.9, 46], [r * 0.45, 60], [r * 0.36, 66], [r * 0.36, 78], [0, 78]], 28), '#2c7a4c', GLASS],
-    [new T.CylinderGeometry(r + 0.5, r + 0.5, 20, 28, 1, true).translate(0, 21, 0), season ? '#f7e3b0' : '#fff4dc'],
-    [new T.CylinderGeometry(r + 0.8, r + 0.8, 5, 28, 1, true).translate(0, 21, 0), season ? '#d8a02a' : '#b9432f', PAINT],
-    [tube(r * 0.42, r * 0.38, 15, 0, 66, 0, 18), season ? GOLD : '#b9874f', season ? METAL : 0],
-    [ball(r * 0.36, 0, 82, 0, 14, 8), season ? '#ffd977' : '#d9a86a', season ? METAL : 0],
-  ],
+  // Schlanke Flasche in einem Gummiring: Der Ring zeigt, wo der Ball abprallt, die Flasche behält ihre Form
+  bottle: (r, season) => {
+    const [glass, shine] = season ? ['#174a34', '#6fc49a'] : ['#6b2f2a', '#d99a72'];
+    const q = r * 0.72;
+    const streak = (x, y, z) => (Math.abs(Math.atan2(z, x) - 2.2) < 0.2 ? shine : glass); // Lichtstreif im Glas
+    return [
+      [lathe([[0, 2], [q * 0.94, 2], [q, 6], [q, 58], [q * 0.93, 68], [q * 0.62, 84], [q * 0.4, 94], [q * 0.36, 118]], 28), streak, GLASS],
+      [new T.CylinderGeometry(q + 0.6, q + 0.6, 30, 28, 1, true).translate(0, 38, 0), '#fbeecb'],
+      [new T.CylinderGeometry(q + 0.9, q + 0.9, 4, 28, 1, true).translate(0, 50, 0), season ? GOLD : '#b9432f', PAINT],
+      [new T.CylinderGeometry(q + 0.9, q + 0.9, 4, 28, 1, true).translate(0, 26, 0), season ? GOLD : '#b9432f', PAINT],
+      [new T.CircleGeometry(8, 5, 0.3).translate(0, 38, q + 1.6), season ? GOLD : '#b9432f'],
+      [lathe([[q * 0.5, 89], [q * 0.45, 96], [q * 0.42, 118], [q * 0.5, 120], [q * 0.5, 126], [q * 0.4, 128]], 18), season ? GOLD : '#d8a24a', season ? METAL : PAINT],
+      [lathe([[q * 0.4, 128], [q * 0.56, 131], [q * 0.56, 138], [q * 0.3, 144], [0, 145]], 16), season ? '#ffe19a' : '#c9955c', season ? METAL : 0],
+      tire(r),
+    ];
+  },
   clock: clockParts,
   barrel: (r) => [...barrelParts(r * 0.84, 50), tire(r)],
   cork: (r) => [
