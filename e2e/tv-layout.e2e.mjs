@@ -100,7 +100,7 @@ test('Podest: lange Namen und Gleichstand werden nicht abgeschnitten, Spiel- und
   await tv.waitForTimeout(3500);
   const res = await tv.evaluate((clippedSrc) => {
     const clip = new Function(`return (${clippedSrc})`)();
-    const pods = [...document.querySelectorAll('.pod')].map((el) => ({ place: el.querySelector('.pod-num').textContent, h: el.querySelector('.pod-block').offsetHeight, crown: !!el.querySelector('.crown') }));
+    const pods = [...document.querySelectorAll('.pod')].map((el) => ({ place: el.querySelector('.pod-num').textContent, h: el.querySelector('.pod-block').offsetHeight, crown: el.querySelector('.avatar').dataset.hat === 'krone' }));
     return {
       clipped: clip('.pod .name, .evening .nm'),
       stamps: [...document.querySelectorAll('.pod .award')].map((el) => el.textContent.trim()),

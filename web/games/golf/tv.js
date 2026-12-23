@@ -16,7 +16,7 @@ import {
   PORTAL_COLORS, BALL_SCREEN_R, SINK_S, AIM_DOTS,
 } from './render.js';
 import { esc } from '../../tv/dom.js';
-import { avatarHtml, avatarThumb } from '../../tv/avatar.js';
+import { avatarHtml, avatarThumb, isDrawn } from '../../tv/avatar.js';
 import { perf, sizeCanvas } from '../../tv/perf.js';
 import { allowed as allowed3d, noteLoss, openSurface } from './3d/support.js';
 
@@ -678,7 +678,7 @@ class GolfTv {
         html: `<em>${esc(this.names[cur])}</em> ist dran`,
         sub: l.phase === 'aim' ? `Schlag ${n}` : `Schlag ${n} · rollt …`,
         color: this.colors[cur],
-        avatar: avatarHtml(this.byId[cur], 56),
+        avatar: avatarHtml(this.byId[cur], 56, { festive: false }),
       };
     }
     const h = this.head;
@@ -733,7 +733,7 @@ class GolfTv {
       }).join('');
       const lead = leaders.length === 1 && leaders[0].id === p.id;
       return `<tr class="${lead ? 'best' : ''}" style="--c:${this.colors[p.id]}">
-        <td class="who"><span class="av">${lead ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(this.byId[p.id], many ? 44 : 56)}</span><span class="nm">${esc(p.name)}</span>${lead ? `<span class="stamp slam best-stamp">${isLast ? 'Sieg!' : 'Bester Stand'}</span>` : ''}</td>${cells}
+        <td class="who"><span class="av">${lead && isDrawn(this.byId[p.id]) ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(this.byId[p.id], many ? 44 : 56, lead ? { hat: 'krone' } : {})}</span><span class="nm">${esc(p.name)}</span>${lead ? `<span class="stamp slam best-stamp">${isLast ? 'Sieg!' : 'Bester Stand'}</span>` : ''}</td>${cells}
         <td class="total tnum">${l.total(p.id)}</td><td class="rel tnum"><span>${relLabel(rels[p.id])}</span></td></tr>`;
     }).join('');
     const foot = aces.length

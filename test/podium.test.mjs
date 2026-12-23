@@ -10,8 +10,11 @@ const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web')
 const COLORS = ['#FF7A3D', '#2ED3E6', '#FF5FA2', '#B38CFF'];
 let D;
 let realDocument;
+let realPath2D;
 before(async () => {
   realDocument = globalThis.document;
+  realPath2D = globalThis.Path2D;
+  globalThis.Path2D = class {};
   const g = new Proxy({}, { get: (_, k) => (/Gradient$/.test(k) ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
   globalThis.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => g }) };
   D = {};
@@ -20,6 +23,7 @@ before(async () => {
 });
 after(() => {
   globalThis.document = realDocument;
+  globalThis.Path2D = realPath2D;
 });
 
 /** Wie podium() in screens.js: zweiter, erster, dritter, vierter; schlechtester Platz zuerst dran. */

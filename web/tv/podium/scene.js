@@ -1,6 +1,7 @@
 // Die Papp-Bühne: Boden mit Schnittkante, Rückwand mit Papierfächern und Sternen, Kartons, Aufsteller, Konfetti.
 // Bewegung ist eine reine Funktion der Zeit (plan.js): Jedes Bild lässt sich einzeln zeichnen, nichts läuft auseinander.
 import * as T from '../../vendor/three.module.min.js';
+import { hasOwnHat } from '../../shared/avatar-art.js';
 import { Mesher, rgb } from './mesh.js';
 import { BODY, BODY_SHAPE, CROWN_SHAPE, EDGE, FACE, FACE_R, FRONT, HAT, HAT_SHAPE, HEAD, PAPER, SHEET, circle, frontScale, mapping, paintSheet } from './paint.js';
 import { BOX_D, BOX_W, CONFETTI, FLIGHT, LAND, boxPose, cameraMove, crownPose, sizes, standPose } from './plan.js';
@@ -276,7 +277,7 @@ export class PodiumScene {
       f.place(0, head.y, 0, [0, 0, 0], () => f.cutout(circle(head.r), 5, 11, { map: mapping('head', FACE(i), FACE_R / head.r) }));
       f.box(112, 9, 46, 0, 0, 0, { front: WHITE, side: WHITE, top: WHITE, edge: WHITE });
       const cap = head.y + head.r * (e.win ? 0.86 : 0.72);
-      if (!e.win && this.season && !this.solo && !(e.avatar?.strokes?.length && e.avatar.hat)) {
+      if (!e.win && this.season && !this.solo && !hasOwnHat(e)) {
         f.place(head.r * 0.42, cap, 0, [0, 0, -0.34], () => f.cutout(HAT_SHAPE, 17, 8, { map: mapping('hat', HAT(i)) }));
       }
       figure.add(this.mesh(f));

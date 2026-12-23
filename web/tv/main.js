@@ -5,7 +5,7 @@ import { badge } from '../shared/art.js';
 import { icon } from '../shared/icons.js';
 // TV-Seite: Sitzplätze, Lobby, Spielablauf, Abendwertung, Mitternacht.
 import { HostConnection } from '../shared/net.js';
-import { Room, STALE_ROOM_MS, LEADER_ASK_MS, sanitizeAvatar } from '../core/room.js';
+import { Room, STALE_ROOM_MS, LEADER_ASK_MS, sanitizeAvatar, shownFigure } from '../core/room.js';
 import { GameShell } from '../core/shell.js';
 import { GAMES, gameById } from '../games/tv-registry.js';
 import { WordStore } from './words-store.js';
@@ -440,10 +440,10 @@ function onMessage(device, msg) {
       words.remove(msg.word, player.name);
       return syncWords(seat);
     case 'avatar':
-      player.avatar = sanitizeAvatar(msg.strokes, msg.bg, msg.hat);
+      player.avatar = sanitizeAvatar(msg);
       persist();
       render();
-      return syncPlayer(seat);
+      return syncAll(); // alle Handys zeigen das neue Gesicht
     case 'rename': {
       // nur in der Lobby: laufende Spiele haben die Namen schon übernommen
       if (state.mode !== 'lobby') return syncPlayer(seat);
@@ -986,7 +986,7 @@ function send(seatId, data) {
   const p = room.get(seatId);
   if (!p?.device) return;
   const leader = room.leader?.id === seatId;
-  const me = { name: p.name, color: p.color, leader, hasAvatar: !!p.avatar, away: !!p.away };
+  const me = { name: p.name, color: p.color, leader, hasAvatar: !!p.avatar, figure: p.figure, away: !!p.away };
   // Für das Leitungs-Menü überall: an wen abgeben (verbundene andere Plätze), ob nur vertretungsweise geleitet wird
   const lead = leader ? {
     id: seatId,
@@ -1008,7 +1008,9 @@ function send(seatId, data) {
   // pauseReason: warum das Spiel steht – das Handy wählt danach Überschrift und Zeichen (Spielplan ist keine „Pause“)
   // Wer aussetzt, sieht seine Aussetz-Karte ohne Pausenschleier – „Bin wieder da“ muss antippbar bleiben
   const held = p.away ? null : pauseText();
-  net.send(p.device, { ...data, me, ctl, ask, paused: held, pauseReason: held ? pauseReason() : null, react: reactOn(), season: state.season });
+  // people: wer am Tisch sitzt, samt Figur zum Selbstzeichnen – auch mitten im Spiel nach dem Neuladen des Handys
+  const people = room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, fig: shownFigure(x) }));
+  net.send(p.device, { ...data, me, people, ctl, ask, paused: held, pauseReason: held ? pauseReason() : null, react: reactOn(), season: state.season });
 }
 
 // ---- Handys synchronisieren ----------------------------------------------------
@@ -1065,7 +1067,7 @@ function syncPlayer(seat) {
     ...askInfo(),
     myId: seat,
     // recent: erst kurz getrennt (Handy gesperrt?) → Rückfrage beim Spielstart
-    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected, away: !!x.away, recent: !x.connected && now - (x.offlineSince ?? 0) < AWAY_RECENT_MS, thumb: avatarThumb(x) })),
+    players: room.players.map((x) => ({ id: x.id, name: x.name, color: x.color, connected: x.connected, away: !!x.away, recent: !x.connected && now - (x.offlineSince ?? 0) < AWAY_RECENT_MS, thumb: shownFigure(x) ? undefined : avatarThumb(x) })),
     games: GAMES.map((g) => ({
       id: g.id,
       title: g.title,
@@ -1101,7 +1103,7 @@ function syncPlayer(seat) {
 function startGame(gameId, options) {
   const def = gameById(gameId);
   if (!def) return false;
-  const players = room.active().map((p) => ({ id: p.id, name: p.name, color: p.color, avatar: p.avatar }));
+  const players = room.active().map((p) => ({ id: p.id, name: p.name, color: p.color, avatar: p.avatar, figure: p.figure }));
   if (players.length < def.minPlayers || players.length > def.maxPlayers) return false;
   restored = null; // „Abend fortgesetzt“ hat sich erledigt
   clearMixTimer();

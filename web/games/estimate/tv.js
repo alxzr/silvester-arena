@@ -3,7 +3,7 @@ import { freshPool, topUp } from '../../core/used-store.js';
 import { RoundGame } from '../kit/rounds.js';
 import { resultLines } from '../kit/result-lines.js';
 import { workshopScene } from './scene.js';
-import { avatarHtml } from '../../tv/avatar.js';
+import { avatarHtml, isDrawn } from '../../tv/avatar.js';
 import { icon } from '../../shared/icons.js';
 import { QUESTIONS } from './questions.js';
 import { scoreRound, fmt, distUnit } from './logic.js';
@@ -205,8 +205,8 @@ class EstimateTv extends RoundGame {
         <polyline fill="none" points="${f.x},0 ${f.x},${height - 28} ${f.anchor},${height}"/>
         <circle cx="${f.anchor}" cy="${height}" r="6"/></svg>
         <div class="est-flag${f.best ? ' best' : ''}" style="${style};left:${f.x}px;bottom:${height}px">
-          ${f.best ? `<span class="est-crown">${icon('crown')}</span>` : ''}
-          <div class="est-faces">${f.faces.map((p) => avatarHtml(p, 64)).join('')}</div>
+          ${f.best && isDrawn(f.faces[0]) ? `<span class="est-crown">${icon('crown')}</span>` : ''}
+          <div class="est-faces">${f.faces.map((p) => avatarHtml(p, 64, f.best ? { hat: 'krone' } : {})).join('')}</div>
           <span class="v${f.value.length > 15 ? ' xlong' : f.value.length > 9 ? ' long' : ''}">${f.value}</span></div>`;
     }).join('');
     const count = flags.some((f) => f.row) ? 2 : 1;

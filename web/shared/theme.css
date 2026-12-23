@@ -354,11 +354,11 @@ html.phone .pin::after, .ctx-phone .pin::after { left: 2px; top: 2px; width: 4px
 html.phone .polaroid, .ctx-phone .polaroid { font-size: 15px; }
 .polaroid .photo {
   display: grid;
-  place-items: center;
+  place-items: end center; /* der Ring steht unten, oben ist Platz für Köpfe und Hüte (nicht abschneiden!) */
+  padding-bottom: 7px;
   aspect-ratio: 4 / 3;
   background: var(--card-dark);
   border: var(--ink-w-thin) solid var(--ink);
-  overflow: hidden;
 }
 .polaroid .name {
   font-family: var(--font-hand);
@@ -372,7 +372,7 @@ html.phone .polaroid, .ctx-phone .polaroid { font-size: 15px; }
   text-overflow: ellipsis;
 }
 .polaroid.empty { background: var(--card-dark); border-color: var(--card-dark-line); }
-.polaroid.empty .photo { background: transparent; border: var(--ink-w) dashed var(--faint); color: var(--faint); font-family: var(--font-display); font-weight: 800; font-size: 3.6em; }
+.polaroid.empty .photo { place-items: center; padding: 0; background: transparent; border: var(--ink-w) dashed var(--faint); color: var(--faint); font-family: var(--font-display); font-weight: 800; font-size: 3.6em; }
 .polaroid.empty .name { color: var(--muted); -webkit-text-stroke: 0; }
 
 /* Knöpfe: .btn + .btn-primary (Klebeband-Gelb) | .btn-secondary (Papier) | .btn-danger (Stempelrot)

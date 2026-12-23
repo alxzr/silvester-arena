@@ -3,6 +3,7 @@
 // Ein Sitzplatz (`id`, z. B. "s3") bleibt den ganzen Abend gleich; das Gerät (`device`)
 // dahinter kann wechseln: Handy neu geladen, Akku leer → anderes Handy übernimmt den Platz.
 // Spiele arbeiten ausschließlich mit Sitzplatz-IDs.
+import { defaultFigure, sanitizeFigure } from '../shared/figures.js';
 import { rankBy } from '../shared/util.js';
 
 export const MAX_PLAYERS = 4;
@@ -32,7 +33,9 @@ export class Room {
   constructor() {
     /**
      * away: Platz „setzt aus“ (Handy verbunden, spielt aber gerade nicht mit) – zählt wie getrennt, siehe isActive.
-     * @type {{id:string, device:string|null, name:string, color:string, connected:boolean, away:boolean, total:number, avatar:any}[]}
+     * avatar: selbst gemacht (siehe sanitizeAvatar) oder null. figure: Standardfigur für alle ohne eigenen Avatar – einmal
+     * vergeben und dann fest: Sie wechselt weder beim Umbenennen noch wenn jemand dazukommt oder geht.
+     * @type {{id:string, device:string|null, name:string, color:string, connected:boolean, away:boolean, total:number, avatar:any, figure:object}[]}
      */
     this.players = [];
     this.seatCounter = 0;
@@ -83,7 +86,7 @@ export class Room {
     const twin = !asNew && name && this.players.find((p) => p.connected && p.name.toLowerCase() === name.toLowerCase());
     if (twin) {
       this.offers.set(device, { seat: twin.id, at: this.now() });
-      return { ok: false, reason: 'nameTaken', seat: { id: twin.id, name: twin.name, color: twin.color } };
+      return { ok: false, reason: 'nameTaken', seat: { id: twin.id, name: twin.name, color: twin.color, fig: shownFigure(twin) } };
     }
     if (this.players.length >= MAX_PLAYERS) {
       // Voll – aber ein getrennter Platz ohne Punkte darf für Neue weichen
@@ -103,11 +106,19 @@ export class Room {
       away: false,
       total: 0,
       avatar: null,
+      figure: null,
       offlineSince: null,
     };
+    player.figure = this.freeFigure(player);
     this.players.push(player);
     if (!this.get(this.leaderId)) this.leaderId = id;
     return { ok: true, player, rejoined: false };
+  }
+
+  /** Standardfigur aus dem Namen, die am Tisch noch niemand hat. */
+  freeFigure(p) {
+    const taken = this.players.filter((x) => x !== p).flatMap((x) => [x.figure?.id, x.avatar?.fig?.id]);
+    return defaultFigure(p.name, p.color, taken);
   }
 
   /** Getrennten Platz von einem anderen Gerät übernehmen. */
@@ -119,7 +130,7 @@ export class Room {
     if (force && offer?.seat === seatId && this.now() - offer.at > OFFER_MS && seat?.connected && seat.device !== device) {
       // Angebot abgelaufen (Dialog lange offen): nicht „Alle Plätze belegt“, sondern frisch nachfragen
       this.offers.set(device, { seat: seat.id, at: this.now() });
-      return { ok: false, reason: 'nameTaken', seat: { id: seat.id, name: seat.name, color: seat.color } };
+      return { ok: false, reason: 'nameTaken', seat: { id: seat.id, name: seat.name, color: seat.color, fig: shownFigure(seat) } };
     }
     if (force && !(offer?.seat === seatId && this.now() - offer.at <= OFFER_MS)) force = false;
     if (!seat || (seat.connected && !force && seat.device !== device)) return { ok: false, reason: 'taken', claimable: this.claimable() };
@@ -150,7 +161,7 @@ export class Room {
   }
 
   claimable() {
-    return this.players.filter((p) => !p.connected).map((p) => ({ id: p.id, name: p.name, color: p.color }));
+    return this.players.filter((p) => !p.connected).map((p) => ({ id: p.id, name: p.name, color: p.color, fig: shownFigure(p) }));
   }
 
   uniqueName(name, id) {
@@ -402,7 +413,7 @@ export class Room {
 
   standings() {
     return rankBy(
-      this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, total: p.total, avatar: p.avatar })),
+      this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, total: p.total, avatar: p.avatar, figure: p.figure })),
       (a, b) => b.total - a.total,
     );
   }
@@ -419,7 +430,7 @@ export class Room {
       seatCounter: this.seatCounter,
       leaderId: this.leaderId,
       standInId: this.standInId,
-      players: this.players.map(({ id, device, name, color, total, avatar, away }) => ({ id, device, name, color, total, avatar, away: !!away })),
+      players: this.players.map(({ id, device, name, color, total, avatar, figure, away }) => ({ id, device, name, color, total, avatar, figure, away: !!away })),
     };
   }
 
@@ -437,9 +448,11 @@ export class Room {
       connected: false, // Handys melden sich nach dem Neustart wieder
       away: p.away === true, // wer aussetzte, setzt nach dem TV-Neustart weiter aus
       total: Number(p.total) || 0,
-      avatar: p.avatar ? sanitizeAvatar(p.avatar.strokes, p.avatar.bg, p.avatar.hat) : null, // gespeicherter Stand: wie neu gemalt prüfen
+      avatar: sanitizeAvatar(p.avatar), // gespeicherter Stand: wie neu gemalt prüfen
+      figure: sanitizeFigure(p.figure),
       offlineSince: now,
     }));
+    for (const p of room.players) if (!p.figure) p.figure = room.freeFigure(p); // Stand von früher: noch ohne Standardfigur
     room.leaderId = room.get(data.leaderId) ? String(data.leaderId) : room.players[0]?.id ?? null;
     room.standInId = data.standInId != null && room.get(String(data.standInId)) && String(data.standInId) !== room.leaderId ? String(data.standInId) : null;
     room.activeAt = Number(data.savedAt);
@@ -451,9 +464,12 @@ export function cleanName(raw) {
   return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 12);
 }
 
-/** Gemalten Avatar vom Handy (oder aus dem Speicher) auf gültige Striche, Farben und Größen begrenzen. */
-export function sanitizeAvatar(strokes, bg, hat) {
-  if (!Array.isArray(strokes) || !strokes.length) return null;
+/** Figur, die das Handy selbst zeichnen kann; null bei gemalten oder bemalten Avataren (dafür schickt die Lobby ein Bild). */
+export const shownFigure = (p) => (p.avatar ? (p.avatar.strokes ? null : p.avatar.fig) : p.figure);
+
+/** Striche auf gültige Farben, Breiten und Mengen begrenzen. */
+function sanitizeStrokes(strokes) {
+  if (!Array.isArray(strokes)) return [];
   const out = [];
   let points = 0;
   for (const s of strokes.slice(0, 80)) {
@@ -463,8 +479,19 @@ export function sanitizeAvatar(strokes, bg, hat) {
     if (points > 12000) break;
     out.push({ c: /^#[0-9a-f]{6}$/i.test(s.c) ? s.c : '#1d1d24', w: Math.min(0.08, Math.max(0.004, Number(s.w) || 0.02)), p });
   }
-  if (!out.length) return null;
-  const av = /^#[0-9a-f]{6}$/i.test(bg) ? { strokes: out, bg: bg.toLowerCase() } : { strokes: out };
-  if (hat === true) av.hat = true;
+  return out;
+}
+
+/**
+ * Avatar vom Handy (oder aus dem Speicher) prüfen: { strokes, bg?, hat? } = auf ein leeres Blatt gemalt,
+ * { fig, strokes? } = Figur, auf Wunsch bemalt. null: nichts Brauchbares → Standardfigur.
+ */
+export function sanitizeAvatar(raw) {
+  const strokes = sanitizeStrokes(raw?.strokes);
+  const fig = sanitizeFigure(raw?.fig);
+  if (fig) return strokes.length ? { fig, strokes } : { fig };
+  if (!strokes.length) return null;
+  const av = /^#[0-9a-f]{6}$/i.test(raw.bg) ? { strokes, bg: raw.bg.toLowerCase() } : { strokes };
+  if (raw.hat === true) av.hat = true;
   return av;
 }

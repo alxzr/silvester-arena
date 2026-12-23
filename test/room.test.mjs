@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, PLAYER_COLORS, OFFER_MS, SPARE_MIN_OFFLINE_MS, STALE_ROOM_MS, LEADER_ASK_MS } from '../web/core/room.js';
+import { Room, PLAYER_COLORS, OFFER_MS, SPARE_MIN_OFFLINE_MS, STALE_ROOM_MS, LEADER_ASK_MS, sanitizeAvatar, shownFigure } from '../web/core/room.js';
+import { defaultFigure } from '../web/shared/figures.js';
 
 test('Spieler bekommen Sitzplätze und unterschiedliche Farben, max. 4', () => {
   const room = new Room();
@@ -228,6 +229,57 @@ test('Gespeicherte Avatare werden beim Laden wie neu gemalte geprüft', () => {
   const good = { strokes: [{ c: '#ff0000', w: 0.02, p: [0.1, 0.2, 0.3, 0.4] }], bg: '#ffffff', hat: true };
   data.players[0].avatar = good;
   assert.deepEqual(Room.fromJSON(data, { now }).get('s1').avatar, good, 'gültiger Avatar bleibt unverändert');
+});
+
+test('Avatar prüfen: altes Format unverändert, Figur mit und ohne Bemalung, Unfug abgewiesen', () => {
+  const strokes = [{ c: '#ff0000', w: 0.02, p: [0.1, 0.2, 0.3, 0.4] }];
+  const fig = { kind: 'figur', id: 'frosch', color: 1, look: 'cool', hat: 'cap', glasses: 'rund' };
+  assert.deepEqual(sanitizeAvatar({ type: 'avatar', strokes, bg: '#FFD9E8', hat: true }), { strokes, bg: '#ffd9e8', hat: true });
+  assert.deepEqual(sanitizeAvatar({ fig: { ...fig, x: 1 }, strokes: [], bg: '#ffd9e8', hat: true, evil: 1 }), { fig });
+  assert.deepEqual(sanitizeAvatar({ fig, strokes }), { fig, strokes });
+  assert.deepEqual(sanitizeAvatar({ fig: { kind: 'figur', id: 'drache' }, strokes }), { strokes }, 'unbekannte Figur: die Zeichnung bleibt');
+  for (const bad of [null, undefined, 42, 'x', [], {}, { strokes: [] }, { strokes: 'x' }, { strokes: [null, { p: 'x' }] }, { fig: { kind: 'figur', id: 'constructor' } }]) {
+    assert.equal(sanitizeAvatar(bad), null, JSON.stringify(bad));
+  }
+  const many = sanitizeAvatar({ fig, strokes: Array.from({ length: 500 }, () => ({ c: 'x', w: 1, p: Array(5000).fill(2) })) });
+  assert.ok(many.strokes.length <= 80 && many.strokes.every((s) => s.p.length <= 1200 && s.w <= 0.08));
+});
+
+test('Standardfiguren: alle verschieden und den ganzen Abend fest', () => {
+  const room = new Room();
+  const seats = ['Anna', 'Ben', 'Cleo'].map((n) => room.join(`d${n}`, n).player);
+  const base = defaultFigure('Anna', seats[0].color).id;
+  assert.equal(seats[0].figure.id, base, 'wer zuerst kommt, bekommt die Figur zum Namen');
+  assert.equal(new Set(seats.map((p) => p.figure.id)).size, 3);
+  const [, ben, cleo] = seats.map((p) => JSON.stringify(p.figure));
+  // Gleicher Name, gleiche Wunschfigur → weicht aus
+  const twin = room.join('dTwin', 'anna', { asNew: true }).player;
+  assert.equal(new Set(room.players.map((p) => p.figure.id)).size, 4);
+  room.rename(seats[2].id, 'Zoe');
+  room.remove(seats[0].id);
+  room.remove(twin.id);
+  assert.equal(JSON.stringify(seats[1].figure), ben, 'Gehen anderer ändert nichts');
+  assert.equal(JSON.stringify(seats[2].figure), cleo, 'Umbenennen auch nicht');
+  // Eigener Avatar und wieder zurück: dieselbe Figur wie vorher
+  seats[1].avatar = sanitizeAvatar({ fig: { kind: 'figur', id: base } });
+  assert.notEqual(room.join('dNeu', 'Anna').player.figure.id, base, 'selbst gewählte Figuren zählen als vergeben');
+  assert.equal(shownFigure(seats[1]).id, base);
+  seats[1].avatar = null;
+  assert.equal(JSON.stringify(shownFigure(seats[1])), ben);
+  seats[1].avatar = { strokes: [{ c: '#ff0000', w: 0.02, p: [0, 0] }] };
+  assert.equal(shownFigure(seats[1]), null, 'Gemaltes kommt als Bild');
+  // TV-Neustart
+  const back = Room.fromJSON(JSON.parse(JSON.stringify(room.toJSON())));
+  assert.deepEqual(back.players.map((p) => p.figure), room.players.map((p) => p.figure));
+  assert.deepEqual(back.standings()[0].figure, back.get(back.standings()[0].id).figure, 'Siegerehrung kennt die Figur');
+});
+
+test('Gespeicherter Raum von früher oder mit kaputter Figur bekommt verschiedene Standardfiguren', () => {
+  const now = 1_000_000;
+  const players = ['Anna', 'anna', 'ANNA', 'Ben'].map((name, i) => ({ id: `s${i + 1}`, name, color: PLAYER_COLORS[i], total: 5, avatar: null, ...(i === 3 ? { figure: { kind: 'figur', id: '__proto__' } } : {}) }));
+  const room = Room.fromJSON({ v: 1, savedAt: now, seatCounter: 4, leaderId: 's1', players }, { now });
+  assert.equal(new Set(room.players.map((p) => p.figure.id)).size, 4);
+  assert.equal(room.get('s1').figure.id, defaultFigure('Anna', PLAYER_COLORS[0]).id);
 });
 
 test('Lobby: getrennte Plätze (Avatar, Spielleitung) bleiben ohne Zeitlimit stehen', () => {

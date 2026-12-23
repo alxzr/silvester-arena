@@ -1,6 +1,6 @@
 // Was auf die Pappe gedruckt ist: ein gemeinsames Bild (1024 × 1024) mit Gesichtern, Körpern, Hüten, Kartonfronten,
 // Wellpappe-Kante und Papierfaser. Umrisse der Figuren stehen hier, weil Schere (mesh.js) und Pinsel dieselben brauchen.
-import { darken, faceSpec, lighten, paintAvatar } from '../../shared/avatar-art.js';
+import { darken, hash, hasOwnHat, lighten, paintAvatar } from '../../shared/avatar-art.js';
 import { BOX_W } from './plan.js';
 
 export const SHEET = 1024;
@@ -175,10 +175,11 @@ function paintStar(g, x, y, r, color) {
   g.fill();
 }
 
-function paintFaceCell(g, i, e) {
+function paintFaceCell(g, i, e, solo) {
   const f = document.createElement('canvas');
   f.width = f.height = 192;
-  paintAvatar(f.getContext('2d'), e, 192);
+  // Krone und Partyhut sitzen als eigene Pappteile auf dem Kopf; nur ein selbst gewählter Hut gehört ins Bild
+  paintAvatar(f.getContext('2d'), e, 192, (e.win && !solo) || !hasOwnHat(e) ? { hat: 'ohne' } : {});
   inCell(g, FACE(i), () => {
     g.fillStyle = INK;
     g.fillRect(0, 0, 256, 256);
@@ -211,10 +212,9 @@ function paintBody(g, i, e) {
     g.fillStyle = darken(e.color, 0.24); // Pulli-Bund
     g.fillRect(0, map(0, 13)[1], 256, 40);
     g.fillStyle = lighten(e.color, 0.45);
-    const spec = faceSpec(e.name, e.color);
     for (let k = 0; k < 3; k++) { // drei Knöpfe, je Person etwas anders
       g.beginPath();
-      g.arc(128, map(0, 32 + k * 19)[1], 4.5 + (spec.tilt > 0 ? 1 : 0), 0, Math.PI * 2);
+      g.arc(128, map(0, 32 + k * 19)[1], 4.5 + (hash(String(e.name ?? '')) % 2), 0, Math.PI * 2);
       g.fill();
     }
     if (e.win) { // Hände
@@ -294,7 +294,7 @@ export function paintSheet(g, order, heights, { solo = false } = {}) {
   g.restore();
   paintEdge(g);
   order.forEach((e, i) => {
-    paintFaceCell(g, i, e);
+    paintFaceCell(g, i, e, solo);
     paintBody(g, i, e);
     paintHat(g, i, e);
     paintFront(g, i, e, heights[i], solo);

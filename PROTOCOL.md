@@ -86,7 +86,8 @@ die Seite neu. Die TV-App meldet WLAN-/IP-Wechsel der Seite mit dem Ereignis `ar
 `hb {t}` (Herzschlag alle 3 s, `t` = Handy-Uhr), `hello` (Handy ohne Platz fragt die Beitrittsseite samt freier Plätze an),
 `join {name, asNew?}`, `claim {seat, force?}` (Platz übernehmen), `rename {name}` (nur in der Lobby),
 `avatar {strokes, bg?, hat?}` (Striche `{c, w, p}`, optional Hintergrundfarbe, `hat: true` = trägt schon einen gemalten Partyhut;
-leere `strokes` = zurück zur Standard-Figur), `addWords {words[]}`, `removeWord {word}`, `game {action, …}` (an das laufende Spiel;
+leere `strokes` = zurück zur Standardfigur) oder `avatar {fig, strokes?}` (Figur, auf Wunsch bemalt; `fig` = `{kind: 'figur', id, color, look, hat, glasses}`
+oder `{kind: 'mensch', human: {skin, hair, hc, beard}, look, hat, glasses}`, Werte siehe `web/shared/figures.js`), `addWords {words[]}`, `removeWord {word}`, `game {action, …}` (an das laufende Spiel;
 nur von Plätzen, die in diesem Spiel mitspielen – Zuschauer werden verworfen).
 `askLeader` – Gast bittet um die Spielleitung (Lobby, Ergebnis, Siegerehrung; nicht im Spiel, nicht um Mitternacht). Eine Regel
 für alle Reihenfolgen: Setzt die feste Leitung aus (Handy verbunden oder gesperrt, vor oder nach der Bitte), wird der Bittende
@@ -221,8 +222,9 @@ Bedienung durch die Spielleitung).
 **TV → Handy:**
 - `hb` (Antwort auf den Herzschlag), `rejoin` (TV wurde neu geladen, oder ein bekanntes Gerät gilt als getrennt, meldet sich aber →
   Handy meldet sich erneut mit `join`; ein bekanntes, als getrennt markiertes Gerät bekommt auf jede Nachricht `rejoin` statt der Beitrittsseite).
-- `view {view, me, ctl, ask, paused, pauseReason, react, season, …}` – was das Handy anzeigen soll. `me` = `{name, color, leader, hasAvatar, away}` (null ohne Platz;
-  `away` = dieser Platz setzt aus),
+- `view {view, me, people, ctl, ask, paused, pauseReason, react, season, …}` – was das Handy anzeigen soll. `me` = `{name, color, leader, hasAvatar, figure, away}` (null ohne Platz;
+  `figure` = Standardfigur dieses Platzes, `away` = dieser Platz setzt aus),
+  `people` = alle am Tisch `[{id, name, color, fig}]` (`fig` zeichnet das Handy selbst; null = gemalt, das Bild kommt als `thumb` mit der Lobby),
   `ctl` = Status fürs Spielleitungs-Menü (`id` = eigener Platz, `muted`, `others` = aktive andere Plätze `[{id, name, color}]` zum
   Abgeben, `standIn` = leitet nur vertretungsweise, `audio` = `{music, fx}`, `points` = es gibt Abendpunkte („Abend beenden“); im Spiel zusätzlich `paused` (Pause der Leitung oder Regeln am TV), `canSkip`,
   `mix` = läuft im Party-Mix, `rules` = „Regeln am TV zeigen“ möglich),

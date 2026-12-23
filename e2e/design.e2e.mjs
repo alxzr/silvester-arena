@@ -156,7 +156,7 @@ test('Wer von uns: Partyhüte der Besetzung werden nicht abgeschnitten', async (
   for (const n of ['Anna', 'Ben', 'Cleo']) phones.push(await openPhone(browser, server.base, n, errors));
   await tv.waitForSelector('.slot.filled >> nth=2');
   await startGame(phones[0], 'Wer von uns');
-  await tv.waitForSelector('.cast .av-hat');
+  await tv.waitForSelector('.cast .avatar[data-hat="party"]');
   const styles = await tv.$$eval('.cast .avatar', (els) => els.map((el) => getComputedStyle(el).overflow));
   assert.deepEqual(styles, ['visible', 'visible', 'visible']);
   assert.equal(await tv.$eval('.cast>div>span:last-child', (el) => getComputedStyle(el).textOverflow), 'ellipsis');

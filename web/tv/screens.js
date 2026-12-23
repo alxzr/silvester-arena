@@ -6,7 +6,7 @@ import { icon, awardIcon } from '../shared/icons.js';
 import { MAX_PLAYERS, PLACEMENT_TABLE } from '../core/room.js';
 import { GAMES } from '../games/tv-registry.js';
 import { esc } from './dom.js';
-import { avatarHtml } from './avatar.js';
+import { avatarHtml, isDrawn } from './avatar.js';
 import { portNoteText, portNoteShort } from './backup.js';
 import { restoreHtml } from './restore-note.js';
 import { Confetti } from './fireworks.js';
@@ -182,7 +182,7 @@ export function renderLobby(screen, { room, phoneUrl, popSeat, selection, season
     const off = sitout ? `<span class="slot-off slot-sitout">${icon('pause2')} setzt aus</span>` : p.connected ? '' : `<span class="slot-off">${icon('offline')} ${choose ? 'getrennt' : 'Verbindung weg'}</span>`;
     return `<div class="slot polaroid filled ${p.connected && !sitout ? '' : 'offline'} ${sitout ? 'sitout' : ''} ${showLead ? 'leader' : ''} ${popSeat === p.id ? 'pop' : ''}" data-seat="${i + 1}" style="${cvars(p.color)};${tilt}">
       <span class="pin"></span>
-      <div class="photo">${avatarHtml(p, choose ? 92 : stage === 'full' ? 168 : 128)}</div>
+      <div class="photo">${avatarHtml(p, choose ? 84 : stage === 'full' ? 152 : 118)}</div>
       <div class="slot-txt"><div class="name ${String(p.name).length > 9 ? 'long' : ''}">${esc(p.name)}</div>${off}</div>
       ${showLead ? `<span class="slot-lead" title="Spielleitung">${icon('star')}<span>Leitung</span></span>` : ''}
     </div>`;
@@ -440,7 +440,7 @@ function podium(entries, { start, gap }) {
     Object.assign(e, { at: d, win });
     return `<div class="pod p${e.place} ${win ? 'winner' : ''}" style="${cvars(e.color)};--d:${d}ms;--tilt:${TILTS[i] / 2}deg">
       <div class="pod-who">
-        <div class="pod-av">${win ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(e, win ? 150 : 112, win ? { festive: false } : {})}${medal[e.place] ? `<span class="medal sticker ${medal[e.place]}">${e.place}</span>` : ''}</div>
+        <div class="pod-av">${win && isDrawn(e) ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(e, win ? 150 : 112, win ? { festive: false, hat: 'krone' } : {})}${medal[e.place] ? `<span class="medal sticker ${medal[e.place]}">${e.place}</span>` : ''}</div>
         <div class="name ${String(e.name).length > 9 ? 'long' : ''}">${esc(e.name)}</div>
       </div>
       <div class="pod-block" style="height:${heights[e.place] ?? 136}px">
@@ -509,7 +509,7 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
   lastCeremony = results;
   const entries = results.map((r) => {
     const p = room.get(r.id);
-    return { id: r.id, place: r.place, name: p?.name ?? '?', color: p?.color ?? '#888', avatar: p?.avatar, score: r.scoreLabel ?? '' };
+    return { id: r.id, place: r.place, name: p?.name ?? '?', color: p?.color ?? '#888', avatar: p?.avatar, figure: p?.figure, score: r.scoreLabel ?? '' };
   });
   const alone = entries.length === 1;
   // Die 3D-Bühne braucht einen Moment Vorlauf; ohne sie geht es sofort los
@@ -635,7 +635,7 @@ export function renderFinale(screen, { room, awards = [], phoneUrl = '', season 
         <span class="tape tl"></span><span class="tape tr"></span><span class="tape bl"></span><span class="tape br"></span>
         <div class="cert-head"><span class="stamp cert-stamp">Sieg des Abends</span><span class="cert-date hand">${esc(date)}</span></div>
         <div class="cert-main">
-          <div class="cert-portrait ${many}">${winners.slice(0, 4).map((w) => `<span class="cp" style="${cvars(w.color)}"><span class="crown">${icon('crown')}</span>${avatarHtml(w, size, { hi: true, festive: false })}</span>`).join('')}</div>
+          <div class="cert-portrait ${many}">${winners.slice(0, 4).map((w) => `<span class="cp" style="${cvars(w.color)}">${isDrawn(w) ? `<span class="crown">${icon('crown')}</span>` : ''}${avatarHtml(w, size, { hi: true, festive: false, hat: 'krone' })}</span>`).join('')}</div>
           <div class="cert-text">
             <div class="cert-kicker hand">Urkunde für</div>
             <div class="cert-name${names.length > 1 ? ' group' : ''}" style="--nl:${longest}">${names.map((n, i) => `${i ? '<span class="amp">&amp;</span>' : ''}<span class="cn">${esc(n)}</span>`).join('')}</div>

@@ -4,7 +4,7 @@ import { icon, awardIcon } from '../shared/icons.js';
 import { PlayerConnection } from '../shared/net.js';
 import { PHONE_VIEWS } from '../games/phone-registry.js';
 import { COLORS, drawStroke } from '../games/draw/shared.js';
-import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown, face, rememberPeople, setSelfFace } from './ui.js';
+import { esc, h, store, modal, confirmModal, unlockAudio, attention, vibrate, countdown, face, rememberPeople, setPeople, setSelfFace } from './ui.js';
 import { gameTitles, setMyName, confetti, plain } from './kit.js';
 import { backCloses } from './backnav.js';
 import { Sketch } from './sketch.js';
@@ -159,6 +159,7 @@ function join() {
 function onMessage(msg) {
   if (msg.type === 'hb') return;
   if (msg.season !== undefined) setSeason(msg.season);
+  if (msg.people) setPeople(msg.people); // vor setMe: Die Kopfzeile zeigt das eigene Gesicht
   if (msg.me !== undefined) setMe(msg.me, msg.ctl);
   // Aussetzen: kein Pausenschleier über der eigenen Karte („Bin wieder da“ bleibt antippbar)
   if (msg.paused !== undefined) setPaused(msg.me?.away ? null : msg.paused, pauseReason(msg));
@@ -1968,7 +1969,7 @@ function avatarEditor(el, { done }) {
   const updatePreview = () => {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
-      const p = { name: me?.name ?? '?', color: pc, avatar: sketch.strokes.length ? data() : null };
+      const p = { name: me?.name ?? '?', color: pc, figure: me?.figure, avatar: sketch.strokes.length ? data() : null };
       // genau so groß wie in der Spielerleiste am TV (dort ohne Partyhut)
       preview.innerHTML = avatarHtml(p, BAR_FACE, { festive: false });
       wrap.querySelector('#save').textContent = sketch.strokes.length || !me?.hasAvatar ? 'Fertig' : 'Figur statt Bild';

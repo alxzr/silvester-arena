@@ -120,12 +120,13 @@ class WhoWouldTv extends RoundGame {
     }
     const late = t + 0.2; // Schlagzeile, Krone, Scheinwerfer
     const king = top.length === 1 ? top[0] : null;
+    // Die Krone fällt erst ganz am Schluss: Wer sie bekommt, steht schon ohne Hut da
     const stands = this.players.map((p, i) => {
       const n = counts[p.id];
       const blocks = Array.from({ length: n }, (_, k) => `<i class="ww-vote" style="--d:${(at[p.id] + k * STEP).toFixed(2)}s"></i>`).join('');
       const cls = `${top.includes(p.id) ? 'top' : ''} ${king === p.id ? 'king' : ''}`;
       return `<div class="ww-stand ${cls}" style="--c:${p.color};--i:${i}">
-          <div class="ww-who">${king === p.id ? `<span class="ww-crown">${icon('crown')}</span>` : ''}${avatarHtml(p, top.includes(p.id) ? 158 : 112)}</div>
+          <div class="ww-who">${king === p.id ? `<span class="ww-crown">${icon('crown')}</span>` : ''}${avatarHtml(p, top.includes(p.id) ? 158 : 112, king === p.id ? { festive: false, hat: 'ohne' } : {})}</div>
           <div class="ww-stack${n ? '' : ' empty'}">${blocks}</div>
           <div class="ww-base" style="--d:${(at[p.id] + n * STEP).toFixed(2)}s"><b class="tnum">${n}</b> ${n === 1 ? 'Stimme' : 'Stimmen'}</div>
           <div class="ww-name">${esc(p.name)}</div>
