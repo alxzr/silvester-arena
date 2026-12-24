@@ -120,6 +120,7 @@ export const FX_MIX = {
   golden: { tier: 'A', db: 12.5, duck: 0.6 },
   oink: { tier: 'A', db: 20.5, duck: 0.6 },
   note: { tier: 'A', db: -1, duck: 0.5 },
+  cheer: { tier: 'A', db: 10, duck: 0.6 },
   // B – Rückmeldungen
   join: { tier: 'B', db: 5, duck: 0.7 },
   wrong: { tier: 'B', db: 24, duck: 0.65 },
@@ -132,6 +133,8 @@ export const FX_MIX = {
   bump: { tier: 'B', db: 14, duck: 0.8 },
   klack: { tier: 'B', db: 17.5, duck: 0.75 },
   wall: { tier: 'B', db: 21, duck: 0.8 },
+  thump: { tier: 'B', db: 13, duck: 0.75 },
+  drumroll: { tier: 'B', db: 7.5, duck: 0.75 },
   // C – Ticks und Kleinkram
   tick: { tier: 'C', db: 21.5, duck: 0.85 },
   rim: { tier: 'C', db: 19, duck: 0.85 },
@@ -320,6 +323,21 @@ export const sound = {
     tone({ freq: f / 2, dur: i === 5 ? 0.6 : 0.28, delay: i * 0.14, type: 'triangle', vol: 0.06, detune: 0 });
   })),
   boom: fx('boom', () => { noise({ dur: 1.2, vol: 0.45, lowpass: 500 }); noise({ dur: 0.4, vol: 0.2, lowpass: 4000, delay: 0.05 }); }),
+  // Ehrung: Karton plumpst auf die Bühne, Trommelwirbel vor dem Sieger (ms lang, wird lauter), kurzer Jubel
+  thump: fx('thump', (strength = 0.5) => {
+    tone({ freq: 130, to: 55, dur: 0.16, type: 'triangle', vol: 0.2 + 0.14 * strength });
+    noise({ dur: 0.05, vol: 0.16 + 0.14 * strength, band: 500, q: 0.9 });
+    noise({ dur: 0.4, vol: 0.05, band: 1500, q: 0.6, delay: 0.02 });
+  }),
+  drumroll: fx('drumroll', (ms = 800) => {
+    const n = Math.round(ms / 45);
+    for (let i = 0; i < n; i++) noise({ dur: 0.05, vol: (0.12 + 0.3 * (i / n)) * (i % 2 ? 0.8 : 1), band: 1100 + (i % 2) * 250, q: 0.8, delay: i * 0.045 });
+  }),
+  cheer: fx('cheer', () => {
+    noise({ dur: 1.2, vol: 0.16, band: 1500, q: 0.7 });
+    [392, 523, 587, 740].forEach((f, i) => tone({ freq: f, to: f * 1.32, dur: 0.5 + i * 0.05, vol: 0.05, delay: i * 0.045, type: 'triangle', detune: 14 }));
+    [0.18, 0.31, 0.42, 0.55, 0.66, 0.8].forEach((d) => noise({ dur: 0.05, vol: 0.16, band: 1700, q: 1.1, delay: d }));
+  }),
   whistle: fx('whistle', () => tone({ freq: 1800, to: 600, dur: 0.6, type: 'sine', vol: 0.08 })),
   // Haubenalarm: Zwitschern, Knabbern, Gold-Glitzer, Kopfsprung, Pfeiftöne
   chirp: fx('chirp', () => {

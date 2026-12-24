@@ -20,7 +20,8 @@ import { sound, setMusicHook } from './sound.js';
 import { audio } from './audio.js';
 import { MusicDirector, GAME_MOODS, MOODS } from './music.js';
 import { esc } from './dom.js';
-import { renderLobby, refreshFigures, renderResults, renderFinale, skipFinaleShow, stopScreenFx, drawQr, shortUrl, addrHtml, offlineTv } from './screens.js';
+import { renderLobby, refreshFigures, renderResults, skipResultsShow, renderFinale, skipFinaleShow, stopScreenFx, drawQr, shortUrl, addrHtml, offlineTv } from './screens.js';
+import { DONE, LAND } from './podium/plan.js';
 import { markSitout, fitHead } from './stage.js';
 import { Mix, planMix, cleanMixOff, MIX_LABELS, mixWinners, mixSettings } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
@@ -55,6 +56,7 @@ const MIX_NEXT_MS = 20000; // Party-Mix: nach so langer Ergebnisanzeige geht es 
 const MIX_WAIT_MAX_MS = 45000; // so lange wartet der Mix höchstens auf Fehlende, dann geht es ohne sie weiter
 const SKIP_GAP_MS = 600; // „Überspringen“ höchstens alle 0,6 s, auch nicht direkt nach Spielbeginn (Doppeltipp)
 const PLAN_GRACE_MS = 600; // so lange nach dem Schließen des Spielplans verwirft der TV Tipp und OK (galten dem Plan)
+const TUSCH_LEAD_MS = LAND - 2100; // Der Tusch (music-pieces.js) erreicht seinen Schlussakkord nach zwei Sekunden; dazu der Vorlauf
 const FINALE_LOCK_MS = 1500; // Siegerehrung: so lange nach dem Sieger-Moment kein „Zurück zur Lobby“
 const PAGE_OPEN_MS = 120_000; // Ruhmeshalle/Galerie am TV schließen sich nach 2 Minuten ohne Bedienung
 const AWAY_RECENT_MS = 10 * 60_000; // „gerade nicht verbunden“ (Rückfrage beim Spielstart)
@@ -150,6 +152,7 @@ function syncBgFireworks() {
 // Automatische Grafik-Stufe (web/tv/perf.js) ab Stufe 1: wie „Effekte reduzieren“
 perf.onChange(() => {
   document.body.classList.toggle('eco', perf.eco);
+  if (perf.eco) leaveResultsShow();
   syncBgFireworks();
 });
 
@@ -618,8 +621,11 @@ function onMessage(device, msg) {
       // An den Bildschirm gebunden, von dem aus getippt wurde: ein Doppeltipp oder nachgeschicktes „Weiter“
       // (Funkloch) überspringt sonst die Siegerehrung, die gerade erst erschienen ist.
       if (msg.from != null && msg.from !== state.mode) return syncPlayer(seat);
-      if (state.mode === 'results') continueFromResults();
-      else if (state.mode === 'finale') {
+      if (state.mode === 'results') {
+        // Mitten in der Ehrung führt „Weiter“ erst zum Endbild, das nächste geht weiter
+        if (leaveResultsShow()) return syncPlayer(seat);
+        continueFromResults();
+      } else if (state.mode === 'finale') {
         if (finaleLocked()) return syncPlayer(seat);
         // Siegerehrung: „Weiterspielen“ (Wertung bleibt) oder „Neue Wertung starten“ (reset: true)
         if (msg.reset === true) {
@@ -1525,17 +1531,42 @@ function endGame(ranking, message, highlights = []) {
   state.highlights = collect([], dropUniversal(valid, ranking.length));
   state.awards = collect(state.awards, state.highlights);
   saveAwards();
-  recordFame(ranking, valid);
+  const news = recordFame(ranking, valid);
   state.mode = 'results';
   wakeDisplay();
   state.mixHold = false;
   state.mixWaitSince = 0;
   if (state.mix) armMixTimer(MIX_NEXT_MS);
   bgFireworks.intensity = 1.2;
-  if (!audio.musicAudible) sound.fanfare(); // sonst spielt die Musik den Ergebnis-Tusch
   persist();
+  clearTimeout(state.tuschTimer);
+  state.tuschTimer = setTimeout(() => playTusch(), 0); // render() soll das Stück noch nicht starten
   render();
+  const winnerAt = Number(screen.querySelector('.results')?.dataset.winnerAt) || 0; // 0: gleich das Endbild
+  // Meldungen zu Rekorden erst, wenn die Ehrung steht (sie lägen über dem Zettel)
+  if (news.length) setTimeout(() => { if (state.mode === 'results') toast(newsToast(news)); }, winnerAt ? winnerAt + DONE + 300 : 2500);
+  const wait = winnerAt && winnerAt + TUSCH_LEAD_MS;
+  clearTimeout(state.tuschTimer);
+  if (wait > 0) state.tuschTimer = setTimeout(() => playTusch(), wait);
+  else playTusch();
   syncAll();
+}
+
+/** Ergebnis-Tusch: Sein Schlussakkord fällt mit dem Karton des Siegers. Ohne Musik kommt die Fanfare als Effekt. */
+function playTusch(now = false) {
+  clearTimeout(state.tuschTimer);
+  state.tuschTimer = null;
+  if (state.mode !== 'results') return;
+  syncMusic();
+  clearTimeout(state.fanfareTimer);
+  if (!audio.musicAudible) state.fanfareTimer = setTimeout(() => { if (state.mode === 'results') sound.fanfare(); }, now ? 0 : 1300); // endet mit der Krone
+}
+
+/** Läuft die Ehrung noch, gleich zu ihrem Endbild. @returns {boolean} ob sie noch lief */
+function leaveResultsShow() {
+  if (state.mode !== 'results' || !skipResultsShow()) return false;
+  if (state.tuschTimer) playTusch(true);
+  return true;
 }
 
 function toLobby() {
@@ -1601,6 +1632,7 @@ function syncMusic() {
       mood: state.musicMood,
       tension: !!state.musicTension,
       winner: state.mode === 'finale' && !!state.finaleWinner,
+      hold: state.mode === 'results' && !!state.tuschTimer,
       paused: !!state.shell?.pauseReasons.size,
     });
   } catch (err) {
@@ -1708,7 +1740,7 @@ function onReact(player, id) {
   fame.recordReaction(player.name, to);
 }
 
-/** Beendetes Spiel in die Ruhmeshalle; Meilensteine und Rekorde kurz als Toast. */
+/** Beendetes Spiel in die Ruhmeshalle. @returns {object[]} Meilensteine und Rekorde für den Toast */
 function recordFame(ranking, highlights) {
   try {
     const def = state.gameDef;
@@ -1716,9 +1748,10 @@ function recordFame(ranking, highlights) {
     // Rekorde nur unter gleichen Bedingungen vergleichen (z. B. gleiche Rundenzahl)
     const players = ranking.map((r) => room.get(r.id)).filter(Boolean).map((p) => ({ id: p.id, name: p.name }));
     const news = fame.recordGame({ game: def.id, optionsKey: optionsKey(def, opts), players, ranking, highlights }).slice(0, 2);
-    if (news.length) setTimeout(() => { if (state.mode === 'results') toast(newsToast(news)); }, 2500);
+    return news;
   } catch (err) {
     logError(err, 'ruhmeshalle');
+    return [];
   }
 }
 
@@ -2294,7 +2327,7 @@ addEventListener('keydown', (e) => {
       renderRemote();
     }
   }
-  else if (state.mode === 'results' && ok) continueFromResults();
+  else if (state.mode === 'results' && ok) { if (!leaveResultsShow()) continueFromResults(); }
   else if (state.mode === 'finale' && ok) { if (!finaleLocked()) toLobby(); }
   else if (state.mode === 'game' && ok && !state.shell?.pauseReasons.has('plan') && planJustEnded(now)) return; // OK galt noch dem Spielplan
   else if (state.mode === 'game' && state.shell?.inIntro && ok && !state.shell.pauseReasons.size) state.shell.skip();
@@ -2412,15 +2445,16 @@ if (new URLSearchParams(location.search).has('debug')) {
   window.__perf = perf;
   window.__arena = {
     // places (optional): Platz je Sitz, z. B. [1, 1, 3, 4] für einen Gleichstand; award: eigene Auszeichnung
-    finishGame(places, award) {
+    finishGame(places, award, labels) {
       if (state.mode !== 'game') return false;
       const ids = state.shell.playerIds;
       // award: eine Auszeichnung (Felder überschreiben den Testsieger) oder eine Liste [{id, icon, title, text}]
       const list = Array.isArray(award) ? award : [{ id: ids[0], icon: 'star', title: 'Testsieger', text: 'hat den Test gewonnen', ...award }];
-      endGame(ids.map((id, i) => ({ id, place: places?.[i] ?? i + 1, scoreLabel: 'Test' })), undefined, list);
+      endGame(ids.map((id, i) => ({ id, place: places?.[i] ?? i + 1, scoreLabel: labels?.[i] ?? 'Test' })), undefined, list);
       return true;
     },
     get mode() { return state.mode; },
+    get ceremony() { return state.mode === 'results' && !document.querySelector('.results')?.classList.contains('replay'); }, // Ehrung läuft noch
     get music() { return music.info; },
     get mixHold() { return state.mixHold; },
     get finaleReady() { return state.mode === 'finale' && Date.now() >= (state.finaleReadyAt ?? 0); }, // „Zurück zur Lobby“ wirkt

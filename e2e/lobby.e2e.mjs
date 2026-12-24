@@ -1,7 +1,7 @@
 // Handy-Lobby: Einstellungsblatt der Spielleitung und Spielauswahl für den Party-Mix.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, openSettings, setting, leaderMenu, singleGames, mixOptions } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, openSettings, setting, leaderMenu, singleGames, mixOptions, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -220,6 +220,7 @@ test('Abendwertung zurücksetzen: Regelkarten gibt es wieder (Review F, 5)', asy
   await tv.waitForFunction(() => !window.__arena.intro);
   await tv.waitForTimeout(700);
   assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
+  await ceremonyDone(tv);
   await anna.click('#next'); // „Weiter“ – nicht der Scroll-Hinweis „Weiter unten“
   await tv.waitForFunction(() => window.__arena.mode === 'lobby');
   const sheet = await openSettings(anna);

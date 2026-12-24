@@ -3,7 +3,7 @@
 // Warten auf Gegangene, Eingaben Aussetzender, Probe → echte Mitternacht, „Neue Wertung“, Lobby-only-Nachrichten.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, watchErrors, joinAs } from './harness.mjs';
+import { startServer, launch, watchErrors, joinAs, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -80,6 +80,7 @@ test('Mix-Zwischenstand: alle setzen aus → Plan bleibt, nach „Bin wieder da�
   await ben.waitForFunction(() => window.__phone.view === 'results');
   assert.deepEqual(await arena(tv, 'mixPlan'), plan);
   // Anna setzt noch aus → Ben leitet vertretungsweise
+  await ceremonyDone(tv);
   await send(ben, { type: 'continue', from: 'results' });
   await until(tv, () => window.__arena.mode === 'game');
   assert.deepEqual(errors, []);
@@ -179,6 +180,7 @@ test('Fernbedienungs-Menü bleibt nach „Abend beenden → Siegerehrung“ nich
   await play(tv, anna, 'estimate');
   await tv.evaluate(() => window.__arena.finishGame());
   await until(tv, () => window.__arena.mode === 'results');
+  await ceremonyDone(tv);
   await send(anna, { type: 'continue', from: 'results' });
   await until(tv, () => window.__arena.mode === 'lobby');
   await tv.waitForTimeout(1300); // Doppeldruck-Sperre der Fernbedienung
@@ -273,6 +275,7 @@ test('„Neue Wertung“ setzt „heute gespielt“ zurück; Begriffe und WLAN n
   await send(anna, { type: 'setWifi', ssid: 'Gast', pass: 'geheim123' });
   await tv.evaluate(() => window.__arena.finishGame());
   await until(tv, () => window.__arena.mode === 'results');
+  await ceremonyDone(tv);
   await send(anna, { type: 'continue', from: 'results' });
   await anna.waitForFunction(() => window.__phone.view === 'lobby');
   const lobby = await anna.evaluate(() => window.__phone.data);

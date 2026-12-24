@@ -4,7 +4,7 @@
 // Zeile (höchstens zwei Zeilen) und verschwindet wieder, Countdown/Uhr weichen zuerst, keine Scrollbalken.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, startGame, leaderMenu, shot, outsideSafe, scrollbars } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, startGame, leaderMenu, shot, outsideSafe, scrollbars, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -187,6 +187,7 @@ test('Flunkerfakten: Hinweis „letzter Spieler“, Auflösung mit freier Rampe,
   // ---- Spiel 1 beenden → Ergebnis → Lobby ----
   await tv.evaluate(() => window.__arena.finishGame([1, 2, 3, 4]));
   await tv.waitForSelector('.results');
+  await ceremonyDone(tv);
   await phones[0].click('#next');
   await tv.waitForSelector('.lobby');
   assert.equal(await tv.evaluate(() => document.body.classList.contains('has-stage')), false);
@@ -201,6 +202,7 @@ test('Flunkerfakten: Hinweis „letzter Spieler“, Auflösung mit freier Rampe,
   assertDefault(await layout(tv), 'Schätzeisen Auflösung');
   await tv.evaluate(() => window.__arena.finishGame([2, 1, 3, 4]));
   await tv.waitForSelector('.results');
+  await ceremonyDone(tv);
   await phones[0].click('#next');
   await tv.waitForSelector('.lobby');
 

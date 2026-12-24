@@ -201,7 +201,7 @@ try {
     await tv.waitForFunction(() => !document.querySelector('.rounds-reveal'), null, { timeout: 20000 });
   }
   await tv.waitForSelector('.results, .result-screen, .podium, .rank', { timeout: 20000 }).catch(() => {});
-  await wait(2500);
+  await wait(7500); // Ehrung samt Konfetti
   await snap(tv, 'tv-results');
   await snap(anna, 'phone-results');
   await anna.click('#next');
@@ -353,7 +353,7 @@ try {
 
   // ---- Siegerehrung ----
   await anna.click('text=Siegerehrung jetzt zeigen');
-  await wait(7000); // Podest baut sich von Platz 4 bis 1 auf
+  await wait(9000); // Podest baut sich von Platz 4 bis 1 auf
   await snap(tv, 'tv-finale');
   await snap(anna, 'phone-finale');
   await anna.click('#next');

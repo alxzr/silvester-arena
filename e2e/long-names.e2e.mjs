@@ -3,7 +3,7 @@
 // Geprüft: Lobby, Leitungs-Menü, Aussetz-Karte, Pausenschild, Ergebnis, Siegerehrung und Ruhmeshalle.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, shot, singleGames, joinAs } from './harness.mjs';
+import { startServer, launch, openTv, shot, singleGames, joinAs, ceremonyDone } from './harness.mjs';
 
 const NAMES = ['Konstantinos', 'Maximilianus', 'Bartholomäus', 'Kunigundchen'];
 
@@ -229,6 +229,7 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
   assert.deepEqual(await resultsBar(tv), { lines: 1, hit: [] }, 'Leitungszeile im Ergebnis');
   await look(max2, 'phone360-results', { min: 1 });
   await look(lead, 'phone390-results', { min: 1 });
+  await ceremonyDone(tv);
   await lead.click('.result-phone #next');
   await lead.waitForSelector('.lobby-phone');
   await tv.waitForSelector('.lobby .standings li');
@@ -318,6 +319,7 @@ test('Lange Namen: überall ganz lesbar (TV, Handy 390 und 360 px)', async (t) =
       assert.deepEqual(await resultsBar(tv), { lines: 1, hit: [] }, 'Leitungszeile im Mix-Ergebnis');
       await look(max2, 'phone360-mix-results', { min: 1 });
     }
+    await ceremonyDone(tv);
     await lead.click(i < 3 ? 'text=Nächstes Spiel' : 'text=Zur Siegerehrung');
     if (i < 3) await lead.locator('.rules-phone #go').click({ timeout: 4000 }).catch(() => {});
   }

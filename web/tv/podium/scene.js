@@ -3,7 +3,7 @@
 import * as T from '../../vendor/three.module.min.js';
 import { Mesher, rgb } from './mesh.js';
 import { EDGE, FRONT, PAPER, SHEET, circle, frontScale, paintEntry, paintSheet } from './paint.js';
-import { BOX_D, BOX_W, CONFETTI, FLIGHT, LAND, SCALE, boxPose, cameraMove, crownPose, sizes, standPose } from './plan.js';
+import { BOX_D, BOX_W, CONFETTI, FIGURE, FLIGHT, HOP, LAND, SCALE, boxPose, cameraMove, crownPose, drumPose, joltPose, jumpPose, reactPose, sizes } from './plan.js';
 
 export const FRONT_Z = BOX_D / 2; // Vorderseite der Kartons: hier ist eine Einheit ein Bühnen-px
 const STAGE_FRONT = FRONT_Z + 175;
@@ -31,7 +31,7 @@ function seeded(n) {
 export class PodiumScene {
   /**
    * @param {{order:{id:string,name:string,color:string,avatar:object,place:number,win:boolean,at:number}[], frame:object,
-   *   winnerAt:number, season:boolean, solo:boolean, quality:object}} o
+   *   winnerAt:number, drumAt?:number, drum?:number, season:boolean, solo:boolean, quality:object}} o
    *   frame: { cols: Spaltenmitten, base: Unterkante der Kartons, top, unit } in Bühnen-px
    */
   constructor(o) {
@@ -296,7 +296,7 @@ export class PodiumScene {
         figure.add(crown);
       }
       this.root.add(box, figure);
-      return { e, i, h, box, figure, crown };
+      return { e, i, h, box, figure, crown, tall: FIGURE[kind] * this.figure };
     });
   }
 
@@ -356,19 +356,26 @@ export class PodiumScene {
   /** Szene zum Zeitpunkt t (ms seit dem Zeigen des Bildschirms). */
   update(t) {
     let shake = 0;
+    const drum = drumPose(t, this);
+    const jolt = joltPose(t - this.winnerAt);
     for (const a of this.actors) {
       const own = t - a.e.at;
       const pose = boxPose(own, DROP);
       a.box.visible = pose.visible;
       a.box.position.y = pose.y;
-      a.box.rotation.z = pose.tilt * (a.i % 2 ? 0.16 : -0.14);
+      a.box.rotation.z = pose.tilt * (a.i % 2 ? 0.16 : -0.14) + (drum && Math.sin(t / 11 + a.i * 2) * 0.008 * drum);
       const wide = 1 + (1 - pose.squash) * 0.45;
       a.box.scale.set(wide, pose.squash, wide);
       if (own > LAND) shake += Math.exp(-(own - LAND) / 110) * Math.sin((own - LAND) / 17) * (a.e.win ? 7 : 4);
-      const stand = standPose(own);
-      a.figure.visible = stand > 0;
-      a.figure.position.set(a.box.position.x, (a.h + 12) * pose.squash, -6);
-      a.figure.rotation.set((stand - 1) * 1.5, [0.05, -0.03, 0.06, -0.06][a.i], 0);
+      if (own > HOP) shake += Math.exp(-(own - HOP) / 90) * Math.sin((own - HOP) / 17) * 2;
+      // Sprung aus der Versenkung (der Boden verdeckt den Anfang), Landung, dann die Reaktion auf den Platz
+      const jump = jumpPose(own, a.h + 12 + a.tall);
+      const act = reactPose(a.e.mood, own, t - this.winnerAt);
+      const squash = jump.squash * act.squash;
+      a.figure.visible = jump.visible;
+      a.figure.position.set(a.box.position.x, (a.h + 12) * pose.squash + jump.y + act.y * a.tall + (a.e.win ? 0 : jolt * 20), -6 - 190 * jump.back - act.tip * 20);
+      a.figure.rotation.set(act.tip * -1.5, [0.05, -0.03, 0.06, -0.06][a.i] + (a.e.win ? jump.turn * Math.PI * 2 : 0), act.roll + (a.e.win ? 0 : jump.turn * (a.i % 2 ? 0.5 : -0.5)));
+      a.figure.scale.set(this.figure * (1 + (1 - squash) * 0.6), this.figure * squash, this.figure);
       if (a.crown) {
         const c = crownPose(own);
         a.crown.visible = c.visible;
@@ -383,12 +390,14 @@ export class PodiumScene {
       f.visible = k > 0;
       f.scale.set(Math.max(0.01, k), Math.max(0.01, k), 1);
     });
+    // Der Lichtkegel sucht beim Trommelwirbel über die Bühne und bleibt am Sieger hängen
     const glow = Math.max(0, Math.min(1, win / 350));
-    this.spot.intensity = 1.5 * glow;
-    this.spot.target.position.set(this.winX, 260, -40);
+    this.spot.intensity = drum ? 6 * Math.min(1, drum * 5, (1 - drum) * 6) : 1.5 * glow;
+    const seek = drum ? this.winX + Math.sin(drum * 8) * 520 * (1 - drum) : this.winX;
+    this.spot.target.position.set(seek, 260, -40);
     this.spot.position.set(this.winX + 420, 1500, 1700);
     const wins = this.actors.filter((a) => a.e.win).map((a) => a.box.position.x);
-    this.spot.angle = 0.13 + (Math.max(...wins) - Math.min(...wins)) / 5200;
+    this.spot.angle = 0.13 + (drum ? 0 : (Math.max(...wins) - Math.min(...wins)) / 5200);
     this.moveConfetti(t);
     this.aim(cameraMove(t, this.winnerAt), shake);
   }
@@ -423,6 +432,37 @@ export class PodiumScene {
     const [px, py] = this.project(x, 0, FRONT_Z);
     const [qx] = this.project(x + 100, 0, FRONT_Z);
     return [px, py, (qx - px) / 100 / this.frame.unit];
+  }
+
+  /**
+   * Fürs Zerlegen des Endbilds (view.js): Umriss jeder Figur in Bühnen-px als Dreiecke [x, y, x, y, x, y] und ihr Fuß.
+   * @returns {{foot:number[], tris:number[][]}[]}
+   */
+  outlines() {
+    this.root.updateMatrixWorld(true);
+    const v = new T.Vector3();
+    return this.actors.map((a) => {
+      const tris = [];
+      a.figure.traverse((o) => {
+        if (!o.isMesh) return;
+        const { index, attributes: { position } } = o.geometry;
+        const at = (k) => {
+          v.fromBufferAttribute(position, index ? index.getX(k) : k).applyMatrix4(o.matrixWorld).project(this.camera);
+          return [(v.x * 0.5 + 0.5) * 1920, (0.5 - v.y * 0.5) * 1080];
+        };
+        for (let k = 0; k < (index ?? position).count; k += 3) tris.push([...at(k), ...at(k + 1), ...at(k + 2)]);
+      });
+      return { tris, foot: this.project(a.figure.position.x, a.figure.position.y, a.figure.position.z) };
+    });
+  }
+
+  /** Figuren unsichtbar machen; ihr Schatten bleibt liegen. */
+  hideFigures(on) {
+    if (!this.ghost) {
+      this.ghost = this.keep(this.mat.clone());
+      this.ghost.colorWrite = this.ghost.depthWrite = false;
+    }
+    for (const a of this.actors) a.figure.traverse((o) => { if (o.isMesh) o.material = on ? this.ghost : this.mat; });
   }
 
   dispose() {

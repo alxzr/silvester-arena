@@ -22,7 +22,7 @@ export function moodPiece(mood) {
 
 /**
  * Welches Stück passt zum TV-Zustand?
- * s: { mode: 'lobby'|'game'|'results'|'finale', midnight: false|'final'|'celebrate', intro, mood, tension, winner }
+ * s: { mode: 'lobby'|'game'|'results'|'finale', midnight: false|'final'|'celebrate', intro, mood, tension, winner, hold }
  * @returns {string|null} Stück-ID (null = Stille)
  */
 export function pieceFor(s = {}) {
@@ -34,7 +34,7 @@ export function pieceFor(s = {}) {
       if (s.tension) return 'tension';
       return moodPiece(s.mood);
     case 'results':
-      return 'tusch';
+      return s.hold ? null : 'tusch'; // hold: Der Schlussakkord soll auf den Sieger fallen
     case 'finale':
       return s.winner ? 'fanfare' : 'podium';
     default:

@@ -1,7 +1,7 @@
 // Aussetzen und Gehen: Wer aussetzt, bremst die Runde nicht; zurück → spielt die nächste Runde (bzw. den nächsten Zug) mit.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, golfShot, singleGames, joinAs } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, golfShot, singleGames, joinAs, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -143,6 +143,7 @@ test('Abend verlassen: Rückfrage, Platz frei (ohne Punkte) bzw. Punkte bleiben 
   await joinAs(ben, 'Ben');
   await tv.waitForFunction((n) => window.__arena.players.find((p) => p.name === 'Ben')?.connected === true && window.__arena.players.find((p) => p.name === 'Ben').total === n, benPts);
   // Ohne Punkte: Platz wird frei
+  await ceremonyDone(tv);
   await anna.click('#next');
   await tv.waitForSelector('.lobby');
   const cleo = await openPhone(browser, server.base, 'Cleo', errors);

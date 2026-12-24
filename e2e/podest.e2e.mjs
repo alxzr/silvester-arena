@@ -2,7 +2,7 @@
 // Braucht ein Chromium mit Software-WebGL (CHROMIUM=…, siehe harness.mjs); sonst laufen nur die Teile ohne WebGL.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -79,7 +79,8 @@ test('Ergebnis: Kartons fallen, danach steht ein gewöhnliches Bild – keine Gr
   // Neuaufbau mitten in der Bewegung (z. B. Handy kommt zurück): dieselbe Bühne läuft weiter
   await p.phones[3].reload();
   await phase(tv, 'still');
-  assert.equal(await tv.locator('.results.d3 .podium-3d canvas').count(), 1);
+  assert.equal(await tv.locator('.results.d3 .podium-3d canvas:not(.fig)').count(), 1);
+  assert.equal(await tv.locator('.results.d3 .podium-3d canvas.fig').count(), 4, 'jede Figur als eigene Schicht');
   const s = await tv.evaluate(async () => {
     const h = (await import('/tv/podium/host.js')).currentPodium();
     const frames = h.frames;
@@ -90,6 +91,7 @@ test('Ergebnis: Kartons fallen, danach steht ein gewöhnliches Bild – keine Gr
   assert.deepEqual({ ...s, names: s.names.length }, { live: 0, most: 1, more: 0, view: false, kind: true, names: 4, points: 4 });
   assert.deepEqual([...s.names].sort(), ['Anna', 'Ben', 'Cleo', 'Dave']);
   await shot(tv, 'podest-ergebnis');
+  await ceremonyDone(p.tv);
   await p.phones[0].click('#next');
   await tv.waitForSelector('.lobby');
   assert.equal(await podium(tv, (c) => c === null), true);
@@ -141,6 +143,7 @@ test('ohne WebGL: alles wie bisher in 2D, three.js wird nie geladen', async () =
   await finish(p, [1, 2]);
   await p.tv.waitForTimeout(1500);
   assert.equal(await p.tv.locator('.d3, .podium-3d').count(), 0);
+  await ceremonyDone(p.tv);
   await p.phones[0].click('#next');
   await p.tv.waitForSelector('.lobby');
   await p.phones[0].locator('text=Siegerehrung jetzt zeigen').click();
@@ -158,6 +161,7 @@ test('reduzierte Bewegung: gleich das Endbild, Siegerehrung ohne Bühne', async 
   await phase(p.tv, 'still');
   assert.equal(await podium(p.tv, (c) => c.frames), 0, 'nichts bewegt');
   assert.equal(await p.tv.locator('.pod.in').count(), 3);
+  await ceremonyDone(p.tv);
   await p.phones[0].click('#next');
   await p.tv.waitForSelector('.lobby');
   await p.phones[0].locator('text=Siegerehrung jetzt zeigen').click();
@@ -175,6 +179,7 @@ test('Siegerehrung: erst die Bühne, dann die Urkunde; OK überspringt nur die B
     await tv.waitForSelector('.finale.showing .fin-show');
   };
   await finish(p, [1, 2, 3]);
+  await ceremonyDone(tv);
   await phones[0].click('#next');
   await tv.waitForSelector('.lobby');
   // 1. ganz durchlaufen lassen, samt Neuaufbau mittendrin
@@ -240,7 +245,7 @@ test('Speicher: 60 Durchläufe hinterlassen nichts', async (t) => {
       root.innerHTML = order.map((_, k) => `<div style="position:absolute;top:700px;left:${60 + k * 308}px;width:286px;height:100px"></div>`).join('');
       document.body.append(root);
       const p = h.openPodium(i);
-      p.mount(root, [...root.children], { order, winnerAt: 0, season: i % 2 === 0, top: 168 });
+      p.mount(root, [...root.children], { order, winnerAt: 0, season: i % 2 === 0, top: 168, lively: i % 4 > 1 });
       while (!p.view) await new Promise((f) => setTimeout(f, 2));
       const { renderer } = p.view;
       // jeder dritte Durchlauf wird schon beim Laden oder im Fall verlassen, die übrigen laufen bis zum Endbild

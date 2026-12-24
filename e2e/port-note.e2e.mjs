@@ -4,7 +4,7 @@
 // nie mitten im Wort, und beide stehen ganz im QR-Zettel.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openPhone, watchErrors, shot, openSettings, singleGames } from './harness.mjs';
+import { startServer, launch, openPhone, watchErrors, shot, openSettings, singleGames, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -178,6 +178,7 @@ for (const season of ['off', 'on']) {
     await tv.evaluate(() => window.__arena.finishGame());
     await anna.waitForSelector('.result-phone #next');
     assert.equal(await tv.locator('#port-note').isVisible(), false, 'außerhalb der Lobby kein Hinweis');
+    await ceremonyDone(tv);
     await anna.click('.result-phone #next');
     await tv.waitForSelector('.lobby .standings li');
     await look('punkte');

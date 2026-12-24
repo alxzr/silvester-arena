@@ -4,7 +4,7 @@
 // Braucht ein Chromium mit Software-WebGL (CHROMIUM=…, siehe harness.mjs); sonst laufen nur die Teile ohne WebGL.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -103,6 +103,7 @@ test('3D läuft, Korken treffen, nach dem Spiel übernimmt das Podest – nie zw
     await leaderMenu(anna, 'Zug überspringen');
     await tv.waitForSelector('.results', { timeout: 20000 });
     assert.equal(await tv.locator('canvas.kork-gl').count(), 0);
+    await ceremonyDone(tv);
     await anna.click('#next', { timeout: 30000 });
     await tv.waitForSelector('.lobby', { timeout: 20000 });
   }

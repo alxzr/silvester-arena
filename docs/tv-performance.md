@@ -293,11 +293,25 @@ Ergebnis und Siegerehrung zeigen eine Papp-Bühne. Namen, Punkte und Zettel blei
 
 - **Aufwand:** höchstens rund 15 Netze und 4 000 Dreiecke (gemessen mit vier Spielern, samt Schatten), ein Lambert-Material, ein
   Bild 1024 × 1024, eine Schattenkarte 1024, Sonne und ein Lichtkegel, 1280 × 720 mit Kantenglättung.
-- **Nur kurz:** Nach der Bewegung wandert das letzte Bild in eine gewöhnliche Leinwand, die Grafikfläche wird sofort
-  freigegeben. Es gibt also kein Dauer-Rendern und keine zwei 3D-Szenen zugleich.
+- **Ablauf:** `timeline()` in `plan.js` legt für beide Fassungen fest, wer wann dran ist: Plätze von hinten nach vorn (je 0,55 s),
+  0,7 s Trommelwirbel, Sieger, Krone und Konfetti, danach fließen die Punkte auf den Zettel und die Zeilen rutschen. Nach
+  höchstens 5,8 s (`doneAt`) steht alles Wichtige; bis dahin führt „Weiter“ zum Endbild statt weiter (`skipResultsShow()`).
+  Die flache Fassung bekommt die Zeiten als CSS-Variablen. Jede Animation zieht `--gone` ab: So steigt ein Neuaufbau der Seite
+  oder der Rückfall auf 2D an der richtigen Stelle ein, ohne etwas zu wiederholen.
+- **Zettel ohne Zeichnen je Bild:** Zahlen zählen als Streifen aus Zwischenständen (`.roll`, `steps()`), Zeilen tauschen per
+  `translateY`, Punkte fliegen per `translate`. Gemessen wird einmal beim Aufbau.
+- **Nur kurz:** Spätestens rund 7 s nach dem Start (`endAt`) wandert das letzte Bild in gewöhnliche Leinwände, die Grafikfläche
+  wird sofort freigegeben. Es gibt also kein Dauer-Rendern und keine zwei 3D-Szenen zugleich.
+- **Trotzdem lebendig:** `PodiumView.layers()` zerlegt das Endbild im Ergebnis in die Bühne und eine kleine Leinwand je Figur
+  (Umriss aus den projizierten Dreiecken, kein `readPixels`; der Schatten bleibt auf der Bühne). `idle.js` lässt alle 4 bis
+  7,5 s eine einzelne Figur per Web Animations hüpfen oder winken – nur der Compositor arbeitet, dazwischen gar nichts. In der
+  Siegerehrung bleibt es bei einem Bild, dort legt sich gleich die Urkunde darüber.
 - **Laden:** three.js kommt beim Spielstart, der Aufbau läuft in Häppchen. Ist die Bühne nach 1,13 s (`LATE`) nicht
   bereit, zeigt der Fernseher sofort das flache Podest, dessen Animation am selben Zeitpunkt einsetzt.
 - **Sparen:** Ab Stufe 1, im Sparmodus und bei reduzierter Bewegung gibt es gleich das fertige Bild und keine Bühne vor der
   Urkunde; Stufe 3 bleibt flach. War die Bühne zweimal zu spät oder lief sie zäh (über 26 ms je Bild), gilt bis zum
   Neustart nur noch das fertige Bild, nach vier Fehlversuchen 2D.
+- **Kosten** (6-fach gedrosselt, Software-WebGL, also nur zum Vergleich): Ein Bild der Bühne kostet so viel wie vor dem Ausbau
+  (rund 57 ms, 15 Aufrufe, 2 664 Dreiecke). Das Zerlegen am Ende kostet einmalig rund 155 statt 77 ms, und die Bühne läuft
+  rund 1,3 s länger. Layouts in 8 s: 3D 34 → 23, 2D 82 → 20. Auf dem echten Fernseher noch nicht gemessen.
 - `?podest=2d` schaltet sie ab, `?podest=3d` (auch `?golf=3d`) erzwingt sie mit Software-Grafik und ohne enge Frist.

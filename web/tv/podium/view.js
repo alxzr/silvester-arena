@@ -59,6 +59,52 @@ export class PodiumView {
     canvas.getContext('2d').drawImage(gl, 0, 0);
   }
 
+  /**
+   * Endbild in Schichten: die Bühne ohne Figuren (ihr Schatten bleibt) und jede Figur einzeln ausgeschnitten. So kann sich
+   * später noch jemand rühren, ohne dass die Grafikfläche offen bleibt. Ausgeschnitten wird entlang der Umrisse im fertigen
+   * Bild – ohne Auslesen aus dem Grafikspeicher. @returns {{base:HTMLCanvasElement, figures:HTMLCanvasElement[]}}
+   */
+  layers(t) {
+    const { scene, renderer, surface: { canvas: gl } } = this;
+    const k = gl.width / 1920;
+    this.draw(t);
+    const figures = scene.outlines().map(({ tris, foot }) => {
+      const xs = tris.flatMap((p) => [p[0], p[2], p[4]]);
+      const ys = tris.flatMap((p) => [p[1], p[3], p[5]]);
+      // gerade Zahlen: Bei 1280 Bildpunkten Breite liegt die Schicht so auf ganzen Bühnen-px, und beim Umschalten ruckt nichts
+      const even = (n) => 2 * Math.floor(n / 2);
+      const [x, y] = [even(Math.min(...xs) * k - 1), even(Math.min(...ys) * k - 1)];
+      const c = document.createElement('canvas');
+      c.width = even(Math.max(...xs) * k + 3) - x;
+      c.height = even(Math.max(...ys) * k + 3) - y;
+      const g = c.getContext('2d');
+      g.setTransform(k, 0, 0, k, -x, -y);
+      g.beginPath();
+      for (const [ax, ay, bx, by, cx, cy] of tris) { // alle gleich herum, sonst heben sich Vorder- und Rückseite auf
+        const turn = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0;
+        g.moveTo(ax, ay);
+        g.lineTo(turn ? cx : bx, turn ? cy : by);
+        g.lineTo(turn ? bx : cx, turn ? by : cy);
+        g.closePath();
+      }
+      g.fill();
+      g.lineWidth = 0.7; // haarfeine Fugen zwischen den Dreiecken schließen
+      g.stroke();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-in';
+      g.drawImage(gl, -x, -y);
+      const px = (n) => `${(n / k).toFixed(2)}px`;
+      c.style.cssText = `left:${px(x)};top:${px(y)};width:${px(c.width)};height:${px(c.height)};transform-origin:${(foot[0] - x / k).toFixed(1)}px ${(foot[1] - y / k).toFixed(1)}px`;
+      return c;
+    });
+    scene.hideFigures(true);
+    renderer.render(scene.root, scene.camera);
+    const base = document.createElement('canvas');
+    this.copyTo(base);
+    scene.hideFigures(false);
+    return { base, figures };
+  }
+
   dispose() {
     this.scene.dispose();
     this.renderer.dispose();

@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
-import { startServer, launch, watchErrors, joinAs } from './harness.mjs';
+import { startServer, launch, watchErrors, joinAs, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -279,9 +279,11 @@ test('Doppeltes „Weiter“ auf dem letzten Mix-Ergebnis überspringt die Siege
     await tv.waitForFunction(() => window.__arena.mode === 'game');
     assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
     await tv.waitForFunction(() => window.__arena.mode === 'results');
+    await ceremonyDone(tv);
     if (i < 2) await send(anna, { type: 'continue', from: 'results' });
   }
   // Doppeltipp bzw. nachgeschickter Tipp nach einem Funkloch
+  await ceremonyDone(tv);
   await send(anna, { type: 'continue', from: 'results' });
   await send(anna, { type: 'continue', from: 'results' });
   await tv.waitForFunction(() => window.__arena.mode === 'finale');
