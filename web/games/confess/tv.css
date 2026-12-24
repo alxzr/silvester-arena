@@ -8,6 +8,21 @@
 .confess .rounds-intro .sub { color: var(--paper); font-family: var(--font-hand); font-size: 56px; }
 .cf-double { padding: 34px 46px; font-family: var(--font-display); font-size: 48px; font-weight: 800; color: var(--ink); --sticker-rot: -6deg; }
 
+/* Kerzen: Flamme und Lichtschein flackern nur per transform/opacity, bei allen Phasen gleich */
+.cf-candle { position: absolute; top: 590px; width: 90px; height: 130px; }
+/* Bevor die Karten auseinanderrutschen, gehen die Kerzen aus – sonst stünden sie halb dahinter */
+.rounds.confess[data-phase="reveal"] .cf-candle { opacity: 0; transition: opacity 0.5s 2.4s; }
+body.eco .cf-candle { transition: none !important; }
+.cf-candle.l { left: 318px; }
+.cf-candle.r { right: 318px; }
+.cf-wax { position: absolute; left: 0; top: 0; width: 90px; height: 130px; }
+.cf-flame { position: absolute; left: 25px; top: -36px; width: 40px; height: 60px; transform-origin: 50% 92%; animation: cf-flame 3.7s ease-in-out infinite; }
+.cf-glow { position: absolute; left: -135px; top: -186px; width: 360px; height: 360px; background: radial-gradient(closest-side, rgba(255, 178, 90, 0.42), rgba(255, 178, 90, 0.14) 55%, rgba(255, 178, 90, 0)); animation: cf-glow 3.7s ease-in-out infinite; }
+.cf-candle.r .cf-flame, .cf-candle.r .cf-glow { animation-duration: 4.9s; }
+@keyframes cf-flame { 0%, 100% { transform: none; } 14% { transform: scale(0.94, 1.08) rotate(-3deg); } 27% { transform: scale(1.05, 0.93) rotate(2deg); } 45% { transform: scale(0.96, 1.05) rotate(4deg); } 63% { transform: scale(1.03, 0.96) rotate(-2deg); } 80% { transform: scale(0.95, 1.1) rotate(1deg); } }
+@keyframes cf-glow { 0%, 100% { opacity: 0.8; } 20% { opacity: 1; } 34% { opacity: 0.72; } 58% { opacity: 0.95; } 76% { opacity: 0.78; } }
+.game-paused .cf-flame, .game-paused .cf-glow { animation-play-state: paused; }
+
 /* Aussage: Beichtzettel mit großen Anführungszeichen */
 .confess .rounds-prompt { gap: 40px; }
 .confess .rounds-main .q.cf-q,
@@ -42,10 +57,25 @@
 .confess .rounds-reveal { gap: 34px; }
 .cf-board { position: relative; width: 1700px; height: 330px; margin-top: 20px; }
 .cf-hands { position: absolute; left: 0; right: 0; top: 64px; height: 250px; }
-.cf-hand { position: absolute; left: 50%; top: 0; width: 196px; height: 240px; margin-left: -98px; perspective: 1100px; transform: translateX(var(--x0)); animation: cf-sort 0.6s var(--ease-out) both; animation-delay: var(--sort); }
+.cf-hand { position: absolute; left: 50%; top: 0; width: 196px; height: 240px; margin-left: -98px; perspective: 1100px; transform: translateX(var(--x1)); animation: cf-sort 0.5s cubic-bezier(.3, 1.35, .5, 1) both; animation-delay: var(--sort); }
 @keyframes cf-sort { from { transform: translateX(var(--x0)); } to { transform: translateX(var(--x1)); } }
-.cf-inner { position: absolute; inset: 0; transform-style: preserve-3d; animation: cf-flip 0.7s var(--ease-pop) both; animation-delay: var(--d); }
-@keyframes cf-flip { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
+/* Alle Karten gehen gemeinsam hoch wie Hände, jede zittert kurz vor ihrem Dreh, die letzte länger – immer nach Platz, nie nach Antwort */
+.cf-lift { position: absolute; inset: 0; transform-style: preserve-3d; animation: cf-raise 0.5s var(--ease-pop) 0.12s both, cf-shiver 0.12s linear calc(var(--d) - 0.24s) 2; }
+.cf-lift.last { animation: cf-raise 0.5s var(--ease-pop) 0.12s both, cf-shiver 0.12s linear calc(var(--d) - 0.72s) 6; }
+@keyframes cf-raise { from { opacity: 0; transform: translateY(210px) rotate(5deg); } }
+@keyframes cf-shiver { 25% { transform: translate(-4px, -6px) rotate(-2.2deg); } 75% { transform: translate(4px, -6px) rotate(2.2deg); } }
+.cf-inner { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateY(180deg); animation: cf-flip 0.6s both; animation-delay: var(--d); }
+@keyframes cf-flip {
+  0% { transform: rotateY(0); animation-timing-function: ease-in; } 32% { transform: translateY(-46px) rotateY(80deg) rotateZ(3deg); animation-timing-function: ease-out; }
+  66% { transform: translateY(6px) rotateY(196deg); } 84% { transform: rotateY(174deg); } 100% { transform: rotateY(180deg); }
+}
+/* Niemand: Heiligenscheine schweben ein · Alle: Karten hüpfen reihum */
+.cf-halo { position: absolute; left: 38px; top: -58px; width: 120px; height: 44px; animation: cf-halo 0.6s var(--ease-pop) var(--land) both; }
+@keyframes cf-halo { from { opacity: 0; transform: translateY(-60px) scale(0.5); } }
+.cf-board.all .cf-hand .front .ico { animation: cf-wave 0.8s var(--land); }
+.cf-board.all .cf-hand:nth-child(even) .front .ico { animation-delay: calc(var(--land) + 0.12s); }
+@keyframes cf-wave { 20%, 60% { transform: translateY(-12px) rotate(-16deg); } 40%, 80% { transform: translateY(-4px) rotate(16deg); } }
+.cf-burst { position: absolute; left: 50%; top: 184px; }
 .cf-hand .face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: var(--ink-w) solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .cf-hand .back { background-color: var(--cf-wood); background-image: repeating-linear-gradient(45deg, transparent 0 22px, #5A2235 22px 30px), repeating-linear-gradient(-45deg, transparent 0 22px, #5A2235 22px 30px); color: var(--paper); font-family: var(--font-display); font-size: 110px; font-weight: 800; }
 .cf-hand .front { transform: rotateY(180deg); }
@@ -53,12 +83,14 @@
 .cf-hand.no .front { background: var(--cf-no); color: var(--paper); }
 .cf-hand .front .ico { width: 128px; height: 128px; }
 .cf-hand .lb { font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
-.cf-count { position: absolute; left: 50%; top: 64px; width: 460px; height: 240px; margin-left: -230px; display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; justify-content: center; column-gap: 22px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font: 800 72px/1 var(--font-display); font-variant-numeric: tabular-nums; animation: cf-count .28s var(--ease-pop) var(--count) both; }
-@keyframes cf-count { from { opacity: 0; transform: scale(.8); } }
+.cf-count { position: absolute; left: 50%; top: 64px; width: 460px; height: 240px; margin-left: -230px; display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; justify-content: center; column-gap: 22px; background: var(--paper); color: var(--ink); border: var(--ink-w) solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard); font: 800 72px/1 var(--font-display); font-variant-numeric: tabular-nums; animation: cf-count .3s var(--ease-pop) var(--count) both, cf-land .45s var(--land); }
+@keyframes cf-count { from { opacity: 0; transform: scale(.6) rotate(-4deg); } }
+@keyframes cf-land { 25% { transform: scale(1.12) rotate(1.5deg); } 60% { transform: scale(.97) rotate(-.8deg); } }
 .cf-count .big { font-size: 136px; }
 .cf-count .txt { width: 100%; text-align: center; font-size: 54px; }
 .cf-say { padding: 6px 30px 10px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-family: var(--font-hand); font-size: 48px; transform: rotate(1deg); animation: rp-in 0.5s both; }
-body.eco .cf-board *, body.eco .cf-say { animation-delay: 0s !important; animation-duration: .01s !important; }
+body.eco .confess .rounds-reveal *, body.eco .cf-flame, body.eco .cf-glow { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .cf-board *, .cf-say { animation-delay: 0s !important; animation-duration: .01s !important; }
+  .confess .rounds-reveal *, .cf-flame, .cf-glow { animation: none !important; }
+  .cf-candle { transition: none !important; }
 }

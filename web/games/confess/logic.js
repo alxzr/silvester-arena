@@ -67,3 +67,19 @@ export function pickStatements(bank, count, { spicy, season, rng = Math.random }
 
 /** Doppelte Punkte in jeder 4. Runde (Runde 4, 8, 12 …). */
 export const isDoubleRound = (index) => (index + 1) % 4 === 0;
+
+/**
+ * Zeitplan der Auflösung (s ab Beginn). Er hängt nur davon ab, wie viele geantwortet haben – nie davon, wer oder was: Auch
+ * die Zahl der Ja verriete sich sonst schon am Takt.
+ * @param {number} total  Zahl der Karten
+ * @returns {{flips:number[], sortAt:number, countAt:number, landAt:number, endAt:number}}
+ *   flips: Karten drehen sich, die letzte lässt sich bitten · sortAt: nach Ja und Nein auseinander · countAt: Zählkarte ·
+ *   landAt: Zahl steht · endAt: Punkte werden verbucht
+ */
+export function revealPlan(total) {
+  const flips = Array.from({ length: total }, (_, i) => 0.75 + i * 0.6 + (i === total - 1 ? 0.55 : 0));
+  const sortAt = flips[total - 1] + 0.7;
+  const countAt = sortAt + 0.35;
+  const landAt = countAt + 0.55;
+  return { flips, sortAt, countAt, landAt, endAt: landAt + 0.5 };
+}

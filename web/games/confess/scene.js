@@ -34,3 +34,13 @@ export function confessionScene() {
   return sceneSvg(`<defs>${defs}</defs><rect width="1920" height="992" fill="${WOOD}"/><rect width="1920" height="992" fill="url(#cf-planks)"/>
     ${glow}${lattice(60, 110, 230, 560, 'cf-l')}${lattice(1630, 110, 230, 560, 'cf-r')}${cornice}${kneeler}`, 'cf-scene');
 }
+
+/** Zwei Kerzen auf der Kniebank. Ihr Flackern läuft immer gleich weiter – egal, wer antwortet oder noch überlegt. */
+export function candlesHtml() {
+  const candle = (side) => `<div class="cf-candle ${side}"><i class="cf-glow"></i><svg class="cf-wax" viewBox="0 0 90 130" focusable="false">
+      <path d="M8 112h74l-8 16H16z" fill="#D9A441" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M24 34q21-12 42 0V112H24z" fill="#FFF4DC" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M36 32v26q0 8 6 8t6-8V44M60 34v14" fill="none" stroke="#E3D3B0" stroke-width="5" stroke-linecap="round"/><path d="M45 30V18" stroke="${INK}" stroke-width="4" stroke-linecap="round"/></svg>
+    <svg class="cf-flame" viewBox="0 0 40 60" focusable="false"><path d="M20 3C24 18 36 26 36 41a16 16 0 0 1-32 0C4 27 16 20 20 3z" fill="#FF9A3D" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M20 26c3 7 8 10 8 17a8 8 0 0 1-16 0c0-7 6-10 8-17z" fill="#FFE27A"/></svg></div>`;
+  return candle('l') + candle('r');
+}

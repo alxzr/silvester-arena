@@ -3,11 +3,13 @@
 import { freshPool, topUp } from '../../core/used-store.js';
 import { RoundGame } from '../kit/rounds.js';
 import { resultLines } from '../kit/result-lines.js';
-import { confessionScene } from './scene.js';
+import { confessionScene, candlesHtml } from './scene.js';
 import { icon } from '../../shared/icons.js';
 import { STATEMENTS } from './statements.js';
-import { validAnswer, scoreRound, pickStatements, isDoubleRound, EXACT, NEAR } from './logic.js';
+import { validAnswer, scoreRound, pickStatements, isDoubleRound, revealPlan, EXACT, NEAR } from './logic.js';
 import { shuffle } from '../../shared/util.js';
+import { reelHtml } from '../kit/reel.js';
+import { scrapsHtml } from '../kit/scraps.js';
 import { seasonInfo, seasonPool } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
 import { topOf } from '../../core/highlights.js';
@@ -15,8 +17,6 @@ import { MIX_SHORT } from '../../core/mix.js';
 import { hurryLine } from '../kit/howto.js';
 
 const ROUNDS = [6, 10, 15];
-const FLIP_START = 0.5; // s bis zur ersten Hand
-const FLIP_STEP = 0.75; // s zwischen den Händen
 const CARD_W = 196; // Kartenbreite (px, wie tv.css)
 const CARD_GAP = 24;
 const COUNT_W = 520; // Platz für die große Zahl zwischen JA und NEIN
@@ -47,7 +47,7 @@ const MIN_ANSWERS = 3;
 
 class ConfessTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Hand aufs Herz', answerMs: 30000, revealMs: 11000, className: 'confess', used: 'confess', usedKey: (r) => r.t, moods: false });
+    super(ctx, { title: 'Hand aufs Herz', answerMs: 30000, revealMs: 11000, className: 'confess', used: 'confess', usedKey: (r) => r.t, moods: false, staged: true });
     this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.confess.rounds ? ctx.options.rounds : 10; // Party-Mix „Kurz“: weniger
     this.spicy = ctx.options.spice !== 'mild';
     this.n = this.players.length;
@@ -61,7 +61,7 @@ class ConfessTv extends RoundGame {
   }
 
   sceneHtml() {
-    return confessionScene();
+    return confessionScene() + candlesHtml();
   }
 
   /**
@@ -133,9 +133,11 @@ class ConfessTv extends RoundGame {
       };
     }
 
-    // Karten verdeckt in zufälliger Reihenfolge umdrehen – ohne jede Zuordnung zu Spielern –,
+    // Karten verdeckt in zufälliger Reihenfolge umdrehen – ohne jede Zuordnung zu Spielern, alle mit gleicher Bewegung,
+    // gleichem Ton und einem Takt, der nur von ihrer Anzahl abhängt (revealPlan) –,
     // danach rutschen die JA-Karten nach links, die NEIN-Karten nach rechts, die Zahl steht dazwischen.
     const hands = shuffle([...Array(total)].map((_, i) => i < yes));
+    const plan = revealPlan(total);
     const step = CARD_W + CARD_GAP;
     // Bei Einstimmigkeit dieselben Karten symmetrisch um das Ergebnis verteilen.
     const unanimous = yes === 0 || yes === total;
@@ -147,23 +149,33 @@ class ConfessTv extends RoundGame {
         const x0 = (i - (total - 1) / 2) * step;
         const onLeft = unanimous ? i < left : y;
         const x1 = (onLeft ? -1 : 1) * (COUNT_W / 2 + CARD_W / 2 + (onLeft ? leftIndex++ : rightIndex++) * step);
-        return `<div class="cf-hand ${y ? 'yes' : 'no'}" style="--x0:${x0.toFixed(0)}px;--x1:${x1.toFixed(0)}px;--d:${(FLIP_START + i * FLIP_STEP).toFixed(2)}s">
-          <div class="cf-inner"><div class="face back">?</div>
-          <div class="face front">${icon(y ? 'handYes' : 'handNo')}<span class="lb">${y ? 'Ja' : 'Nein'}</span></div></div>
+        return `<div class="cf-hand ${y ? 'yes' : 'no'}" style="--x0:${x0.toFixed(0)}px;--x1:${x1.toFixed(0)}px;--d:${plan.flips[i].toFixed(2)}s">
+          <div class="cf-lift${i === total - 1 ? ' last' : ''}"><div class="cf-inner"><div class="face back">?</div>
+          <div class="face front">${icon(y ? 'handYes' : 'handNo')}<span class="lb">${y ? 'Ja' : 'Nein'}</span></div></div>${yes === 0 ? HALO : ''}</div>
         </div>`;
       })
       .join('');
-    const sortAt = FLIP_START + total * FLIP_STEP + 0.15;
-    const countAt = sortAt + 0.45;
     let say = '';
     if (yes === 0) say = 'Niemand! Lauter Unschuldslämmer.';
     else if (yes === total && total > 1) say = 'Alle! Ihr seid mir welche.';
     const html = `${this.statement(r, 'cf-rq')}
-        <div class="cf-board" style="--sort:${sortAt.toFixed(2)}s;--count:${countAt.toFixed(2)}s">
+        <div class="cf-board${yes === total ? ' all' : yes === 0 ? ' none' : ''}" style="--sort:${plan.sortAt.toFixed(2)}s;--count:${plan.countAt.toFixed(2)}s;--land:${plan.landAt.toFixed(2)}s">
           <div class="cf-hands">${handsHtml}</div>
-          <div class="cf-count"><span class="big">${yes}</span> <span class="of">von ${total}</span> <span class="txt">${yes === 1 ? 'sagt' : 'sagen'} Ja</span></div>
+          <div class="cf-count"><span class="big">${reelHtml(yes, { at: plan.countAt + 0.1, dur: 0.45, spin: 5 })}</span> <span class="of">von ${total}</span> <span class="txt">${yes === 1 ? 'sagt' : 'sagen'} Ja</span></div>
+          ${yes === total ? `<div class="cf-burst">${scrapsHtml({ bits: 18, dust: 0, rx: 780, ry: 220, fall: 170, size: 32, at: plan.landAt, dur: 1.4, colors: ['#FF5F8A', '#FFD23F', '#FFF4DC', '#2ED3E6'] })}</div>` : ''}
         </div>
-        ${say ? `<div class="cf-say" style="animation-delay:${(countAt + 0.3).toFixed(2)}s">${say}</div>` : ''}`;
-    return { gains, html, lines, revealDelayMs: Math.round((countAt + 0.9) * 1000) };
+        ${say ? `<div class="cf-say" style="animation-delay:${(plan.landAt + 0.15).toFixed(2)}s">${say}</div>` : ''}`;
+    const ms = (s) => Math.round(s * 1000);
+    const cues = [
+      ...plan.flips.map((s) => [ms(s + 0.3), 'hit', 0.5]),
+      [ms(plan.flips[total - 1] - 0.75), 'drum', 0.8],
+      [ms(plan.sortAt), 'flap'],
+      [ms(plan.landAt), 'hit', 1],
+    ];
+    if (unanimous) cues.push([ms(plan.landAt + 0.1), yes ? 'pop' : 'golden']);
+    return { gains, html, lines, revealDelayMs: ms(plan.endAt), cues };
   }
 }
+
+/** Heiligenschein über jeder Karte, wenn niemand Ja sagt. */
+const HALO = '<svg class="cf-halo" viewBox="0 0 120 44" aria-hidden="true" focusable="false"><ellipse cx="60" cy="22" rx="48" ry="13" fill="none" stroke="#1B1630" stroke-width="15"/><ellipse cx="60" cy="22" rx="48" ry="13" fill="none" stroke="#FFD23F" stroke-width="8"/></svg>';

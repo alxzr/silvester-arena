@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validAnswer, guessPoints, scoreRound, pickStatements, isDoubleRound } from '../web/games/confess/logic.js';
+import { validAnswer, guessPoints, scoreRound, pickStatements, isDoubleRound, revealPlan } from '../web/games/confess/logic.js';
 import { STATEMENTS } from '../web/games/confess/statements.js';
 import { makeRng as seeded } from '../web/shared/util.js';
 
@@ -79,4 +79,35 @@ test('Aussagenkatalog ist sauber', () => {
   assert.ok(STATEMENTS.filter((x) => !x.spicy).length >= 200);
   // auch „Harmlos“ hat genug Silvester-Aussagen für mehrere Abende in der Saison
   assert.ok(STATEMENTS.filter((x) => x.s && !x.spicy).length >= 25);
+});
+
+test('Zeitplan der Karten kennt nur ihre Anzahl', () => {
+  for (const n of [3, 4]) {
+    const plan = revealPlan(n);
+    assert.equal(plan.flips.length, n);
+    assert.ok(plan.flips[n - 1] < plan.sortAt && plan.sortAt < plan.countAt && plan.countAt < plan.landAt && plan.landAt < plan.endAt);
+    assert.ok(plan.endAt <= 5.5);
+  }
+});
+
+test('TV: Auflösung ist für jede Verteilung derselben Zahl gleich – Bild, Töne und Dauer', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/confess/tv.js')).default;
+  const { game } = run(def, players(4));
+  const random = Math.random;
+  const show = (said, order = [0, 1, 2, 3]) => {
+    Math.random = seeded(7); // Karten werden zufällig gemischt: hier für alle gleich
+    try {
+      const r = game.score({ t: 'Ich habe schon einmal …' }, Object.fromEntries(order.map((i, k) => [`p${i + 1}`, { value: { self: said[i], guess: 2 }, at: k * 700 }])));
+      assert.ok(r.cues.every(([, what]) => typeof what === 'string'));
+      return { html: r.html, all: JSON.stringify([r.html, r.cues, r.revealDelayMs]) };
+    } finally { Math.random = random; }
+  };
+  const first = show([true, true, false, false]);
+  for (const said of [[true, false, true, false], [false, false, true, true], [false, true, true, false]]) {
+    assert.equal(show(said).all, first.all);
+    assert.equal(show(said, [3, 1, 0, 2]).all, first.all, 'Eingang der Antworten spielt keine Rolle');
+  }
+  const hands = first.html.slice(first.html.indexOf('cf-hand'), first.html.indexOf('cf-count'));
+  assert.doesNotMatch(hands, /p[1-4]\b|Anna|Ben|Cem|Dana|#f00|avatar/, 'Karten tragen nichts von den Spielern');
 });
