@@ -27,6 +27,7 @@ export const FX_VARIANTS = {
   hit: [[0.2], [1]],
   wall: [[0.2], [1]],
   bump: [[0.2], [1]],
+  klack: [[0.2], [1]],
   rim: [[0.2], [1]],
   boing: [[0.5], [1]],
   plop: [[0.2], [1]],

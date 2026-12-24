@@ -32,8 +32,10 @@ const STAGE_W = 1920;
 const STAGE_H = 992; // Bühne unter der 88-px-Kopfleiste (Fallback, gemessen wird die echte Größe)
 
 /** Physik-Ereignis → Klang; HARD_HIT: Aufpralltempo, ab dem es am lautesten klingt. */
-const KNOCKS = { wall: 'wall', bump: 'bump', mover: 'bump', kick: 'boing', rim: 'rim' };
+const KNOCKS = { wall: 'wall', bump: 'bump', mover: 'bump', kick: 'boing', rim: 'rim', ball: 'klack' };
 const HARD_HIT = 1100;
+/** Ab dieser Härte ist ein Stoß gegen einen anderen Ball einen Spruch wert. */
+const SHOVE_HIT = 200;
 /** Untergrund → Rollgeräusch (ROLL in web/tv/sound.js), sonst Rasen. */
 const ROLL_ON = { ice: 'eis', snow: 'schnee', belt: 'holz' };
 
@@ -58,6 +60,7 @@ export default {
     ],
     points: ['Jeder Schlag zählt – weniger ist besser. Ball im Wasser: +1 Strafschlag.'],
     special: [
+      n !== 1 && 'Bälle stoßen sich weg. Gestoßen werden kostet nichts – und fällt dein Ball dabei rein, ist er drin.',
       `Höchstens Par + ${EXTRA_STROKES} Schläge pro Bahn, dann wird der Ball aufgehoben.`,
       `Nach ${(n === 1 ? TURN_MS : TURN_MS_GROUP) / 1000} Sekunden ohne Schlag verfällt der Zug: +1 Schlag.`,
       n === 1 && SOLO_RECORD,
@@ -121,6 +124,11 @@ class GolfTv {
     this.match = Math.floor(Math.random() * 36 ** 6).toString(36); // trennt vorbereitete Schläge verschiedener Partien
     this.stage = 'intro'; // intro | play | card
     this.trails = {};
+    this.sinking = {}; // id → Bilduhr beim Einlochen
+    this.pushedBy = {}; // id → wer den Ball seit dem letzten eigenen Schlag weggestoßen hat (fürs Handy)
+    this.gifts = {}; // id → wer den Ball auf dieser Bahn eingelocht hat
+    this.newShot();
+    this.stamps = [];
     this.fx = [];
     this.confetti = [];
     this.images = {};
@@ -223,6 +231,8 @@ class GolfTv {
       return this.ctx.finish(ranking, this.highlights());
     }
     this.shown = null;
+    this.pushedBy = {};
+    this.gifts = {};
     this.introSkipped = false;
     this.renderStatic();
     this.stage = 'intro';
@@ -314,11 +324,13 @@ class GolfTv {
   update(dt) {
     const l = this.logic;
     const events = l.update(dt);
-    for (const e of events) {
-      const ball = l.balls?.[this.sunkPlayer];
-      this.d3?.event(e, this.sunkPlayer, ball, this.clock ?? 0);
+    for (const { type: e, id, hit, ...more } of events) {
+      const ball = l.balls?.[id];
+      const own = id === this.shooter;
+      this.d3?.event(e, id, ball, this.clock ?? 0);
       // Lochkante: Fällt der Ball gleich hinein, klingt nur das Einlochen
-      if (e in KNOCKS && !(e === 'rim' && events.includes('sunk'))) this.knock(e, ball?.hit ?? 0);
+      if (e in KNOCKS && !(e === 'rim' && events.some((o) => o.type === 'sunk' && o.id === id))) this.knock(e, hit);
+      if (e === 'ball') this.shove(id, more.other, hit, more.x, more.y);
       if (e === 'portal') this.ctx.sound.whistle();
       if (e === 'stopped' && ball?.moved) {
         ball.moved = false;
@@ -328,23 +340,32 @@ class GolfTv {
         this.ctx.sound.splash();
         const at = ball?.splashAt;
         if (at) this.ripple(at[0], at[1], '#DDEBFA');
-        this.stamp('Platsch!', '+1 Schlag', 'water', at);
+        if (own) this.stamp('Platsch!', '+1 Schlag', 'water', at);
+        else {
+          delete this.pushedBy[id]; // liegt gleich wieder, wo er war
+          if (this.sayOnce()) this.stamp('Platsch!', `${this.names[id]} · ohne Strafschlag`, 'water', at);
+        }
       }
       if (e === 'sunk') {
         this.zoomPending = true;
         this.ctx.sound.sunk();
-        const id = this.sunkPlayer;
         // erst jetzt (Treffer bestätigt) sinkt der Ball hinter den vorderen Lochrand
-        this.sinking = { id, t0: this.clock ?? 0 };
+        this.sinking[id] = this.clock ?? 0;
         const [hx, hy] = l.course.hole;
         this.ripple(hx, hy, '#FFF4DC');
         this.burst(hx, hy, this.colors[id]);
         const strokes = l.strokes[id][l.holeIndex];
         const label = sunkLabel(strokes, l.course.par);
         const ace = strokes === 1;
-        this.stamp(ace ? 'Hole-in-one!' : 'Eingelocht!', ace ? this.names[id] : `${this.names[id]} · ${label}`, ace ? 'ace' : strokes < l.course.par ? 'good' : 'neutral', l.course.hole);
+        const thanks = !own && this.sayOnce(); // Geschenk: Der Schubs hat den Ball eingelocht
+        if (thanks) this.stamp(`Danke, ${this.names[this.shooter]}!`, `${this.names[id]} · ${label}`, 'good', l.course.hole);
+        else this.stamp(ace ? 'Hole-in-one!' : 'Eingelocht!', ace ? this.names[id] : `${this.names[id]} · ${label}`, ace ? 'ace' : strokes < l.course.par ? 'good' : 'neutral', l.course.hole);
         this.renderHead();
-        if (strokes <= l.course.par) this.head.cheer(id);
+        if (!own || strokes <= l.course.par) this.head.cheer(id);
+        if (!own) {
+          this.gifts[id] = this.names[this.shooter];
+          this.syncPlayer(id);
+        }
       }
     }
     if (this.stage === 'play') {
@@ -352,28 +373,79 @@ class GolfTv {
       // Ball liegt still (oder Spieler gewechselt) → nächster Zug
       if (l.phase === 'aim' && (this.rolling || l.current !== this.lastCurrent)) {
         this.rolling = false;
+        this.shoveNote();
         this.onTurnChange();
       }
     }
+  }
+
+  // ---- Bälle stoßen sich weg ----
+  /** Neuer Schlag: noch niemand gestoßen, noch nichts dazu gesagt. */
+  newShot() {
+    this.pushed = new Map(); // id → härtester Stoß dieses Schlags
+    this.said = false;
+  }
+
+  /** Höchstens ein Spruch je Schlag: true, wenn er noch frei ist. */
+  sayOnce() {
+    if (this.said) return false;
+    return (this.said = true);
+  }
+
+  shove(a, b, hit, x, y) {
+    const by = this.names[this.shooter];
+    for (const id of [a, b]) {
+      if (id === this.shooter) continue;
+      const before = this.pushed.get(id);
+      this.pushed.set(id, Math.max(before ?? 0, hit));
+      if (before !== undefined) continue;
+      this.pushedBy[id] = by;
+      this.head.cheer(id, 'autsch');
+      this.ctx.send(id, { type: 'event', event: 'golf.push', by });
+      this.syncPlayer(id);
+    }
+    this.spark(x, y, [this.colors[a], this.colors[b], '#FFF4DC'], Math.min(1, hit / HARD_HIT));
+  }
+
+  /** Alle Bälle liegen: Gab es nichts Wichtigeres (Geschenk, Platsch), kommt jetzt der Spruch zum Schubs. */
+  shoveNote() {
+    const hard = [...this.pushed].filter(([, hit]) => hit >= SHOVE_HIT).sort((p, q) => q[1] - p[1]).map(([id]) => id);
+    if (!hard.length || !this.sayOnce()) return;
+    const by = this.names[this.shooter];
+    const name = this.names[hard[0]];
+    const ball = this.logic.balls[hard[0]];
+    const text = hard.length > 1 ? `${by} räumt ab!` : [`${by} schubst ${name}!`, `Platz da, ${name}!`, `Sorry, ${name}!`][this.turnSeq % 3];
+    this.stamp(text, hard.length > 1 ? hard.map((id) => this.names[id]).join(' · ') : null, 'shove', [ball.x, ball.y]);
+  }
+
+  /** Aufprall-Effekt an der Berührstelle: heller Ring und ein paar Schnipsel. */
+  spark(x, y, colors, strength) {
+    const t = this.clock ?? 0;
+    if (this.d3) return void this.d3.spark(x, y, colors, strength, t);
+    this.ripple(x, y, '#FFFFFF');
+    if (calm()) return;
+    this.confetti = [...this.confetti.filter((p) => t - p.t0 < 1.1), ...makeConfetti(x, y, colors, t, Math.round(5 + 7 * strength), Math.random, { spread: 5, speed: 0.35 + 0.3 * strength })].slice(-40);
   }
 
   /** Aufprall hören: je härter, desto lauter. Kurz hintereinander zählt nur, was deutlich härter ist – sonst rattert es. */
   knock(event, hit) {
     const time = this.logic.time;
     const strength = Math.min(1, Math.max(event === 'kick' ? 0.45 : 0, hit / HARD_HIT));
-    const last = this.knocked;
+    const kind = event === 'ball' ? 'clacked' : 'knocked'; // das Klacken geht nicht neben einer Bande unter
+    const last = this[kind];
     const gap = strength < 0.08 ? 0.4 : 0.1; // kaum Berührtes (der Ball liegt fast an) klackt nur selten
     if (last && time - last.time < gap && strength < last.strength * 1.5) return;
-    this.knocked = { time, strength };
+    this[kind] = { time, strength };
     this.ctx.sound[KNOCKS[event]](strength);
   }
 
-  /** Rollgeräusch des Balls am Zug – jedes Bild, damit es mit dem Ball, bei Pause und am Bahnende sicher endet. */
+  /** Rollgeräusch des schnellsten Balls – jedes Bild, damit es mit dem Ball, bei Pause und am Bahnende sicher endet. */
   rollSound() {
     const l = this.logic;
-    const b = l.currentBall;
     const eco = document.body?.classList?.contains('eco');
-    if (this.ctx.paused || eco || this.stage !== 'play' || l.phase !== 'rolling' || !b?.moving || b.z !== 0) return this.ctx.sound.roll?.();
+    let b = null;
+    if (l.phase === 'rolling') for (const o of l.liveBalls) if (o.moving && o.z === 0 && (!b || Math.hypot(o.vx, o.vy) > Math.hypot(b.vx, b.vy))) b = o;
+    if (this.ctx.paused || eco || this.stage !== 'play' || !b) return this.ctx.sound.roll?.();
     const zone = zoneAt(l.course, b.x, b.y);
     let v = Math.hypot(b.vx, b.vy);
     // Band: Wer mitfährt, rollt nicht, und wer davor an der Bande hängt, auch nicht
@@ -390,7 +462,7 @@ class GolfTv {
     }
     if (l.phase === 'holeDone') return this.showCard();
     this.lastCurrent = l.current;
-    this.sunkPlayer = l.current;
+    this.shooter = l.current;
     this.aim = null;
     this.plateQ = null; // neuer Zug: Stärketafel sucht sich ihren Platz neu
     this.plateMemo = null;
@@ -437,7 +509,9 @@ class GolfTv {
       if (l.shoot(id, angle, power)) {
         this.ctx.sound.hit(power);
         this.aim = null;
-        this.sunkPlayer = id;
+        this.shooter = id;
+        this.newShot();
+        delete this.pushedBy[id];
         this.rolling = true;
         this.frozenLeft = Math.max(0, (this.turnDeadline ?? 0) - this.ctx.now());
         this.cancelTurn?.();
@@ -495,6 +569,7 @@ class GolfTv {
       strokes: l.strokes[id][l.holeIndex] ?? 0,
       total: l.total(id),
       rel: relLabel(this.relToPar(id)),
+      pushed: this.pushedBy[id] ?? null,
     };
     if (this.stage === 'play' && l.current === id && l.phase === 'aim') {
       return this.ctx.send(id, { ...base, view: 'golf.aim', turn: this.turnSeq, remaining: this.turnDeadline - this.ctx.now(), turnMs: this.turnMs });
@@ -516,6 +591,7 @@ class GolfTv {
     } else if (l.finished?.has(id)) {
       state = 'done';
       text = 'Eingelocht! Warte auf die anderen …';
+      if (this.gifts[id]) base.gift = this.gifts[id];
     } else text = `${this.names[l.current] ?? '…'} ist dran`;
     // Wer auf dieser Bahn noch schlägt, darf schon zielen (der TV zeigt die Vorschau weiter nur für den aktiven Ball)
     const preaim = state === 'other' && this.stage === 'play';
@@ -555,7 +631,7 @@ class GolfTv {
       this.resizeObs.observe(this.refs.scene);
     }
     this.head = new StageHead(this.ctx.stage.querySelector('.stage-head'), this.logic.players.map((p) => this.byId[p.id] ?? p));
-    warmAvatars(this.head.players, [{ mood: 'dran', festive: false }, { mood: 'jubel' }, { mood: 'autsch' }, { mood: 'jubel', hat: 'krone' }]);
+    warmAvatars(this.head.players, [{ mood: 'dran', festive: false }, { mood: 'autsch', festive: false }, { mood: 'jubel' }, { mood: 'autsch' }, { mood: 'jubel', hat: 'krone' }]);
     document.fonts?.ready?.then(() => {
       this.tagK = null;
       this.view3d?.redrawLabels();
@@ -789,14 +865,19 @@ class GolfTv {
     for (const el of [...(this.refs.banners.children ?? [])]) if (el.classList?.contains('golf-intro')) el.remove();
   }
 
-  /** Stempel am Loch („Eingelocht!“, „Hole-in-one!“, „Platsch!“) – knallt kurz auf, dann weg. */
+  /** Stempel auf der Bahn („Eingelocht!“, „Platsch!“, „Danke, Ben!“) – knallt kurz auf, dann weg. Steht dort schon einer, rückt der neue daneben. */
   stamp(text, sub, kind, at) {
     const el = document.createElement('div');
     el.className = `golf-stamp ${kind}`;
     const [W, H] = this.stageSize();
     const spot = at ? this.place(at[0], at[1]) : null;
     const x = spot ? spot[0] : STAGE_W / 2;
-    const y = spot ? Math.max(130, Math.min(H - 170, spot[1] - 170)) : 300; // über Loch und Fahne, nicht darauf
+    // über Loch und Fahne, nicht darauf; der Spruch zum Schubs ganz oben, denn da zielt schon der Nächste
+    let y = kind === 'shove' ? 80 : spot ? Math.max(130, Math.min(H - 170, spot[1] - 170)) : 300;
+    const free = (v) => !this.stamps.some((s) => Math.abs(s.x - x) < 800 && Math.abs(s.y - v) < 190);
+    y = [y, y + 200, y - 200, y + 400, y - 400].find((v) => v >= 80 && v <= H - 130 && free(v)) ?? y;
+    const mark = { x, y };
+    this.stamps.push(mark);
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     el.innerHTML = `<span class="stamp slam">${esc(text)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}`;
@@ -804,7 +885,10 @@ class GolfTv {
     // nie aus dem Bild: nach dem Einfügen messen und einrücken (einmalig, kein Layout pro Bild)
     const half = (el.offsetWidth || 0) / 2 + 64; // Luft zum Bildrand (der Stempel ist gedreht und schlägt größer auf)
     if (spot && half > 64) el.style.left = `${Math.max(half, Math.min(W - half, x))}px`;
-    this.ctx.after(1900, () => el.remove?.());
+    this.ctx.after(1900, () => {
+      el.remove?.();
+      this.stamps = this.stamps.filter((s) => s !== mark);
+    });
   }
 
   /** Spielhinweis als Papierzettel unten in der Szene (statt allgemeinem Toast). */
@@ -844,7 +928,7 @@ class GolfTv {
     this.trails = {};
     this.fx = [];
     this.confetti = [];
-    this.sinking = null;
+    this.sinking = {};
     this.plateQ = null;
   }
 
@@ -962,11 +1046,11 @@ class GolfTv {
       id,
       ball: l.balls[id],
       active: id === l.current && this.stage === 'play',
-      // noch am Abschlag und nicht dran: liegt am Rand der Matte bereit, ohne Schild
-      waiting: !(id === l.current && this.stage === 'play') && !l.strokes[id][l.holeIndex] && !l.balls[id].sunk,
+      // am Abschlag und nicht dran: liegt am Rand der Matte bereit, ohne Schild
+      waiting: !(id === l.current && this.stage === 'play') && !l.inPlay.has(id) && !l.finished.has(id),
     }));
     const [W, H] = this.stageSize();
-    this.view3d.draw({ balls, time: l.time, aim: this.aim, playing: this.stage === 'play', calm: calm() }, t, W, H);
+    this.view3d.draw({ balls, time: l.time, aim: this.aim, playing: this.stage === 'play' && l.phase === 'aim', calm: calm() }, t, W, H);
   }
 
   draw2d(t, c) {
@@ -1011,11 +1095,10 @@ class GolfTv {
     for (const id of order) {
       const b = l.balls?.[id];
       const trail = (this.trails[id] ?? (this.trails[id] = []));
-      if (!b || b.sunk) {
+      if (!b || b.sunk || b.off) {
         trail.length = 0;
-        const sk = this.sinking;
-        const age = sk && sk.id === id ? t - sk.t0 : Infinity;
-        if (b && !still && age >= 0 && age < SINK_S) drawSinking(g, c.hole, this.colors[id], age / SINK_S, { u, k });
+        const age = t - (this.sinking[id] ?? -Infinity);
+        if (b?.sunk && !still && age >= 0 && age < SINK_S) drawSinking(g, c.hole, this.colors[id], age / SINK_S, { u, k });
         continue;
       }
       if (b.moving) {
@@ -1027,7 +1110,7 @@ class GolfTv {
       } else if (trail.length) trail.splice(0, 2);
       drawTrail(g, trail, this.colors[id], u);
       const cur = id === l.current && this.stage === 'play';
-      if (cur && !b.moving) {
+      if (cur && l.phase === 'aim') {
         const pulse = (t * 0.85) % 1;
         g.strokeStyle = this.colors[id];
         g.globalAlpha = 1 - pulse;
@@ -1046,7 +1129,7 @@ class GolfTv {
           g.fill();
         }
       }
-      const dim = this.stage === 'play' && !cur;
+      const dim = this.stage === 'play' && !cur && !b.moving;
       // hüpft er über die Lochkante, hebt er kurz ab; das Einsinken zeigt erst drawSinking (nach „sunk“)
       drawBall(g, b.x, b.y - Math.max(0, b.z), this.colors[id], { alpha: dim ? 0.55 : 1, u, k });
       shown.push({ id, b, cur, dim });
@@ -1066,7 +1149,7 @@ class GolfTv {
 
     // Zielhilfe
     const cb = l.currentBall;
-    if (this.aim && cb && !cb.moving && this.stage === 'play') {
+    if (this.aim && cb && l.phase === 'aim' && this.stage === 'play') {
       const plate = this.platePos(cb, this.aim, W, H);
       drawAim(g, cb.x, cb.y, this.aim.angle, this.aim.power, this.colors[l.current], t, u, plate);
     }

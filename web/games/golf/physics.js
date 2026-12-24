@@ -24,6 +24,8 @@
 //   • Banden: Je härter der Aufprall, desto mehr Schwung geht verloren; Reibung bremst längs der Bande.
 //   • Loch: echte Kante mit Schwerkraft. Langsame Bälle fallen hinein, schnelle streifen die Kante (Ereignis 'rim')
 //     und verlieren Schwung. z ist die Höhe des Balls über dem Rasen (im Loch negativ).
+//   • Bälle untereinander (collideBalls): gleiche Masse, der Schwung längs der Stoßlinie geht samt Drall auf den anderen
+//     über. Es kommt nie Energie dazu, auch nicht bei Kettenstößen. Wer mit wem stoßen darf, entscheidet logic.js.
 //   • Einzelne Zwischenwände haben die halbe Dicke BEAM, geschlossene Banden liegen genau auf ihrer Linie.
 
 export const FIELD = { w: 1600, h: 900 };
@@ -48,6 +50,8 @@ const STOP_SPEED = 6;
 const BOOST_ACCEL = 1400;
 const KICK_SPEED = 520; // Mindest-Rückstoß eines Gummi-Bumpers
 const CONTACT = 12; // sanftere Berührungen sind kein Aufprall (kein Ereignis, kein Ton)
+/** Rückprall Ball gegen Ball (1 = verlustfrei). */
+export const BALL_BOUNCE = 0.9;
 const SPEED_CAP = 1800; // nie schneller (7,5 Einheiten je Schritt < Ballradius: kein Tunneln durch Banden)
 // Kommt der Ball in STUCK_S Sekunden nicht STUCK_DIST weit, liegt er: Band oder Gefälle drückt ihn gegen eine
 // Bande, oder er tänzelt mit Drall an der Bandkante hin und her.
@@ -88,6 +92,11 @@ export function shoot(ball, angle, power) {
   ball.vx = Math.cos(angle) * speed;
   ball.vy = Math.sin(angle) * speed;
   ball.moving = true;
+  markRest(ball);
+}
+
+/** Ruheplatz vor einem Schlag merken: Von hier geht es nach Wasser weiter, und MAX_ROLL zählt neu. */
+export function markRest(ball) {
   ball.lastRest = [ball.x, ball.y];
   ball.restLock = ball.portalLock ?? null; // lag der Ball im Kamin-Ausgang, gilt die Sperre nach Wasser wieder
   ball.rollTime = 0;
@@ -217,12 +226,84 @@ function stepObstacles(course, ball, t) {
     const { cx, cy } = moverGap(st, ball.x, ball.y);
     if (collideRound(ball, cx, cy, st.r, 0.84, 0.12, st.vx, st.vy) > CONTACT) event = 'mover';
   }
+  capSpeed(ball);
+  return event;
+}
+
+function capSpeed(ball) {
   const v = Math.hypot(ball.vx, ball.vy);
   if (v > SPEED_CAP) {
     ball.vx *= SPEED_CAP / v;
     ball.vy *= SPEED_CAP / v;
   }
-  return event;
+}
+
+/** Ball verschieben, aber nie durch eine Bande. */
+function nudge(course, ball, dx, dy) {
+  const to = [ball.x + dx, ball.y + dy];
+  if (wallsOf(course).some(({ seg }) => segsCross([ball.x, ball.y], to, ...seg))) return;
+  [ball.x, ball.y] = to;
+}
+
+/**
+ * Zwei Bälle auseinanderschieben und abprallen lassen. Ein liegender Ball rollt erst ab einem richtigen Aufprall los
+ * (über CONTACT); sonst ist er ein Hindernis – ein Band, das einen Ball dagegendrückt, weckt ihn also nicht ewig neu.
+ * @returns {number} Aufpralltempo (0 = keine oder nur sanfte Berührung)
+ */
+export function collideBalls(course, a, b) {
+  if (!a.moving && !b.moving) return 0;
+  let nx = b.x - a.x;
+  let ny = b.y - a.y;
+  const dz = b.z - a.z;
+  const reach2 = 4 * BALL_R * BALL_R - dz * dz; // hüpft einer, berühren sie sich erst näher
+  const d2 = nx * nx + ny * ny;
+  if (reach2 <= 0 || d2 >= reach2) return 0;
+  let d = Math.sqrt(d2);
+  const gap = Math.sqrt(reach2) - d;
+  if (d < 1e-6) { // genau aufeinander (Kamin-Ausgang): in Laufrichtung stoßen
+    nx = a.vx - b.vx;
+    ny = a.vy - b.vy;
+    d = Math.hypot(nx, ny);
+    if (d < 1e-6) nx = d = 1;
+  }
+  nx /= d;
+  ny /= d;
+  const both = a.moving && b.moving;
+  const hit = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+  const spin = (a.rx - b.rx) * nx + (a.ry - b.ry) * ny;
+  if (both) {
+    nudge(course, a, (-nx * gap) / 2, (-ny * gap) / 2);
+    nudge(course, b, (nx * gap) / 2, (ny * gap) / 2);
+  } else if (a.moving) nudge(course, a, -nx * gap, -ny * gap);
+  else nudge(course, b, nx * gap, ny * gap);
+  const push = (key, k, j) => {
+    a[`${key}x`] -= k * nx;
+    a[`${key}y`] -= k * ny;
+    b[`${key}x`] += j * nx;
+    b[`${key}y`] += j * ny;
+  };
+  if (!both && hit <= CONTACT) {
+    // an einem liegenden Ball bleibt der andere einfach stehen
+    const share = (v) => (v > 0 ? [a.moving ? v : 0, a.moving ? 0 : v] : [0, 0]);
+    push('v', ...share(hit));
+    push('r', ...share(spin));
+    return 0;
+  }
+  const k = (1 + BALL_BOUNCE) / 2;
+  if (hit > 0) push('v', k * hit, k * hit);
+  if (spin > 0) push('r', k * spin, k * spin); // der Drall geht mit: Der Getroffene rollt gleich satt los
+  for (const ball of [a, b]) {
+    capSpeed(ball);
+    if (ball.moving) continue;
+    ball.moving = true;
+    ball.still = null;
+  }
+  return hit > CONTACT ? hit : 0;
+}
+
+/** Läge ein Ball bei (x, y) auf einem der anderen? margin: gewünschte Luft */
+export function onBall(others, ball, x, y, margin = 0) {
+  return !!others?.some((o) => o !== ball && !o.sunk && !o.off && Math.hypot(o.x - x, o.y - y) < 2 * BALL_R + margin);
 }
 
 // ---------- Rasen und Loch ----------
@@ -326,10 +407,11 @@ function stepHole([hx, hy], ball) {
 }
 
 /**
- * Ein Physikschritt. t = Simulationszeit (für alles Bewegliche).
+ * Ein Physikschritt für einen Ball. t = Simulationszeit (für alles Bewegliche); others: Bälle, auf die er beim
+ * Aufräumen aus dem Fahrweg nicht gelegt werden darf (Stöße untereinander rechnet collideBalls).
  * @returns {null|'sunk'|'water'|'stopped'|'wall'|'bump'|'kick'|'mover'|'portal'|'rim'} Ereignis dieses Schritts
  */
-export function step(course, ball, t, dt = STEP) {
+export function step(course, ball, t, dt = STEP, others = null) {
   if (!ball.moving || ball.sunk) return null;
   const [hx, hy] = course.hole;
   if (ball.z <= 0 && Math.hypot(ball.x - hx, ball.y - hy) >= HOLE_R) stepGround(ball, zoneAt(course, ball.x, ball.y), t, dt);
@@ -358,7 +440,7 @@ export function step(course, ball, t, dt = STEP) {
   const slow = !driven && Math.hypot(ball.vx, ball.vy) < STOP_SPEED;
   if ((onGround && (slow || isStuck(ball))) || ball.rollTime > MAX_ROLL) {
     halt(ball);
-    if (course.movers?.length) clearOfMovers(course, ball);
+    if (course.movers?.length) clearOfMovers(course, ball, others);
     return 'stopped';
   }
   return event;
@@ -461,25 +543,25 @@ export function restSpotOk(course, from, [x, y]) {
   return true;
 }
 
-/**
- * Bleibt der Ball im Fahrweg eines beweglichen Hindernisses liegen, wird er wie beim echten Minigolf
- * an die nächste freie Stelle gelegt (Spiralsuche, deterministisch).
- */
-function clearOfMovers(course, ball) {
-  if (!course.movers.some((m) => inSweep(m, ball.x, ball.y, 0))) return;
-  const from = [ball.x, ball.y];
-  for (let r = 8; r <= 400; r += 8) {
+/** Nächste freie Stelle um from (Spiralsuche, deterministisch), auf der auch keiner der anderen Bälle liegt; null = keine. */
+export function freeSpot(course, from, ball = null, others = null, max = 400) {
+  for (let r = 8; r <= max; r += 8) {
     for (let k = 0; k < 32; k++) {
       const a = (k / 32) * Math.PI * 2;
-      const p = [ball.x + Math.cos(a) * r, ball.y + Math.sin(a) * r];
-      if (restSpotOk(course, from, p)) {
-        ball.x = p[0];
-        ball.y = p[1];
-        ball.moved = true;
-        return;
-      }
+      const p = [from[0] + Math.cos(a) * r, from[1] + Math.sin(a) * r];
+      if (!onBall(others, ball, ...p, 1) && restSpotOk(course, from, p)) return p;
     }
   }
+  return null;
+}
+
+/** Bleibt der Ball im Fahrweg eines beweglichen Hindernisses liegen, wird er wie beim echten Minigolf an die nächste freie Stelle gelegt. */
+function clearOfMovers(course, ball, others) {
+  if (!course.movers.some((m) => inSweep(m, ball.x, ball.y, 0))) return;
+  const p = freeSpot(course, [ball.x, ball.y], ball, others);
+  if (!p) return;
+  [ball.x, ball.y] = p;
+  ball.moved = true;
 }
 
 export const PORTAL_R = 26;

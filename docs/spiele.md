@@ -24,6 +24,8 @@ Alles, was im [README](../README.md) nur kurz steht: Regeln und Wertung jedes Sp
 
 24 Bahnen in sechs Welten (vom Schneegarten über den Sektkeller bis zur Feuerwerksfabrik) mit Eis, Schnee, Kamin-Portalen, Glockenpendel, Förderbändern, Wind und Gummi-Fässern; Bahnenzahl (3, 6, 9, 12 oder 18) und Schwierigkeit wählbar. Der Fernseher zeigt die Bahnen in 3D; kann ein Gerät das nicht, erscheinen sie flach von oben – gespielt wird genau gleich.
 
+**Bälle stoßen sich weg:** Trifft dein Ball einen anderen, rollt der los, mit Banden, Eis, Kaminen und allem, was sonst gilt; auch Kettenreaktionen gehen. Mitspielen darf ein Ball ab seinem ersten Schlag. Wer noch am Abschlag steht, eingelocht oder aufgehoben hat, wird nicht getroffen; der Ball von jemandem, der kurz weg ist, bleibt liegen und lässt sich anstoßen. Weggestoßen werden kostet nie einen Schlag: Fällt dein Ball dabei ins Loch, bist du mit deinen bisherigen Schlägen fertig. Landet er im Wasser, liegt er ohne Strafschlag wieder da, wo er vor dem Schlag lag. Der Zug ist erst vorbei, wenn alle Bälle liegen; ist ein Platz schon belegt, kommt der Ball an die nächste freie Stelle.
+
 **Steuerung:** Auf dem Handy in Schlagrichtung ziehen und loslassen – der TV zeigt Richtung und Stärke live. Wer wartet, zielt schon vor. 40 s Bedenkzeit je Schlag, allein 60 s. Fällt der Spieler am Zug weg, wartet der TV 15 s mit „Handy entsperren!“ und überspringt dann.
 
 ### 🐦 Haubenalarm (1–4, gleichzeitig)

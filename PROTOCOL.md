@@ -291,6 +291,8 @@ Text ist erlaubt und wird unzerlegt als Absatz gezeigt (`web/games/kit/result-li
 `golf.aim {turn, remaining, turnMs, prep}` – `turnMs` 40 000 ab zwei Spielern, allein 60 000; `prep` = Partie:Bahn:Schläge
 (Partie = zufällige Kennung je Minigolf-Partie); ein vorbereiteter Schlag gilt nur bei gleichem `prep` und wird beim Zug sofort als
 `aim` geschickt. Passt `prep` nicht mehr oder folgt keine Minigolf-Ansicht mehr, verwirft das Handy ihn.
+Beide tragen `pushed` = Name dessen, der den eigenen Ball seit dem letzten eigenen Schlag weggestoßen hat (sonst `null`); `golf.wait` im
+Zustand `done` dazu `gift` = Name dessen, der ihn dabei eingelocht hat. Im Moment des Stoßes kommt `event {event:'golf.push', by}` (Vibration).
 Stadt, Land, Knall: `slk.judge {…, vetoLeft, withdrawn}` – zu zweit noch übrige „gilt nicht“ dieser Runde (0/1), sonst `null`.
 Sinkt die Grenze mitten in der Abstimmung (jemand setzt aus), nimmt der TV die überzähligen „gilt nicht“ zurück – die zuletzt
 gesetzten (Reihenfolge aus den `draft`-Nachrichten) –, öffnet einen schon abgegebenen Stimmzettel wieder und schickt `slk.judge`

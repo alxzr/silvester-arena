@@ -125,6 +125,7 @@
 .golf .golf-stamp.neutral .stamp { color: var(--ink); }
 .golf .golf-stamp.water .stamp { color: #2B6FB8; font-size: 68px; }
 .golf .golf-stamp.ace .stamp { font-size: 88px; }
+.golf .golf-stamp.shove .stamp { color: var(--ink); font-size: 56px; --stamp-rot: -4deg; }
 .golf .golf-stamp .sub { animation: gain-pop 0.3s var(--t-stamp) var(--ease-pop) both; padding: 6px 22px; background: var(--ink); color: var(--paper); border-radius: var(--r-pill); font-family: var(--font-display); font-weight: 800; font-size: 34px; white-space: nowrap; }
 /* Namensschild kommt erst, wenn der Stempel sitzt – sonst blitzt es vorher allein am Loch auf */
 body.eco .golf .golf-stamp .sub { animation: none; }
