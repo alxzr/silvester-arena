@@ -46,7 +46,7 @@ Einer malt auf dem Handy, die Zeichnung erscheint live auf dem TV, die anderen r
 
 ### 🎯 Schätzeisen (1–4)
 
-Wie hoch, wie weit, wie viele? Wer am nächsten dran ist, räumt ab. Über 270 Fragen.
+Wie hoch, wie weit, wie viele? Wer am nächsten dran ist, räumt ab. Über 270 Fragen. In der Auflösung marschieren die Fähnchen auf den Zollstock, dann sucht der rote Zeiger die Lösung; Volltreffer werden gefeiert, völlig absurde Tipps kippen um.
 
 **Steuerung:** Zahl eintippen.
 
@@ -64,19 +64,19 @@ Lügendetektor im Detektivbüro: verblüffende Behauptungen (über 300 Stück) �
 
 ### 🤚 Hand aufs Herz (3–4)
 
-Geheim beichten und tippen, wie viele Ja sagen; der TV verrät nur die Summe, nie wer. Über 300 Aussagen, Schärfe einstellbar (Harmlos / Frech).
+Geheim beichten und tippen, wie viele Ja sagen; der TV verrät nur die Summe, nie wer. Die Karten der Auflösung sind gemischt und bewegen sich alle gleich; Reihenfolge, Takt, Töne und Gesichter hängen nie an einer Person. Über 300 Aussagen, Schärfe einstellbar (Harmlos / Frech).
 
 **Steuerung:** Ja/Nein + Tipp.
 
 ### 👉 Wer von uns …? (3–4)
 
-Alle zeigen geheim auf die Person, die am ehesten …; wer mit der Mehrheit stimmt, punktet. Über 200 Sätze, Schärfe einstellbar (Harmlos / Frech).
+Alle zeigen geheim auf die Person, die am ehesten …; wer mit der Mehrheit stimmt, punktet. In der Auflösung fallen neutrale Stimmzettel, der Scheinwerfer sucht und findet; wer wen gewählt hat, bleibt geheim. Einstimmige Runden und Gleichstände haben eigene Momente. Über 200 Sätze, Schärfe einstellbar (Harmlos / Frech).
 
 **Steuerung:** Antippen.
 
 ### ⏱️ Zeitgefühl (1–4)
 
-Stoppuhr starten, sie verschwindet, genau bei der Zielzeit stoppen (auch als Countdown „bei 0“). Zielzeiten von 5 bis 20 s, auch krumme wie 13,7 s, ohne Wiederholung in einer Partie; dazu die **Störuhr** (am TV läuft sichtbar eine Uhr mit falschem Tempo – nicht hinschauen) und als letzte Runde die blinde **Schlussrunde** mit doppelten Punkten.
+Stoppuhr starten, sie verschwindet, genau bei der Zielzeit stoppen (auch als Countdown „bei 0“). Zielzeiten von 5 bis 20 s, auch krumme wie 13,7 s, ohne Wiederholung in einer Partie; dazu die **Störuhr** (am TV läuft sichtbar eine Uhr mit falschem Tempo – nicht hinschauen) und als letzte Runde die blinde **Schlussrunde** mit doppelten Punkten. Solange jemand zählt, bleibt der Fernseher bis auf die Störuhr ruhig: keine Musik, kein Ticken, keine Bewegung. In der Auflösung laufen die Zeiger nacheinander los, der genaueste zuletzt; bei einer Punktlandung klingelt der Wecker, meilenweit daneben springt eine Feder heraus.
 
 **Steuerung:** Start/Stopp-Knopf.
 

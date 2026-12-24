@@ -237,6 +237,10 @@ Welcher davon am Fernseher die 67 ms verursacht hat, lässt sich am Rechner nich
   bleiben so ohne Maske im Glas. Gerastert wird nur einmal.
 - **Sparen:** Ab Stufe 1, im Sparmodus und bei reduzierter Bewegung steht der Endzustand sofort da, ohne Fetzen, Staub und
   Nebelbewegung. Das Knall-Schild steht dann 1,2 s klein über dem Buchstaben.
+- **Zeitgefühl, Schätzeisen, Hand aufs Herz, Wer von uns …?:** gleiche Regeln. Der Zeitplan steht je Spiel als `revealPlan()` in
+  `logic.js`, das Zählwerk (`web/games/kit/reel.js`) schiebt fertige Ziffernbänder. Im Sparmodus und bei reduzierter Bewegung
+  steht das Endbild sofort da. Am Fernseher noch nicht gemessen.
+
 ## Haubenalarm: Papp-Dioramen (`web/games/tiel/`)
 
 - **Kein 3D im Spiel:** Die Kulisse wird beim Spielstart einmal auf die eigene Ebene `.tiel-bg` gemalt, danach bleibt sie
