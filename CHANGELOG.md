@@ -2,6 +2,11 @@
 
 Neueste Version oben. Die APKs gibt es auf der [Releases-Seite](https://github.com/alxzr/silvester-arena/releases).
 
+## 3.6.0 – 2026-12-24
+
+- **Korkenknall in 3D:** Die Dachterrasse ist jetzt eine echte Papp-Bühne mit Flaschen, Zielen, Lichterkette und Stadt in 3D, an Silvester und das ganze Jahr. Treffer, Punkte und Steuerung bleiben gleich.
+- **Weniger Ruckler:** Einblendungen und Töne werden schon im Countdown vorbereitet. Wird es dem Fernseher zu viel, verkleinert Korkenknall die Grafik in ruhigen Momenten von selbst, zur Not bis zurück auf 2D. Andere Spiele bleiben davon unberührt.
+
 ## 3.5.0 – 2026-12-23
 
 - **Neue Avatare:** Am Handy suchst du dir unter „Wer bist du heute?“ eine von 24 Figuren aus, baust einen Menschen oder malst selbst, auch direkt auf die Figur. Dazu gibt es Farben, Blicke, Kopfbedeckungen und Brillen. Deine Auswahl wird gespeichert und beim nächsten Mal wieder angeboten.
