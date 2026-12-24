@@ -6,7 +6,9 @@ import { workshopScene } from './scene.js';
 import { avatarHtml, isDrawn } from '../../tv/avatar.js';
 import { icon } from '../../shared/icons.js';
 import { QUESTIONS } from './questions.js';
-import { scoreRound, fmt, distUnit } from './logic.js';
+import { scoreRound, fmt, distUnit, absurd, revealPlan, MARCH, SEEK } from './logic.js';
+import { reelHtml } from '../kit/reel.js';
+import { calm, scrapsHtml } from '../kit/scraps.js';
 import { shuffle } from '../../shared/util.js';
 import { seasonInfo, seasonPool, silvesterQuota } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
@@ -42,7 +44,7 @@ export default {
 class EstimateTv extends RoundGame {
   constructor(ctx) {
     const seconds = [25, 40].includes(ctx.options.time) ? ctx.options.time : 40;
-    super(ctx, { title: 'Schätzeisen', answerMs: seconds * 1000, revealMs: 7500, className: 'estimate', used: 'estimate', usedKey: (q) => q.q, moodHats: ['krone'] });
+    super(ctx, { title: 'Schätzeisen', answerMs: seconds * 1000, revealMs: 7500, className: 'estimate', used: 'estimate', usedKey: (q) => q.q, moodHats: ['krone'], staged: true });
     this.count = [5, 8, 12].includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.estimate.rounds ? ctx.options.rounds : 8; // Party-Mix „Kurz“: weniger
   }
 
@@ -78,7 +80,7 @@ class EstimateTv extends RoundGame {
     return `<div class="est-sheet${long}"><i class="est-clip l"></i><i class="est-clip r"></i>
       <span class="est-kicker">${q.s ? 'Silvester-Frage' : 'Schätzfrage'} ${this.index + 1}</span>
       <div class="q">${esc(q.q)}</div>
-      <div class="est-foot">${this.unitStamp(q)}</div>
+      <div class="est-foot">${pencilHtml()}${this.unitStamp(q)}</div>
     </div>`;
   }
 
@@ -108,10 +110,9 @@ class EstimateTv extends RoundGame {
         ['Abstand', `${fmt(dist)}${q.year ? '' : ` ${distUnit(q, dist)}`}${direction}`.trim()],
       ], o.closest ? 'am nächsten!' : '');
     }
-    // Ablauf: Zählwerk rollt hoch → Zollstock klappt auf → Fähnchen stecken (Weiteste zuerst, Bester zuletzt) → Punkte
+    // Ablauf: Zollstock klappt auf → Fähnchen marschieren zu ihrer Zahl → roter Zeiger sucht, Zählwerk rastet ein → Punkte
     const n = order.length;
-    const rulerAt = 1.15;
-    const dec = q.year ? 0 : (String(q.a).split('.')[1]?.length ?? 0);
+    const plan = revealPlan(new Set(order.map((o) => o.guess)).size);
     const unit = q.year ? '' : esc(q.u ?? '');
     const best = order.filter((o) => o.closest);
     const exact = order.filter((o) => o.guess === q.a);
@@ -125,12 +126,34 @@ class EstimateTv extends RoundGame {
           : 'Niemand hat geschätzt.';
     const html = `
       <div class="q">${esc(q.q)}</div>
-      <div class="answer est-counter"><span class="est-digits" data-count-to="${q.a}" data-count-dec="${dec}" ${q.year ? 'data-count-year="1"' : ''} data-count-ms="1050">${fmt(q.a, q.year)}</span>${unit ? `<span class="unit">${unit}</span>` : ''}</div>
-      <div class="est-best">${bestLine}</div>
-      ${this.ruler(q, order, rulerAt)}
-      ${q.n ? `<div class="est-fact"><b>Gut zu wissen:</b> ${esc(q.n)}</div>` : ''}`;
-    const revealDelayMs = n ? Math.round((rulerAt + 0.6 + n * 0.22 + 0.7) * 1000) : 1200;
-    return { gains, html, lines, revealDelayMs };
+      <div class="answer est-counter${exact.length ? ' exact' : ''}" style="--land:${plan.land.toFixed(2)}s"><span class="est-digits">${reelHtml(fmt(q.a, q.year), { at: plan.solve, dur: SEEK, order: q.year ? 'ltr' : 'rtl' })}</span>${unit ? `<span class="unit">${unit}</span>` : ''}
+        ${exact.length ? `<span class="sticker gold pop est-bull">Genau!</span>${scrapsHtml({ bits: 14, dust: 0, rx: 560, ry: 150, fall: 190, size: 30, at: plan.land, dur: 1.3, colors: ['#FFD23F', '#FFF4DC', '#E8473F', '#6FB8FF'] })}` : ''}</div>
+      <div class="est-best" style="animation-delay:${(plan.land + 0.1).toFixed(2)}s">${bestLine}</div>
+      ${this.ruler(q, order, plan)}
+      ${q.n ? `<div class="est-fact" style="animation-delay:${(plan.land + 0.5).toFixed(2)}s"><b>Gut zu wissen:</b> ${esc(q.n)}</div>` : ''}`;
+    const ms = (s) => Math.round(s * 1000);
+    const cues = [
+      ...plan.march.map((s) => [ms(s + MARCH * 0.8), 'wall', 0.4]),
+      [ms(plan.solve), 'drum', SEEK - 0.1],
+      [ms(plan.land), 'hit', 1],
+      [ms(plan.land + 0.1), () => this.crown()],
+    ];
+    if (exact.length) cues.push([ms(plan.land + 0.05), 'golden']);
+    if (order.some((o) => absurd(q, o.guess))) cues.push([ms(plan.land + 0.2), 'boing', 0.6]);
+    return { gains, html, lines, revealDelayMs: ms(plan.endAt), cues };
+  }
+
+  /** Krone für die Nächsten. Erst nach der Lösung – vorher verriete sie, wer am besten geschätzt hat. */
+  crown() {
+    for (const el of this.refs.main.querySelectorAll('.est-flag.best [data-mood-for]')) {
+      const p = this.byId[el.dataset.moodFor];
+      if (!isDrawn(p) && el.firstElementChild?.dataset.hat !== 'krone') el.innerHTML = avatarHtml(p, 64, { hat: 'krone' });
+    }
+  }
+
+  showMoods() {
+    this.crown();
+    super.showMoods();
   }
 
   /** Rampe in der Auflösung: wie weit daneben (statt „+3 Punkte“ – die Münze zeigt die Punkte). */
@@ -159,15 +182,15 @@ class EstimateTv extends RoundGame {
    * Zollstock: Mitte = richtige Antwort, links zu wenig, rechts zu viel. Jede Schätzung steckt als
    * Fähnchen (Avatar + Zahl in Spielerfarbe) im Zollstock; wer nah beieinander liegt, steht eine Reihe höher.
    */
-  ruler(q, order, at = 0) {
+  ruler(q, order, plan = revealPlan(new Set(order.map((o) => o.guess)).size)) {
     if (!order.length) return '';
     const W = 1340;
     const absolute = q.year || q.tol || q.a <= 0;
     const groups = new Map();
-    for (const [i, o] of order.entries()) {
+    for (const o of order) {
       if (!groups.has(o.guess)) {
         const delta = absolute ? o.guess - q.a : o.guess > 0 ? Math.log10(o.guess / q.a) : -Infinity;
-        groups.set(o.guess, { delta, faces: [], best: o.closest, points: o.points, value: fmt(o.guess, q.year), k: order.length - 1 - i });
+        groups.set(o.guess, { delta, faces: [], best: o.closest, way: absurd(q, o.guess), value: fmt(o.guess, q.year) });
       }
       groups.get(o.guess).faces.push(this.byId[o.id]);
     }
@@ -198,22 +221,29 @@ class EstimateTv extends RoundGame {
       f.x = Math.max(required + f.width / 2, Math.min((fromRight + f.x) / 2, limit - f.width / 2));
       limit = f.x - f.width / 2;
     }
-    const html = flags.map((f) => {
+    // Marschordnung nach der Position (wer am weitesten läuft, zuerst) – die Reihenfolge verrät nicht, wer gut lag
+    const html = flags.map((f, i) => {
       const height = 32 + f.row * 128;
-      const style = `--k:${f.k};--c:${f.faces.length === 1 ? f.faces[0].color : 'var(--paper)'}`;
+      const style = `--go:${plan.march[flags.length - 1 - i].toFixed(2)}s;--c:${f.faces.length === 1 ? f.faces[0].color : 'var(--paper)'}`;
       return `<svg class="est-lead" aria-hidden="true" width="${W}" height="${height}" style="${style}">
         <polyline fill="none" points="${f.x},0 ${f.x},${height - 28} ${f.anchor},${height}"/>
         <circle cx="${f.anchor}" cy="${height}" r="6"/></svg>
-        <div class="est-flag${f.best ? ' best' : ''}" style="${style};left:${f.x}px;bottom:${height}px">
+        <div class="est-flag${f.best ? ' best' : ''}${f.way ? ' way' : ''}" style="${style};left:${f.x}px;bottom:${height}px;--far:${(-f.x - 150).toFixed(0)}px;--up:${f.row * 128}px"><div class="est-walk">
           ${f.best && isDrawn(f.faces[0]) ? `<span class="est-crown">${icon('crown')}</span>` : ''}
-          <div class="est-faces">${f.faces.map((p) => avatarHtml(p, 64, { mood: this.faceMood(p.id, f.points), ...(f.best ? { hat: 'krone' } : {}) })).join('')}</div>
-          <span class="v${f.value.length > 15 ? ' xlong' : f.value.length > 9 ? ' long' : ''}">${f.value}</span></div>`;
+          <div class="est-faces">${f.faces.map((p) => `<span data-mood-for="${esc(p.id)}">${avatarHtml(p, 64, f.best && calm() ? { hat: 'krone' } : {})}</span>`).join('')}</div>
+          <span class="v${f.value.length > 15 ? ' xlong' : f.value.length > 9 ? ' long' : ''}">${f.value}</span></div>${f.way ? '<span class="est-huh" aria-hidden="true">?!</span>' : ''}</div>`;
     }).join('');
     const count = flags.some((f) => f.row) ? 2 : 1;
-    return `<div class="est-ruler rows-${count}" style="--at:${at}s">
+    return `<div class="est-ruler rows-${count}" style="--at:${plan.ruler}s;--solve:${plan.solve.toFixed(2)}s;--seek:${SEEK}s;--land:${plan.land.toFixed(2)}s;--march:${MARCH}s">
       <span class="lbl l">← viel zu wenig</span>
       <div class="est-stick"><div class="est-flags">${html}</div><div class="bar"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="target"></div></div>
       <span class="lbl r">viel zu viel →</span>
     </div>`;
   }
+}
+
+/** Bleistift unten auf dem Karoblatt: kritzelt ab und zu an einem Fragezeichen, solange geschätzt wird. */
+function pencilHtml() {
+  return `<div class="est-doodle" aria-hidden="true"><svg viewBox="0 0 90 110" focusable="false"><path d="M22 34C24 8 66 8 64 36C62 56 42 54 43 76" fill="none" stroke="#5B7193" stroke-width="9" stroke-linecap="round"/><circle cx="43" cy="97" r="6" fill="#5B7193"/></svg>
+    <svg class="est-pencil" viewBox="0 0 150 40" focusable="false"><path d="M4 20L36 6H128V34H36z" fill="#FFD23F" stroke="#1B1630" stroke-width="4" stroke-linejoin="round"/><path d="M4 20L36 6V34z" fill="#F2D3A0" stroke="#1B1630" stroke-width="4" stroke-linejoin="round"/><path d="M4 20l12-5v10z" fill="#1B1630"/><path d="M40 20H126" stroke="#E0A93A" stroke-width="5"/><rect x="126" y="6" width="20" height="28" rx="4" fill="#FF8FB0" stroke="#1B1630" stroke-width="4"/></svg></div>`;
 }

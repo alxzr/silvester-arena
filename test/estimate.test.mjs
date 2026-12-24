@@ -139,3 +139,31 @@ test('Zollstock gruppiert gleiche Tipps und trennt Messpunkte von den Etiketten'
   assert.equal(result({ ...q, a: 12, u: 'Uhr' }, [10.5]).lines.p1.rows[2][1], '1,5 Stunden');
   assert.equal(result({ ...q, a: 12, u: 'Uhr' }, [11]).lines.p1.rows[2][1], '1 Stunde');
 });
+
+test('Zeitplan: erst stehen alle Fähnchen, dann sucht der Zeiger, dann steht die Lösung', async () => {
+  const { revealPlan, MARCH } = await import('../web/games/estimate/logic.js');
+  for (const n of [1, 2, 3, 4]) {
+    const plan = revealPlan(n);
+    assert.equal(plan.march.length, n);
+    assert.ok(plan.march[n - 1] + MARCH <= plan.solve + 1e-9 && plan.solve < plan.land && plan.land < plan.endAt);
+    assert.ok(plan.endAt <= 4.4);
+  }
+  assert.ok(revealPlan(0).endAt < 2, 'ohne Tipps kurz');
+});
+
+test('Absurd ist nur, was meilenweit daneben liegt', async () => {
+  const { absurd } = await import('../web/games/estimate/logic.js');
+  assert.equal(absurd({ a: 504 }, 90000), true);
+  assert.equal(absurd({ a: 504 }, 2000), false);
+  assert.equal(absurd({ a: 504 }, 0), true);
+  assert.equal(absurd({ a: 504 }, undefined), false);
+  assert.equal(absurd({ a: 1969, year: true }, 1950), false);
+});
+
+test('TV: Marschfolge der Fähnchen richtet sich nach dem Platz, nicht danach, wer gut liegt oder zuerst getippt hat', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const { default: estimate } = await import('../web/games/estimate/tv.js');
+  const { game } = run(estimate, players(4));
+  const cues = (values, order) => JSON.stringify(game.score({ q: 'Strecke?', a: 504, u: 'km' }, Object.fromEntries(order.map((i) => [`p${i + 1}`, { value: values[i] }]))).cues.map(([ms, what]) => [ms, String(what)]));
+  assert.equal(cues([300, 400, 700, 900], [0, 1, 2, 3]), cues([300, 400, 700, 900], [2, 0, 3, 1]));
+});

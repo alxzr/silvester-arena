@@ -54,3 +54,28 @@ export function distUnit(q, dist) {
   if (q.u === 'Uhr') return dist === 1 ? 'Stunde' : 'Stunden';
   return q.u ?? '';
 }
+
+/** Völlig absurd geschätzt? Mindestens zwanzigfach daneben, bei Jahreszahlen und festen Toleranzen das Achtfache davon. */
+export function absurd(q, guess) {
+  if (!Number.isFinite(guess)) return false;
+  if (q.year || q.tol || q.a <= 0) return Math.abs(guess - q.a) > 8 * Math.max(q.tol?.[2] ?? Math.abs(q.a) * 0.3, 1);
+  if (guess <= 0) return q.a >= 20;
+  return Math.abs(Math.log(guess / q.a)) >= Math.log(20);
+}
+
+/**
+ * Zeitplan der Auflösung (s ab Beginn): Zollstock klappt auf, die Fähnchen marschieren zu ihrer Zahl, dann sucht der rote
+ * Zeiger die Lösung und das Zählwerk rastet ein.
+ * @param {number} flags  Fähnchen auf dem Zollstock (gleiche Schätzungen teilen sich eins)
+ * @returns {{ruler:number, march:number[], solve:number, land:number, endAt:number}} march: Start je Fähnchen · solve: Zeiger
+ *   läuft los · land: Lösung steht, erst ab hier darf etwas verraten, wer gut lag · endAt: Punkte werden verbucht
+ */
+export function revealPlan(flags) {
+  const march = Array.from({ length: flags }, (_, i) => 0.45 + i * 0.17);
+  const solve = flags ? march[flags - 1] + MARCH : 0.2;
+  const land = solve + SEEK;
+  return { ruler: 0.15, march, solve, land, endAt: land + (flags ? 0.85 : 0.2) };
+}
+/** So lange braucht ein Fähnchen bis zu seinem Platz bzw. der Zeiger bis zur Lösung (s). */
+export const MARCH = 0.95;
+export const SEEK = 1.3;

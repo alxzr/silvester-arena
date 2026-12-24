@@ -52,6 +52,16 @@
 .estimate .rounds-prompt .est-sheet .q::before { display: none; }
 .est-sheet.long .q { font-size: 64px; }
 .est-foot { align-self: stretch; display: flex; justify-content: flex-end; margin-top: -6px; }
+/* Bleistift kritzelt alle paar Sekunden kurz an seinem Fragezeichen (nur transform) */
+.est-doodle { position: relative; width: 300px; height: 110px; margin-right: auto; opacity: 0.85; }
+.est-doodle svg { position: absolute; left: 0; top: 0; width: 90px; height: 110px; }
+.est-doodle .est-pencil { left: 62px; top: 74px; width: 150px; height: 40px; transform: rotate(-8deg); transform-origin: 0 50%; }
+.rounds.estimate[data-phase="answer"] .est-pencil { animation: est-scribble 7s ease-in-out 1s infinite; }
+@keyframes est-scribble {
+  0%, 26%, 100% { transform: rotate(-8deg); }
+  4% { transform: translate(-6px, -44px) rotate(6deg); } 8% { transform: translate(4px, -52px) rotate(0deg); } 12% { transform: translate(0, -30px) rotate(5deg); }
+  16% { transform: translate(-18px, -12px) rotate(-4deg); } 19% { transform: translate(-16px, 6px) rotate(-6deg); } 21% { transform: translate(-16px, -5px) rotate(-3deg); } 23% { transform: translate(-16px, 6px) rotate(-6deg); }
+}
 .estimate .rounds-prompt .est-unit {
   display: flex;
   flex-direction: column;
@@ -101,8 +111,8 @@
   text-align: center;
 }
 .estimate .rounds-reveal .est-counter .unit { margin: 0; font-size: 54px; color: var(--ink); }
-.est-best { font-family: var(--font-display); font-size: 40px; font-weight: 800; color: var(--text); animation: rp-in 0.5s both; animation-delay: 1.15s; }
-.est-fact { max-width: 1400px; padding: 6px 24px 8px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 30px; font-weight: 700; line-height: 1.2; transform: rotate(0.6deg); animation: rp-in 0.5s both; animation-delay: 1.8s; }
+.est-best { font-family: var(--font-display); font-size: 40px; font-weight: 800; color: var(--text); animation: rp-in 0.5s both; }
+.est-fact { max-width: 1400px; padding: 6px 24px 8px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-paper); box-shadow: var(--hard-sm); font-size: 30px; font-weight: 700; line-height: 1.2; transform: rotate(0.6deg); animation: rp-in 0.5s both; }
 .est-fact b { color: var(--stamp-red); }
 
 .est-ruler { display: flex; align-items: flex-end; gap: 18px; --at: 0s; }
@@ -115,25 +125,54 @@
 .est-stick .bar i:nth-child(odd) { background-color: #FFC21F; }
 .est-stick .bar i:last-child { border-right: 0; }
 @keyframes est-unfold { from { opacity: 0; transform: scaleX(0.12); } }
-.est-stick .target { position: absolute; left: 50%; top: -16px; width: 18px; height: 86px; margin-left: -9px; background: var(--stamp-red); border: var(--ink-w) solid var(--ink); border-radius: 5px; box-shadow: var(--hard-sm); animation: est-target 0.45s var(--ease-pop) both; animation-delay: calc(var(--at) + 0.35s); }
+.est-stick .target { position: absolute; left: 50%; top: -16px; width: 18px; height: 86px; margin-left: -9px; background: var(--stamp-red); border: var(--ink-w) solid var(--ink); border-radius: 5px; box-shadow: var(--hard-sm); animation: est-target var(--seek) var(--solve) both; }
+/* Der rote Zeiger sucht die Lösung: quer über den Zollstock, zurück, und rastet in der Mitte ein */
+@keyframes est-target {
+  0% { opacity: 0; transform: translate(-650px, -26px); animation-timing-function: cubic-bezier(.4, 0, .4, 1); }
+  6% { opacity: 1; }
+  42% { transform: translate(330px, -26px) rotate(4deg); animation-timing-function: ease-in-out; }
+  68% { transform: translate(-210px, -26px) rotate(-4deg); animation-timing-function: ease-in-out; }
+  86% { transform: translate(70px, -26px) rotate(3deg); animation-timing-function: ease-in-out; }
+  95% { transform: translate(0, -30px); animation-timing-function: ease-in; }
+}
 .est-flags { position: absolute; left: 0; bottom: 100%; width: 100%; height: 0; }
-.est-flag { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); animation: est-flag 0.5s var(--ease-pop) both; animation-delay: calc(var(--at) + 0.6s + var(--k, 0) * 0.22s); }
-@keyframes est-flag { from { opacity: 0; transform: translate(-50%, -90px) rotate(-8deg); } }
+.est-flag { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); animation: est-march var(--march) var(--go) both; }
+/* Marsch vom linken Ende auf dem Zollstock entlang; wer in die zweite Reihe gehört, hüpft am Ziel hinauf */
+@keyframes est-march {
+  0% { opacity: 0; transform: translate(calc(-50% + var(--far)), var(--up)); animation-timing-function: cubic-bezier(.3, .3, .5, 1); }
+  8% { opacity: 1; }
+  78% { transform: translate(-50%, var(--up)); animation-timing-function: cubic-bezier(.34, 1.56, .64, 1); }
+  100% { opacity: 1; transform: translateX(-50%); }
+}
+.est-walk { position: relative; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 100%; animation: est-walk 0.24s ease-in-out var(--go) 3; }
+@keyframes est-walk { 25% { transform: translateY(-9px) rotate(-7deg); } 75% { transform: translateY(-9px) rotate(7deg); } }
 .est-flag .avatar { position: relative; z-index: 1; }
 .est-flag .v { position: relative; z-index: 1; margin-top: -6px; padding: 0 14px 2px; background: var(--c); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-card); box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 32px; font-weight: 800; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .est-flag .v.long { font-size: 28px; }
 .est-crown { position: absolute; z-index: 2; top: -30px; left: 50%; width: 50px; height: 50px; margin-left: -46px; transform: rotate(-20deg); }
 .est-crown .ico { width: 100%; height: 100%; }
-.est-flag.best .avatar { animation: est-hop 0.6s var(--ease-pop) both; animation-delay: calc(var(--at) + 1.1s + var(--k, 0) * 0.22s); }
-@keyframes est-hop { 40% { transform: translateY(-8px) rotate(-6deg); } }
+.est-flag.best .avatar { animation: est-hop 0.7s var(--land); }
+@keyframes est-hop { 25% { transform: translateY(-42px) rotate(-9deg); } 50% { transform: translateY(0) scale(1.08, 0.92); } 70% { transform: translateY(-14px) rotate(5deg); } }
+.est-crown { animation: est-crown 0.45s var(--ease-pop) var(--land) both; }
+@keyframes est-crown { from { opacity: 0; transform: translateY(-70px) rotate(-50deg); } }
+/* Völlig absurd geschätzt: Das Fähnchen kippt vor Schreck um und rappelt sich wieder auf */
+.est-flag.way .est-walk { animation: est-walk 0.24s ease-in-out var(--go) 3, est-topple 1.05s calc(var(--land) + 0.12s); }
+@keyframes est-topple { 22% { transform: rotate(78deg); } 30% { transform: rotate(70deg); } 38%, 58% { transform: rotate(78deg); } 78% { transform: rotate(-12deg); } 90% { transform: rotate(6deg); } }
+.est-huh { position: absolute; left: 50%; bottom: 108%; padding: 0 16px 4px; background: var(--paper); color: var(--stamp-red); border: 3px solid var(--ink); border-radius: var(--r-card); font-family: var(--font-display); font-size: 40px; font-weight: 800; line-height: 1.1; opacity: 0; transform: translateX(-50%); animation: est-huh 1.1s calc(var(--land) + 0.3s); }
+@keyframes est-huh { 0% { opacity: 0; transform: translateX(-50%) scale(0.3); } 14% { opacity: 1; transform: translateX(-50%) scale(1.12) rotate(-6deg); } 80% { opacity: 1; transform: translateX(-50%) rotate(4deg); } 100% { opacity: 0; transform: translate(-50%, -20px); } }
+/* Volltreffer: Das Zählwerk springt, daneben klebt der Stern */
+.estimate .rounds-reveal .est-counter.exact { position: relative; animation: ans-in 0.5s var(--ease-pop) both, est-bull 0.6s var(--land); }
+@keyframes est-bull { 20% { transform: rotate(1.5deg) scale(1.12); } 50% { transform: rotate(-2.5deg) scale(0.97); } 75% { transform: rotate(-0.5deg) scale(1.03); } }
+.est-counter .sticker.est-bull { position: absolute; left: 100%; top: 50%; width: 184px; height: 184px; margin: -92px 0 0 18px; font-size: 34px; letter-spacing: 0; animation-delay: var(--land); --sticker-rot: 10deg; }
 .est-faces { display: flex; gap: 4px; }
-.est-lead { position: absolute; left: 0; bottom: 0; overflow: visible; fill: var(--c); stroke: var(--paper); stroke-width: 3px; animation: est-lead .16s both; animation-delay: calc(var(--at) + .6s + var(--k) * .22s); }
+.est-lead { position: absolute; left: 0; bottom: 0; overflow: visible; fill: var(--c); stroke: var(--paper); stroke-width: 3px; animation: est-lead .16s calc(var(--go) + var(--march) * .8) both; }
 .est-lead circle { stroke: var(--ink); }
 @keyframes est-lead { from { opacity: 0; } }
 .est-digits { font-variant-numeric: tabular-nums; }
 .est-flag .v.xlong { font-size: 24px; }
 .est-flags { z-index: 1; }
-body.eco .est-ruler * { animation: none !important; }
+body.eco .estimate .rounds-reveal *, body.eco .est-pencil { animation: none !important; }
+body.eco .est-scene .est-props { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .est-ruler * { animation: none !important; }
+  .estimate .rounds-reveal *, .est-pencil { animation: none !important; }
 }
