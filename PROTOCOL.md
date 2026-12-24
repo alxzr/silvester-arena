@@ -198,7 +198,8 @@ Bedienung durch die Spielleitung).
   Regelkarte); der TV nimmt höchstens eins je 600 ms an (auch nicht direkt nach Spielbeginn). `what: 'plan'` („Spielplan
   überspringen“) wirkt nur, solange der Spielplan steht. Ein `skip` bzw. OK der Fernbedienung, der bis 600 ms nach dem Schließen
   des Spielplans ankommt (von selbst, per OK oder per Handy), wird verworfen – er galt noch dem Plan.
-- `continue {from, reset?}` – „Weiter“ auf dem Ergebnis (`from: 'results'`) bzw. „Weiterspielen“ in der Siegerehrung (`from: 'finale'`;
+- `continue {from, reset?}` – „Weiter“ auf dem Ergebnis (`from: 'results'`; läuft die Ehrung noch, führt es erst zu ihrem Endbild,
+  und bis 0,7 s danach zählt ein weiteres nicht) bzw. „Weiterspielen“ in der Siegerehrung (`from: 'finale'`;
   mit `reset: true` = „Neue Wertung starten“: Abendwertung wie bei `resetTotals` zurücksetzen, dann Lobby).
   Passt `from` nicht zum aktuellen Bildschirm (Doppeltipp, nachgeschickt nach Funkloch), verwirft der TV es und schickt die aktuelle
   Ansicht. In der Siegerehrung gilt „Zurück“ (auch OK auf der Fernbedienung) erst 1,5 s nach dem Sieger-Moment. Ohne `from`
@@ -272,6 +273,10 @@ das Handy mit den gewählten Optionen „ca. 8 Min“ rechnet (`web/core/game-me
   (`blocked`: `midnight` | `away` (niemand aktiv: alle setzen aus oder alle Handys sind weg) | null; solange niemand aktiv ist,
   bleibt der restliche Plan stehen – auch „Überspringen“ auf dem Pausenschild verwirft ihn dann nicht); `away` = getrennte Plätze (`kick`), `sitOut` = verbundene andere Plätze
   `[{id, name, color, away}]` (Spielleitung: „setzt aus“).
+  **Solange die Ehrung am Fernseher läuft** (bis der Sieger auf dem Podest steht), kommt stattdessen
+  `results {wait: true, alone, game, gameId, mix, canVote, keepsakes, askKind, fixedName}` – ohne `place`, `award`, `total`, `board`,
+  `highlights` und `solo`; das Handy zeigt „Schau auf den Fernseher!“. Danach, beim Abkürzen und ohne Show folgt sofort die volle
+  Ansicht. In der Siegerehrung ebenso `finale {wait: true, canSkip, keepsakes}` (`canSkip` = „Weiter“ führt gleich zur Urkunde).
 - `away {where, game, leaderName, keepsakes}` – der eigene Platz setzt aus: ruhige Karte mit „Bin wieder da“ (statt Lobby, Spiel, Ergebnis
   und Siegerehrung; nur Mitternacht geht vor). `where` = `lobby` | `game` | `results` | `finale`, `game` = Titel des laufenden Spiels.
   Solange der Platz aussetzt, schickt das laufende Spiel ihm nichts; ein offenes Andenken-Blatt schließt bei `where: 'game'`.

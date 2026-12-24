@@ -21,7 +21,7 @@ import { audio } from './audio.js';
 import { MusicDirector, GAME_MOODS, MOODS } from './music.js';
 import { esc } from './dom.js';
 import { renderLobby, refreshFigures, renderResults, skipResultsShow, renderFinale, skipFinaleShow, stopScreenFx, drawQr, shortUrl, addrHtml, offlineTv } from './screens.js';
-import { DONE, LAND } from './podium/plan.js';
+import { DONE, HOP, LAND } from './podium/plan.js';
 import { markSitout, fitHead } from './stage.js';
 import { Mix, planMix, cleanMixOff, MIX_LABELS, mixWinners, mixSettings } from '../core/mix.js';
 import { collect, dropUniversal } from '../core/highlights.js';
@@ -57,6 +57,7 @@ const MIX_WAIT_MAX_MS = 45000; // so lange wartet der Mix höchstens auf Fehlend
 const SKIP_GAP_MS = 600; // „Überspringen“ höchstens alle 0,6 s, auch nicht direkt nach Spielbeginn (Doppeltipp)
 const PLAN_GRACE_MS = 600; // so lange nach dem Schließen des Spielplans verwirft der TV Tipp und OK (galten dem Plan)
 const TUSCH_LEAD_MS = LAND - 2100; // Der Tusch (music-pieces.js) erreicht seinen Schlussakkord nach zwei Sekunden; dazu der Vorlauf
+const SKIP_GUARD_MS = 700; // Ehrung abgekürzt: so lange überspringt ein weiterer Tipp nicht gleich das Endbild
 const FINALE_LOCK_MS = 1500; // Siegerehrung: so lange nach dem Sieger-Moment kein „Zurück zur Lobby“
 const PAGE_OPEN_MS = 120_000; // Ruhmeshalle/Galerie am TV schließen sich nach 2 Minuten ohne Bedienung
 const AWAY_RECENT_MS = 10 * 60_000; // „gerade nicht verbunden“ (Rückfrage beim Spielstart)
@@ -406,6 +407,7 @@ function onMessage(device, msg) {
       clockOffsets.set(device, addOffsetSample(clockOffsets.get(device), msg.t - Date.now()));
     }
     net.send(device, { type: 'hb' });
+    if (state.revealAt && !secretLeft()) reveal(); // gedrosselter Tab: der Timer schläft, Nachrichten kommen an
     // Als getrennt markiert (Handy schwieg > 12 s), aber der Socket lebt noch und es meldet sich wieder:
     // neu anmelden lassen – sonst bleibt der Platz „weg“, während das Handy weiterspielt.
     const seat = room.byDevice(device);
@@ -624,6 +626,7 @@ function onMessage(device, msg) {
       if (state.mode === 'results') {
         // Mitten in der Ehrung führt „Weiter“ erst zum Endbild, das nächste geht weiter
         if (leaveResultsShow()) return syncPlayer(seat);
+        if (Date.now() - (state.skippedAt ?? 0) < SKIP_GUARD_MS) return syncPlayer(seat); // Doppeltipp: Das zweite „Weiter“ galt noch der Show
         continueFromResults();
       } else if (state.mode === 'finale') {
         if (finaleLocked()) return syncPlayer(seat);
@@ -1021,6 +1024,26 @@ function send(seatId, data) {
 }
 
 // ---- Handys synchronisieren ----------------------------------------------------
+// Solange die Ehrung am Fernseher läuft, bekommen die Handys nur „Schau auf den Fernseher!“ (wait). Maßgeblich ist die Uhr, nicht
+// der Timer: Wer zwischendurch neu verbindet oder wessen Timer verschlafen wurde, bekommt immer den passenden Stand.
+let revealTimer;
+/** ms, bis die Handys das Ergebnis zeigen dürfen (0 = dürfen). */
+const secretLeft = () => (state.revealAt ? Math.max(0, state.revealAt - performance.now()) : 0);
+
+/** Ergebnis so lange zurückhalten; 0: gleich zeigen. Verschickt selbst nichts. */
+function keepSecret(ms) {
+  clearTimeout(revealTimer);
+  state.revealAt = ms > 0 ? performance.now() + ms : 0;
+  if (ms > 0) revealTimer = setTimeout(reveal, ms);
+}
+
+/** Der Sieger steht (oder die Show ist abgekürzt): jetzt dürfen es alle Handys wissen. */
+function reveal() {
+  if (!state.revealAt) return;
+  keepSecret(0);
+  if ((state.mode === 'results' || state.mode === 'finale') && !state.midnight) syncAll(); // sonst kommt es mit der nächsten Ansicht
+}
+
 function syncAll() {
   votes.check(); // Abstimmung: Stimmen Inaktiver streichen, ggf. Ende/Abbruch
   persist();
@@ -1041,11 +1064,14 @@ function syncPlayer(seat) {
   }
   if (state.mode === 'results') {
     const r = state.results.find((x) => x.id === seat);
-    const mix = mixInfo();
+    const info = mixInfo();
+    const mix = info && { index: info.index, total: info.total, next: info.next, remaining: info.deadline ? Math.max(0, info.deadline - Date.now()) : 0, hold: info.hold, blocked: info.blocked, waiting: info.waiting };
+    // Der Fernseher macht es noch spannend: nichts mitschicken, was Platz oder Punkte verrät (auch `total` nicht)
+    if (secretLeft()) return send(seat, { type: 'view', view: 'results', wait: true, alone: state.results.length === 1, game: state.gameDef.title, gameId: state.gameDef.id, mix, canVote: votes.offer(), keepsakes: keepsakeCounts(), ...askInfo() });
     return send(seat, {
       type: 'view', view: 'results', game: state.gameDef.title, place: r?.place ?? null, award: r?.award ?? 0, scoreLabel: r?.scoreLabel ?? '', total: p.total, ...askInfo(), keepsakes: keepsakeCounts(), canVote: votes.offer(),
       solo: fame.soloFor(seat, state.results), // Solo-Rekord ({status, title, line}) nur für den, der allein gespielt hat, sonst null
-      mix: mix && { index: mix.index, total: mix.total, next: mix.next, remaining: mix.deadline ? Math.max(0, mix.deadline - Date.now()) : 0, hold: mix.hold, blocked: mix.blocked, waiting: mix.waiting },
+      mix,
       highlights: state.highlights.filter((x) => x.id === seat).map((x) => ({ title: x.title, icon: x.icon })),
       away: room.players.filter((x) => !x.connected).map((x) => ({ id: x.id, name: x.name })),
       sitOut: room.connected().filter((x) => x.id !== seat).map((x) => ({ id: x.id, name: x.name, color: x.color, away: !!x.away })), // Leitung: „setzt aus“
@@ -1053,6 +1079,7 @@ function syncPlayer(seat) {
     });
   }
   if (state.mode === 'finale') {
+    if (secretLeft()) return send(seat, { type: 'view', view: 'finale', wait: true, canSkip: !!state.finaleStage, keepsakes: keepsakeCounts() });
     const standings = room.standings();
     const st = standings.find((x) => x.id === seat);
     return send(seat, {
@@ -1446,16 +1473,18 @@ function showFinale() {
   try { localStorage.removeItem(MIX_KEY); } catch { /* egal */ }
   state.mode = 'finale';
   state.finaleWinner = false;
+  state.finaleStage = false;
   wakeDisplay();
   state.results = null;
   // Erst ruhig (Podest baut sich auf), dann zum Sieg die große Salve
   bgFireworks.intensity = 0.5;
   render();
-  syncAll();
   const { winnerAt: w, certAt: c } = screen.querySelector('.finale')?.dataset ?? {};
   const winnerAt = Number(w) || 0;
   const certAt = Number(c) || 0; // > 0: erst kommt das Podest groß ins Bild (screens.js), dann die Urkunde
   state.finaleStage = certAt > 0;
+  keepSecret(winnerAt && winnerAt + HOP);
+  syncAll();
   syncBgFireworks();
   state.finaleSkipAt = Date.now() + FINALE_LOCK_MS; // vorher bleibt auch die Bühne (Doppeltipp)
   state.finaleFlatAt = Date.now() + winnerAt + FINALE_LOCK_MS;
@@ -1490,7 +1519,11 @@ function onCert(why) {
   if (state.mode !== 'finale' || !state.finaleStage) return;
   state.finaleStage = false;
   syncBgFireworks();
-  if (why === 'flat') return void (state.finaleReadyAt = state.finaleFlatAt);
+  if (why === 'flat') {
+    state.finaleReadyAt = state.finaleFlatAt;
+    return syncAll(); // die Leitung kann nichts mehr abkürzen
+  }
+  reveal();
   state.finaleReadyAt = Date.now() + FINALE_LOCK_MS;
   if (state.finaleWinner) finaleSalvo();
   else finaleMoment();
@@ -1533,6 +1566,7 @@ function endGame(ranking, message, highlights = []) {
   saveAwards();
   const news = recordFame(ranking, valid);
   state.mode = 'results';
+  keepSecret(0);
   wakeDisplay();
   state.mixHold = false;
   state.mixWaitSince = 0;
@@ -1543,6 +1577,7 @@ function endGame(ranking, message, highlights = []) {
   state.tuschTimer = setTimeout(() => playTusch(), 0); // render() soll das Stück noch nicht starten
   render();
   const winnerAt = Number(screen.querySelector('.results')?.dataset.winnerAt) || 0; // 0: gleich das Endbild
+  keepSecret(winnerAt && winnerAt + HOP);
   // Meldungen zu Rekorden erst, wenn die Ehrung steht (sie lägen über dem Zettel)
   if (news.length) setTimeout(() => { if (state.mode === 'results') toast(newsToast(news)); }, winnerAt ? winnerAt + DONE + 300 : 2500);
   const wait = winnerAt && winnerAt + TUSCH_LEAD_MS;
@@ -1566,6 +1601,8 @@ function playTusch(now = false) {
 function leaveResultsShow() {
   if (state.mode !== 'results' || !skipResultsShow()) return false;
   if (state.tuschTimer) playTusch(true);
+  state.skippedAt = Date.now();
+  reveal();
   return true;
 }
 
@@ -2455,6 +2492,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     },
     get mode() { return state.mode; },
     get ceremony() { return state.mode === 'results' && !document.querySelector('.results')?.classList.contains('replay'); }, // Ehrung läuft noch
+    get secret() { return secretLeft() > 0; }, // die Handys verraten noch nichts
     get music() { return music.info; },
     get mixHold() { return state.mixHold; },
     get finaleReady() { return state.mode === 'finale' && Date.now() >= (state.finaleReadyAt ?? 0); }, // „Zurück zur Lobby“ wirkt

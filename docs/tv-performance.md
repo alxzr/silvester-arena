@@ -312,6 +312,7 @@ Ergebnis und Siegerehrung zeigen eine Papp-Bühne. Namen, Punkte und Zettel blei
   Urkunde; Stufe 3 bleibt flach. War die Bühne zweimal zu spät oder lief sie zäh (über 26 ms je Bild), gilt bis zum
   Neustart nur noch das fertige Bild, nach vier Fehlversuchen 2D.
 - **Kosten** (6-fach gedrosselt, Software-WebGL, also nur zum Vergleich): Ein Bild der Bühne kostet so viel wie vor dem Ausbau
-  (rund 57 ms, 15 Aufrufe, 2 664 Dreiecke). Das Zerlegen am Ende kostet einmalig rund 155 statt 77 ms, und die Bühne läuft
-  rund 1,3 s länger. Layouts in 8 s: 3D 34 → 23, 2D 82 → 20. Auf dem echten Fernseher noch nicht gemessen.
+  (rund 57 ms, 15 Aufrufe, 2 664 Dreiecke). Solange beide Fassungen 3D zeichnen, kommen gleich viele Bilder (im Mittel 42–48 ms
+  je Bild); ohne sichtbare 3D-Leinwand läuft die Show mit 60 FPS, Zettel, Zahlen und Schilder bremsen also nicht. Das Zerlegen am
+  Ende kostet einmalig rund 155 statt 77 ms, und die Bühne läuft rund 1,3 s länger. Layouts in 8 s: 3D 34 → 23, 2D 82 → 20. Auf dem echten Fernseher noch nicht gemessen.
 - `?podest=2d` schaltet sie ab, `?podest=3d` (auch `?golf=3d`) erzwingt sie mit Software-Grafik und ohne enge Frist.

@@ -753,6 +753,67 @@ function boardCard(board, { plus = false } = {}) {
 const awardCards = (list) => (list ?? []).map((x, i) => `<div class="award-pill card" style="--i:${i}"><span class="sticker paper-st aw-st">${awardIcon(x?.icon)}</span>
   <span class="aw-t"><small class="kicker">Auszeichnung</small><b>${esc(plain(x?.title ?? x))}</b></span></div>`).join('');
 
+/** Fußleiste im Ergebnis: Party-Mix-Stand, „Weiter“ und Mix-Knöpfe der Leitung. Schon während der Ehrung am Fernseher (d.wait). */
+function resultsFoot(d) {
+  const { mix } = d;
+  const lead = !!me?.leader;
+  // Beschriftung nach dem tatsächlichen Ziel (TV: continueFromResults → Lobby, nächstes Mix-Spiel oder Siegerehrung)
+  const target = d.wait ? 'Weiter' : mix ? (mix.next ? 'Nächstes Spiel' : 'Zur Siegerehrung') : 'Zur Spielauswahl';
+  const guestWait = mix ? (mix.next ? 'startet gleich das nächste Spiel' : 'zeigt gleich die Siegerehrung') : 'geht gleich zur Spielauswahl';
+  return `${mix ? `<p class="foot-note mix-next">${mix.next ? `Als Nächstes: <b>${esc(plain(mix.next))}</b>` : 'Gleich: <b>Siegerehrung</b>'} · <span id="mixcount"></span></p>` : ''}
+    ${lead ? `<button id="next" class="pbtn">${icon('skip')} ${target}</button>` : d.wait ? '' : waitPill(`${leaderName || 'Die Spielleitung'} ${guestWait}`)}
+    ${lead && mix ? `<div class="foot-row"><button id="hold" class="secondary small">${mix.hold ? `${icon('play2')} Automatisch weiter` : `${icon('pause2')} Pausieren`}</button>
+      ${mix.next ? `<button id="endmix" class="secondary small">${icon('trophy')} Mix beenden</button>` : ''}</div>` : ''}`.trim();
+}
+
+/** @returns {()=>void} Countdown anhalten */
+function wireResultsFoot(wrap, d) {
+  const { mix } = d;
+  once(wrap.querySelector('#next'), () => net.send({ type: 'continue', from: 'results' }));
+  wrap.querySelector('#endmix')?.addEventListener('click', async () => {
+    if (await confirmModal('Party-Mix beenden?', 'Die übrigen Spiele fallen weg – es geht direkt zur Siegerehrung.', 'Zur Siegerehrung')) net.send({ type: 'finale' });
+  });
+  wrap.querySelector('#hold')?.addEventListener('click', () => net.send({ type: 'pause', on: !mix.hold }));
+  if (me?.leader) wrap.querySelector('.foot')?.append(voteButton(d, (m) => net.send(m)) ?? '');
+  const mc = wrap.querySelector('#mixcount');
+  if (!mc) return () => {};
+  if (mix.hold) mc.textContent = 'pausiert';
+  else if (mix.blocked === 'midnight') mc.textContent = 'nach Mitternacht geht’s weiter';
+  else if (mix.blocked === 'away') mc.textContent = 'wartet, bis alle zurück sind';
+  else if (mix.waiting?.length) mc.textContent = `warte auf ${mix.waiting.join(', ')} …`;
+  else if (mix.remaining) return countdown(mix.remaining, 0, (left) => { mc.textContent = left ? `weiter in ${Math.ceil(left / 1000)} s` : ''; });
+  else if (mix.next) mc.textContent = `Spiel ${Math.min(mix.index + 1, mix.total)} von ${mix.total}`; // nach dem letzten: kein „6 von 5“
+  return () => {};
+}
+
+/**
+ * Am Fernseher läuft gerade die Ehrung: nichts verraten, nur hinschauen lassen. Platz und Punkte schickt der TV erst, wenn der
+ * Sieger oben steht (oder die Leitung abkürzt).
+ */
+function waitForTv(el, d, name) {
+  const finale = name === 'finale';
+  const kicker = finale ? 'Siegerehrung' : `${esc(plain(d.game ?? ''))}${d.mix ? ` · <span class="nobr">Spiel ${d.mix.index} von ${d.mix.total}</span>` : ''}`;
+  const text = finale ? 'Gleich steht fest, wem der Abend gehört.' : d.alone ? 'Gleich siehst du, was deine Partie wert war.' : 'Gleich steht fest, wer oben landet. Hier wird nichts verraten!';
+  const foot = finale ? (me?.leader && d.canSkip ? `<button id="next" class="pbtn">${icon('skip')} Weiter</button>` : '') : resultsFoot(d);
+  const wrap = page('tease-phone', `<div class="center"><div class="hero-ic tease-tv">${icon('tv', { size: 96 })}</div><p class="kicker">${kicker}</p>
+    <h1>Schau auf den Fernseher!</h1><p class="muted">${text}</p></div>`, foot);
+  el.append(wrap);
+  const stop = finale ? () => {} : wireResultsFoot(wrap, d);
+  if (finale) once(wrap.querySelector('#next'), () => net.send({ type: 'continue', from: 'finale' }));
+  const sign = (x) => JSON.stringify([x.wait, x.canSkip, x.canVote, x.mix && { ...x.mix, remaining: 0 }, me?.leader]);
+  const was = sign(d);
+  return {
+    // Derselbe Stand noch einmal (jemand kam dazu, „Weiter“ war noch gesperrt): stehen lassen, der Knopf geht wieder
+    update(nd) {
+      if (sign(nd) !== was) return false;
+      const next = wrap.querySelector('#next');
+      if (next) next.disabled = false;
+      return true;
+    },
+    destroy: stop,
+  };
+}
+
 const CORE_VIEWS = {
   join(el, d) {
     let claim = null;
@@ -943,6 +1004,7 @@ const CORE_VIEWS = {
   },
 
   results(el, d) {
+    if (d.wait) return waitForTv(el, d, 'results');
     const place = d.place ?? 0;
     const mix = d.mix;
     const title = d.game ? plain(d.game) : '';
@@ -961,20 +1023,9 @@ const CORE_VIEWS = {
       ${alone ? '' : boardCard(d.board, { plus: true })}
       ${awardCards(d.highlights)}`;
     const lead = !!me?.leader;
-    // Beschriftung nach dem tatsächlichen Ziel (TV: continueFromResults → Lobby, nächstes Mix-Spiel oder Siegerehrung)
-    const target = mix ? (mix.next ? 'Nächstes Spiel' : 'Zur Siegerehrung') : 'Zur Spielauswahl';
-    const guestWait = mix ? (mix.next ? 'startet gleich das nächste Spiel' : 'zeigt gleich die Siegerehrung') : 'geht gleich zur Spielauswahl';
-    const foot = `${mix ? `<p class="foot-note mix-next">${mix.next ? `Als Nächstes: <b>${esc(plain(mix.next))}</b>` : 'Gleich: <b>Siegerehrung</b>'} · <span id="mixcount"></span></p>` : ''}
-      ${lead ? `<button id="next" class="pbtn">${icon('skip')} ${target}</button>` : waitPill(`${leaderName || 'Die Spielleitung'} ${guestWait}`)}
-      ${lead && mix ? `<div class="foot-row"><button id="hold" class="secondary small">${mix.hold ? `${icon('play2')} Automatisch weiter` : `${icon('pause2')} Pausieren`}</button>
-        ${mix.next ? `<button id="endmix" class="secondary small">${icon('trophy')} Mix beenden</button>` : ''}</div>` : ''}`;
-    const wrap = page(`result-phone place-${place}`, body, foot);
+    const wrap = page(`result-phone place-${place}`, body, resultsFoot(d));
     el.append(wrap);
-    once(el.querySelector('#next'), () => net.send({ type: 'continue', from: 'results' }));
-    el.querySelector('#endmix')?.addEventListener('click', async () => {
-      if (await confirmModal('Party-Mix beenden?', 'Die übrigen Spiele fallen weg – es geht direkt zur Siegerehrung.', 'Zur Siegerehrung')) net.send({ type: 'finale' });
-    });
-    el.querySelector('#hold')?.addEventListener('click', () => net.send({ type: 'pause', on: !d.mix.hold }));
+    const stop = wireResultsFoot(wrap, d);
     if (lead && d.away?.length) {
       const box = h(`<div class="card away-card"><div class="opt-label">Nicht mehr da?</div></div>`);
       for (const p of d.away) {
@@ -986,28 +1037,18 @@ const CORE_VIEWS = {
       }
       wrap.querySelector('.page-body').append(box);
     }
-    if (lead) wrap.querySelector('.foot')?.append(voteButton(d, (m) => net.send(m)) ?? '');
     if (lead) {
       const sit = sitOutCard(d.sitOut ?? []);
       if (sit) wrap.querySelector('.page-body').append(sit);
     }
     if (!lead && me) wrap.querySelector('.page-body').append(askLeaderRow(leaderName));
     wrap.querySelector('.page-body').append(keeps.row(d.keepsakes) ?? '');
-    const mc = el.querySelector('#mixcount');
-    let stop = () => {};
-    if (mc && mix) {
-      if (mix.hold) mc.textContent = 'pausiert';
-      else if (mix.blocked === 'midnight') mc.textContent = 'nach Mitternacht geht’s weiter';
-      else if (mix.blocked === 'away') mc.textContent = 'wartet, bis alle zurück sind';
-      else if (mix.waiting?.length) mc.textContent = `warte auf ${mix.waiting.join(', ')} …`;
-      else if (mix.remaining) stop = countdown(mix.remaining, 0, (left) => { mc.textContent = left ? `weiter in ${Math.ceil(left / 1000)} s` : ''; });
-      else if (mix.next) mc.textContent = `Spiel ${Math.min(mix.index + 1, mix.total)} von ${mix.total}`; // nach dem letzten: kein „6 von 5“
-    }
     if (d.place === 1 && celebrateOnce(`results-${d.game ?? ''}-${d.total}`)) vibrate([80, 60, 80]);
-    return { destroy: () => stop() };
+    return { destroy: stop };
   },
 
   finale(el, d) {
+    if (d.wait) return waitForTv(el, d, 'finale');
     const place = d.place ?? 0;
     const win = place === 1;
     const text = win ? (d.winners > 1 ? 'Ihr teilt euch den Sieg!' : 'Du gewinnst den Abend!') : place ? `Platz ${place} von ${d.count}` : 'Siegerehrung';

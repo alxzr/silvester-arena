@@ -148,7 +148,7 @@ Im Menü der Spielleitung führt **„Abend beenden → Siegerehrung“** (Lobby
 
 ## Fernbedienung
 
-OK = weiter (Ergebnis, Siegerehrung) bzw. Pause im Spiel, Play/Pause = Pause, Menü-Taste = Ton an/aus. Läuft die Ehrung nach einem Spiel noch, zeigt das erste OK (oder „Weiter“ am Handy) gleich das fertige Ergebnis, das nächste geht weiter. Ein kleiner QR-Code auf Ergebnis und Siegerehrung lässt Nachzügler jederzeit einsteigen.
+OK = weiter (Ergebnis, Siegerehrung) bzw. Pause im Spiel, Play/Pause = Pause, Menü-Taste = Ton an/aus. Läuft die Ehrung nach einem Spiel noch, zeigt das erste OK (oder „Weiter“ am Handy) gleich das fertige Ergebnis, das nächste geht weiter. Bis der Sieger auf dem Podest steht, zeigen die Handys nur „Schau auf den Fernseher!“ – Platz und Punkte kommen erst danach (in der Siegerehrung genauso). Ein kleiner QR-Code auf Ergebnis und Siegerehrung lässt Nachzügler jederzeit einsteigen.
 
 **Notfall-Spielleitung:** Spinnt das Handy der Leitung, kann jeder mit der Fernbedienung weitermachen. In der Lobby öffnet OK ein kleines Menü – **Party-Mix starten** oder **Spiel wählen** (Steuerkreuz über die Spiel-Zettel, nur Spiele, die zur Spielerzahl passen; OK startet mit den Einstellungen des Abends bzw. Standard). Im Spiel trägt das Pausenschild **Weiter · Überspringen · Spiel beenden** (Steuerkreuz + OK, Beenden mit Rückfrage) – auch wenn das Spiel auf Mitspieler wartet. Zurück schließt Menü bzw. Rückfrage; ohne Tastendruck geht das Menü nach 30 s von selbst zu. Ist nichts offen (oder antwortet die Seite nicht binnen 0,6 s), fragt die App „Arena beenden?“.
 

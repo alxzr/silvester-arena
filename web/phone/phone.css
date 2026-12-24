@@ -346,6 +346,10 @@ body.flash::after { content: ''; position: fixed; inset: calc(56px + env(safe-ar
 
 /* ---------- Zwischenergebnis: eigener Platz groß, Rangliste, Auszeichnung als Sticker ---------- */
 .result-phone .page-body { gap: 14px; }
+/* Ehrung läuft noch am Fernseher: nur hinschauen, nichts verraten */
+.tease-tv { animation: tease 1.6s ease-in-out infinite; }
+@keyframes tease { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .tease-tv { animation: none; } }
 /* Ergebnis (ui-plan 3A): kompakte Kopfzeile, damit die ganze Tabelle bei 390 × 780 ohne Scrollen passt */
 .res-top { display: flex; align-items: center; gap: 14px; padding-top: 2px; }
 .res-face { position: relative; flex: none; animation: pop-in .45s var(--ease-pop) both; }
