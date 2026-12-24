@@ -7,7 +7,7 @@ Partyspiele für **Android TV**, gesteuert per **Handy-Browser** im selben WLAN 
 <p>
 <img src="docs/screenshots/tv-golf.jpg" alt="Neujahrs-Minigolf" width="32%">
 <img src="docs/screenshots/tv-slk-reveal.jpg" alt="Stadt, Land, Knall: Antwortkarten mit Stempeln" width="32%">
-<img src="docs/screenshots/tv-finale.jpg" alt="Siegerehrung mit Podest" width="32%">
+<img src="docs/screenshots/tv-finale.jpg" alt="Siegerehrung mit Urkunde" width="32%">
 </p>
 
 ## English summary
@@ -153,7 +153,7 @@ Zum Aufklappen – oben der Fernseher, darunter die Handys. Neu erzeugen mit `np
 </details>
 <details><summary><b>🏆 Ergebnis & Siegerehrung</b></summary><br>
 <img src="docs/screenshots/tv-results.jpg" alt="Ergebnis eines Spiels mit Auszeichnung" width="100%">
-<img src="docs/screenshots/tv-finale.jpg" alt="Siegerehrung mit Podest" width="100%">
+<img src="docs/screenshots/tv-finale.jpg" alt="Siegerehrung mit Urkunde" width="100%">
 <p><img src="docs/screenshots/phone-results.jpg" alt="Ergebnis am Handy" width="200"> <img src="docs/screenshots/phone-finale.jpg" alt="Siegerehrung am Handy" width="200"></p>
 </details>
 <details><summary><b>🎆 Mitternacht</b></summary><br>

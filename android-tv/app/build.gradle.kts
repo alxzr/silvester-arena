@@ -19,8 +19,8 @@ android {
         applicationId = "de.silvesterarena.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "3.6.0"
+        versionCode = 20
+        versionName = "3.7.0"
     }
 
     // Release-Schlüssel: android-tv/keystore.properties (nicht im Repo) nennt storeFile, storePassword,

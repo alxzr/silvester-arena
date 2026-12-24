@@ -353,7 +353,12 @@ try {
 
   // ---- Siegerehrung ----
   await anna.click('text=Siegerehrung jetzt zeigen');
-  await wait(9000); // Podest baut sich von Platz 4 bis 1 auf
+  // Erst baut sich das Podest von Platz 4 bis 1 auf, dann kommt die Urkunde mit dem Namen
+  await tv.waitForFunction(() => {
+    const n = document.querySelector('.cert-name');
+    return n && getComputedStyle(n).visibility === 'visible' && getComputedStyle(n).opacity === '1';
+  }, null, { timeout: 40000 });
+  await wait(2500);
   await snap(tv, 'tv-finale');
   await snap(anna, 'phone-finale');
   await anna.click('#next');

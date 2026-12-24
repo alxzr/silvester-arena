@@ -2,6 +2,12 @@
 
 Neueste Version oben. Die APKs gibt es auf der [Releases-Seite](https://github.com/alxzr/silvester-arena/releases).
 
+## 3.7.0 – 2026-12-24
+
+- **Minigolf mit Wegstoßen:** Triffst du die Kugel eines anderen, stößt sie weg – auch ins Wasser oder aus Versehen ins Loch. Angestoßen werden kostet keinen Schlag, und im Spiel ist eine Kugel erst nach ihrem ersten Schlag.
+- **Rangliste als kleine Show:** Nach jeder Runde fallen die Plätze vom letzten bis zum ersten, die Figuren jubeln oder ärgern sich, und wer im Abendstand überholt, zieht sichtbar vorbei. Einmal „Weiter“ springt zum Endbild, das zweite Mal geht es weiter. Das Handy verrät das Ergebnis nicht mehr vor dem Fernseher.
+- **Spannendere Auflösungen:** Bei Zeitgefühl laufen die Zeiger nacheinander, bei Schätzeisen sucht der Zeiger die Lösung, bei Hand aufs Herz rollt die Zahl ein, und bei Wer von uns fallen die Stimmen einzeln, bis der Scheinwerfer jemanden findet. Regeln und Punkte dieser vier Spiele bleiben gleich.
+
 ## 3.6.0 – 2026-12-24
 
 - **Korkenknall in 3D:** Die Dachterrasse ist jetzt eine echte Papp-Bühne mit Flaschen, Zielen, Lichterkette und Stadt in 3D, an Silvester und das ganze Jahr. Treffer, Punkte und Steuerung bleiben gleich.
