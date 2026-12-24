@@ -14,6 +14,31 @@ const MARGIN = { top: 26, bottom: 92, side: 44 }; // unten steht das Bahnschild
 const COMPILE_FRAMES = 120; // länger wartet das Vorbereiten nicht auf fertige Shader
 const FOLLOW_AFTER_S = 1.2; // so lange bleibt die Kamera nach dem Einlochen am Loch
 
+/**
+ * Wohin die Kamera schaut: auf den rollenden Ball. Rollen mehrere, auf ihre Mitte nach Tempo gewichtet – so wandert der
+ * Blick beim Stoß ohne Sprung vom einen zum anderen. @returns {number[]|null} [x, y, eng] siehe GolfScene.moveCamera
+ */
+export function focusOf(balls) {
+  let one = null;
+  let n = 0;
+  let sum = 0;
+  let x = 0;
+  let y = 0;
+  let spread = 0;
+  for (const { ball: b } of balls) {
+    if (!b.moving) continue;
+    const w = Math.hypot(b.vx, b.vy) + 1;
+    if (one) spread = Math.max(spread, Math.hypot(b.x - one.x, b.y - one.y));
+    one = one ?? b;
+    n++;
+    sum += w;
+    x += b.x * w;
+    y += b.y * w;
+  }
+  if (n < 2) return one && [one.x, one.y, 1];
+  return [x / sum, y / sum, Math.max(0.35, 1 - spread / 1100)];
+}
+
 export class View3d {
   /**
    * @param {{host?:HTMLElement, overlay?:HTMLElement, players:{id:string,name:string,color:string}[], season:boolean,
@@ -24,7 +49,8 @@ export class View3d {
     Object.assign(this, { standard: STANDARD, ...o });
     this.labels = {};
     this.images = {};
-    this.trail = [];
+    this.trails = {}; // id → letzte Punkte des rollenden Balls
+    this.sinking = {};
     this.openRenderer(this.wantedQuality());
     this.perf.wantExtras?.(this.standard !== 'mittel'); // mehr als „mittel“ ist Kür: fällt zuerst weg
   }
@@ -190,8 +216,8 @@ export class View3d {
     this.pool.sweep();
     this.renderer.renderLists.dispose();
     this.renderer.shadowMap.needsUpdate = true;
-    this.trail.length = 0;
-    this.sinking = null;
+    this.trails = {};
+    this.sinking = {};
     this.spots = {};
     this.plateSpot = null;
   }
@@ -208,15 +234,23 @@ export class View3d {
       const at = ball.splashAt ?? [ball.x, ball.y];
       s.actors.ripple(at[0], at[1], t, { sunkIn: 9 });
       if (lively) bits.add(at[0], at[1], t, { n: 26, colors: ['#cfeaff', '#8fd0f5'], spread: 120, up: 260, size: 5, life: 0.8 });
-      this.trail.length = 0;
+      this.trails[id] = [];
     }
     if (e === 'sunk') {
-      this.sinking = { id, t0: t, from: [ball.x, ball.y] };
+      this.sinking[id] = { t0: t, from: [ball.x, ball.y] };
       s.actors.ripple(s.course.hole[0], s.course.hole[1], t, { color: '#fff4dc' });
     }
     if (e === 'wall' && lively && s.world.railSnow && ball.hit > 160) {
       bits.add(ball.x, ball.y, t, { n: Math.min(12, Math.round(ball.hit / 60)), colors: ['#ffffff'], spread: 90, up: 130, size: 4.5, life: 0.7, y0: 24 });
     }
+  }
+
+  /** Zwei Bälle prallen aufeinander: heller Ring, dazu ein paar Schnipsel. */
+  spark(x, y, colors, strength, t) {
+    const a = this.scene?.actors;
+    if (!a) return;
+    a.ripple(x, y, t, { color: '#ffffff' });
+    if (!this.calm) a.bits.add(x, y, t, { n: Math.round(5 + 9 * strength), colors, spread: 70 + 90 * strength, up: 110 + 110 * strength, size: 5.5, life: 0.6, y0: 12, flat: true });
   }
 
   /** Papierschnipsel (Einlochen). */
@@ -245,25 +279,21 @@ export class View3d {
     const h = Math.round((w * H) / W);
     if (this.canvas.width !== w || this.canvas.height !== h) this.renderer.setSize(w, h, false);
 
-    const cur = state.balls.find((o) => o.active);
-    const b = cur?.ball;
-    const rolling = !!b?.moving;
-    this.track(b, rolling, state, t);
-    const late = this.sinkingAt(t);
-    const target = rolling ? [b.x, b.y] : late && !state.aim ? this.course.hole : null;
-    s.update({ ...state, trail: this.trail, sinking: this.sinking, target }, t, dt);
+    for (const o of state.balls) this.track(o, state, t);
+    const target = focusOf(state.balls) ?? (this.sinkingAt(t) && !state.aim ? this.course.hole : null);
+    s.update({ ...state, trails: this.trails, sinking: this.sinking, target }, t, dt);
     this.renderer.render(s.root, s.camera);
     this.drawLabels(state, dt, W, H);
   }
 
   /** Läuft das Einlochen (samt Blick aufs Loch) gerade noch? */
   sinkingAt(t) {
-    return !!this.sinking && t - this.sinking.t0 < FOLLOW_AFTER_S;
+    return Object.values(this.sinking).some((o) => t - o.t0 < FOLLOW_AFTER_S);
   }
 
-  track(b, rolling, state, t) {
-    const line = this.trail;
-    if (!rolling) {
+  track({ id, ball: b, active }, state, t) {
+    const line = this.trails[id] ?? (this.trails[id] = []);
+    if (!b.moving) {
       if (line.length) line.splice(0, 2);
       return;
     }
@@ -273,7 +303,7 @@ export class View3d {
     if (line.length > 16) line.shift();
     if (zoneAt(this.course, b.x, b.y)?.type !== 'snow') return;
     const { actors, rnd, season } = this.scene;
-    actors.dent(b.x, b.y);
+    if (active) actors.dent(b.x, b.y); // eine Rille genügt: die des geschlagenen Balls
     if (!state.calm && Math.hypot(b.vx, b.vy) > 60 && rnd() < 0.5) {
       actors.bits.add(b.x, b.y, t, { n: 2, colors: [season ? '#ffffff' : '#f0d79a'], spread: 50, up: 110, size: 4, life: 0.5, drift: [b.vx * 0.2, b.vy * 0.2] });
     }

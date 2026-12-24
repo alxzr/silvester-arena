@@ -20,7 +20,7 @@
 //   head.setSeats([{ id, score, lead, off, active, done, dots, gain }]); // Action-Spiele: alles je Platz vorgegeben
 //   head.setExtra(html);                    // kleines Feld vor den Plätzen (z. B. Rekord im Solo-Spiel)
 //   head.setNote('Ben ist dran');           // kurzer Text neben der Kapsel
-//   head.cheer(id)                          // Gesicht jubelt kurz (bei Punktgewinn von selbst)
+//   head.cheer(id)                          // Gesicht jubelt kurz (bei Punktgewinn von selbst); cheer(id, 'autsch') leidet kurz
 //   head.chip(id)                           // Element des Platzes (Ziel für fliegende Punkte)
 // Stile: tv.css, Abschnitt „Gemeinsame Kopfleiste“. Es gibt nur diese eine Kopfleiste (Rundenspiele, Golf,
 // Korkenknall, Haubenalarm, Malen & Raten).
@@ -142,12 +142,13 @@ export class StageHead {
     if (!face.timer) this.showMood(id, mood);
   }
 
-  /** Punkte geholt: kurz jubeln, dann zurück zur Grundstimmung. */
-  cheer(id) {
+  /** Punkte geholt: kurz jubeln (oder eine andere Stimmung zeigen), dann zurück zur Grundstimmung. */
+  cheer(id, mood = 'jubel') {
     if (!this.moods) return;
     const face = this.faces[id] ?? (this.faces[id] = { base: 'normal', timer: 0 });
     clearTimeout(face.timer);
-    if (!face.timer) this.showMood(id, 'jubel');
+    if (!face.timer || face.brief !== mood) this.showMood(id, mood);
+    face.brief = mood;
     face.timer = setTimeout(() => {
       face.timer = 0;
       this.showMood(id, face.base);

@@ -37,6 +37,9 @@ web/                 Gesamte Oberfläche + Spiellogik (HTML/JS, kein Build-Schri
   games/tiel/        Haubenalarm: diorama.js Baukasten (Perspektive, Pappkanten, Schatten, Landeflächen) ·
                      rooms.js die vier festen Kulissen, einmal beim Start gemalt · scenes.js bewegliche Kulissenteile ·
                      render.js Vögel, Futter, Effekte
+  games/golf/physics.js  Minigolf-Physik ohne DOM, feste Schritte (STEP): step() bewegt einen Ball, collideBalls() stößt zwei
+  games/golf/logic.js    Züge, Schläge, Wertung; wer im Spiel ist (inPlay), Aufräumen am Zugende (settle) – ein Schlag ohne
+                     Berührung muss bitgleich bleiben wie mit einem einzelnen Ball (Differenztest in test/golf-stoss.test.mjs)
   games/golf/render.js  Minigolf in 2D (Rückfall, wenn 3D nicht geht) und gemeinsame Rechnungen (Pfeillänge, Tafel)
   games/golf/3d/     Minigolf in 3D (three.js, nur am TV und erst fürs Spiel geladen): view.js Fläche, Stufen, Schilder ·
                      scene.js Szene und Kamera · field.js Rasen, Zonen, Banden · obstacles.js Hindernisse ·

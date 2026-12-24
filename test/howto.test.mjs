@@ -94,6 +94,8 @@ test('zu zweit: nur die Varianten, die zu zweit gewertet werden', () => {
   assert.match(section('timing', 2, 'points'), /\+1/);
   assert.match(section('golf', 2, 'special'), /Nach 40 Sekunden/);
   assert.match(text('golf', 2), /reihum/);
+  assert.match(section('golf', 2, 'special'), /stoßen sich weg/);
+  assert.ok(!text('golf', 1).includes('stoßen sich weg'));
   assert.match(section('tiel', 2, 'special'), /ein Computer-Sittich/);
   assert.match(howtoOf(gameById('draw'), 2).goal, /dein Gegenüber/);
 });

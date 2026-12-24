@@ -1,6 +1,6 @@
 // Minigolf – Handy-Ansichten (Zielpad: in Schlagrichtung ziehen). Rasen, Ball und Pfeil sehen aus wie auf der Bahn am
 // Fernseher, sind aber gemalt (2D). Zustände als Papierkarten/Stempel. Stile: web/games/golf/phone.css (alles unter .golf-ph).
-import { esc, h, countdown } from '../../phone/ui.js';
+import { esc, h, countdown, vibrate, attention } from '../../phone/ui.js';
 import { badge } from '../../shared/art.js';
 
 const HELP = 'Irgendwo antippen und <b>in Schlagrichtung ziehen</b> – je weiter, desto fester. Loslassen = Schlag';
@@ -81,7 +81,7 @@ function stats(d, aiming) {
 
 function waitCard(x) {
   const st = x.state ?? 'other';
-  if (st === 'done') return `<div class="gp-card paper ink tilt-l"><span class="stamp good slam">Eingelocht!</span><p>Warte auf die anderen …</p></div>`;
+  if (st === 'done') return `<div class="gp-card paper ink tilt-l"><span class="stamp good slam">Eingelocht!</span><p>${x.gift ? `Danke, ${esc(x.gift)}! ` : ''}Warte auf die anderen …</p></div>`;
   if (st === 'picked') return `<div class="gp-card paper ink tilt-l"><span class="stamp neutral">Aufgehoben</span><p>Warte auf die anderen …</p></div>`;
   if (st === 'intro') return `<div class="gp-card paper ink tilt-r">${badge('golf')}<span class="kicker">Gleich geht's los</span><h2>${esc(x.text)}</h2><p>Schau auf den Fernseher.</p></div>`;
   if (st === 'card') return `<div class="gp-card paper ink tilt-r">${badge('golf')}<h2>Zwischenstand</h2><p>Die Zählkarte hängt am Fernseher.</p></div>`;
@@ -97,6 +97,14 @@ function waitCard(x) {
 let prepared = null;
 let leaving = 0;
 const PREP_HELP = '<b>Vorzielen:</b> ziehen und loslassen – bist du dran, tippst du nur noch <b>Schlag!</b>';
+
+/** Der eigene Ball wurde weggestoßen: spürbar machen (iPhones vibrieren nicht, dort Ton und Blitz). */
+function onEvent(msg) {
+  if (msg.event !== 'golf.push') return;
+  if (navigator.vibrate) vibrate([50, 40, 90]);
+  else attention();
+}
+const pushedText = (by) => `<b>${esc(by)}</b> hat deinen Ball weggeschubst`;
 
 /** Vorbereiteter Schlag für diesen Schlüssel – ein alter (anderer Zug, andere Partie) wird dabei verworfen. */
 function preparedFor(key) {
@@ -132,7 +140,7 @@ function waitView(el, d) {
       const root = el.firstElementChild;
       root.querySelector('.gp-stats').outerHTML = stats(x, false);
       root.querySelector('.gp-card').outerHTML = waitCard(x);
-      pad.setKey(x.prep);
+      pad.set(x);
       return;
     }
     pad?.destroy();
@@ -147,15 +155,16 @@ function waitView(el, d) {
       <div class="prepad"><canvas></canvas><span class="gp-mode">Vorzielen</span><div class="gp-power" hidden><span>Stärke</span><b>0 %</b></div>
         ${TIP}<button class="gp-clear" hidden>Verwerfen</button>${DEMO}<div class="help">${PREP_HELP}</div></div></div>`);
     el.append(root);
-    pad = prepPad(root.querySelector('.prepad'), x.prep);
+    pad = prepPad(root.querySelector('.prepad'), x);
   };
   render(d);
-  return { update: render, destroy: () => { pad?.destroy(); leave(); } };
+  return { update: render, event: onEvent, destroy: () => { pad?.destroy(); leave(); } };
 }
 
 /** Pad im Wartezustand: Ziehen speichert den Schlag (nichts geht an den TV). */
-function prepPad(padEl, key0) {
-  let key = key0;
+function prepPad(padEl, { prep, pushed: by }) {
+  let key = prep;
+  let pushed = by ?? null;
   const clear = padEl.querySelector('.gp-clear');
   const help = padEl.querySelector('.help');
   const demo = padEl.querySelector('.gp-demo');
@@ -165,7 +174,8 @@ function prepPad(padEl, key0) {
     const teach = !ok && taught !== matchOf(key);
     demo.hidden = !teach;
     help.hidden = teach;
-    help.innerHTML = ok ? `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – bist du dran, nur noch <b>Schlag!</b> tippen. Neu ziehen überschreibt.` : PREP_HELP;
+    if (pushed) help.innerHTML = `${pushedText(pushed)}. ${ok ? 'Passt dein Schlag noch? Neu ziehen überschreibt.' : 'Schau, wo er jetzt liegt, und ziel vor.'}`;
+    else help.innerHTML = ok ? `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – bist du dran, nur noch <b>Schlag!</b> tippen. Neu ziehen überschreibt.` : PREP_HELP;
     if (ok) pad.show(prepared);
     else pad.reset();
   };
@@ -189,10 +199,12 @@ function prepPad(padEl, key0) {
   });
   show();
   return {
-    setKey(k) {
-      if (k === key) return;
-      key = k;
-      show();
+    set(x) {
+      const by = x.pushed ?? null;
+      if (x.prep === key && by === pushed) return;
+      key = x.prep;
+      pushed = by;
+      if (!pad.busy()) show(); // sonst nach dem Loslassen
     },
     destroy: () => pad.destroy(),
   };
@@ -210,6 +222,7 @@ function aimView(el, d, api) {
   api.attention();
   let turn = d.turn;
   let key = d.prep;
+  let pushed = d.pushed;
   let stopTimer = () => {};
   const cap = root.querySelector('.time-capsule');
   let shown = null;
@@ -236,7 +249,7 @@ function aimView(el, d, api) {
    * Ruhezustand ohne vorbereiteten Schlag: beim ersten Zug der Partie die Erklärung, sonst der Hinweis.
    * Eine Meldung (abgebrochen, zu schwach) geht vor – sonst bliebe sie hinter der Erklärung unsichtbar.
    */
-  const idleHelp = (text = HELP) => {
+  const idleHelp = (text = pushed ? `${pushedText(pushed)} – ziel von der neuen Stelle` : HELP) => {
     const teach = !done && text === HELP && taught !== matchOf(key);
     demo.hidden = !teach;
     help.hidden = teach;
@@ -266,7 +279,7 @@ function aimView(el, d, api) {
     demo.hidden = true;
     pad.show(prepared);
     help.hidden = false;
-    help.innerHTML = `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – <b>Schlag!</b> tippen oder neu ziehen`;
+    help.innerHTML = pushed ? `${pushedText(pushed)}. <b>Schlag!</b> tippen oder neu ziehen` : `Vorgemerkt: <b>${Math.round(prepared.power * 100)} %</b> – <b>Schlag!</b> tippen oder neu ziehen`;
     const p = { action: 'aim', angle: prepared.angle, power: prepared.power };
     api.gameVolatile(p);
     clearTimeout(resend);
@@ -303,10 +316,12 @@ function aimView(el, d, api) {
   if (!applyPrep()) idleHelp();
 
   return {
+    event: onEvent,
     update(nd) {
       root.firstElementChild.outerHTML = stats(nd, true);
       startTimer(nd);
       key = nd.prep;
+      pushed = nd.pushed;
       // Neuer Zug (oder Schlag ging verloren): Pad wieder freigeben
       if (nd.turn !== turn || done) {
         turn = nd.turn;
@@ -554,6 +569,7 @@ function makePad(pad, opts = {}) {
       place(p);
       paint();
     },
+    busy: () => pointer !== null,
     reset() {
       stored = null;
       if (pointer === null) start = cur = null;

@@ -181,7 +181,10 @@ export class GolfScene {
     cam.updateMatrixWorld();
   }
 
-  /** Dem rollenden Ball sanft nachgehen, sonst zügig zurück in die ruhige Gesamtansicht. */
+  /**
+   * Dem rollenden Ball sanft nachgehen, sonst zügig zurück in die ruhige Gesamtansicht.
+   * target: [x, y, eng] – eng 0…1: rollen mehrere Bälle weit auseinander, bleibt die Kamera näher an der Gesamtansicht
+   */
   moveCamera(dt, target, calm) {
     const h = this.home;
     if (calm) {
@@ -189,10 +192,11 @@ export class GolfScene {
       this.look = null;
     } else {
       const k = 1 - Math.exp(-dt * (target ? 2.2 : 4));
-      this.follow += ((target ? 1 : 0) - this.follow) * k;
+      const near = target?.[2] ?? 1;
+      this.follow += ((target ? near : 0) - this.follow) * k;
       if (Math.abs(this.follow) < 0.002 && !target) this.follow = 0;
       if (!this.look) this.look = [h.x, h.z];
-      const go = target ? [h.x + (X(target[0]) - h.x) * FOLLOW.x, h.z + (Z(target[1]) - h.z) * FOLLOW.z] : [h.x, h.z];
+      const go = target ? [h.x + (X(target[0]) - h.x) * FOLLOW.x * near, h.z + (Z(target[1]) - h.z) * FOLLOW.z * near] : [h.x, h.z];
       for (const i of [0, 1]) {
         this.look[i] += (go[i] - this.look[i]) * k;
         if (!target && Math.abs(this.look[i] - go[i]) < 0.3) this.look[i] = go[i];
@@ -210,8 +214,8 @@ export class GolfScene {
 
   /**
    * Bild vorbereiten (alles bewegen), ohne zu rendern.
-   * @param {{balls:{id:string, ball:object, active:boolean, waiting:boolean}[], time:number, aim:object|null, trail:number[][],
-   *   sinking:{id:string,t0:number,from:number[]}|null, playing:boolean, target:number[]|null, calm:boolean}} state
+   * @param {{balls:{id:string, ball:object, active:boolean, waiting:boolean}[], time:number, aim:object|null, trails:Record<string, number[][]>,
+   *   sinking:Record<string, {t0:number,from:number[]}>|null, playing:boolean, target:number[]|null, calm:boolean}} state
    * @param {number} t Bilduhr in s
    */
   update(state, t, dt) {

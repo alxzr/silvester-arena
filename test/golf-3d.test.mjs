@@ -24,7 +24,7 @@ before(async () => {
   });
   globalThis.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => g }) };
   D = {};
-  for (const m of ['materials', 'textures', 'field', 'obstacles', 'scene', 'pool', 'shapes', 'support', 'worlds', 'labels', 'shadows', 'sets', 'props']) Object.assign(D, await import(`../web/games/golf/3d/${m}.js`));
+  for (const m of ['materials', 'textures', 'field', 'obstacles', 'scene', 'pool', 'shapes', 'support', 'worlds', 'labels', 'shadows', 'sets', 'props', 'view']) Object.assign(D, await import(`../web/games/golf/3d/${m}.js`));
   D.T = await import('../web/vendor/three.module.min.js');
 });
 after(() => {
@@ -52,7 +52,7 @@ function build(course, no, season, quality, pool, sun) {
   const s = new D.GolfScene(course, { no, season, players: PLAYERS, pool, sun, quality });
   s.fit(1920, 992, { top: 26, bottom: 92, side: 44 });
   const balls = PLAYERS.map((p, i) => ({ id: p.id, ball: makeBall(course.tee), active: i === 0, waiting: i > 0 }));
-  for (const t of [1, 1.05, 1.4]) s.update({ balls, time: t, aim: { angle: 0.4, power: 0.7 }, playing: true, calm: false, trail: [], sinking: null, target: null }, t, 0.05);
+  for (const t of [1, 1.05, 1.4]) s.update({ balls, time: t, aim: { angle: 0.4, power: 0.7 }, playing: true, calm: false, trails: {}, sinking: null, target: null }, t, 0.05);
   return s;
 }
 
@@ -121,7 +121,7 @@ test('Kulisse: jedes geplante Stück hat Platz, nichts steht auf der Bahn oder v
       looks.set(kinds, tag);
       const { x0, y0, x1, y1 } = s.box;
       const eyes = [null, [x0, y0], [x1, y0], [x0, y1], [x1, y1]].map((target) => {
-        for (let k = 0; k < 90; k++) s.update({ balls: [], time: 2 + k / 20, aim: null, playing: true, calm: false, trail: [], sinking: null, target }, 2 + k / 20, 0.05);
+        for (let k = 0; k < 90; k++) s.update({ balls: [], time: 2 + k / 20, aim: null, playing: true, calm: false, trails: {}, sinking: null, target }, 2 + k / 20, 0.05);
         assert.ok(target ? s.follow > 0.9 : Math.abs(s.follow) < 0.01);
         assert.ok(Number.isFinite(s.camera.position.x + s.camera.position.y + s.camera.position.z));
         return s.camera.position.clone();
@@ -142,6 +142,33 @@ test('Kulisse: jedes geplante Stück hat Platz, nichts steht auf der Bahn oder v
     });
     pool.dispose();
   }
+});
+
+test('Mehrere rollende Bälle: Kamera wandert ohne Sprung, jeder hat Spur, Schatten und volle Farbe; aufgehobene sind weg', () => {
+  const at = (x, y, vx = 0) => Object.assign(makeBall([x, y]), { vx, moving: vx > 0 });
+  const list = (...balls) => balls.map((ball) => ({ ball }));
+  assert.equal(D.focusOf(list(at(1, 1))), null);
+  assert.deepEqual(D.focusOf(list(at(1, 1), at(500, 300, 400))), [500, 300, 1]);
+  // Stoß: Schwung wechselt den Ball, der Blick bleibt an der Stelle
+  const [x] = D.focusOf(list(at(500, 300, 30), at(522, 300, 570)));
+  assert.ok(x > 500 && x < 522);
+  assert.ok(D.focusOf(list(at(100, 300, 300), at(1500, 300, 300)))[2] < 0.5, 'weit auseinander: Kamera bleibt weiter weg');
+
+  const pool = new D.Pool(D.QUALITY.mittel);
+  const s = new D.GolfScene(COURSES[0], { no: 1, season: false, players: PLAYERS, pool, sun: new D.Sun(512), quality: D.QUALITY.mittel });
+  s.fit(1920, 992, { top: 26, bottom: 92, side: 44 });
+  const balls = PLAYERS.map((p, i) => ({ id: p.id, ball: at(500 + 60 * i, 450, i < 2 ? 200 : 0), active: i === 0, waiting: false }));
+  balls[3].ball.off = true;
+  const line = [[400, 450], [420, 450], [440, 450]];
+  s.update({ balls, time: 1, aim: null, playing: false, calm: false, trails: { p0: line, p1: line, p2: [] }, sinking: {}, target: [530, 450, 0.8] }, 1, 0.05);
+  const views = PLAYERS.map((p) => s.actors.balls[p.id]);
+  assert.deepEqual(views.map((v) => v.mesh.visible), [true, true, true, false]);
+  assert.deepEqual(views.slice(0, 3).map((v) => v.material.opacity === 1), [true, true, false]);
+  assert.deepEqual(views.slice(0, 3).map((v) => v.mesh.castShadow), [true, true, false]);
+  assert.equal(s.actors.shades.count, 3);
+  assert.equal(s.actors.trail.quads, 4);
+  assert.equal(s.actors.pulse.visible, false);
+  s.dispose();
 });
 
 test('Glanz und Relief: nur wo die Stufe es hergibt, sonst ist das Relief in die Farbe gemalt', () => {

@@ -130,6 +130,7 @@ export const FX_MIX = {
   plop: { tier: 'B', db: 13, duck: 0.75 },
   boing: { tier: 'B', db: 19, duck: 0.75 },
   bump: { tier: 'B', db: 14, duck: 0.8 },
+  klack: { tier: 'B', db: 17.5, duck: 0.75 },
   wall: { tier: 'B', db: 21, duck: 0.8 },
   // C – Ticks und Kleinkram
   tick: { tier: 'C', db: 21.5, duck: 0.85 },
@@ -293,6 +294,12 @@ export const sound = {
     noise({ dur: 0.05, vol: 0.04 + 0.16 * strength, band: 3200 + 2000 * strength, q: 3 });
     tone({ freq: 1870, dur: 0.22 + 0.2 * strength, vol: 0.04 + 0.06 * strength });
     tone({ freq: 2810, dur: 0.2, vol: 0.01 + 0.05 * strength });
+  }),
+  // Ball gegen Ball: trockenes Klacken wie beim Billard
+  klack: fx('klack', (strength = 0.5) => {
+    noise({ dur: 0.05, vol: 0.05 + 0.2 * strength, band: 2600 + 1200 * strength, q: 2.5 });
+    tone({ freq: 1180 + 420 * strength, to: 900, dur: 0.05, type: 'triangle', vol: 0.07 + 0.16 * strength });
+    tone({ freq: 2350 + 500 * strength, dur: 0.05, vol: 0.02 + 0.06 * strength, detune: 0 });
   }),
   rim: fx('rim', (strength = 0.5) => {
     tone({ freq: 1500 + 500 * strength, to: 1350, dur: 0.05, type: 'triangle', vol: 0.065 + 0.045 * strength });

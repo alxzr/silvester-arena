@@ -54,7 +54,8 @@ class Ball {
   update(b, { active, waiting, sink, from }, dt, simDt) {
     const s = this.s;
     const [hx, hy] = s.course.hole;
-    this.visible = !b.sunk || sink !== null;
+    this.visible = !b.off && (!b.sunk || sink !== null);
+    const bright = active || b.moving; // auch wer weggestoßen wird, ist voll zu sehen und wirft Schatten
     this.mesh.visible = this.visible;
     this.ghost.visible = false;
     if (!this.visible) return;
@@ -76,12 +77,12 @@ class Ball {
     this.at = [x, y, h];
     this.mesh.position.set(X(x), h, Z(y));
     this.mesh.quaternion.copy(this.spin);
-    this.mesh.castShadow = s.quality.live && active;
-    this.mesh.renderOrder = active ? 5 : 3;
-    this.material.opacity = active || b.sunk ? 1 : waiting ? WAITING : IDLE;
-    this.material.depthWrite = active;
+    this.mesh.castShadow = s.quality.live && bright;
+    this.mesh.renderOrder = active ? 5 : bright ? 4 : 3;
+    this.material.opacity = bright || b.sunk ? 1 : waiting ? WAITING : IDLE;
+    this.material.depthWrite = bright;
     const cup = Math.hypot(b.x - hx, b.y - hy);
-    if (active && !b.sunk && cup > HOLE_R + BALL_VIEW_R) {
+    if (bright && !b.sunk && cup > HOLE_R + BALL_VIEW_R) {
       this.ghost.visible = true;
       this.ghost.renderOrder = 7;
       this.ghost.position.copy(this.mesh.position);
@@ -160,7 +161,7 @@ export class Actors {
       s.root.add(q.mesh);
       return q;
     };
-    this.trail = strip(24, 'Spur', 2);
+    this.trail = strip(16 * players.length, 'Spur', 2);
     this.groove = strip(40, 'Rille', 1);
     this.arrow = strip(90, 'Pfeil', 8, { depthTest: false, toneMapped: false });
     this.grooves = [];
@@ -178,12 +179,13 @@ export class Actors {
     if (last && Math.hypot(last[0] - x, last[1] - y) > 60) this.grooves.length = 0;
     this.grooves.push([x, y]);
     if (this.grooves.length > 40) this.grooves.shift();
+    this.groove.reset();
     this.ribbon(this.groove, this.grooves, 5.6, () => 6.5, () => this.s.season ? [0.32, 0.42, 0.75, 0.6] : [0.42, 0.24, 0.06, 0.5]);
+    this.groove.flush();
   }
 
-  /** Band entlang von Punkten auf dem Boden; width, color: Funktionen des Anteils 0…1. */
+  /** Band entlang von Punkten auf dem Boden an den Streifen anhängen; width, color: Funktionen des Anteils 0…1. */
   ribbon(strip, pts, lift, width, color) {
-    strip.reset();
     let prev = null;
     pts.forEach((p, i) => {
       const a = pts[Math.max(0, i - 1)];
@@ -198,7 +200,6 @@ export class Actors {
       if (prev) strip.quad(prev[0], cur[0], cur[1], prev[1], prev[2], cur[2], cur[2], prev[2]);
       prev = cur;
     });
-    strip.flush();
   }
 
   /** Zielpfeil: weiß mit Rand in Spielerfarbe und Tinte, dahinter die gepunktete Verlängerung. */
@@ -250,8 +251,9 @@ export class Actors {
     let n = 0;
     for (const o of state.balls) {
       const view = this.balls[o.id];
-      const sinking = state.sinking && state.sinking.id === o.id && !state.calm ? (t - state.sinking.t0) / SINK_S : Infinity;
-      view.update(o.ball, { active: o.active, waiting: o.waiting, sink: sinking >= 0 && sinking <= 1 ? sinking : null, from: state.sinking?.from }, dt, simDt);
+      const fall = state.sinking?.[o.id];
+      const sinking = fall && !state.calm ? (t - fall.t0) / SINK_S : Infinity;
+      view.update(o.ball, { active: o.active, waiting: o.waiting, sink: sinking >= 0 && sinking <= 1 ? sinking : null, from: fall?.from }, dt, simDt);
       if (view.visible && view.shade) this.shades.setMatrixAt(n++, s.matrix(view.mesh.position.x + 2, s.height(o.ball.x, o.ball.y) + 1.9, view.mesh.position.z + 2, 0, view.shade, 1));
     }
     this.shades.count = n;
@@ -269,9 +271,15 @@ export class Actors {
     }
     this.setArrow(cur?.ball, idle ? state.aim : null, cur ? this.colors[cur.id] : '#fff');
 
-    const c = cur ? this.balls[cur.id].color : [1, 1, 1];
-    const pts = state.trail ?? [];
-    if (pts.length || this.trail.quads) this.ribbon(this.trail, pts, 2.6, (f) => 1 + f * 9, (f) => [c[0], c[1], c[2], f * f * 0.65]);
+    const trails = Object.entries(state.trails ?? {}).filter(([, pts]) => pts.length);
+    if (trails.length || this.trail.quads) {
+      this.trail.reset();
+      for (const [id, pts] of trails) {
+        const c = this.balls[id].color;
+        this.ribbon(this.trail, pts, 2.6, (f) => 1 + f * 9, (f) => [c[0], c[1], c[2], f * f * 0.65]);
+      }
+      this.trail.flush();
+    }
 
     const w = this.waveAt;
     const age = w ? t - w.t0 : Infinity;
