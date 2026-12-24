@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreTimes, planRounds, precisionPoints, fmtSec } from '../web/games/timing/logic.js';
+import { scoreTimes, planRounds, precisionPoints, fmtSec, revealPlan, wayOff } from '../web/games/timing/logic.js';
 
 test('Genauigkeit gibt Punkte, die Genauesten +1', () => {
   const { gains, order } = scoreTimes(10, { a: 10.03, b: 9.8, c: 11.2, d: 14 });
@@ -216,4 +216,42 @@ test('TV-Rampe: vor dem START „bereit?“ statt „überlegt“', async () => 
   assert.match(g.game.statusMark('p1'), /bereit\?/);
   g.msg('p1', { action: 'started', round: 0 });
   assert.match(g.game.statusMark('p1'), /zählt/);
+});
+
+test('Zeitplan: Zeiger starten nacheinander, der Genaueste zuletzt; Wecker und Feder nur bei Anlass', () => {
+  const order = [{ err: 0.02 }, { err: 0.4 }, { err: 0.9 }, { err: 4 }];
+  const plan = revealPlan(10, order);
+  for (let i = 1; i < 4; i++) assert.ok(plan.hands[i] < plan.hands[i - 1]);
+  assert.equal(plan.ring, plan.stops[0]);
+  assert.equal(plan.spring, plan.stops[3]);
+  assert.ok(plan.rowsAt > plan.stops[0] && plan.endAt <= 4.7);
+  const calm = revealPlan(10, order.slice(1, 3));
+  assert.equal(calm.ring, null);
+  assert.equal(calm.spring, null);
+  assert.equal(revealPlan(10, []).endAt, 0);
+  assert.equal(wayOff(4, 1.4), false);
+  assert.equal(wayOff(18, 3.7), true);
+});
+
+test('TV: Solange jemand zählt, gibt der Ton keinen Takt vor – keine Musik, kein Ticken, keine Spannung', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/timing/tv.js')).default;
+  const log = [];
+  const sound = new Proxy({}, { get: (_, k) => (...a) => log.push([k, ...a]) });
+  const g = run(def, players(2), { rounds: 3 }, { sound });
+  g.advance(4000);
+  assert.equal(g.game.phase, 'answer');
+  assert.deepEqual(log.filter(([k]) => k === 'mood').pop(), ['mood', 'none'], 'Musik schweigt schon vor dem START');
+  // Kurz vor Ablauf starten: Hier tickten sonst die letzten zehn Sekunden
+  g.advance(g.game.deadline - g.clock.now() - 9000);
+  g.msg('p1', { action: 'started', round: 0 });
+  const from = log.findIndex((_, i) => i >= log.length - 1);
+  assert.deepEqual(log[from], ['tension', false]);
+  log.length = 0;
+  g.advance(6000);
+  assert.deepEqual(log, [], 'völlige Stille beim Zählen');
+  g.msg('p1', { action: 'answer', round: 0, value: 6 });
+  g.game.reveal();
+  assert.deepEqual(log.filter(([k]) => k === 'mood').pop(), ['mood', null], 'Musik kommt zurück');
+  assert.equal(g.error, null);
 });

@@ -2,12 +2,13 @@
 import { seasonInfo } from '../kit/season.js';
 import { RoundGame, ROW_STEP } from '../kit/rounds.js';
 import { resultLines } from '../kit/result-lines.js';
-import { scoreTimes, planRounds, fmtSec, precisionLabel, applyFactor, FINAL_FACTOR, PRECISION, BEST_MAX_ERR } from './logic.js';
+import { scoreTimes, planRounds, fmtSec, precisionLabel, applyFactor, revealPlan, FINAL_FACTOR, PRECISION, BEST_MAX_ERR } from './logic.js';
 import { lowestOf } from '../../core/highlights.js';
 import { icon } from '../../shared/icons.js';
 import { avatarHtml } from '../../tv/avatar.js';
 import { esc } from '../../tv/dom.js';
 import { MIX_SHORT } from '../../core/mix.js';
+import { scrapsHtml } from '../kit/scraps.js';
 import { SOLO_RECORD } from '../kit/howto.js';
 
 const ROUNDS = [5, 8, 12];
@@ -54,7 +55,7 @@ export default {
 class TimingTv extends RoundGame {
   constructor(ctx) {
     // Keine Nachzügler-Bremse (finishMs: 0): Hier ist die Zeit das Spiel – eine gekürzte Frist schnitte laufende Stoppuhren ab.
-    super(ctx, { title: 'Zeitgefühl', answerMs: 30000, revealMs: 8000, className: 'timing', finishMs: 0 });
+    super(ctx, { title: 'Zeitgefühl', answerMs: 30000, revealMs: 8000, className: 'timing', finishMs: 0, staged: true });
     this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.timing.rounds ? ctx.options.rounds : 8; // Party-Mix „Kurz“: weniger
     this.season = seasonInfo(ctx).season; // Countdown-Runde nur in der Saison mit Mitternacht/🎆
     this.errors = {}; // id → Summe der Abweichungen
@@ -75,6 +76,8 @@ class TimingTv extends RoundGame {
     this.coverTimer = null;
     this.fakeT0 = null;
     super.openAnswers();
+    // Musik hat einen Takt, an dem man mitzählen könnte: Solange gestoppt wird, ist sie still
+    this.ctx.sound.mood?.('none');
     // Blind-Runde: Tuch liegt von Anfang an drauf; sonst fällt es, sobald jemand gestartet hat.
     // Störuhr: kein Tuch – die (falsche) Uhr soll ja sichtbar laufen
     this.stopFake();
@@ -84,6 +87,17 @@ class TimingTv extends RoundGame {
   render() {
     if (this.phase !== 'answer' && this.phase !== 'closing') this.cover(this.phase === 'intro');
     super.render();
+  }
+
+  reveal() {
+    if (this.phase !== 'reveal') this.ctx.sound.mood?.(null); // Musik wieder an
+    super.reveal();
+  }
+
+  /** Läuft irgendwo eine Uhr, gibt der Fernseher keinen Laut: keine Sekunden-Ticks, keine Spannungsmusik. */
+  tick() {
+    if (this.phase !== 'answer' || !this.running.size) return super.tick();
+    if (this.ctx.now() >= this.deadline) this.reveal();
   }
 
   /** Liegt das Tuch von Anfang an drauf? (blind, außer bei der Störuhr) */
@@ -154,6 +168,10 @@ class TimingTv extends RoundGame {
     if (msg.action === 'started') {
       if (this.phase !== 'answer' || msg.round !== this.index || this.answers[id] || this.dropped.has(id)) return;
       this.running.add(id);
+      if (this.tense) {
+        this.tense = false;
+        this.ctx.sound.tension?.(false);
+      }
       if (this.round.mode === 'fake') this.startFake();
       else if (!this.coverTimer) {
         // Wie am Handy: nach „visible“ Sekunden verschwindet die Uhr – am TV fällt das Tuch drüber
@@ -284,10 +302,9 @@ class TimingTv extends RoundGame {
     const down = r.mode === 'down';
     const late = (o) => o.time >= r.target;
     const n = order.length;
-    // Zeiger schnellen nacheinander von der Zielmarke auf ihre Zeit: der Weiteste zuerst, der Genaueste zuletzt
-    const handsAt = 0.6;
-    const HAND_STEP = 0.38;
-    const rowsAt = handsAt + n * HAND_STEP + 0.3;
+    // Zeiger laufen nacheinander über die Skala bis zu ihrer Zeit: der Weiteste zuerst, der Genaueste zuletzt
+    const plan = revealPlan(r.target, order, ROW_STEP);
+    const { rowsAt } = plan;
     const rows = order
       .map((o) => {
         const exact = o.err < 0.005;
@@ -303,14 +320,21 @@ class TimingTv extends RoundGame {
     const extra = final ? `<div class="tm-final">${icon('star')}Schlussrunde · doppelte Punkte</div>`
       : r.mode === 'fake' ? `<div class="tm-fakenote">${icon('clock')}<span>Die Störuhr lief ${fakeText(r.rate)}</span></div>` : '';
     const html = `<div class="tm-res">
-        ${dialHtml(order.map((o) => ({ p: this.byId[o.id], d: o.time - r.target, best: o.best })), handsAt, HAND_STEP, down ? '0' : fmtSec(r.target))}
+        ${dialHtml(order.map((o, i) => ({ p: this.byId[o.id], d: o.time - r.target, best: o.best, at: plan.hands[i] })), plan, down ? '0' : fmtSec(r.target))}
         <div class="tm-side">
           <div class="tm-target">${goal}</div>${extra}
           ${rows ? `<div class="rr-list" style="--rr-base:${rowsAt.toFixed(2)}s">${rows}</div>` : '<div class="note">Niemand hat gestoppt.</div>'}
           ${silent.length ? `<div class="note">Keine Zeit: ${silent.join(', ')}</div>` : ''}
         </div>
       </div>`;
-    const revealDelayMs = n ? Math.round((rowsAt + (n - 1) * ROW_STEP + 0.6) * 1000) : 0;
+    const revealDelayMs = Math.round(plan.endAt * 1000);
+    // Räder der Kulisse laufen mit, bis der letzte Zeiger steht
+    this.refs?.root.style.setProperty('--tm-run', `${(n ? plan.stops[0] : 0).toFixed(2)}s`);
+    const ms = (s) => Math.round(s * 1000);
+    const cues = plan.stops.map((s) => [ms(s), 'rim', 0.8]);
+    if (n > 1) cues.push([ms(plan.hands[0] - 0.2), 'drum', 0.9]);
+    if (plan.spring != null) cues.push([ms(plan.spring + 0.05), 'boing', 1]);
+    if (plan.ring != null) cues.push([ms(plan.ring), 'ring']);
     const lines = {};
     const note = final ? 'Schlussrunde: doppelte Punkte' : r.mode === 'fake' ? `Die Störuhr am Fernseher lief ${fakeText(r.rate)}.` : null;
     for (const o of order) {
@@ -319,7 +343,7 @@ class TimingTv extends RoundGame {
         ? resultLines([['Getippt', o.err < 0.005 ? 'genau bei 0' : `${fmtSec(o.err)} s ${late(o) ? 'nach' : 'vor'} 0`]], label)
         : resultLines([['Du', `${fmtSec(o.time)} s`], ['Ziel', `${fmtSec(r.target)} s`], [o.err < 0.005 ? 'Abweichung' : late(o) ? 'Zu spät um' : 'Zu früh um', `${fmtSec(o.err)} s`]], label, note);
     }
-    return { gains, html, lines, revealDelayMs };
+    return { gains, html, lines, revealDelayMs, cues };
   }
 
   highlights() {
@@ -465,9 +489,10 @@ function clockworkHtml() {
 
 /**
  * Auflösung: dasselbe Zifferblatt, Zielmarke oben (12 Uhr), Skala ± span als Bogen (±135°).
- * marks: [{p, d (Abweichung in s, Vorzeichen), best}] – sortiert nach Genauigkeit (Bester zuerst).
+ * marks: [{p, d (Abweichung in s, Vorzeichen), best, at (Start in s)}] – sortiert nach Genauigkeit (Bester zuerst).
+ * plan: revealPlan() – bei einer Punktlandung klingelt die Uhr, bei großer Abweichung springt eine Feder heraus.
  */
-function dialHtml(marks, at, step, goal) {
+function dialHtml(marks, plan, goal) {
   const SPANS = [0.2, 0.5, 1, 2, 5];
   const worst = Math.max(0, ...marks.map((m) => Math.abs(m.d)));
   const span = SPANS.find((s) => s >= worst) ?? SPANS[SPANS.length - 1];
@@ -507,15 +532,17 @@ function dialHtml(marks, at, step, goal) {
     m.face = Math.max(-135 + i * gap, Math.min(135 - (sorted.length - 1 - i) * gap, (m.face + right) / 2));
   }
   const hands = sorted.map((m) => {
-    const k = marks.length - 1 - m.i; // Weitester zuerst
     const offset = (m.face - m.a) * Math.PI / 180;
     const dx = 290 * Math.sin(offset);
     const dy = 290 * Math.cos(offset) - 200;
-    return `<div class="tm-hand ${m.best ? 'best' : ''}" style="--a:${m.a.toFixed(1)}deg;--offset:${(m.face - m.a).toFixed(1)}deg;--line:${Math.hypot(dx, dy).toFixed(1)}px;--turn:${Math.atan2(dx, dy).toFixed(3)}rad;--c:${m.p.color};--hd:${(at + k * step).toFixed(2)}s">
+    return `<div class="tm-hand ${m.best ? 'best' : ''}" style="--a:${m.a.toFixed(1)}deg;--offset:${(m.face - m.a).toFixed(1)}deg;--line:${Math.hypot(dx, dy).toFixed(1)}px;--turn:${Math.atan2(dx, dy).toFixed(3)}rad;--c:${m.p.color};--hd:${m.at.toFixed(2)}s">
         <i></i><span class="tm-pin"><span class="tm-hav" data-mood-for="${esc(m.p.id)}">${avatarHtml(m.p, 64)}</span></span></div>`;
   }).join('');
   // Skalen-Enden mittig unter dem Zifferblatt – an den Anschlägen (±135°) sitzen die Avatare früher/später Stopps
-  return `<div class="tm-dial">
+  const ring = plan.ring != null;
+  const spring = plan.spring != null;
+  return `<div class="tm-dial${ring ? ' ring' : ''}${spring ? ' jolt' : ''}" style="--ring:${(plan.ring ?? 0).toFixed(2)}s;--spring:${(plan.spring ?? 0).toFixed(2)}s">
+    ${spring ? springHtml() : ''}${ring ? bellsHtml() : ''}
     <svg viewBox="0 0 700 740" aria-hidden="true" focusable="false">
       ${caseSvg(cx, cy, RD, false)}
       <path d="M${ex1.toFixed(1)} ${ey1.toFixed(1)}A${RD - 18} ${RD - 18} 0 1 1 ${ex2.toFixed(1)} ${ey2.toFixed(1)}" stroke="#9ED9C8" stroke-width="22" fill="none" opacity=".7"/>
@@ -526,5 +553,25 @@ function dialHtml(marks, at, step, goal) {
     <div class="tm-goalmark"><small>Ziel</small><b class="tnum">${goal}</b></div>
     ${hands}
     <span class="tm-hub"></span>${labels}
+    ${ring ? `<div class="tm-burst">${scrapsHtml({ bits: 12, dust: 0, rx: 330, ry: 190, fall: 240, size: 30, at: plan.ring, dur: 1.3, colors: ['#FFD23F', PAPER, '#E8473F', '#9ED9C8'] })}</div>` : ''}
   </div>`;
+}
+
+/** Zwei Glocken, die bei einer Punktlandung hinter dem Gehäuse hochspringen und klingeln. */
+function bellsHtml() {
+  const bell = (side) => `<svg class="tm-bell ${side}" viewBox="0 0 170 130" aria-hidden="true" focusable="false">
+    <path d="M76 108h18v22H76z" fill="${BRASS_D}" stroke="${INK}" stroke-width="5"/>
+    <path d="M12 104C12 42 44 14 85 14s73 28 73 90z" fill="${BRASS}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M36 82C40 56 54 42 72 37" fill="none" stroke="${BRASS_L}" stroke-width="9" stroke-linecap="round"/>
+    <rect x="4" y="98" width="162" height="16" rx="6" fill="${BRASS_D}" stroke="${INK}" stroke-width="5"/><circle cx="85" cy="12" r="9" fill="#E8473F" stroke="${INK}" stroke-width="4"/></svg>`;
+  return `<div class="tm-bells" aria-hidden="true">${bell('l')}${bell('r')}
+    <svg class="tm-rrr" viewBox="0 0 700 300" focusable="false"><path d="M112 128l-44 10 26 22-46 14M588 128l44 10-26 22 46 14M196 34l-16-34M504 34l16-34" fill="none" stroke="${PAPER}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+}
+
+/** Triebfeder, die unten aus dem Gehäuse springt und dort wackelnd hängen bleibt. */
+function springHtml() {
+  const coil = Array.from({ length: 5 }, (_, i) => `M22 ${22 + i * 22}C22 ${6 + i * 22} 78 ${6 + i * 22} 78 ${22 + i * 22}S30 ${46 + i * 22} 24 ${40 + i * 22}`).join('');
+  return `<div class="tm-spring" aria-hidden="true"><svg viewBox="0 0 100 150" focusable="false">
+    <path d="${coil}" fill="none" stroke="${INK}" stroke-width="15" stroke-linecap="round"/><path d="${coil}" fill="none" stroke="#AEB9CF" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="50" cy="134" r="12" fill="#E8473F" stroke="${INK}" stroke-width="5"/></svg></div>`;
 }

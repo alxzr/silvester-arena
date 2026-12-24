@@ -120,3 +120,33 @@ export function applyFactor(res, factor) {
 
 /** Zahl hübsch auf Deutsch: 9,87 */
 export const fmtSec = (s) => s.toFixed(2).replace('.', ',');
+
+/** Meilenweit daneben? (mindestens 1,5 s und ein Fünftel der Zielzeit) – dann springt in der Auflösung eine Feder heraus. */
+export const wayOff = (target, err) => err >= Math.max(1.5, target / 5);
+
+/** Vom Start eines Zeigers bis er seine Zeit erreicht (s); danach federt er nur noch aus. */
+export const HAND_RUN = 0.7;
+
+/**
+ * Zeitplan der Auflösung (s ab Beginn): Der Weiteste läuft zuerst los, der Genaueste nach einer kleinen Pause zuletzt.
+ * @param {number} target
+ * @param {{err:number}[]} order  Genauester zuerst (scoreTimes)
+ * @returns {{hands:number[], stops:number[], rowsAt:number, ring:number|null, spring:number|null, endAt:number}}
+ *   hands/stops: Start und Halt je Eintrag von order · rowsAt: erste Ergebniszeile · ring: Wecker klingelt (Punktlandung) ·
+ *   spring: Feder springt heraus · endAt: Punkte werden verbucht
+ */
+export function revealPlan(target, order, rowStep = 0.22) {
+  const n = order.length;
+  if (!n) return { hands: [], stops: [], rowsAt: 0, ring: null, spring: null, endAt: 0 };
+  const hands = order.map((_, i) => 0.5 + (n - 1 - i) * 0.45 + (i === 0 && n > 1 ? 0.25 : 0));
+  const stops = hands.map((t) => t + HAND_RUN);
+  const rowsAt = stops[0] + 0.1;
+  return {
+    hands,
+    stops,
+    rowsAt,
+    ring: order[0].err <= PRECISION[0][0] ? stops[0] : null,
+    spring: wayOff(target, order[n - 1].err) ? stops[n - 1] : null,
+    endAt: rowsAt + (n - 1) * rowStep + 0.6,
+  };
+}

@@ -34,6 +34,9 @@ test('Zeitgefühl: Start/Stopp am Handy, Auflösung mit Zahlenstrahl', async () 
   assert.equal(await anna.locator('.kit-secs, .timerbar').evaluateAll((els) => els.every((el) => getComputedStyle(el).visibility === 'hidden')), true);
   assert.equal(await anna.locator('.tm-clock, .tm-btn').evaluateAll((els) => els.every((el) => !el.getAnimations().length)), true);
   await shot(anna, 'timing-phone-hidden');
+  // Am Fernseher darf sich beim verdeckten Zählen nichts bewegen, woran man die Zeit abzählen könnte
+  const moving = () => tv.evaluate(() => document.getAnimations().filter((x) => x.playState === 'running').map((x) => `${x.animationName ?? x.transitionProperty} ${x.effect.target.className}`));
+  assert.deepEqual(await moving(), []);
   await anna.locator('.tm-btn').dispatchEvent('pointerdown');
   await ben.waitForTimeout(800);
   await ben.locator('.tm-btn').dispatchEvent('pointerdown');
