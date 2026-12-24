@@ -127,7 +127,7 @@ Die WebView lädt nur Inhalte vom eigenen Server – und nur, solange der wirkli
 
 ## Ein neues Spiel hinzufügen
 
-**Rundenspiel** (Frage → alle antworten → Auflösung): von `RoundGame` in `web/games/kit/rounds.js` erben und die Handy-Ansichten aus `web/phone/kit.js` nutzen – Vorbild ist `web/games/estimate/` (ca. 100 Zeilen). Optional in `web/core/mix.js` kurze Party-Mix-Einstellungen (`MIX_OPTIONS`, für „Kurz“ `MIX_SHORT`) und einen Kurznamen für die Mix-Chips (`MIX_LABELS`) eintragen. Für die Spielkarte `kind` (Spielart) und `duration` (Angabe für „ca. 8 Min“, siehe `web/core/game-meta.js`) in die Spieldefinition schreiben.
+**Rundenspiel** (Frage → alle antworten → Auflösung): von `RoundGame` in `web/games/kit/rounds.js` erben und die Handy-Ansichten aus `web/phone/kit.js` nutzen (Töne im Takt der Auflösung: `cues`; Überspringen zeigt erst das Endbild: `staged` – beides im Kopf der Datei erklärt) – Vorbild ist `web/games/estimate/` (ca. 100 Zeilen). Optional in `web/core/mix.js` kurze Party-Mix-Einstellungen (`MIX_OPTIONS`, für „Kurz“ `MIX_SHORT`) und einen Kurznamen für die Mix-Chips (`MIX_LABELS`) eintragen. Für die Spielkarte `kind` (Spielart) und `duration` (Angabe für „ca. 8 Min“, siehe `web/core/game-meta.js`) in die Spieldefinition schreiben.
 
 **Eigenes Spiel:**
 

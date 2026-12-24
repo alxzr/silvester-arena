@@ -607,6 +607,13 @@ body.eco .rounds-hurry { transition: none; }
 @keyframes kit-dust { 0% { opacity: 0; transform: scale(0.3); } 12% { opacity: 0.8; } 45% { opacity: 0.5; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1.5); } }
 body.eco .kit-scraps { display: none; }
 @media (prefers-reduced-motion: reduce) { .kit-scraps { display: none; } }
+/* Rollenzählwerk (web/games/kit/reel.js): je Stelle ein Ziffernband, bewegt nur per transform; der Text ist die fertige Zahl */
+.reel { display: inline-block; vertical-align: bottom; overflow: hidden; }
+.reel > i { position: relative; display: block; font-style: normal; animation: reel var(--dur) cubic-bezier(0.25, 0.1, 0.2, 1) var(--at) both; }
+.reel > i::before { content: attr(data-s); position: absolute; left: 0; right: 0; bottom: 100%; white-space: pre; }
+@keyframes reel { from { transform: translateY(var(--roll)); } }
+body.eco .reel > i { animation: none; }
+@media (prefers-reduced-motion: reduce) { .reel > i { animation: none; } }
 .rounds-prompt .q {
   position: relative;
   max-width: 1560px;

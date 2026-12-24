@@ -24,6 +24,10 @@
 //   - Elemente mit data-gain-for="<id>" schicken ihre Punkte beim Verbuchen als „fliegende Punkte“
 //     in die Anzeigetafel oben, die dann hochzählt und sich neu sortiert.
 //   - Mit revealDelayMs werden die Punkte erst nach der Animation verbucht (Handys warten so lange).
+//   - score() darf cues liefern: [[ms, 'klang' | () => …, …args], …] – Töne und kleine Umbauten im Takt der Animation.
+//     In ruhiger Darstellung (calm()) entfallen sie, da steht gleich das Endbild.
+//   - cfg.staged: Überspringen während der Animation zeigt erst das Endbild samt Punkten, erneut gedrückt geht es weiter.
+//     Wird dieselbe Frage oder Auflösung neu aufgebaut, steht gleich das Endbild da (settle()).
 //
 // Nachzügler-Bremse: Sind ab drei Aktiven (verbunden, nicht aussetzend) alle bis auf einen fertig,
 // schrumpft die Restzeit auf höchstens finishMs(round) (Standard 20 s, cfg.finishMs; 0 = aus); ein Hinweis
@@ -54,6 +58,7 @@ import { markUsed } from '../../core/used-store.js';
 import { esc } from '../../tv/dom.js';
 import { avatarHtml, setAvatarMood, warmAvatars } from '../../tv/avatar.js';
 import { icon } from '../../shared/icons.js';
+import { calm } from './scraps.js';
 import { stageHeadHtml, StageHead, countUp, restart, stageLayout } from '../../tv/stage.js';
 
 const INTRO_MS = 2600;
@@ -140,7 +145,25 @@ export class RoundGame {
       return this.openAnswers();
     }
     if (this.phase === 'answer' || this.phase === 'closing') this.reveal();
-    else if (this.phase === 'reveal') this.next();
+    else if (this.phase === 'reveal') {
+      if (this.cfg.staged && !this.revealed && Object.keys(this.answers).length) this.finishReveal();
+      else this.next();
+    }
+  }
+
+  /** Laufende Auflösung abkürzen: Endbild und Punkte sofort, danach die normale Lesezeit. */
+  finishReveal() {
+    this.clearTimers();
+    this.settle();
+    this.applyGains();
+    this.later(this.cfg.revealMs, () => this.next());
+  }
+
+  /** Alle einmaligen Animationen der Bühne ans Ende setzen (Dauerbewegungen laufen weiter). */
+  settle() {
+    for (const a of this.refs?.root.getAnimations?.({ subtree: true }) ?? []) {
+      if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
+    }
   }
 
   onPlayerLeft() {
@@ -342,6 +365,9 @@ export class RoundGame {
     // Animierte Auflösungen (revealDelayMs): Punkte, Ton und Handys erst danach – sonst verrät
     // das Handy das Ergebnis, bevor der TV es zeigt.
     const delay = Math.max(0, res.revealDelayMs ?? 0);
+    if (!calm()) {
+      for (const [at, what, ...args] of res.cues ?? []) this.later(at, () => (typeof what === 'function' ? what() : this.ctx.sound[what]?.(...args)));
+    }
     if (delay) {
       this.syncEveryone();
       this.later(delay, () => this.applyGains());
@@ -359,7 +385,7 @@ export class RoundGame {
     if (Object.values(gains).some((g) => g > 0)) this.ctx.sound.sunk();
     else this.ctx.sound.wrong();
     this.renderStatus(); // Punktebank: Münzen auf der Rampe
-    for (const el of this.refs.main.querySelectorAll('[data-mood-for]')) setAvatarMood(el, this.byId[el.dataset.moodFor], this.moodOf(el.dataset.moodFor));
+    this.showMoods();
     const flew = this.flyPoints(gains);
     if (flew) this.ctx.after(FLY_MS - 120, () => this.renderScores(before));
     else this.renderScores(before);
@@ -367,6 +393,11 @@ export class RoundGame {
   }
 
   // ---- Stimmungen ----
+  /** Gesichter in der Auflösung nach den verbuchten Punkten. */
+  showMoods() {
+    for (const el of this.refs.main.querySelectorAll('[data-mood-for]')) setAvatarMood(el, this.byId[el.dataset.moodFor], this.moodOf(el.dataset.moodFor));
+  }
+
   /** Gesicht zu einem Rundengewinn: Punkte → Jubel, getippt und leer ausgegangen → autsch, nicht mitgemacht → normal. */
   faceMood(id, gain) {
     if (!this.cfg.moods) return 'normal';
@@ -482,8 +513,15 @@ export class RoundGame {
     } else if (this.phase === 'reveal') {
       r.main.innerHTML = `<div class="rounds-reveal">${this.result?.html ?? ''}</div>`;
       this.decorateReveal(r.main);
+      if (this.cfg.staged && this.shown === this.result) {
+        this.settle();
+        if (this.revealed) this.showMoods();
+      }
+      this.shown = this.result;
     } else {
       r.main.innerHTML = `<div class="rounds-prompt">${this.promptHtml(this.round)}</div>`;
+      if (this.cfg.staged && this.shown === this.round) this.settle();
+      this.shown = this.round;
     }
     if (this.phase === 'answer') this.renderTimer(this.deadline - this.ctx.now());
     else this.head.setTime(null);

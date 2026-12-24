@@ -138,6 +138,9 @@ export const FX_MIX = {
   crunch: { tier: 'C', db: 19, duck: 0.85 },
   combo: { tier: 'C', db: 19.5, duck: 0.85 },
   flap: { tier: 'C', db: 33.5, duck: 0.9 },
+  // Auflösungen der Partyspiele
+  ring: { tier: 'B', db: 7.5, duck: 0.65 },
+  drum: { tier: 'C', db: 12, duck: 0.75 },
 };
 
 // Pegelfaktor des gerade spielenden Effekts (tone/noise/note multiplizieren damit)
@@ -371,6 +374,14 @@ export const sound = {
     tone({ freq: 230, to: 150, dur: 0.16, type: 'sawtooth', vol: 0.07, delay: 0.13 });
   }),
   combo: fx('combo', (n = 3) => tone({ freq: 660 * 2 ** (Math.min(8, n - 3) / 12 * 2), dur: 0.12, type: 'square', vol: 0.05 })),
+  // Auflösungen der Partyspiele: Weckerklingeln, Trommelwirbel (dur in s, wird lauter)
+  ring: fx('ring', () => {
+    for (let i = 0; i < 12; i++) tone({ freq: i % 2 ? 2350 : 2790, dur: 0.1, type: 'triangle', vol: 0.09, delay: i * 0.055, detune: 0 });
+  }),
+  drum: fx('drum', (dur = 1) => {
+    const n = Math.round(dur * 15);
+    for (let i = 0; i < n; i++) noise({ dur: 0.05, vol: 0.1 + (0.22 * i) / n, band: i % 2 ? 420 : 520, q: 0.9, delay: (i / n) * dur });
+  }),
   /**
    * Rollgeräusch (Minigolf), je Bild aufrufen, solange der Ball rollt: surface aus ROLL, speed 0…1. Ohne Angaben oder
    * mit Tempo 0 klingt es aus. Bleiben die Aufrufe weg, verstummt es nach 0,3 s von selbst.
