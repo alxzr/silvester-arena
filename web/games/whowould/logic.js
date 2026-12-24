@@ -34,3 +34,21 @@ export function scoreVotes(votes, playerIds) {
   }
   return { counts, top, gains, total, honor };
 }
+
+/**
+ * Zeitplan der Auflösung (s ab Beginn): Die Stimmen fallen reihum, erst jede erste, dann jede zweite – die letzte landet so
+ * immer bei der Spitze. Grundlage ist allein die Auszählung: Weder Absender noch Eingang einer Stimme stecken in der Folge.
+ * @param {Record<string, number>} counts  aus scoreVotes
+ * @param {string[]} ids  Plätze von links nach rechts
+ * @returns {{drops:{id:string, k:number, at:number}[], sumAt:number, late:number, endAt:number}}
+ *   drops: Aufprall der k-ten Stimme · sumAt: Zahlen erscheinen · late: Scheinwerfer steht, Schlagzeile · endAt: Punkte
+ */
+export function revealPlan(counts, ids) {
+  const max = Math.max(0, ...ids.map((id) => counts[id]));
+  const drops = [];
+  for (let k = 0; k < max; k++) for (const id of ids) if (counts[id] > k) drops.push({ id, k, at: 0.85 + drops.length * 0.4 });
+  if (drops.length > 1) drops[drops.length - 1].at += 0.4;
+  const sumAt = drops.length ? drops[drops.length - 1].at + 0.35 : 0.5;
+  const late = sumAt + 0.4;
+  return { drops, sumAt, late, endAt: late + 0.85 };
+}

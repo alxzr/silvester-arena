@@ -1,8 +1,8 @@
 /* Wer von uns …? – Stile am TV (Bastelparty). Wird nach web/tv/tv.css geladen.
    Tokens und Bausteine: web/shared/theme.css · Referenz: web/dev/styleguide.html
    Papiertheater: Samtvorhang (zwei Flügel, fahren zur Runden-Einleitung zu und zur Frage auf), Schabracke,
-   Bühnenholz. Die Spieler stehen als Figuren auf der Bühne; in der Auflösung stapeln sich neutrale
-   Stimm-Klötze zu Sockeln in Spielerfarbe, die Gewählte bekommt Krone und Scheinwerfer.
+   Bühnenholz. Die Spieler stehen als Figuren auf der Bühne; in der Auflösung fallen neutrale Stimmzettel, jeder hebt
+   die Figur auf einen Klotz in ihrer Farbe; der Scheinwerfer sucht und findet, dann fällt die Krone.
    Alles statisch gemalt (inline-SVG), bewegt wird nur transform/opacity. */
 
 .rounds.whowould .rounds-main { padding: 132px 270px 0; justify-content: flex-start; }
@@ -24,7 +24,25 @@
 
 /* Scheinwerfer: flacher Papierkegel, wandert zur Gewählten (nur transform/opacity) */
 .ww-spot { position: absolute; top: 0; left: 0; width: 560px; height: 830px; margin-left: -280px; background: rgba(255, 244, 220, 0.11); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); transform: translateX(var(--x, 960px)); opacity: 0; }
-.ww-spot.on { opacity: 1; transition: opacity 0.4s var(--d, 0s); }
+.ww-spot.on { opacity: 1; animation: ww-seek calc(var(--late) - 0.3s) 0.3s both; }
+.ww-spot.off { animation: ww-lost calc(var(--late) + 0.3s) 0.3s both; }
+@keyframes ww-seek {
+  0% { opacity: 0; transform: translateX(var(--a)); animation-timing-function: ease-in-out; }
+  8% { opacity: 0.8; }
+  34% { transform: translateX(var(--b)); animation-timing-function: ease-in-out; }
+  62% { transform: translateX(var(--a)); animation-timing-function: ease-in-out; }
+  84% { transform: translateX(var(--b)); animation-timing-function: cubic-bezier(.3, 0, .3, 1.3); }
+}
+@keyframes ww-lost {
+  0% { opacity: 0; transform: translateX(var(--a)); animation-timing-function: ease-in-out; }
+  8% { opacity: 0.8; } 30% { transform: translateX(var(--b)); animation-timing-function: ease-in-out; } 58% { transform: translateX(var(--a)); animation-timing-function: ease-in-out; }
+  84% { opacity: 0.8; transform: translateX(var(--x)); } 88% { opacity: 0.1; } 92% { opacity: 0.8; } 100% { opacity: 0; transform: translateX(var(--x)); }
+}
+/* Während abgestimmt wird, wandern beide Lichter gemächlich über die Bühne – immer gleich, egal wer noch fehlt */
+.rounds.whowould[data-phase="answer"] .ww-spot { opacity: 0.75; animation: ww-wander 13s ease-in-out infinite alternate; }
+.rounds.whowould[data-phase="answer"] .ww-spot + .ww-spot { animation-duration: 17s; animation-direction: alternate-reverse; }
+@keyframes ww-wander { from { transform: translateX(420px); } to { transform: translateX(1500px); } }
+.game-paused .ww-spot { animation-play-state: paused; }
 
 /* ---------- Einleitung (vor dem geschlossenen Vorhang) ---------- */
 .rounds.whowould .rounds-intro { gap: 22px; }
@@ -58,38 +76,63 @@
 .ww-top .ww-lead { font-size: 34px; }
 .rounds.whowould .rounds-reveal .ww-sign { margin-top: 6px; padding: 14px 44px 20px; font-size: 48px; box-shadow: var(--hard); }
 .rounds.whowould .rounds-reveal .ww-sign::before, .rounds.whowould .rounds-reveal .ww-sign::after { top: -100px; height: 100px; }
-.ww-head { margin-top: 18px; font-family: var(--font-display); font-size: 52px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; --ww-tilt: -1.5deg; transform: rotate(var(--ww-tilt)); opacity: 0; animation: ww-pop 0.55s var(--ease-pop) var(--d, 0s) forwards; }
+.ww-head { margin-top: 18px; font-family: var(--font-display); font-size: 52px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; --ww-tilt: -1.5deg; transform: rotate(var(--ww-tilt)); animation: ww-pop 0.55s var(--ease-pop) var(--d, 0s) both; }
+.ww-head.all { font-size: 64px; margin-top: 10px; }
 .ww-head b { -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; }
 @keyframes ww-pop { from { opacity: 0; transform: rotate(var(--ww-tilt, 0deg)) scale(0.6); } to { opacity: 1; transform: rotate(var(--ww-tilt, 0deg)) scale(1); } }
 .ww-bars { margin-top: auto; margin-bottom: 20px; width: 100%; display: flex; justify-content: space-around; align-items: flex-end; }
 .ww-stand { position: relative; flex: 0 1 300px; min-width: 0; display: flex; flex-direction: column; align-items: center; }
 .ww-who { position: relative; z-index: 2; margin-bottom: -4px; }
-.ww-stand.top .ww-who .avatar { animation: ww-jump 0.5s var(--ease-pop) both; animation-delay: var(--late, 0s); }
+/* Jede Stimme hebt die Figur um einen Klotz (eine .ww-lift je Stimme); erst am Schluss wachsen die Gewählten */
+.ww-lift, .ww-face { display: block; }
+.ww-lift { animation: ww-lift 0.42s var(--d) both; }
+@keyframes ww-lift { 0% { transform: translateY(28px); animation-timing-function: ease-out; } 30% { transform: translateY(-30px) scale(0.97, 1.04); animation-timing-function: ease-in; } 62% { transform: translateY(0) scale(1.05, 0.95); } 100% { transform: none; } }
+.ww-stand.top .ww-face { transform-origin: 50% 100%; animation: ww-grow 0.65s var(--late, 0s) both; }
+@keyframes ww-grow { 0% { transform: scale(0.709); animation-timing-function: ease-out; } 40% { transform: translateY(-40px) scale(1.06); animation-timing-function: ease-in; } 72% { transform: scale(1.05, 0.94); } 100% { transform: none; } }
+/* Stimmzettel: weiß und für alle gleich, fällt vom Schnürboden auf den Kopf und ist weg */
+.ww-slip { position: absolute; left: 50%; bottom: 72px; width: 64px; height: 46px; margin-left: -32px; background: var(--paper); border: var(--ink-w) solid var(--ink); border-radius: 4px; opacity: 0; animation: ww-slip 0.5s calc(var(--d) - 0.42s); }
+.ww-slip::after { content: ''; position: absolute; left: 14px; right: 14px; top: 16px; height: 6px; background: var(--ink-soft); }
+@keyframes ww-slip { 0% { opacity: 0; transform: translateY(-420px) rotate(-30deg); animation-timing-function: cubic-bezier(.5, .1, .9, .7); } 14% { opacity: 1; } 84% { opacity: 1; transform: rotate(12deg); } 100% { opacity: 0; transform: translateY(-14px) scale(1.5, 0.3); } }
 .ww-stack { display: flex; flex-direction: column-reverse; align-items: center; }
 /* Stimm-Klotz: neutrale Marke (wer gezeigt hat, bleibt geheim), Karton in der Farbe des Sockels */
-.ww-vote { display: block; width: 150px; height: 32px; margin-top: -4px; background: var(--c); border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: inset 0 -8px 0 rgba(27, 22, 48, 0.22); opacity: 0; transform: translateY(-120px); animation: ww-drop 0.4s var(--ease-pop) var(--d) forwards; }
+.ww-vote { display: block; width: 150px; height: 32px; margin-top: -4px; background: var(--c); border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: inset 0 -8px 0 rgba(27, 22, 48, 0.22); animation: ww-drop 0.3s var(--ease-pop) var(--d) both; }
 .ww-vote::after { content: ''; display: block; width: 20px; height: 20px; margin: 2px auto 0; border-radius: 50%; background: var(--paper); border: 3px solid var(--ink); }
 .ww-stack { margin-top: 6px; }
-@keyframes ww-drop { to { opacity: 1; transform: none; } }
+@keyframes ww-drop { from { opacity: 0; transform: scale(0.3, 0.6); } }
 .ww-base { position: relative; z-index: 1; min-width: 210px; padding: 4px 18px 8px; background: #9C6534; color: var(--paper); border: var(--ink-w) solid var(--ink); border-radius: 4px; box-shadow: var(--hard-sm); font-family: var(--font-display); font-size: 32px; font-weight: 800; text-align: center; white-space: nowrap; }
 .ww-base b { font-size: 54px; line-height: 1; }
-.ww-stand.top .ww-base { background: var(--accent); color: var(--ink); animation: ww-pop 0.45s var(--ease-pop) both; animation-delay: var(--d); }
+/* Bis alle Stimmen liegen, verdeckt ein Brett die Zahl – überall gleich, auch bei null und bei der Spitze */
+.ww-base::after { content: ''; position: absolute; inset: -1px; background: #9C6534; animation: ww-cover 0.01s var(--sum, 0s) both; opacity: 0; }
+@keyframes ww-cover { from { opacity: 1; } }
+.ww-stand .ww-base { animation: ww-tally 0.4s var(--sum, 0s); }
+@keyframes ww-tally { 0% { transform: scaleY(0.2); } 55% { transform: scale(1.08); } }
+.ww-stand.top .ww-base { background: var(--accent); color: var(--ink); }
 .ww-name { max-width: 100%; margin-top: 6px; font-family: var(--font-text); font-size: 30px; font-weight: 800; line-height: 1.1; color: var(--paper); overflow-wrap: anywhere; min-height: 66px; }
-.ww-crown { position: absolute; z-index: 3; left: 50%; top: -62px; width: 96px; height: 96px; margin-left: -48px; opacity: 0; transform: translateY(-160px) rotate(-30deg); animation: ww-crown 0.6s var(--ease-pop) forwards; }
+.ww-crown { position: absolute; z-index: 3; left: 50%; top: -62px; width: 96px; height: 96px; margin-left: -48px; transform: rotate(-10deg); animation: ww-crown 0.6s var(--ease-pop) both; }
 .ww-stand.king .ww-crown { animation-delay: var(--late, 0s); }
 .ww-crown .ico { width: 100%; height: 100%; }
-@keyframes ww-crown { to { opacity: 1; transform: rotate(-10deg); } }
-@keyframes ww-jump { 40% { transform: translateY(-34px); } }
-.ww-honor { position: absolute; z-index: 3; right: -22px; top: -14px; width: 132px; height: 132px; --sticker-rot: 10deg; font-size: 44px; line-height: 0.85; animation-delay: var(--late, 0s); }
+@keyframes ww-crown { from { opacity: 0; transform: translateY(-160px) rotate(-60deg); } }
+/* Gleichstand: Krone pendelt zwischen beiden Köpfen, keiner bekommt sie */
+.ww-bars { position: relative; }
+.ww-tug { position: absolute; z-index: 3; bottom: 350px; width: 96px; height: 96px; margin-left: -48px; opacity: 0; animation: ww-tug 1.5s calc(var(--late) - 0.1s); }
+.ww-tug .ico { width: 100%; height: 100%; }
+@keyframes ww-tug {
+  0% { opacity: 0; transform: scale(0.4); animation-timing-function: ease-in-out; } 12% { opacity: 1; }
+  30% { transform: translateX(calc(-1 * var(--half))) rotate(-18deg); animation-timing-function: ease-in-out; } 58% { transform: translateX(var(--half)) rotate(18deg); animation-timing-function: ease-in-out; }
+  82% { opacity: 1; transform: translateY(-10px) rotate(-4deg); animation-timing-function: ease-in; } 100% { opacity: 0; transform: translateY(-30px) rotate(40deg) scale(0.2); }
+}
+.ww-party { position: absolute; bottom: 300px; width: 0; height: 0; z-index: 4; }
+.ww-honor { position: absolute; z-index: 3; right: -22px; top: -14px; width: 132px; height: 132px; --sticker-rot: 10deg; font-size: 44px; line-height: 0.85; }
+.ww-stand .sticker.ww-honor { animation-delay: calc(var(--late, 0s) + 0.35s); }
 .ww-honor small { display: block; font-size: 26px; letter-spacing: 0.02em; }
 
 body.eco .ww-drape { transition: none; }
-body.eco .ww-vote, body.eco .ww-crown, body.eco .cast .avatar, body.eco .ww-stand .avatar { animation-duration: 0.01s !important; }
-.ww-stack.empty { width: 210px; border-bottom: 5px solid var(--paper); margin-bottom: -5px; z-index: 2; }
+body.eco .cast .avatar { animation: none; }
+.ww-stack.empty { width: 210px; border-bottom: 5px solid var(--paper); margin-bottom: -5px; z-index: 2; animation: ri-fade 0.01s var(--sum, 0s) both; }
 .ww-stack.empty + .ww-base { background: var(--ink); border-color: var(--ink); box-shadow: none; }
-body.eco .ww-spot { transition: none; }
-body.eco .ww-bars *, body.eco .ww-head { animation-delay: 0s !important; animation-duration: .01s !important; }
+body.eco .whowould .rounds-reveal *, body.eco .whowould .rounds-reveal *::after, body.eco .whowould .ww-spot { animation: none !important; }
+body.eco .rounds.whowould[data-phase="answer"] .ww-spot { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .ww-spot { transition: none; }
-  .ww-bars *, .ww-head { animation-delay: 0s !important; animation-duration: .01s !important; }
+  .whowould .rounds-reveal *, .whowould .rounds-reveal *::after, .whowould .ww-spot { animation: none !important; }
+  .rounds.whowould[data-phase="answer"] .ww-spot { opacity: 0; }
 }

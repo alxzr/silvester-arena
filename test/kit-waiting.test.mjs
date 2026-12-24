@@ -234,3 +234,23 @@ test('Hand aufs Herz: zu dritt keine Bremse (ohne die dritte Antwort gäbe es f�
   assert.ok(four.game.finishMs(four.game.rounds[0]) > 0, 'zu viert: Bremse wie überall');
   assert.equal(three.error, null);
 });
+
+test('Überspringen in einer laufenden Auflösung (staged): erst Endbild und Punkte, dann weiter', async () => {
+  const { run: runGame, players: some } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/whowould/tv.js')).default;
+  const g = runGame(def, some(3), { rounds: 6 });
+  g.advance(4000);
+  for (const id of ['p1', 'p2', 'p3']) g.game.answers[id] = { value: 'p1', at: 10, ok: true, final: true, tries: 1 };
+  g.game.reveal();
+  g.advance(500);
+  assert.equal(Object.values(g.game.scores).some(Boolean), false, 'Punkte noch offen');
+  g.game.onSkip();
+  assert.equal(g.game.phase, 'reveal');
+  assert.equal(g.game.scores.p2, 2);
+  g.advance(3000);
+  assert.equal(g.game.scores.p2, 2, 'nur einmal verbucht');
+  g.game.lastSkip = 0; // Doppeltipp-Sperre läuft über die echte Uhr
+  g.game.onSkip();
+  assert.notEqual(g.game.phase, 'reveal');
+  assert.equal(g.error, null);
+});

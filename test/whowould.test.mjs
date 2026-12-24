@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreVotes } from '../web/games/whowould/logic.js';
+import { scoreVotes, revealPlan } from '../web/games/whowould/logic.js';
 import { PROMPTS } from '../web/games/whowould/prompts.js';
 
 const ids = ['a', 'b', 'c', 'd'];
@@ -74,4 +74,30 @@ test('Satzkatalog ist sauber', () => {
   assert.ok(PROMPTS.filter((p) => p.s && !p.spicy).length >= 20, 'Silvester auch für „Harmlos“');
   assert.ok(PROMPTS.filter((p) => !p.spicy).length >= 150);
   assert.ok(PROMPTS.filter((p) => p.spicy).length >= 40);
+});
+
+test('Zeitplan: Stimmen fallen Ebene für Ebene, die letzte liegt bei der Spitze', () => {
+  const plan = revealPlan({ a: 1, b: 3, c: 0, d: 0 }, ids);
+  assert.deepEqual(plan.drops.map((d) => d.id), ['a', 'b', 'b', 'b']);
+  assert.ok(plan.drops.every((d, i, all) => !i || d.at > all[i - 1].at));
+  assert.ok(plan.sumAt > plan.drops[3].at && plan.late > plan.sumAt && plan.endAt > plan.late);
+  assert.ok(plan.endAt <= 4.55, 'höchstens rund 1 s länger als früher');
+  assert.deepEqual(revealPlan({ a: 0, b: 0, c: 0, d: 0 }, ids).drops, []);
+});
+
+test('TV: Auflösung verrät nur die Auszählung – egal, wer wen gewählt und wer zuerst abgestimmt hat', async () => {
+  const { run, players } = await import('./stub-game.mjs');
+  const def = (await import('../web/games/whowould/tv.js')).default;
+  const { game } = run(def, players(4));
+  const show = (votes) => {
+    const r = game.score({ t: '… zuerst einschlafen?' }, Object.fromEntries(votes.map(([id, value], i) => [id, { value, at: i * 900 }])));
+    return JSON.stringify([r.html, r.cues.map(([ms, what, ...args]) => [ms, String(what), args]), r.revealDelayMs]);
+  };
+  const a = show([['p1', 'p2'], ['p3', 'p2'], ['p4', 'p1'], ['p2', 'p1']]);
+  assert.equal(show([['p2', 'p1'], ['p3', 'p1'], ['p4', 'p2'], ['p1', 'p2']]), a);
+  const b = show([['p1', 'p2'], ['p2', 'p1'], ['p3', 'p2'], ['p4', 'p2']]);
+  assert.equal(show([['p4', 'p2'], ['p3', 'p2'], ['p2', 'p1'], ['p1', 'p2']]), b);
+  assert.match(b, /Eindeutig/);
+  assert.match(show([['p1', 'p2'], ['p2', 'p2'], ['p3', 'p2'], ['p4', 'p2']]), /Einstimmig/);
+  assert.match(a, /ww-tug/);
 });

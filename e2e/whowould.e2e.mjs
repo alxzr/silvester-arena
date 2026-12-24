@@ -1,7 +1,7 @@
 // „Wer von uns …?“: drei Handys stimmen ab, Mehrheit punktet.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, leaderMenu } from './harness.mjs';
 
 let server;
 let browser;
@@ -75,4 +75,35 @@ test('Wer von uns: beide Spitzenplätze im Licht, Nullstimmen ohne Klotz', async
   await tv.waitForSelector('.ww-spot.on >> nth=1');
   await tv.waitForTimeout(4000);
   await shot(tv, 'whowould-tie');
+  for (const p of [tv, ...phones]) await p.context().close();
+});
+
+test('Wer von uns: Überspringen zeigt sofort das Endbild, Pause hält die Auflösung an', async () => {
+  const errors = [];
+  const tv = await openTv(browser, server.base, '?season=off', errors);
+  const phones = [];
+  for (const name of ['Anna', 'Ben', 'Cara']) phones.push(await openPhone(browser, server.base, name, errors));
+  await tv.waitForSelector('.slot.filled >> nth=2');
+  await startGame(phones[0], 'Wer von uns', ['6']);
+  const vote = async () => {
+    for (const p of phones) await p.waitForSelector('.kit-choice', { timeout: 20000 });
+    await Promise.all(phones.map((p) => p.click('.kit-choice:has-text("Ben")')));
+    await tv.waitForSelector('.ww-bars');
+  };
+  await vote();
+  const key = () => tv.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'MediaPlayPause' })));
+  await key();
+  await phones[0].waitForSelector('body.is-paused');
+  const states = await tv.evaluate(() => [...document.querySelectorAll('.whowould .ww-lift, .whowould .ww-spot.on')].flatMap((el) => el.getAnimations().map((a) => a.playState)));
+  assert.ok(states.length && states.every((s) => s === 'paused'), states.join());
+  await tv.waitForTimeout(1300);
+  await key();
+  await phones[0].waitForSelector('body:not(.is-paused)');
+  await leaderMenu(phones[0], 'Zug überspringen');
+  await tv.waitForFunction(() => document.querySelector('.ww-crown') && !document.querySelector('.rounds.whowould').getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.animationName?.startsWith('ww-') && Number.isFinite(a.effect.getComputedTiming().endTime)));
+  assert.match(await tv.locator('.ww-head').textContent(), /Einstimmig: Ben/);
+  assert.equal(await tv.locator('.ww-head').evaluate((el) => getComputedStyle(el).opacity), '1');
+  await phones[0].waitForSelector('text=+2', { timeout: 3000 });
+  assert.deepEqual(errors, []);
+  for (const p of [tv, ...phones]) await p.context().close();
 });

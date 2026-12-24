@@ -3,7 +3,8 @@ import { freshPool, topUp } from '../../core/used-store.js';
 import { RoundGame } from '../kit/rounds.js';
 import { resultLines, nameOf } from '../kit/result-lines.js';
 import { PROMPTS } from './prompts.js';
-import { scoreVotes } from './logic.js';
+import { scoreVotes, revealPlan } from './logic.js';
+import { calm, scrapsHtml } from '../kit/scraps.js';
 import { shuffle, hasOwn } from '../../shared/util.js';
 import { seasonInfo, seasonPool, levelOf } from '../kit/season.js';
 import { esc } from '../../tv/dom.js';
@@ -55,7 +56,7 @@ const tail = (r) => r.t.replace(/^…\s*/, '');
 
 class WhoWouldTv extends RoundGame {
   constructor(ctx) {
-    super(ctx, { title: 'Wer von uns …?', answerMs: 25000, revealMs: 8500, className: 'whowould', used: 'whowould', usedKey: (r) => r.t, moodHats: ['ohne'] });
+    super(ctx, { title: 'Wer von uns …?', answerMs: 25000, revealMs: 8500, className: 'whowould', used: 'whowould', usedKey: (r) => r.t, moodHats: ['ohne'], staged: true });
     this.count = ROUNDS.includes(ctx.options.rounds) || ctx.options.rounds === MIX_SHORT.whowould.rounds ? ctx.options.rounds : 10; // Party-Mix „Kurz“: weniger
     this.spicy = ctx.options.spice !== 'mild';
     this.picked = {};
@@ -77,7 +78,22 @@ class WhoWouldTv extends RoundGame {
 
   render() {
     super.render();
-    if (this.phase !== 'reveal') this.refs.spots?.forEach((spot) => spot.classList.remove('on'));
+    if (this.phase !== 'reveal') this.refs.spots?.forEach((spot) => spot.classList.remove('on', 'off'));
+  }
+
+  /**
+   * Beide Scheinwerfer suchen die Bühne ab und bleiben bei den Gewählten stehen; wer keinen findet, geht aus. Es suchen
+   * immer beide – einer allein verriete vorab, dass es kein Gleichstand ist.
+   */
+  aimSpots(top, ids, late) {
+    const xs = ids.map((_, i) => standX(i, ids.length));
+    // Bei vier Stimmen können höchstens zwei Personen je zwei Stimmen haben.
+    this.refs?.spots?.forEach((spot, i) => {
+      const x = top.length ? xs[ids.indexOf(top[i] ?? top[0])] : 960;
+      const [a, b] = i ? [xs[xs.length - 1], xs[0]] : [xs[0], xs[xs.length - 1]];
+      for (const [k, v] of [['--x', `${x}px`], ['--a', `${a}px`], ['--b', `${b}px`], ['--late', `${late.toFixed(2)}s`]]) spot.style.setProperty(k, v);
+      spot.classList.add(top[i] ? 'on' : 'off');
+    });
   }
 
   introHtml(r) {
@@ -108,36 +124,33 @@ class WhoWouldTv extends RoundGame {
     const ids = this.players.map((p) => p.id);
     const { counts, top, gains, total, honor } = scoreVotes(votes, ids);
     if (top.length === 1) this.picked[top[0]] = (this.picked[top[0]] ?? 0) + 1;
-    // Spannung: Stimm-Klötze stapeln sich von wenig nach viel, Schlagzeile, Krone und Punkte kommen zuletzt.
-    // Die Stimmen bleiben geheim – jeder Klotz ist eine neutrale Marke, nicht die Person, die gezeigt hat.
-    const order = [...this.players].sort((a, b) => counts[a.id] - counts[b.id]);
-    const STEP = 0.24; // s je Klotz
-    let t = 0.5;
-    const at = {};
-    for (const p of order) {
-      at[p.id] = t;
-      t += Math.max(1, counts[p.id]) * STEP + 0.2;
-    }
-    const late = t + 0.2; // Schlagzeile, Krone, Scheinwerfer
+    // Spannung: Stimmzettel fallen einer nach dem anderen und heben die Figur auf einen Klotz; Zahlen, Schlagzeile, Krone,
+    // Größe und Ehrenpunkt kommen zuletzt. Die Stimmen bleiben geheim – Zettel und Klötze sind neutral, ihre Folge steht in
+    // revealPlan und hängt nur an der Auszählung, nicht daran, wer wann gezeigt hat.
+    const plan = revealPlan(counts, ids);
+    const { late } = plan;
     const king = top.length === 1 ? top[0] : null;
-    // Die Krone fällt erst ganz am Schluss: Wer sie bekommt, steht schon ohne Hut da
+    const unanimous = king && total >= 3 && counts[king] === total;
     const stands = this.players.map((p, i) => {
       const n = counts[p.id];
-      const blocks = Array.from({ length: n }, (_, k) => `<i class="ww-vote" style="--d:${(at[p.id] + k * STEP).toFixed(2)}s"></i>`).join('');
+      const drops = plan.drops.filter((d) => d.id === p.id).map((d) => d.at.toFixed(2));
+      const blocks = drops.map((d) => `<i class="ww-vote" style="--d:${d}s"></i>`).join('');
+      const slips = drops.map((d) => `<i class="ww-slip" style="--d:${d}s"></i>`).join('');
+      const face = `<span class="ww-face">${avatarHtml(p, top.includes(p.id) ? 158 : 112, king === p.id && calm() ? BARE : {})}</span>`;
       const cls = `${top.includes(p.id) ? 'top' : ''} ${king === p.id ? 'king' : ''}`;
       return `<div class="ww-stand ${cls}" style="--c:${p.color};--i:${i}">
-          <div class="ww-who" data-mood-for="${esc(p.id)}">${king === p.id ? `<span class="ww-crown">${icon('crown')}</span>` : ''}${avatarHtml(p, top.includes(p.id) ? 158 : 112, king === p.id ? { festive: false, hat: 'ohne' } : {})}</div>
+          <div class="ww-who" data-mood-for="${esc(p.id)}">${king === p.id ? `<span class="ww-crown">${icon('crown')}</span>` : ''}${drops.reduceRight((html, d) => `<span class="ww-lift" style="--d:${d}s">${html}</span>`, face)}${slips}</div>
           <div class="ww-stack${n ? '' : ' empty'}">${blocks}</div>
-          <div class="ww-base" style="--d:${(at[p.id] + n * STEP).toFixed(2)}s"><b class="tnum">${n}</b> ${n === 1 ? 'Stimme' : 'Stimmen'}</div>
+          <div class="ww-base"><b class="tnum">${n}</b> ${n === 1 ? 'Stimme' : 'Stimmen'}</div>
           <div class="ww-name">${esc(p.name)}</div>
           ${honor === p.id ? `<span class="sticker pop ww-honor"><span>+1<small>Ehren-<br>punkt</small></span></span>` : ''}
         </div>`;
     }).join('');
-    const revealDelayMs = Math.round((late + 0.6) * 1000);
+    const revealDelayMs = Math.round(plan.endAt * 1000);
     const names = top.map((id) => this.name(id));
     const headline = !total ? 'Niemand hat abgestimmt.'
       : !top.length ? 'Keine Mehrheit – ihr seid euch völlig uneins!'
-      : top.length === 1 ? `Eindeutig: <b style="color:${this.byId[top[0]].color}">${names[0]}</b>!`
+      : top.length === 1 ? `${unanimous ? 'Einstimmig' : 'Eindeutig'}: <b style="color:${this.byId[top[0]].color}">${names[0]}</b>!`
       : `Unentschieden!`;
     const lines = {};
     for (const p of this.players) {
@@ -154,19 +167,32 @@ class WhoWouldTv extends RoundGame {
       if (honor === p.id) notes.push('Und die Mehrheit zeigt auf dich! (+1 Ehrenpunkt)');
       lines[p.id] = resultLines([], ...notes);
     }
-    // Bei vier Stimmen können höchstens zwei Personen je zwei Stimmen haben.
-    top.forEach((id, i) => {
-      const spot = this.refs.spots?.[i];
-      if (!spot) return;
-      spot.style.setProperty('--x', `${standX(ids.indexOf(id), ids.length)}px`);
-      spot.style.setProperty('--d', `${late.toFixed(2)}s`);
-      this.later(0, () => spot.classList.add('on'));
-    });
+    this.aimSpots(top, ids, late);
     const html = `<div class="ww-top"><div class="ww-lead">Wer von uns würde am ehesten …</div>
         <div class="q ww-sign">${esc(tail(r))}</div></div>
-      <div class="ww-head" style="--d:${late.toFixed(2)}s">${headline}</div>
-      <div class="ww-bars n${this.players.length}" style="--late:${late.toFixed(2)}s">${stands}</div>`;
-    return { gains, html, lines, revealDelayMs };
+      <div class="ww-head${unanimous ? ' all' : ''}" style="--d:${late.toFixed(2)}s">${headline}</div>
+      <div class="ww-bars n${this.players.length}" style="--sum:${plan.sumAt.toFixed(2)}s;--late:${late.toFixed(2)}s">${stands}${top.length > 1 ? tugHtml(top.map((id) => ids.indexOf(id)), ids.length) : ''}${unanimous ? `<div class="ww-party" style="left:${standPct(ids.indexOf(king), ids.length)}%">${scrapsHtml({ bits: 20, dust: 0, rx: 520, ry: 300, fall: 320, size: 32, at: late, dur: 1.5, colors: ['#FFD23F', '#FFF4DC', '#FF5F8A', '#2ED3E6'] })}</div>` : ''}</div>`;
+    const ms = (s) => Math.round(s * 1000);
+    const cues = plan.drops.map((d, i) => [ms(d.at), 'plop', Math.min(1, 0.3 + i * 0.2)]);
+    if (plan.drops.length > 1) cues.push([ms(plan.drops[plan.drops.length - 1].at - 0.75), 'drum', 0.7]);
+    if (top.length > 1) cues.push([ms(late), 'boing', 0.7]);
+    if (king) cues.push([ms(late), unanimous ? 'clink' : 'golden'], [ms(late + 0.15), () => this.crownKing()]);
+    if (unanimous) cues.push([ms(late + 0.05), 'pop']);
+    return { gains, html, lines, revealDelayMs, cues };
+  }
+
+  /** Die Krone landet: Der eigene Hut macht Platz. Vorher verriete ein kahler Kopf, wer gewinnt. */
+  crownKing() {
+    const box = this.refs.main.querySelector('.ww-stand.king .ww-who');
+    const face = box?.querySelector('.ww-face');
+    if (!face || face.classList.contains('bare')) return;
+    face.classList.add('bare');
+    face.innerHTML = avatarHtml(this.byId[box.dataset.moodFor], 158, BARE);
+  }
+
+  showMoods() {
+    this.crownKing();
+    super.showMoods();
   }
 
   /** Ohne Mehrheit lag niemand daneben. */
@@ -182,6 +208,17 @@ class WhoWouldTv extends RoundGame {
       text: `${this.byId[id].name} war ${this.picked[id]}× die klare Wahl`,
     }));
   }
+}
+
+/** Ohne Hut, damit die Krone passt. */
+const BARE = { festive: false, hat: 'ohne' };
+
+/** Mitte des i-ten Sockels in % der Sockelreihe. */
+const standPct = (i, n) => Number((((i + 0.5) / n) * 100).toFixed(2));
+
+/** Gleichstand: Die Krone pendelt unentschlossen zwischen beiden und verschwindet wieder. */
+function tugHtml([a, b], n) {
+  return `<div class="ww-tug" aria-hidden="true" style="left:${(standPct(a, n) + standPct(b, n)) / 2}%;--half:${Math.round(((b - a) / n) * 690)}px">${icon('crown')}</div>`;
 }
 
 /** x-Mitte des i-ten Sockels in der Bühnenöffnung (1400 px breit, ab x = 260). */
