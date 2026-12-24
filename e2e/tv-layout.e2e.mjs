@@ -2,7 +2,7 @@
 // Lobby mit vier langen Namen und Punkten, Flunkerfakten-Auflösung, Podest mit Gleichstand.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, startGame } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, startGame, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -34,6 +34,7 @@ test('Lobby: deckende Namensschilder, ausgewogenes Sticker-Raster, Abendwertung 
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
   await tv.evaluate(() => window.__arena.finishGame([1, 2, 2, 4]));
   await tv.waitForSelector('.results');
+  await ceremonyDone(tv);
   await phones[0].click('#next');
   await tv.waitForSelector('.standings li >> nth=3');
   await tv.waitForTimeout(1500); // Einblendungen abwarten
@@ -93,11 +94,11 @@ test('Podest: lange Namen und Gleichstand werden nicht abgeschnitten, Spiel- und
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
   await tv.evaluate(() => window.__arena.finishGame([1, 1, 3, 4]));
   await tv.waitForSelector('.results .pod.p4');
-  // „Gesamt heute“: die Endsumme steht von Anfang an (nur „Dazu“ zählt hoch)
+  // „Gesamt heute“: Im Text steht von Anfang an die Endsumme, auch wenn die Ziffern sichtbar hochzählen
   const early = await tv.evaluate(() => [...document.querySelectorAll('.evening .ev-total')].map((el) => el.textContent));
   const totals = await tv.evaluate(() => window.__arena.players.map((p) => p.total).sort((a, b) => b - a).map(String));
-  assert.deepEqual(early, totals, 'Endsummen sofort lesbar');
-  await tv.waitForTimeout(3500);
+  assert.deepEqual(early, totals, 'Endsummen im Text');
+  await ceremonyDone(tv);
   const res = await tv.evaluate((clippedSrc) => {
     const clip = new Function(`return (${clippedSrc})`)();
     const pods = [...document.querySelectorAll('.pod')].map((el) => ({ place: el.querySelector('.pod-num').textContent, h: el.querySelector('.pod-block').offsetHeight, crown: el.querySelector('.avatar').dataset.hat === 'krone' }));
@@ -191,6 +192,7 @@ test('Siegerehrung: Auszeichnungen überdecken den Eck-QR-Code nicht', async () 
     await tv.waitForFunction(() => window.__arena?.mode === 'game');
     await tv.evaluate(([pl, aw]) => window.__arena.finishGame(pl, aw), [places, awards[k]]);
     await tv.waitForSelector('.results');
+    await ceremonyDone(tv);
     await phones[0].click('#next');
     await tv.waitForSelector('.lobby');
   }

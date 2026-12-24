@@ -1,7 +1,7 @@
 // Party-Mix: drei Spiele am Stück, Ergebnisse mit Vorschau, Siegerehrung, zurück zur Lobby.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -43,6 +43,7 @@ test('Party-Mix mit drei Spielen bis zur Siegerehrung', async () => {
       await shot(tv, 'mix-1-results');
       await shot(anna, 'mix-1-phone-results');
     }
+    await ceremonyDone(tv);
     await anna.click(i < 3 ? 'text=Nächstes Spiel' : 'text=Zur Siegerehrung');
   }
   await tv.waitForSelector('.finale');

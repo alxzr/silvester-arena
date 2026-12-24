@@ -2,7 +2,7 @@
 // am TV und am Handy; der Rekord landet in der Ruhmeshalle (eigene Rubrik) und in der TV-Sicherung (web/tv/backup.js).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openPhone, watchErrors, shot, startGame } from './harness.mjs';
+import { startServer, launch, openPhone, watchErrors, shot, startGame, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -77,6 +77,7 @@ test('Solo-Rekord: erste Partie legt an, zweite vergleicht – TV, Handy, Ruhmes
   await tv.waitForFunction(() => /estimate\|rounds=5&time=40\|solo/.test(window.ArenaBackup.text), null, { timeout: 15000 });
 
   // Partie 2: alles überspringen (0 Punkte) – der Rekord bleibt und wird gezeigt
+  await ceremonyDone(tv);
   await anna.click('#next');
   await anna.waitForSelector('.lobby-phone');
   await startGame(anna, 'Schätzeisen', ['5']);
@@ -110,6 +111,7 @@ test('Solo-Rekord: erste Partie legt an, zweite vergleicht – TV, Handy, Ruhmes
   assert.equal(fit.side, true, 'Heute und Rekord nebeneinander');
 
   // Ruhmeshalle: Solo-Rubrik mit weiteren Rekorden (langer Name, alter Korkenknall-Wert ohne Namen)
+  await ceremonyDone(tv);
   await anna.click('#next');
   await anna.waitForSelector('.lobby-phone');
   await tv.evaluate(() => {

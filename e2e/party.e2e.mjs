@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
-import { startServer, launch, openTv, openPhone, shot, startGame, openSettings } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, openSettings, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -176,6 +176,7 @@ test('Reaktionen: erscheinen am TV in Lobby und Spiel, werden gedrosselt, Schalt
   await tv.waitForFunction(() => window.__bubbles.filter((b) => b.startsWith('👏')).length >= 1);
   await tv.evaluate(() => window.__arena.finishGame());
   await anna.waitForSelector('.result-phone #next');
+  await ceremonyDone(tv);
   await anna.click('.result-phone #next');
 
   // Schalter aus: Leiste verschwindet, TV ignoriert Reaktionen; Einstellung bleibt nach TV-Neustart
@@ -231,6 +232,7 @@ test('Ruhmeshalle: füllt sich nach einem Spiel, übersteht TV-Neuladen, öffnen
   assert.equal(a.byGame.golf.wins, 5);
   assert.deepEqual(a.awards, [{ title: 'Testsieger', icon: 'star', n: 1 }]);
   assert.equal(fame.players.find((p) => p.name === 'Ben').games, 1);
+  await ceremonyDone(tv);
   await anna.click('.result-phone #next');
   await anna.waitForSelector('.lobby-phone');
 

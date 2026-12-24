@@ -2,8 +2,8 @@
 // (gewöhnlicher Text aus screens.js) mit der Kamera mit und fällt sonst auf die flache Fassung zurück. Ohne three.js –
 // das kommt erst mit view.js, und nur wenn das Gerät WebGL kann.
 //
-// Ablauf: wait (lädt, Bühne noch leer) → live (Kartons fallen) → still (fertiges Bild als gewöhnliche Leinwand, WebGL ist
-// schon freigegeben). flat heißt: zu spät, kein WebGL oder Kontext verloren – es gilt die 2D-Fassung.
+// Ablauf: wait (lädt, Bühne noch leer) → live (Kartons fallen) → still (fertiges Bild als gewöhnliche Leinwände, WebGL ist
+// schon freigegeben; im Ergebnis liegt jede Figur auf einer eigenen, damit idle.js sie ab und zu rühren kann). flat heißt: zu spät, kein WebGL oder Kontext verloren – es gilt die 2D-Fassung.
 import { avatarKey } from '../../shared/avatar-art.js';
 import { endAt, labelAt } from './plan.js';
 import { closeSurface, deadline, eco, noteLoss, noteSlow, openSurface, podiumQuality } from './support.js';
@@ -61,7 +61,7 @@ export const currentPodium = () => current;
 
 class Podium {
   constructor(id, quality, surface) {
-    Object.assign(this, { id, quality, surface, phase: 'wait', view: null, raf: 0, job: 0, frames: 0 });
+    Object.assign(this, { id, quality, surface, phase: 'wait', figures: [], hurry: false, view: null, raf: 0, job: 0, frames: 0 });
     this.t0 = performance.now();
     this.host = document.createElement('div');
     this.host.className = 'podium-3d';
@@ -80,17 +80,19 @@ class Podium {
   /**
    * An die (neu aufgebaute) Seite hängen.
    * @param {HTMLElement} root bekommt die Klasse d3, solange 3D gilt @param {HTMLElement[]} labels Schild je Eintrag
-   * @param {{order:object[], winnerAt:number, season:boolean, solo?:boolean, top:number, unit?:number, onFlat?:()=>void}} o
+   * @param {{order:object[], winnerAt:number, drumAt?:number, drum?:number, season:boolean, solo?:boolean, top:number, unit?:number, lively?:boolean, onFlat?:()=>void}} o
    *   order: Einträge mit place, win, at (ms) · top: so hoch darf die Krone (Bühnen-px)
+   *   lively: Figuren im Endbild einzeln (figures)
    */
   mount(root, labels, o) {
     if (this.phase === 'flat') return;
     root.classList.add('d3');
+    if (this.sign) this.host.classList.remove('fade'); // Neuaufbau blendet nicht noch einmal ein
     root.prepend(this.host);
-    Object.assign(this, { root, labels, end: endAt(o.winnerAt), onFlat: o.onFlat });
+    Object.assign(this, { root, labels, end: endAt(o.winnerAt), onFlat: o.onFlat, lively: !!o.lively });
     const strip = 50 * (o.unit ?? 1); // vor den Kartons ist noch ein Stück Bühne, darunter hängen die Schilder
     const frame = { cols: labels.map((l) => place(l, root)[0]), base: Math.min(...labels.map((l) => place(l, root)[1])) - strip, top: o.top, unit: o.unit ?? 1 };
-    const scene = { order: o.order, frame, winnerAt: o.winnerAt, season: o.season, solo: !!o.solo };
+    const scene = { order: o.order, frame, winnerAt: o.winnerAt, drumAt: o.drumAt ?? 0, drum: o.drum ?? 0, season: o.season, solo: !!o.solo };
     const sign = JSON.stringify([frame, o.season, o.order.map((e) => [e.id, e.place, avatarKey(e), e.avatar?.hat])]);
     const first = !this.sign;
     if (first || sign !== this.sign) {
@@ -99,7 +101,7 @@ class Podium {
       if (first) this.start();
       else this.rebuild();
     }
-    this.moveLabels(this.phase === 'still' || this.quality.still ? Infinity : this.elapsed);
+    this.moveLabels(this.phase === 'still' || this.quality.still || this.hurry ? Infinity : this.elapsed);
   }
 
   start() {
@@ -113,10 +115,25 @@ class Podium {
       this.phase = 'live';
       this.last = null;
       this.took = [];
-      if (this.quality.still) return void this.finish();
-      this.host.replaceChildren(this.surface.canvas);
+      if (this.quality.still || this.hurry) return void this.finish({ fade: true });
+      this.show([this.surface.canvas], true);
       this.frame();
     }, (e) => this.flat(e));
+  }
+
+  show(nodes, fade = false) {
+    this.host.classList.toggle('fade', fade);
+    this.host.replaceChildren(...nodes);
+  }
+
+  /** Gleich zum Endbild („Weiter“ mitten in der Bewegung). */
+  skip() {
+    if (this.hurry || !['wait', 'live'].includes(this.phase)) return;
+    this.hurry = true;
+    if (this.phase === 'live') {
+      cancelAnimationFrame(this.raf);
+      this.finish();
+    } else if (this.labels) this.moveLabels(Infinity);
   }
 
   /** @returns {Promise<boolean>} false: inzwischen überholt */
@@ -160,10 +177,15 @@ class Podium {
   }
 
   /** Letztes Bild: ab hier steht eine gewöhnliche Leinwand da, die Grafikfläche ist frei für das nächste Spiel. */
-  finish() {
+  finish({ fade = false } = {}) {
     if (this.took?.length > 30 && this.took.reduce((a, b) => a + b, 0) / this.took.length > SMOOTH_MS) noteSlow();
     try {
-      this.freeze(this.end);
+      if (this.lively) {
+        const { base, figures } = this.view.layers(this.end);
+        for (const c of figures) c.className = 'fig';
+        this.show([base, ...figures], fade);
+        this.figures = figures;
+      } else this.freeze(this.end, fade);
     } catch (e) {
       return void this.flat(e);
     }
@@ -173,11 +195,12 @@ class Podium {
     this.moveLabels(Infinity);
   }
 
-  freeze(t) {
+  freeze(t, fade = false) {
+    this.figures = [];
     this.view.draw(t);
     const c = document.createElement('canvas');
     this.view.copyTo(c);
-    this.host.replaceChildren(c);
+    this.show([c], fade);
   }
 
   /** Schilder: erscheinen, wenn der Karton steht, und kleben an seinem Fuß, solange die Kamera fährt. */
@@ -214,11 +237,13 @@ class Podium {
     this.phase = 'flat';
     this.host.remove();
     this.root.classList.remove('d3');
-    this.labels.forEach((l, i) => {
+    this.labels.forEach((l) => {
       l.style.transform = '';
       l.classList.remove('in');
-      l.style.setProperty('--d', `${Math.round(this.opts.order[i].at - this.elapsed)}ms`);
     });
+    this.figures = [];
+    // Nur was jetzt erst sichtbar wird, fängt neu an – der Zettel daneben läuft auf seiner alten Uhr weiter
+    for (const el of this.root.querySelectorAll('.podium, .solo-stage')) el.style.setProperty('--gone', `${Math.round(this.elapsed)}ms`);
     this.onFlat?.();
   }
 

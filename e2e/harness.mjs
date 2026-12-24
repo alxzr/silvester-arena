@@ -158,6 +158,9 @@ export async function startGame(leader, title, optionLabels = []) {
   await skipRules(leader);
 }
 
+/** Ergebnis: warten, bis die Ehrung steht. Vorher führt „Weiter“ erst zum Endbild (web/tv/screens.js, skipResultsShow). */
+export const ceremonyDone = (tv) => tv.waitForSelector('.results.replay', { timeout: 15_000 });
+
 /** Regelkarte (erstes Spiel einer Sorte am Abend) per „Los geht’s!“ überspringen, falls sie kommt. */
 export async function skipRules(leader) {
   const go = leader.locator('.rules-phone #go');

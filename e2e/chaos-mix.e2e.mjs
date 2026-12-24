@@ -2,7 +2,7 @@
 // Abbruch in der Pause, Mitternacht mitten im Mix (Silvester-Modus an und aus).
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, watchErrors, joinAs } from './harness.mjs';
+import { startServer, launch, watchErrors, joinAs, ceremonyDone } from './harness.mjs';
 import { GAMES } from '../web/games/tv-registry.js';
 
 let server;
@@ -116,6 +116,7 @@ test('Party-Mix: Spielerzahl 4→2→1→3 – nur passende Spiele aus der Auswa
   await send(ph.Anna, { type: 'continue' }); // nicht mehr Spielleitung → wirkungslos
   await ph.Anna.waitForTimeout(300);
   assert.equal((await arena(tv)).mode, 'results');
+  await ceremonyDone(tv);
   await send(ph.Ben, { type: 'continue' });
   await inGame(tv);
   // 2 Spieler: Wer von uns (≥3) darf nicht kommen; Ben (Spielleitung) geht mitten im Spiel → Anna vertritt
@@ -123,6 +124,7 @@ test('Party-Mix: Spielerzahl 4→2→1→3 – nur passende Spiele aus der Auswa
   await online(tv, 1);
   await ph.Anna.waitForFunction(() => window.__phone.me?.leader === true, null, { timeout: 10_000 });
   await nextGame(2);
+  await ceremonyDone(tv);
   await send(ph.Anna, { type: 'continue' });
   await inGame(tv);
   // 1 Spieler: nur noch Schätzeisen
@@ -135,11 +137,13 @@ test('Party-Mix: Spielerzahl 4→2→1→3 – nur passende Spiele aus der Auswa
   await view(ph.Cem, 'spectate');
   await nextGame(1);
   for (const n of ['Anna', 'Cem', 'Dora']) await view(ph[n], 'results');
+  await ceremonyDone(tv);
   await send(ph.Anna, { type: 'continue' });
   await inGame(tv);
   // 3 Spieler: alles aus der Auswahl passt wieder; die restlichen Spiele bis zur Siegerehrung
   for (;;) {
     await nextGame(3);
+    await ceremonyDone(tv);
     await send(ph.Anna, { type: 'continue' });
     await tv.waitForFunction(() => ['game', 'finale'].includes(window.__arena.mode));
     if ((await arena(tv)).mode === 'finale') break;
@@ -213,6 +217,7 @@ test('Party-Mix: Mitternacht auf der Ergebnisseite (Silvester an) – Mix hält 
   assert.equal(a.booked, 1);
   for (const p of [anna, ben]) await view(p, 'results');
   await anna.waitForSelector('#mixcount >> text=pausiert');
+  await ceremonyDone(tv);
   await send(anna, { type: 'continue' });
   await inGame(tv);
   a = await arena(tv);

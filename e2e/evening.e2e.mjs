@@ -2,7 +2,7 @@
 // gesperrtes Handy behält in der Lobby seinen Platz.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, startGame, golfShot, openSettings, handOver, singleGames } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, startGame, golfShot, openSettings, handOver, singleGames, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -34,7 +34,7 @@ test('Mitternacht: Spiel bleibt danach angehalten, OK auf der Fernbedienung setz
   await tv.waitForSelector('.results .remote-hint');
   await tv.waitForSelector('.corner-join svg');
   await shot(tv, 'evening-2-results');
-  await tv.waitForTimeout(1300); // Doppeldruck-Schutz der Fernbedienung
+  await ceremonyDone(tv); // länger als der Doppeldruck-Schutz der Fernbedienung
   await tv.keyboard.press('Enter');
   await tv.waitForSelector('.lobby');
   assert.deepEqual(errors, []);

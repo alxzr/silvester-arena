@@ -2,8 +2,8 @@
 // Jedes Bild wird einmal gerendert und als Data-URL gecacht; der Rest ist statisches CSS – nichts läuft pro Frame.
 // Wird auch vom Handy benutzt.
 import { esc } from './dom.js';
-import { avatarKey, darken, figureOf, hash, hasOwnHat, isDrawn, lighten, paintAvatar, paintStandee } from '../shared/avatar-art.js';
-import { FRAMES, paintFigure } from '../shared/figures.js';
+import { avatarKey, crownSeat, darken, figureOf, hash, hasOwnHat, isDrawn, lighten, paintAvatar, paintStandee } from '../shared/avatar-art.js';
+import { FRAMES, hatLayer, paintCutout, paintFigure } from '../shared/figures.js';
 
 export { isDrawn }; // gemalte Bilder: Hut und Krone sitzen als Extra obendrauf, Figuren tragen sie selbst (hat)
 
@@ -31,6 +31,7 @@ export function setAvatarFestive(on) {
  *   auch sie als Pappfigur da, das Bild als Kopf auf Schultern, Krone und Hut aufgesetzt (Podest).
  *   turn = sanft hüpfen (wer dran ist); hi = einmalig in 512 px rendern, statt das 256-px-Bild hochzuskalieren;
  *   hat = ersetzt die Kopfbedeckung der Figur ('krone' für Sieger, 'ohne', wenn schon etwas anderes auf dem Kopf sitzt)
+ *   bare = nur auf dem Podest: alles für den Hut hergerichtet, er selbst fehlt noch (kommt als crownHtml dazu)
  */
 export function avatarHtml(p, size, o = {}) {
   if (!p) return '';
@@ -44,7 +45,7 @@ export function avatarHtml(p, size, o = {}) {
   const party = (o.festive ?? festive) && size >= 48 && !hasOwnHat(p);
   const hat = o.hat ?? (party ? 'party' : undefined);
   const cls = `avatar ${drawn ? 'av-drawn' : `av-face av-${frame}`}${o.turn ? ' av-turn' : ''}`;
-  const url = avatarUrl(p, o.hi && size > 256 ? 512 : 256, { mood: o.mood, frame, hat, body: standee });
+  const url = avatarUrl(p, o.hi && size > 256 ? 512 : 256, { mood: o.mood, frame, hat, body: standee, bare: standee && !!o.bare });
   if (!url) return `<span class="${cls}" style="${style}"><i class="av-letter">${esc(p.name?.[0]?.toUpperCase() ?? '?')}</i>${drawn && party ? hatSvg(p) : ''}</span>`;
   if (drawn) return `<span class="${cls}" style="${style}"><img src="${url}" alt="">${party ? hatSvg(p) : ''}</span>`;
   return `<span class="${cls}" data-hat="${hat ?? figureOf(p).hat}" data-mood="${o.mood ?? 'normal'}" style="${style}"><i class="av-art" style="background-image:url(${url})"></i></span>`;
@@ -61,11 +62,19 @@ export function avatarThumb(p, size = 64, o = {}) {
 
 const avatarUrl = (p, size, o) => picture(p, size, o)?.url ?? null;
 
-function picture(p, size, { mood = 'normal', frame, hat, body = false }) {
+/** Krone als eigenes Bild, deckungsgleich mit der Pappfigur derselben Breite (Podest: Sie fällt erst nach der Landung herab). */
+export function crownHtml(p, size) {
+  const seat = crownSeat(p);
+  const h = Math.round((size * FRAMES.cutout.h) / FRAMES.cutout.w);
+  const pic = picture(p, 256, { frame: 'cutout', hat: 'krone', crown: seat });
+  return pic ? `<i class="pod-crown${seat.behind ? ' behind' : ''}" style="width:${size}px;height:${h}px;background-image:url(${pic.url})"></i>` : '';
+}
+
+function picture(p, size, { mood = 'normal', frame, hat, body = false, bare = false, crown = null }) {
   const drawn = isDrawn(p);
   if (typeof document === 'undefined' || typeof Path2D === 'undefined') return null; // Tests ohne Browser
   const worn = hat ?? (drawn ? 'ohne' : figureOf(p).hat);
-  const key = drawn ? `${size}|${body ? `${frame}|${worn}|` : ''}${avatarKey(p)}` : `${size}|${frame}|${mood}|${worn}|${avatarKey(p)}`;
+  const key = `${crown ? 'krone|' : bare ? 'bar|' : ''}` + (drawn ? `${size}|${body ? `${frame}|${worn}|` : ''}${avatarKey(p)}` : `${size}|${frame}|${mood}|${worn}|${avatarKey(p)}`);
   const hit = cache.get(key);
   if (hit) {
     cache.delete(key);
@@ -75,10 +84,11 @@ function picture(p, size, { mood = 'normal', frame, hat, body = false }) {
   const c = document.createElement('canvas');
   const view = FRAMES[frame];
   c.width = size;
-  c.height = drawn && !body ? size : Math.round((size * view.h) / view.w);
+  c.height = drawn && !body && !crown ? size : Math.round((size * view.h) / view.w);
   const g = c.getContext('2d');
   if (!g) return null;
-  if (body) paintStandee(g, p, size, { mood, hat });
+  if (crown) paintCutout(g, [hatLayer('krone', p.color, crown)], size);
+  else if (body) paintStandee(g, p, size, { mood, hat, bare });
   else if (drawn || frame === 'disc') paintAvatar(g, p, size, { mood, hat });
   else paintFigure(g, figureOf(p), p.color, size, { mood, frame, hat, strokes: p.avatar?.strokes });
   const made = { url: c.toDataURL('image/png'), img: null };

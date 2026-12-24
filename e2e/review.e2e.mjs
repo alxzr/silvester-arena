@@ -2,7 +2,7 @@
 // Mitternacht wird mit der Playwright-Uhr nachgestellt – ohne ?silvester=, das die Saison erzwingen würde.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, watchErrors, shot, startGame, leaderMenu, joinAs } from './harness.mjs';
+import { startServer, launch, watchErrors, shot, startGame, leaderMenu, joinAs, ceremonyDone } from './harness.mjs';
 import { QUESTIONS } from '../web/games/estimate/questions.js';
 
 let server;
@@ -209,6 +209,7 @@ test('Ruhmeshalle: Party-Mix allein ist kein Mix-Sieg, zu zweit schon', async ()
       await tv.waitForTimeout(300);
       assert.ok(await tv.evaluate(() => window.__arena.finishGame()));
       await tv.waitForFunction(() => window.__arena.mode === 'results');
+      await ceremonyDone(tv); // vorher führt „Weiter“ nur zum Endbild
       await leader.click(`text=/Nächstes Spiel|Zur Siegerehrung/`);
     }
     await tv.waitForSelector('.finale');

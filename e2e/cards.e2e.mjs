@@ -2,7 +2,7 @@
 // Leitungswechsel (und für den Start per Fernbedienung) erhalten.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, shot, handOver, singleGames, joinAs } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, shot, ceremonyDone, handOver, singleGames, joinAs } from './harness.mjs';
 
 let server;
 let browser;
@@ -53,6 +53,7 @@ test('Spielkarte: „1–4 Leute · Quiz · ca. … Min“, Optionen ans Plakat,
   await tv.waitForFunction(() => window.__arena.game === 'estimate');
   assert.equal((await tv.evaluate(() => window.__arena.gameOptions)).rounds, 12);
   await tv.evaluate(() => window.__arena.finishGame());
+  await ceremonyDone(tv); // vorher führt OK nur zum Endbild
   await tv.waitForTimeout(1300);
   await tv.keyboard.press('Enter');
   await tv.waitForFunction(() => window.__arena.mode === 'lobby');

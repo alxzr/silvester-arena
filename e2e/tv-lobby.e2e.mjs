@@ -4,7 +4,7 @@
 // ohne WLAN keine hervorgehobene Adresse, zwei beschriftete Codes ohne Wechsel, 3-%-Rand, keine Scrollbalken.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openPhone, watchErrors, shot, openSettings, startGame, outsideSafe, scrollbars } from './harness.mjs';
+import { startServer, launch, openPhone, watchErrors, shot, openSettings, startGame, outsideSafe, scrollbars, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -245,6 +245,7 @@ test('Auswahl und Ergebnis: Adresse nur im QR-Zettel, kleiner Code und Eck-QR ni
   await tv.waitForSelector('.corner-join svg');
   await settle(tv);
   assertQr(await measureQr(tv), 'qr', QR_BEFORE.results, 'Ergebnis-Eck-QR');
+  await ceremonyDone(tv);
   await anna.click('#next');
   await tv.waitForSelector('.lobby.choose .standings li >> nth=1');
   await settle(tv);
@@ -299,6 +300,7 @@ test('Zwei Codes: „1 · WLAN“ und „2 · Spiel“, beide stehen fest (kein 
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
   await tv.evaluate(() => window.__arena.finishGame([1]));
   await tv.waitForSelector('.results');
+  await ceremonyDone(tv);
   await anna.click('#next');
   await tv.waitForSelector('.lobby.choose #qr-wifi svg');
   await settle(tv);
@@ -373,6 +375,7 @@ test('Wiederhergestellter Abend (TV-Neustart, alle getrennt): Namen bleiben lesb
   await tv.waitForFunction(() => window.__arena?.mode === 'game');
   await tv.evaluate(() => window.__arena.finishGame([1, 2, 3]));
   await tv.waitForSelector('.results');
+  await ceremonyDone(tv);
   await phones[0].click('#next');
   await tv.waitForSelector('.lobby.choose');
   for (const p of phones) await p.context().close();

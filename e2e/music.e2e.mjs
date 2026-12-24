@@ -3,7 +3,7 @@
 // und die Zielgrößen der Abmischung prüfen – im Speicher. WAV-Dateien nur mit ARENA_WAV=1 (Ordner wird ausgegeben).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, launch, openTv, openPhone, skipRules, leaderMenu, setting, singleGames } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, skipRules, leaderMenu, setting, singleGames, ceremonyDone } from './harness.mjs';
 import { tmpDir } from './tmp.mjs';
 import { measureAudio, formatReport } from '../scripts/audio-report.mjs';
 import { FX_MIX } from '../web/tv/sound.js';
@@ -76,6 +76,7 @@ test('Je TV-Zustand das passende Stück, Pause duckt, Einstellungen am Handy', a
   await tv.evaluate(() => window.__arena.finishGame());
   await waitMusic(tv, 'tusch');
   await waitMusic(tv, 'tusch', 'lobby');
+  await ceremonyDone(tv);
   await anna.click('#next');
   await waitMusic(tv, 'lobby');
 
@@ -88,6 +89,7 @@ test('Je TV-Zustand das passende Stück, Pause duckt, Einstellungen am Handy', a
   await waitMusic(tv, 'think');
   await tv.evaluate(() => window.__arena.finishGame());
   await waitMusic(tv, 'tusch');
+  await ceremonyDone(tv);
   await anna.click('#next');
 
   // Siegerehrung: erst Trommelwirbel, zum Sieg die Fanfare

@@ -363,6 +363,7 @@ test('Zuordnung TV-Zustand → Stück', () => {
   assert.equal(pieceFor({ mode: 'game', mood: 'unbekannt' }), 'think');
   assert.equal(pieceFor({ mode: 'game', mood: 'groove', tension: true }), 'tension');
   assert.equal(pieceFor({ mode: 'results' }), 'tusch');
+  assert.equal(pieceFor({ mode: 'results', hold: true }), null, 'wartet auf den Sieger');
   assert.equal(pieceFor({ mode: 'finale' }), 'podium');
   assert.equal(pieceFor({ mode: 'finale', winner: true }), 'fanfare');
   // Mitternacht geht immer vor

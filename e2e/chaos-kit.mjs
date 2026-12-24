@@ -121,7 +121,7 @@ function musicOk(tvs) {
   if (m.paused !== paused) return false;
   if (tvs.midnight) return true;
   if (tvs.mode === 'lobby') return m.want === 'lobby';
-  if (tvs.mode === 'results') return m.want === 'tusch';
+  if (tvs.mode === 'results') return m.want === 'tusch' || m.want === null; // null: wartet auf den Sieger
   if (tvs.mode === 'finale') return m.want === 'podium' || m.want === 'fanfare';
   if (tvs.mode === 'game' && tvs.intro) return m.want === 'intro';
   if (tvs.mode === 'game') return m.want !== 'lobby' && m.want !== 'tusch' && m.want !== 'intro';

@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { startDevServer } from '../server/dev-server.mjs';
-import { startServer, launch, openTv, openPhone, watchErrors, singleGames, mixOptions, handOver, leaderMenu, skipRules, SHOTS } from './harness.mjs';
+import { startServer, launch, openTv, openPhone, watchErrors, singleGames, mixOptions, handOver, leaderMenu, skipRules, SHOTS, ceremonyDone } from './harness.mjs';
 
 let server;
 let browser;
@@ -319,6 +319,7 @@ test('Nach einem Einzelspiel: „Siegerehrung jetzt zeigen“ in beiden Startweg
   await skipRules(anna);
   await tv.waitForFunction(() => window.__arena.game === 'estimate');
   await tv.evaluate(() => window.__arena.finishGame());
+  await ceremonyDone(tv);
   await anna.click('#next');
   await tv.waitForFunction(() => window.__arena.mode === 'lobby');
   await anna.waitForSelector('#mode-single[aria-pressed="true"]');

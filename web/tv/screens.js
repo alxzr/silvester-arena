@@ -6,7 +6,7 @@ import { icon, awardIcon } from '../shared/icons.js';
 import { MAX_PLAYERS, PLACEMENT_TABLE } from '../core/room.js';
 import { GAMES } from '../games/tv-registry.js';
 import { esc } from './dom.js';
-import { avatarHtml, isDrawn } from './avatar.js';
+import { avatarHtml, crownHtml, isDrawn } from './avatar.js';
 import { avatarKey } from '../shared/avatar-art.js';
 import { standeeHtml } from './standee.js';
 import { portNoteText, portNoteShort } from './backup.js';
@@ -14,7 +14,10 @@ import { restoreHtml } from './restore-note.js';
 import { Confetti } from './fireworks.js';
 import { KINDS, gameMinutes } from '../core/game-meta.js';
 import { LEAD, closePodium, keptPodium, openPodium, preloadPodium } from './podium/host.js';
-import { endAt } from './podium/plan.js';
+import { CONFETTI, FLOP, FLY, HOP, JUMP, LAND, SHEET, SWAP, SWAP_MS, TALLY, endAt, labelAt, timeline } from './podium/plan.js';
+import { keepLively } from './podium/idle.js';
+import { countSteps, countable, raceRows } from './evening-race.js';
+import { sound } from './sound.js';
 
 /** Spielerfarbe als CSS-Variablen: --c (Hex) und --cr („r, g, b“ für rgba() mit eigener Deckkraft). */
 function cvars(hex) {
@@ -68,29 +71,13 @@ export function stopScreenFx() {
 const calm = () => !!globalThis.document?.body?.classList.contains('eco') || !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Zugewinn hochzählen lassen (Abendwertung: „Dazu“). Die Endsumme steht nie in .count-up – sie ist von Anfang an
- * lesbar. Ohne Animation (Neuaufbau, Sparmodus, reduzierte Bewegung) bleibt der Endwert stehen.
+ * Zahl, die sichtbar hochzählt: Die Zwischenstände stehen untereinander über dem Endwert, der Streifen springt daran entlang
+ * (nur transform, tv.css .roll). Im Text steht von Anfang an nur der Endwert, ohne Animation ist auch nur er zu sehen.
+ * @param {(string|number)[]} was Zwischenstände @param {string} html Endwert @param {number} at ms @param {number} ms Dauer
  */
-function countUps(root, animate) {
-  if (!animate || calm()) return;
-  for (const el of root.querySelectorAll('.count-up')) {
-    const to = Number(el.dataset.to) || 0;
-    const from = Number(el.dataset.from) || 0;
-    const at = Number(el.dataset.at) || 0;
-    const pre = el.dataset.prefix ?? '';
-    const dur = Math.min(1400, 500 + Math.abs(to - from) * 60);
-    el.textContent = `${pre}${from}`;
-    later(at, () => {
-      const t0 = performance.now();
-      const step = (t) => {
-        if (!el.isConnected) return;
-        const k = Math.min(1, (t - t0) / dur);
-        el.textContent = `${pre}${Math.round(from + (to - from) * (1 - (1 - k) ** 3))}`;
-        if (k < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    });
-  }
+function rollHtml(was, html, at, ms) {
+  if (!was.length) return html;
+  return `<span class="roll"><span class="roll-in" data-was="${was.map((v) => esc(String(v).replace('-', '−'))).join('&#10;')}" style="--n:${was.length};--k:${(-100 * was.length / (was.length + 1)).toFixed(3)}%;--rat:${at}ms;--rms:${ms}ms">${html}</span></span>`;
 }
 
 /** Konfetti-Kanonen links und rechts plus Regen, wenn der Sieg feststeht. */
@@ -500,65 +487,118 @@ function awardCard(a, p, delay, withName = false) {
 }
 
 // ---- Ergebnis: Podest aus Pappkartons ------------------------------------------------------
+/** Dauern aus plan.js für die Animationen der flachen Fassung (tv.css). */
+const TIMES = `--land:${LAND}ms;--jump:${LAND + JUMP}ms;--hop:${HOP}ms;--flop:${FLOP}ms`;
+
 /**
  * „Dieses Spiel“: Platz, Gesicht, Name und Spielpunkte (Stempel auf dem Karton). Abendpunkte stehen nur auf dem
  * Zettel „Gesamt heute“ – so werden Spiel- und Abendpunkte nicht verwechselt (ui-plan 3A).
  * Gleichstand: gleiche Platzzahl → gleich hohe Kartons, gleich große Pappfiguren, jede Person auf Platz 1 mit Krone.
  * Plätze werden von hinten nach vorn enthüllt (zuletzt Platz 1).
- * entries: [{ id, place, name, color, avatar, score? }] · size: Breite der Siegerfigur (flache Fassung), die anderen etwas kleiner
- * @returns {{ html: string, order: object[], winnerAt: number }} winnerAt = ms, wann Platz 1 steht; order bekommt dazu
+ * entries: [{ id, place, name, color, avatar, score? }] · line: Zeitplan (podium/plan.js) · size: Breite der Siegerfigur (flache Fassung), die anderen etwas kleiner
+ * Ablauf je Platz: Karton plumpst herein, die Figur springt darauf; beim Sieger kommt die Krone als eigenes Teil von oben.
+ * @returns {{ html: string, order: object[] }} order bekommt dazu
  *   at (ms) und win – danach richtet sich auch die 3D-Bühne (podium/host.js), die hinter denselben Schildern steht
  */
-function podium(entries, { start, gap, size = 250 }) {
+function podium(entries, line, size = 250) {
   const heights = { 1: 280, 2: 215, 3: 170, 4: 136 }; // Platz 4: Zahl und Stempel übereinander, ohne sich zu berühren
   const sorted = [...entries].sort((a, b) => a.place - b.place);
   const order = sorted.length >= 2 ? [sorted[1], sorted[0], ...sorted.slice(2)] : sorted;
   const last = sorted[sorted.length - 1].place;
-  // Reihenfolge der Enthüllung: schlechteste Platzierung zuerst
-  const ranks = [...new Set(sorted.map((e) => e.place))].sort((a, b) => b - a);
-  const at = (place) => start + ranks.indexOf(place) * gap;
-  const winnerAt = at(1);
-  const html = `<div class="podium n${entries.length}">${order.map((e, i) => {
-    const d = at(e.place);
+  const html = `<div class="podium n${entries.length}" style="--win:${line.winnerAt}ms;--drum:${line.drumAt}ms;--drum-ms:${line.drum}ms;${TIMES}">${order.map((e, i) => {
+    const d = line.at(e.place);
     const win = e.place === 1;
     // Wer gewinnt, jubelt; der letzte Platz verzieht das Gesicht. Allein gespielt: Jubel nur beim Rekord (renderResults)
     Object.assign(e, { at: d, win, mood: e.mood ?? (win ? 'jubel' : e.place === last ? 'autsch' : 'normal') });
     const h = heights[e.place] ?? heights[4];
-    return `<div class="pod p${e.place} ${win ? 'winner' : ''}" style="${cvars(e.color)};--d:${d}ms;--tilt:${TILTS[i] / 2}deg;--col:${i + 1};--h:${h}px">
-      <div class="pod-who"><div class="pod-av">${avatarHtml(e, win ? size : Math.round(size * 0.84), { frame: 'cutout', body: true, mood: e.mood, ...(win ? { festive: false, hat: 'krone' } : {}) })}</div></div>
+    const n = countable(e.score);
+    const score = n ? `${esc(n.pre)}${rollHtml(countSteps(0, n.to), n.num, labelAt(d) + 150, 550)}${esc(n.post)}` : esc(e.score ?? '');
+    return `<div class="pod p${e.place} ${win ? 'winner' : ''} m-${e.mood}" style="${cvars(e.color)};--d:${d}ms;--tilt:${TILTS[i] / 2}deg;--col:${i + 1};--h:${h}px">
+      <div class="pod-who"><div class="pod-av">${avatarHtml(e, win ? size : Math.round(size * 0.84), { frame: 'cutout', body: true, mood: e.mood, ...(win ? { festive: false, hat: 'krone', bare: true } : {}) })}${win ? crownHtml(e, size) : ''}</div></div>
       <div class="name ${String(e.name).length > 9 ? 'long' : ''}">${esc(e.name)}</div>
       <div class="pod-block" style="height:${h}px">
         <span class="pod-num">${e.place}</span>
-        ${e.score ? `<div class="award stamp tnum">${esc(e.score)}</div>` : ''}
+        ${e.score ? `<div class="award stamp tnum">${score}</div>` : ''}
       </div>
     </div>`;
   }).join('')}</div>`;
-  return { html, order, winnerAt };
+  return { html, order };
 }
 
 /**
  * „Gesamt heute“ als Zettel: Platz, Gesicht, Name, Spalten „Dazu“ (Abendpunkte aus diesem Spiel) und „Gesamt“.
- * Die Endsumme steht von Anfang an da, nur der Zugewinn zählt hoch; die Zeilen rücken von der alten zur neuen
- * Reihenfolge. Wer nicht mitgespielt hat, bekommt „–“ statt „+0“.
+ * Erst steht der alte Stand da. Nach dem Sieger fliegen die neuen Punkte ein (flyPoints), die Summe zählt hoch, dann rutscht
+ * jede Zeile auf ihren neuen Platz. Wer nicht mitgespielt hat, bekommt „–“ statt „+0“.
+ * @param {number} win ms, wann der Sieger dran ist
  */
-function eveningSheet(room, results, at, played) {
-  const rows = room.standings().map((p) => {
-    const r = results.find((x) => x.id === p.id);
-    return { ...p, gain: r ? r.award || 0 : null };
-  });
-  for (const r of rows) r.before = r.total - (r.gain ?? 0);
-  const old = [...rows].sort((a, b) => b.before - a.before);
+function eveningSheet(room, rows, count, win, played) {
   const best = Math.max(1, ...rows.map((r) => r.total));
   const gain = (g) => (g == null ? '<span class="ev-gain none">–</span>'
-    : `<span class="ev-gain tnum"><span class="count-up" data-prefix="${g < 0 ? '' : '+'}" data-from="0" data-to="${g}" data-at="${at}">${g < 0 ? '' : '+'}${g}</span></span>`);
+    : `<span class="ev-gain tnum">${g < 0 ? '' : '+'}${g}</span>`);
+  const w = (n) => (Math.max(0, n) / best).toFixed(3);
   return `<aside class="evening paper lined"><span class="tape top"></span>
     <h2>Gesamt heute</h2>${played ? `<div class="st-sub">nach ${plural(played, 'Spiel', 'Spielen')}</div>` : ''}
     <div class="ev-cols" aria-hidden="true"><span>Dazu</span><span>Gesamt</span></div>
-    <ol class="mix-race" style="--at:${at}ms">${rows.map((p, i) => `<li style="${cvars(p.color)};--shift:${old.indexOf(p) - i};--w:${(Math.max(0, p.total) / best).toFixed(3)}">
-      <span class="place tnum">${p.place}</span>${avatarHtml(p, 40, { festive: false })}<span class="nm${String(p.name).length > 9 ? ' long' : ''}">${esc(p.name)}</span>
-      ${gain(p.gain)}<b class="ev-total tnum">${String(p.total).replace('-', '−')}</b><span class="bar"></span></li>`).join('')}</ol>
-    ${pointsRule(results.length)}
+    <ol class="mix-race" style="--in:${win + SHEET + FLY}ms;--swap:${win + SWAP}ms;--swap-ms:${SWAP_MS}ms">${rows.map((p, i) => `<li data-id="${esc(p.id)}" class="${p.shift ? 'moves' : ''} ${p.risen ? 'risen' : ''}" style="${cvars(p.color)};--i:${i};--shift:${p.shift};--w0:${w(p.before)};--w:${w(p.total)}">
+      <span class="place tnum">${rollHtml(p.wasPlace === p.place ? [] : [p.wasPlace], p.place, win + SWAP, SWAP_MS / 2)}</span>${avatarHtml(p, 40, { festive: false })}<span class="nm${String(p.name).length > 9 ? ' long' : ''}">${esc(p.name)}</span>
+      ${gain(p.gain)}<b class="ev-total tnum">${rollHtml(countSteps(p.before, p.total), String(p.total).replace('-', '−'), win + SHEET + FLY, TALLY)}</b><span class="bar"></span></li>`).join('')}</ol>
+    ${pointsRule(count)}
   </aside>`;
+}
+
+/** Neue Punkte fliegen vom Podest auf den Zettel. Einmal beim Aufbau gemessen, danach bewegt sich nur transform. */
+function flyPoints(root, rows, order, win) {
+  const list = [...root.querySelectorAll('.mix-race li')];
+  const from = [...root.querySelectorAll('.pod, .solo-who')].map((el) => (el.offsetWidth ? el : el.querySelector('.pod-block'))); // flach ist .pod selbst kein Kasten
+  const spots = rows.map((r, i) => {
+    const k = order.findIndex((e) => e.id === r.id);
+    if (!r.gain || !from[k] || !list[i]) return null;
+    const [x, y] = centre(list[i].querySelector('.ev-gain'), root);
+    const [px, py] = centre(from[k], root);
+    const step = list.length > 1 ? list[1].offsetTop - list[0].offsetTop : 0;
+    return { r, x, y: y + r.shift * step, px, py };
+  }).filter(Boolean);
+  root.insertAdjacentHTML('beforeend', spots.map(({ r, x, y, px, py }, i) => `<span class="ev-fly tnum" aria-hidden="true" data-points="+${r.gain}" style="${cvars(r.color)};left:${x}px;top:${y}px;--fx:${px - x}px;--fy:${py - y}px;--at:${win + SHEET - i * 60}ms;--fly:${FLY + i * 60}ms"></span>`).join(''));
+}
+
+/** Mitte eines Elements in root, ohne Drehung und Verschiebung. */
+function centre(el, root) {
+  let [x, y] = [el.offsetWidth / 2, el.offsetHeight / 2];
+  for (let e = el; e && e !== root; e = e.offsetParent) {
+    x += e.offsetLeft;
+    y += e.offsetTop;
+  }
+  return [Math.round(x), Math.round(y)];
+}
+
+// ---- Ablauf einer Ergebnis-Ehrung: eine Uhr für Bühne, Zettel und Klänge --------------------------
+let ceremony = null; // { results, t0, start, winnerAt, over, root, stage, lively }
+
+/** Klang oder Effekt zu einem Zeitpunkt der Ehrung; was bei einem Neuaufbau schon vorbei ist, kommt nicht noch einmal. */
+const cues = (gone) => (at, fn) => { if (at >= gone) later(at - gone, fn); };
+
+/** Klänge der Bühne, für Ergebnis und Siegerehrung. */
+function stageSounds(cue, order, line) {
+  for (const at of new Set(order.map((e) => e.at))) cue(at + LAND - 20, () => sound.thump(at === line.winnerAt ? 1 : 0.35));
+  if (line.drum) cue(line.drumAt, () => sound.drumroll(line.drum));
+}
+
+/** Endbild: Ab hier gilt überall die Ruhelage, danach rührt sich ab und zu eine Figur. */
+function settleResults() {
+  const c = ceremony;
+  c.over = true;
+  c.root.classList.add('replay');
+  c.lively();
+}
+
+/** „Weiter“ mitten in der Ehrung: gleich zum Endbild. @returns {boolean} ob sie noch lief */
+export function skipResultsShow() {
+  if (!ceremony || ceremony.over || !ceremony.root.isConnected) return false;
+  resetFx();
+  confetti?.stop();
+  ceremony.stage?.skip();
+  settleResults();
+  return true;
 }
 
 /**
@@ -581,7 +621,7 @@ export function soloNote(solo) {
 function soloStage(e, solo, awards) {
   const note = soloNote(solo) || `<div class="solo-note paper none"><span class="tape top"></span>${icon('target', { cls: 'sn-ic' })}<div class="sn-text"><b class="sn-title">Allein gespielt</b>${e.score
     ? `<div class="sn-cells"><div class="sn-cell today"><span class="sn-k">Heute</span><b class="sn-v tnum">${esc(e.score)}</b></div></div>` : ''}</div></div>`;
-  return `<div class="solo-stage" style="${cvars(e.color)};--d:350ms">
+  return `<div class="solo-stage m-${e.mood}" style="${cvars(e.color)};--d:350ms">
     <div class="solo-who">${avatarHtml(e, 250, { frame: 'cutout', body: true, mood: e.mood, festive: false })}<div class="name">${esc(e.name)}</div></div>
     ${note}</div>${awards}`;
 }
@@ -589,7 +629,7 @@ function soloStage(e, solo, awards) {
 export function renderResults(screen, { room, gameDef, results, mix = null, highlights = [], phoneUrl = '', played = 0, solo = null }) {
   resetFx();
   lobbyShown = false;
-  const fresh = lastCeremony !== results;
+  const fresh = lastCeremony !== results || ceremony?.results !== results;
   lastCeremony = results;
   const entries = results.map((r) => {
     const p = room.get(r.id);
@@ -597,26 +637,34 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
   });
   const alone = entries.length === 1;
   if (alone) entries[0].mood = solo?.status === 'new' || solo?.status === 'first' ? 'jubel' : 'normal';
-  // Die 3D-Bühne braucht einen Moment Vorlauf; ohne sie geht es sofort los
+  // Die 3D-Bühne braucht einen Moment Vorlauf; ohne sie geht es sofort los. Ein Neuaufbau (jemand verbindet sich neu)
+  // steigt an derselben Stelle wieder ein: Alle Animationen beginnen um --gone früher.
   const stage = fresh ? openPodium(results) : keptPodium(results);
   // Auszeichnungen unter der jeweiligen Person (gleiche Spalten wie das Podest), höchstens zwei je Person
   const mine = (id) => (highlights ?? []).filter((a) => a.id === id && room.get(a.id)).slice(0, 2);
   const rows = Math.max(...entries.map((e) => mine(e.id).length)); // je mehr darunter steht, desto kleiner die Figuren
-  const { html, order, winnerAt } = podium(entries, { start: stage ? LEAD : 350, gap: 450, size: [250, mix ? 200 : 240, mix ? 150 : 210][rows] });
+  if (fresh) ceremony = { results, t0: stage?.t0 ?? performance.now(), start: stage ? LEAD : 350, over: calm() };
+  const line = timeline(entries.map((e) => e.place), { start: ceremony.start });
+  const { winnerAt } = line;
+  const gone = fresh ? 0 : performance.now() - ceremony.t0;
+  if (gone >= line.doneAt) ceremony.over = true;
+  const { over } = ceremony;
+  const { html, order } = podium(entries, line, [250, mix ? 200 : 240, mix ? 150 : 210][rows]);
+  const race = raceRows(room.standings(), results, room.players.map((p) => p.id));
   const awards = (highlights ?? []).some((a) => room.get(a.id))
-    ? `<div class="pod-awards n${order.length}">${order.map((e, i) => `<div class="pa-col">${mine(e.id).map((a, k) => awardCard(a, room.get(a.id), winnerAt / 1000 + 0.6 + (i * 2 + k) * 0.18)).join('')}</div>`).join('')}</div>`
+    ? `<div class="pod-awards n${order.length}">${order.map((e, i) => `<div class="pa-col">${mine(e.id).map((a, k) => awardCard(a, room.get(a.id), (winnerAt + CONFETTI - gone) / 1000 + (i * 2 + k) * 0.15)).join('')}</div>`).join('')}</div>`
     : '';
   const leader = room.leader;
   const next = mix ? (mix.next ? 'nächstes Spiel' : 'Siegerehrung') : 'zur Spielauswahl';
   screen.innerHTML = `
-    <div class="results ${mix ? 'mix-show' : ''} ceremony ${fresh ? '' : 'replay'}">
+    <div class="results ${mix ? 'mix-show' : ''} ceremony ${over ? 'replay' : ''}" style="--gone:${Math.round(gone)}ms" data-winner-at="${over ? 0 : winnerAt}">
       <div class="res-head">
         ${badge(gameDef.id)}<span class="stamp res-stamp">Ergebnis</span>
         <h1 class="big">${esc(gameDef.title)}</h1>
       </div>
       <div class="res-stage${alone ? ' alone' : ''}">${alone ? soloStage(entries[0], solo, awards) : `<h2 class="res-col-h">Dieses Spiel</h2>${html}${awards}`}</div>
       <div class="res-side">
-        ${eveningSheet(room, results, winnerAt + 650, played)}
+        ${eveningSheet(room, race, results.length, winnerAt, played)}
         ${mix ? mixTrack(mix) : ''}
         ${cornerJoin(phoneUrl)}
       </div>
@@ -631,12 +679,28 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
         : ''}
       ${leadLine(`Weiter: ${leader ? `<b>${esc(leader.name)}</b> am Handy oder ` : ''}OK auf der Fernbedienung (${next})`, 'remote-hint', true)}
     </div>`;
-  stage?.mount(screen.querySelector('.results'), [...screen.querySelectorAll('.pod, .solo-who')], { order, winnerAt, season: isSeason(), solo: alone, top: order.length > 2 && order[0].win ? 244 : 168 });
+  const root = screen.querySelector('.results');
+  stage?.mount(root, [...screen.querySelectorAll('.pod, .solo-who')], { order, winnerAt, drumAt: line.drumAt, drum: line.drum, season: isSeason(), solo: alone, lively: true, top: order.length > 2 && order[0].win ? 244 : 168 });
   drawQr(phoneUrl);
-  countUps(screen, fresh);
-  if (fresh) {
-    const winColors = entries.filter((e) => e.place === 1).map((e) => e.color);
-    later(winnerAt + 250, () => (stage && stage.phase !== 'flat') || fxConfetti()?.cannon(560, 1090, 70, 0, 50, [...winColors, '#FFD23F', '#FFF4DC']));
+  const flat = () => !stage || stage.phase === 'flat';
+  Object.assign(ceremony, {
+    root, stage,
+    lively: () => keepLively(later, order.map((e) => e.mood), () => (flat() ? [...root.querySelectorAll('.pod-who, .solo-who .avatar')] : stage.figures),
+      () => calm() || document.hidden || document.body.classList.contains('dim')),
+  });
+  if (over) settleResults();
+  else {
+    flyPoints(root, race, order, winnerAt);
+    const cue = cues(gone);
+    stageSounds(cue, order, line);
+    const wins = order.filter((e) => e.mood === 'jubel');
+    if (wins.length) cue(winnerAt + LAND + CONFETTI, () => sound.cheer());
+    cue(winnerAt + LAND + CONFETTI, () => {
+      const pal = [...wins.map((e) => e.color), '#FFD23F', '#FFF4DC', '#E8473F'];
+      if (flat() && wins.length) for (const [x, angle] of [[40, 32], [1320, -32]]) fxConfetti()?.cannon(x, 760, 45, angle, 40, pal);
+    });
+    if (race.some((r) => r.shift)) cue(winnerAt + SWAP, () => sound.flap());
+    cue(line.doneAt, settleResults);
   }
   const count = screen.querySelector('.mix-count[data-deadline]');
   if (count) {
@@ -648,7 +712,6 @@ export function renderResults(screen, { room, gameDef, results, mix = null, high
     };
     tick();
   }
-  return { winnerAt: fresh ? winnerAt : 0 };
 }
 
 /** Fortschrittsleiste des Party-Mix: Embleme in Spielreihenfolge – gespielt (Haken), gerade gespielt, als Nächstes. */
@@ -669,6 +732,7 @@ let show = null; // läuft gerade die Podest-Bühne vor der Urkunde? { key, end(
 
 function leaveStage() {
   show = null;
+  ceremony = null;
   closePodium();
 }
 
@@ -699,7 +763,9 @@ export function renderFinale(screen, { room, awards = [], phoneUrl = '', season 
   const start = stage ? LEAD + 100 : 700;
   const gap = 1100;
   const ranks = [...new Set(rest.map((x) => x.place))].sort((a, b) => b - a);
-  const winnerAt = start + ranks.length * gap;
+  // Mit Bühne: derselbe Zeitplan wie im Ergebnis, mit mehr Ruhe zwischen den Plätzen und längerem Trommelwirbel
+  const line = timeline(st.map((s) => s.place), { start, gap: 1000, drum: 1200 });
+  const winnerAt = stage ? line.winnerAt : start + ranks.length * gap;
   const certAt = endAt(winnerAt) + 900;
   // Nach der Bühne ist alles verraten: Die Urkunde legt sich hin und füllt sich zügig. Sonst enthüllt sie selbst.
   let when = stage ? (place) => (place === 1 ? 250 : 0) : (place) => (place === 1 ? winnerAt : start + ranks.indexOf(place) * gap);
@@ -712,7 +778,7 @@ export function renderFinale(screen, { room, awards = [], phoneUrl = '', season 
   const shownAwards = awards.filter((a) => room.get(a.id)).slice(-3);
   const medal = { 1: 'gold', 2: 'silver', 3: 'bronze' };
   const all = st.length <= MAX_PLAYERS; // alle passen in die Seitenspalte → „Abendwertung“, sonst nur „Weitere Plätze“
-  const big = stage && podium(st.map((s) => ({ ...s, score: plural(s.total, 'Abendpunkt', 'Abendpunkte') })), { start, gap });
+  const big = stage && podium(st.map((s) => ({ ...s, score: plural(s.total, 'Abendpunkt', 'Abendpunkte') })), line);
   const draw = () => {
     screen.innerHTML = `
     <div class="finale ceremony ${fresh ? '' : 'replay'}${show ? ' showing' : ''}" data-winner-at="${fresh ? winnerAt : 0}" data-cert-at="${fresh && show ? certAt : 0}" style="--win:${when(1)}ms">
@@ -771,7 +837,10 @@ export function renderFinale(screen, { room, awards = [], phoneUrl = '', season 
   };
   draw();
   const box = screen.querySelector('.fin-show');
-  stage.mount(box, [...box.querySelectorAll('.pod')], { order: big.order, winnerAt, season, top: big.order.length > 2 && big.order[0].win ? 190 : 140, unit: 1.3, onFlat: () => show?.end('flat') });
+  stage.mount(box, [...box.querySelectorAll('.pod')], { order: big.order, winnerAt, drumAt: line.drumAt, drum: line.drum, season, top: big.order.length > 2 && big.order[0].win ? 190 : 140, unit: 1.3, onFlat: () => show?.end('flat') });
+  const cue = cues(stage.elapsed);
+  stageSounds(cue, big.order, line);
+  cue(winnerAt + LAND + CONFETTI, () => sound.cheer());
   later(Math.max(0, certAt - stage.elapsed), () => show?.end('time'));
   return { winnerAt: fresh ? winnerAt : 0 };
 }
